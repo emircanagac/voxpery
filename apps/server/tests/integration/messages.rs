@@ -1572,3 +1572,117 @@ async fn reactions_share_one_rate_limit_across_channels_and_dms() {
     .await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
 }
+
+#[tokio::test]
+async fn mark_unread_moves_the_read_mark_back_to_the_chosen_message() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (owner_auth, _, _) = register_named_user(&mut app, "unreadowner").await;
+    let (member_auth, member_id, _) = register_named_user(&mut app, "unreadmember").await;
+    let (stranger_auth, _, _) = register_named_user(&mut app, "unreadstranger").await;
+    let (_, channel_id, invite_code) =
+        create_server_with_default_text_channel(&mut app, &state, &owner_auth, "Unread").await;
+    join_with_invite(&mut app, &member_auth, &invite_code).await;
+
+    let mut ids = Vec::new();
+    for (auth, content) in [
+        (&owner_auth, "one"),
+        (&owner_auth, "two"),
+        (&member_auth, "mine"),
+        (&owner_auth, "three"),
+    ] {
+        let (status, message) = api_json(
+            &mut app,
+            "POST",
+            &format!("/api/messages/{channel_id}"),
+            auth,
+            Some(json!({ "content": content })),
+        )
+        .await;
+        assert!(status.is_success(), "send failed: {message}");
+        ids.push(Uuid::parse_str(message["id"].as_str().unwrap()).unwrap());
+    }
+    let (status, body) = api_json(
+        &mut app,
+        "POST",
+        &format!("/api/notifications/channels/{channel_id}/read"),
+        &member_auth,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // From "two" on: "two" and "three" are unread; the member's own message never is.
+    let unread_uri = format!("/api/notifications/channels/{channel_id}/unread");
+    let (status, body) = api_json(
+        &mut app,
+        "POST",
+        &unread_uri,
+        &member_auth,
+        Some(json!({ "message_id": ids[1] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["unread_count"], 2);
+    let (status, state_body) = api_json(
+        &mut app,
+        "GET",
+        "/api/notifications/state",
+        &member_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let entry = state_body["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["channel_id"] == json!(channel_id))
+        .cloned()
+        .expect("the channel is unread again");
+    assert_eq!(entry["unread_count"], 2);
+    let mark: Option<Uuid> = sqlx::query_scalar(
+        "SELECT last_read_message_id FROM channel_reads WHERE channel_id = $1 AND user_id = $2",
+    )
+    .bind(channel_id)
+    .bind(member_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(mark, Some(ids[0]));
+
+    // From the first message on, everything of others is unread.
+    let (status, body) = api_json(
+        &mut app,
+        "POST",
+        &unread_uri,
+        &member_auth,
+        Some(json!({ "message_id": ids[0] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["unread_count"], 3);
+
+    // Someone who cannot see the channel cannot move a mark in it, and unknown messages are refused.
+    let (status, _) = api_json(
+        &mut app,
+        "POST",
+        &unread_uri,
+        &stranger_auth,
+        Some(json!({ "message_id": ids[0] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = api_json(
+        &mut app,
+        "POST",
+        &unread_uri,
+        &member_auth,
+        Some(json!({ "message_id": Uuid::new_v4() })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

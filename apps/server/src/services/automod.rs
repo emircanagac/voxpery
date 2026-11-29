@@ -92,12 +92,28 @@ fn is_automod_ignored_char(ch: char) -> bool {
         )
 }
 
+/// Lowercases text for matching and folds Turkish letters onto their ASCII base, so a keyword
+/// cannot be bypassed by case (`İYİ`, `ISLAK`) or by typing without Turkish characters
+/// (`sikayet` for `şikâyet`). `I`, `İ`, `ı` and `i` all become `i`, and the combining dot
+/// above (U+0307, produced by lowercasing `İ`) is dropped. The web rule tester mirrors this.
 fn normalize_automod_text(input: &str) -> String {
-    input
-        .chars()
-        .filter(|ch| !is_automod_ignored_char(*ch))
-        .flat_map(char::to_lowercase)
-        .collect()
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        if is_automod_ignored_char(ch) || ch == '\u{0307}' {
+            continue;
+        }
+        match ch {
+            'I' | 'İ' | 'ı' | 'Î' | 'î' => out.push('i'),
+            'Ş' | 'ş' => out.push('s'),
+            'Ğ' | 'ğ' => out.push('g'),
+            'Ü' | 'ü' | 'Û' | 'û' => out.push('u'),
+            'Ö' | 'ö' => out.push('o'),
+            'Ç' | 'ç' => out.push('c'),
+            'Â' | 'â' => out.push('a'),
+            _ => out.extend(ch.to_lowercase().filter(|lower| *lower != '\u{0307}')),
+        }
+    }
+    out
 }
 
 fn is_mention_boundary_char(ch: Option<char>) -> bool {
@@ -287,6 +303,63 @@ mod tests {
     fn blocked_keyword_matches_rtl_override_bypass() {
         let rule = blocked_keyword_rule("badword");
         assert!(evaluate_rule(&rule, "bad\u{202E}word").is_some());
+    }
+
+    #[test]
+    fn blocked_keyword_matches_turkish_uppercase() {
+        for (pattern, content) in [
+            ("şikayet", "BU BİR ŞİKAYET"),
+            ("ıslak", "ISLAK"),
+            ("iyi", "İYİ"),
+            ("kötü", "KÖTÜ"),
+            ("İYİ", "iyi"),
+            ("ISLAK", "ıslak"),
+        ] {
+            let rule = blocked_keyword_rule(pattern);
+            assert!(
+                evaluate_rule(&rule, content).is_some(),
+                "{pattern} / {content}"
+            );
+        }
+    }
+
+    #[test]
+    fn blocked_keyword_matches_turkish_text_typed_without_turkish_letters() {
+        for (pattern, content) in [
+            ("şikayet", "bu bir sikayet"),
+            ("sikayet", "Bu bir şikâyet"),
+            ("şikâyet", "ŞIKAYET"),
+            ("çöğüş", "COGUS"),
+            ("değil", "DEGIL"),
+        ] {
+            let rule = blocked_keyword_rule(pattern);
+            assert!(
+                evaluate_rule(&rule, content).is_some(),
+                "{pattern} / {content}"
+            );
+        }
+    }
+
+    #[test]
+    fn blocked_keyword_turkish_folding_keeps_other_words_apart() {
+        for (pattern, content) in [
+            ("kötü", "kot ve tutu"),
+            ("şikayet", "sikay"),
+            ("iyi", "iy i"),
+            ("ıslak", "islam"),
+        ] {
+            let rule = blocked_keyword_rule(pattern);
+            assert!(
+                evaluate_rule(&rule, content).is_none(),
+                "{pattern} / {content}"
+            );
+        }
+    }
+
+    #[test]
+    fn blocked_keyword_ignores_inserted_combining_dot() {
+        let rule = blocked_keyword_rule("badword");
+        assert!(evaluate_rule(&rule, "bad\u{0307}word").is_some());
     }
 
     #[test]

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef } from 'react'
 import { MessageCircle, Settings, UserPlus, X } from 'lucide-react'
 import { resolveAvatarUrl } from '../api'
@@ -104,8 +105,8 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
         <button
           type="button"
           className="member-profile-dialog-close"
-          aria-label="Close profile"
-          title="Close profile"
+          aria-label={t('Close profile')}
+          title={t('Close profile')}
           onClick={onClose}
         >
           <X size={16} />
@@ -124,7 +125,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
           </div>
         </div>
         <div className="member-profile-badges">
-          {isServerOwner && <span className="member-profile-badge is-owner">Owner</span>}
+          {isServerOwner && <span className="member-profile-badge is-owner">{t('Owner')}</span>}
           {showBaseRoleBadge && (
             <span
               className="member-profile-badge"
@@ -137,40 +138,40 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
         {!onEditProfile && member.user_id !== currentUserId && (
           <MemberNoteField key={member.user_id} userId={member.user_id} username={member.username} autoFocus={focusNote} />
         )}
-        {onEditProfile && <button type="button" className="member-profile-action" onClick={onEditProfile}><Settings size={14} />Edit profile</button>}
+        {onEditProfile && <button type="button" className="member-profile-action" onClick={onEditProfile}><Settings size={14} />{t('Edit profile')}</button>}
         {actions && (actions.canSendDm || actions.canAddFriend) && (
-          <div className="member-profile-actions" role="group" aria-label={`Actions for ${member.username}`}>
+          <div className="member-profile-actions" role="group" aria-label={t('Actions for {{username}}', { username: member.username })}>
             {actions.canSendDm && actions.onSendDm && (
               <button type="button" className="member-profile-action" onClick={actions.onSendDm}>
                 <MessageCircle size={14} />
-                Send DM
+                {t('Send DM')}
               </button>
             )}
             {actions.canAddFriend && actions.onAddFriend && (
               <button type="button" className="member-profile-action" onClick={actions.onAddFriend}>
                 <UserPlus size={14} />
-                Add friend
+                {t('Add friend')}
               </button>
             )}
           </div>
         )}
         {aboutMe && (
           <div className="member-profile-section">
-            <div className="member-profile-section-title">About me</div>
+            <div className="member-profile-section-title">{t('About me')}</div>
             <div className="member-profile-about">{aboutMe}</div>
           </div>
         )}
         {(accountCreatedAt || serverJoinedAt) && (
-          <div className="member-profile-dates" aria-label="Profile dates">
+          <div className="member-profile-dates" aria-label={t('Profile dates')}>
             {accountCreatedAt && (
               <div className="member-profile-date">
-                <span>Member since</span>
+                <span>{t('Member since')}</span>
                 <strong>{accountCreatedAt}</strong>
               </div>
             )}
             {serverJoinedAt && (
               <div className="member-profile-date">
-                <span>Joined server</span>
+                <span>{t('Joined server')}</span>
                 <strong>{serverJoinedAt}</strong>
               </div>
             )}
@@ -178,7 +179,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
         )}
         {roleLabels.length > 0 && (
           <div className="member-profile-section">
-          <div className="member-profile-section-title">Roles in server</div>
+          <div className="member-profile-section-title">{t('Roles in server')}</div>
             <div className="member-profile-badges member-profile-badges--stack">
               {roleLabels.map((label) => (
                 <span

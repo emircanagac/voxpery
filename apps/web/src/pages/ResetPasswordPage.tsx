@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useState, type FormEvent, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { authApi, getAuthErrorMessage } from '../api'
@@ -19,7 +20,7 @@ export default function ResetPasswordPage() {
 
     useEffect(() => {
         if (!token) {
-            setError('Invalid or missing password reset token. Please request a new link.')
+            setError(t('Invalid or missing password reset token. Please request a new link.'))
         }
     }, [token])
 
@@ -29,17 +30,17 @@ export default function ResetPasswordPage() {
         setMessage('')
         
         if (!token) {
-            setError('Invalid token')
+            setError(t('Invalid token'))
             return
         }
         
         if (password !== confirmPassword) {
-            setError('Passwords do not match')
+            setError(t('Passwords do not match'))
             return
         }
         
         if (password.length < 8) {
-            setError('Password must be at least 8 characters')
+            setError(t('Password must be at least 8 characters'))
             return
         }
 
@@ -51,7 +52,7 @@ export default function ResetPasswordPage() {
             setTimeout(() => navigate(ROUTES.login), 3000)
         } catch (err: unknown) {
             const { message, code } = getAuthErrorMessage(err)
-            setError(code ? `${message} (Error code: ${code})` : message || 'Failed to reset password')
+            setError(code ? t('{{message}} (Error code: {{code}})', { message, code }) : message || t('Failed to reset password'))
         } finally {
             setLoading(false)
         }
@@ -61,16 +62,16 @@ export default function ResetPasswordPage() {
         return (
             <main className="auth-page">
                 <div className="auth-card">
-                    <img src="/voxpery-logo.svg" alt="Voxpery" className="auth-logo" width={80} height={80} />
-                    <h1>Set New Password</h1>
+                    <img src="/voxpery-logo.svg" alt={t('Voxpery')} className="auth-logo" width={80} height={80} />
+                    <h1>{t('Set New Password')}</h1>
                     <AuthIntegrationStatus
-                        loadingMessage="Checking password recovery availability..."
-                        errorMessage="We couldn't check password recovery right now. Retry in a moment."
+                        loadingMessage={t("Checking password recovery availability...")}
+                        errorMessage={t("We couldn't check password recovery right now. Retry in a moment.")}
                     />
 
                     <div className="auth-footer" style={{ marginTop: '1.5rem' }}>
                         <a onClick={() => navigate(ROUTES.login)} style={{ cursor: 'pointer', color: 'var(--text-link)' }}>
-                            Back to Login
+                            {t('Back to Login')}
                         </a>
                     </div>
                 </div>
@@ -82,13 +83,13 @@ export default function ResetPasswordPage() {
         return (
             <main className="auth-page">
                 <div className="auth-card">
-                    <img src="/voxpery-logo.svg" alt="Voxpery" className="auth-logo" width={80} height={80} />
-                    <h1>Set New Password</h1>
-                    <p>Password reset is not available because this server has not configured email delivery.</p>
+                    <img src="/voxpery-logo.svg" alt={t('Voxpery')} className="auth-logo" width={80} height={80} />
+                    <h1>{t('Set New Password')}</h1>
+                    <p>{t('Password reset is not available because this server has not configured email delivery.')}</p>
 
                     <div className="auth-footer" style={{ marginTop: '1.5rem' }}>
                         <a onClick={() => navigate(ROUTES.login)} style={{ cursor: 'pointer', color: 'var(--text-link)' }}>
-                            Back to Login
+                            {t('Back to Login')}
                         </a>
                     </div>
                 </div>
@@ -99,13 +100,13 @@ export default function ResetPasswordPage() {
     return (
         <main className="auth-page">
             <form className="auth-card" onSubmit={handleSubmit}>
-                <img src="/voxpery-logo.svg" alt="Voxpery" className="auth-logo" width={80} height={80} />
-                <h1>Set New Password</h1>
-                <p>Choose a new password for your account</p>
+                <img src="/voxpery-logo.svg" alt={t('Voxpery')} className="auth-logo" width={80} height={80} />
+                <h1>{t('Set New Password')}</h1>
+                <p>{t('Choose a new password for your account')}</p>
 
                 {error && (
                     <div className="auth-error" role="alert">
-                        {error}
+                        {error && t(error)}
                     </div>
                 )}
                 {message && (
@@ -115,7 +116,7 @@ export default function ResetPasswordPage() {
                 )}
 
                 <div className="form-group">
-                    <label htmlFor="reset-password-page-new-password">New Password</label>
+                    <label htmlFor="reset-password-page-new-password">{t('New Password')}</label>
                     <input id="reset-password-page-new-password"
                         type="password"
                         value={password}
@@ -126,7 +127,7 @@ export default function ResetPasswordPage() {
                 </div>
 
                 <div className="form-group">
-                    <label htmlFor="reset-password-page-confirm-password">Confirm Password</label>
+                    <label htmlFor="reset-password-page-confirm-password">{t('Confirm Password')}</label>
                     <input id="reset-password-page-confirm-password"
                         type="password"
                         value={confirmPassword}
@@ -137,12 +138,12 @@ export default function ResetPasswordPage() {
                 </div>
 
                 <button className="auth-btn" type="submit" disabled={loading || !token || !!message}>
-                    {loading ? 'Resetting...' : 'Reset Password'}
+                    {loading ? t('Resetting...') : t('Reset Password')}
                 </button>
 
                 <div className="auth-footer" style={{ marginTop: '1.5rem' }}>
                     <a onClick={() => navigate(ROUTES.login)} style={{ cursor: 'pointer', color: 'var(--text-link)' }}>
-                        Back to Login
+                        {t('Back to Login')}
                     </a>
                 </div>
             </form>

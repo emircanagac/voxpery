@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { isTauri } from './secureStorage'
 
 const MINIMIZE_TO_TRAY_ON_CLOSE_KEY = 'voxpery-settings-minimize-to-tray-on-close'
@@ -134,13 +135,14 @@ export async function setStoredDesktopAutostartPreference(enabled: boolean) {
   await writeNativeBoolSetting(AUTOSTART_PREFERENCE_KEY, enabled)
 }
 
-export function getDesktopStartupTargetLabel() {
-  if (typeof navigator === 'undefined') return 'your computer starts'
+/** What starts with the computer, for "when {{system}} starts": the system's name or "your computer". */
+export function getDesktopStartupTargetLabel(): string {
+  if (typeof navigator === 'undefined') return t('your computer')
   const userAgent = navigator.userAgent.toLowerCase()
-  if (userAgent.includes('mac')) return 'macOS starts'
-  if (userAgent.includes('linux')) return 'Linux starts'
-  if (userAgent.includes('windows')) return 'Windows starts'
-  return 'your computer starts'
+  if (userAgent.includes('mac')) return 'macOS'
+  if (userAgent.includes('linux')) return 'Linux'
+  if (userAgent.includes('windows')) return 'Windows'
+  return t('your computer')
 }
 
 export async function setDesktopMinimizeToTrayOnClose(enabled: boolean) {

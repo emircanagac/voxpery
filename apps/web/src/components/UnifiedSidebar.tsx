@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useId, useState, type MouseEvent } from 'react'
 import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
 import { NavLink, useNavigate, useLocation } from 'react-router'
@@ -194,7 +195,7 @@ export default function UnifiedSidebar({
   }
 
   return (
-    <nav className="unified-sidebar" aria-label="Servers and direct messages">
+    <nav className="unified-sidebar" aria-label={t('Servers and direct messages')}>
       <div className="unified-sidebar-dm-section">
         <NavLink
           to={socialHref}
@@ -202,8 +203,8 @@ export default function UnifiedSidebar({
           className={() =>
             `unified-dm-entry ${isSocialRoute ? 'active' : ''} ${hasMessagesNotify ? 'has-notify' : ''}`
           }
-          title="Friends, requests, and direct messages"
-          aria-label="Social"
+          title={t('Friends, requests, and direct messages')}
+          aria-label={t('Social')}
           aria-describedby={totalSocialUnread > 0 ? socialUnreadId : undefined}
         >
           <MessageCircle size={22} />
@@ -211,7 +212,7 @@ export default function UnifiedSidebar({
             <span
               id={socialUnreadId}
               className="server-unread-badge"
-              aria-label={`${totalSocialUnread} unread`}
+              aria-label={t('{{totalSocialUnread}} unread', { totalSocialUnread })}
             >
               {formatBadgeCount(totalSocialUnread)}
             </span>

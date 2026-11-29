@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useState, type FormEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { LogOut, UserMinus, UserPlus } from 'lucide-react'
@@ -58,9 +59,9 @@ export default function GroupDmSettingsDialog({
         }}
         onSubmit={handleSubmit}
       >
-        <h2>Group settings</h2>
+        <h2>{t('Group settings')}</h2>
         <div className="form-group">
-          <label htmlFor="dm-group-name">Group name</label>
+          <label htmlFor="dm-group-name">{t('Group name')}</label>
           <div className="dm-group-name-row">
             <input
               id="dm-group-name"
@@ -68,25 +69,25 @@ export default function GroupDmSettingsDialog({
               value={name}
               onChange={(event) => setName(event.target.value)}
               maxLength={MAX_GROUP_DM_NAME_CHARS}
-              placeholder="Members' names"
+              placeholder={t('Members\' names')}
             />
-            <button type="submit" className="btn btn-primary" disabled={busy || !nameChanged}>Save</button>
+            <button type="submit" className="btn btn-primary" disabled={busy || !nameChanged}>{t('Save')}</button>
           </div>
         </div>
         <div className="dm-group-members-header">
-          <h3>{`Members · ${members.length}/${MAX_GROUP_DM_MEMBERS}`}</h3>
+          <h3>{t('Members · {{count}}/{{MAX_GROUP_DM_MEMBERS}}', { count: members.length, MAX_GROUP_DM_MEMBERS })}</h3>
           <button
             type="button"
             className="btn btn-secondary dm-group-add"
             onClick={onAddMembers}
             disabled={busy || roomLeft <= 0}
-            title={roomLeft <= 0 ? 'This group is full' : undefined}
+            title={roomLeft <= 0 ? t('This group is full') : undefined}
           >
             <UserPlus size={14} aria-hidden="true" />
-            Add members
+            {t('Add members')}
           </button>
         </div>
-        <ul className="dm-picker-list dm-group-members" aria-label="Group members">
+        <ul className="dm-picker-list dm-group-members" aria-label={t('Group members')}>
           {members.map((member) => (
             <li key={member.id} className="dm-picker-row">
               <span className={`home-member-avatar avatar-status-${(member.status ?? 'offline') as StatusValue}`} aria-hidden="true">
@@ -96,17 +97,17 @@ export default function GroupDmSettingsDialog({
               </span>
               <span className="dm-picker-name">
                 {member.username}
-                {member.id === currentUserId && <span className="dm-group-you"> (you)</span>}
+                {member.id === currentUserId && <span className="dm-group-you">{' '}{t('(you)')}</span>}
               </span>
               {member.id === channel.owner_id && (
-                <span className="dm-group-owner">Owner</span>
+                <span className="dm-group-owner">{t('Owner')}</span>
               )}
               {isOwner && member.id !== currentUserId && (
                 <button
                   type="button"
                   className="home-member-action"
-                  aria-label={`Remove ${member.username} from the group`}
-                  title="Remove from group"
+                  aria-label={t('Remove {{username}} from the group', { username: member.username })}
+                  title={t('Remove from group')}
                   disabled={busy}
                   onClick={() => onRemoveMember(member.id)}
                 >
@@ -119,22 +120,22 @@ export default function GroupDmSettingsDialog({
         <div className="modal-actions">
           {confirmLeave ? (
             <>
-              <span className="dm-group-leave-confirm">Leave this group?</span>
+              <span className="dm-group-leave-confirm">{t('Leave this group?')}</span>
               <button type="button" className="btn btn-secondary" onClick={() => setConfirmLeave(false)} disabled={busy}>
-                Stay
+                {t('Stay')}
               </button>
               <button type="button" className="btn btn-danger" onClick={onLeave} disabled={busy}>
-                {busy ? 'Leaving…' : 'Leave group'}
+                {busy ? t('Leaving…') : t('Leave group')}
               </button>
             </>
           ) : (
             <>
               <button type="button" className="btn btn-danger dm-group-leave" onClick={() => setConfirmLeave(true)} disabled={busy}>
                 <LogOut size={14} aria-hidden="true" />
-                Leave group
+                {t('Leave group')}
               </button>
               <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>
-                Close
+                {t('Close')}
               </button>
             </>
           )}

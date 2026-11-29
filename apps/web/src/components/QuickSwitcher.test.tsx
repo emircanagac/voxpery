@@ -35,6 +35,15 @@ describe('QuickSwitcher groups', () => {
     expect(onSelect).toHaveBeenCalledWith(voice)
   })
 
+  it('finds Turkish names whether or not the query uses Turkish letters or capitals', () => {
+    const turkish: QuickSwitcherItem = { id: 'tr', kind: 'channel', label: 'kurtlar-sofrası', searchText: 'kurtlar-sofrası Guild' }
+    render(<QuickSwitcher items={[...items, turkish]} onClose={vi.fn()} onSelect={vi.fn()} />)
+    for (const query of ['sofrasi', 'SOFRASI', 'sofrası', 'KURTLAR-SOFRASİ']) {
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: query } })
+      expect(screen.getByRole('region', { name: 'Channels' }), query).toHaveTextContent('kurtlar-sofrası')
+    }
+  })
+
   it('keeps the other groups discoverable with many direct messages', () => {
     const dms = Array.from({ length: 20 }, (_, index) => ({ ...items[2], id: `dm-${index}` }))
     render(<QuickSwitcher items={[...dms, ...items.slice(0, 2)]} onClose={vi.fn()} onSelect={vi.fn()} />)

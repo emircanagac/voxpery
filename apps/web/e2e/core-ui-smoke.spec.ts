@@ -721,7 +721,7 @@ test.describe('mocked core UI smoke', () => {
     await messageInput.press('Enter')
 
     await expect(page.getByText(content)).toBeVisible()
-    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: content }), 53)
+    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: content }), 55)
     expect(state.messagesByChannelId[general.id]?.some((message) => message.content === content)).toBe(true)
 
     const continuation = `Server smoke continuation ${Date.now()}`
@@ -729,7 +729,7 @@ test.describe('mocked core UI smoke', () => {
     await messageInput.press('Enter')
 
     await expect(page.getByText(continuation)).toBeVisible()
-    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: continuation }), 23)
+    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: continuation }), 25)
     expect(state.messagesByChannelId[general.id]?.some((message) => message.content === continuation)).toBe(true)
 
     await page.locator('.channel-item', { hasText: 'announcements' }).click()
@@ -797,14 +797,20 @@ test.describe('mocked core UI smoke', () => {
     await expect(sentGif).toBeVisible()
     await expect.poll(async () => sentGif.evaluate((element) => {
       const style = window.getComputedStyle(element)
-      return { fit: style.objectFit, usesNaturalRatio: style.aspectRatio.startsWith('auto') }
+      const image = element as HTMLImageElement
+      // A GIF seen before reserves its box with its own ratio (v0.8.0); otherwise the ratio is auto.
+      const [w, h] = style.aspectRatio.split('/').map((part) => Number.parseFloat(part))
+      const explicitNatural = image.naturalWidth > 0 && Number.isFinite(w) && Number.isFinite(h)
+        && Math.abs(w / h - image.naturalWidth / image.naturalHeight) < 0.01
+      return { fit: style.objectFit, usesNaturalRatio: style.aspectRatio.startsWith('auto') || explicitNatural }
     })).toEqual({ fit: 'contain', usesNaturalRatio: true })
     expect(state.messagesByChannelId[general.id]?.some((message) => message.content.startsWith('![gif]('))).toBe(true)
 
     await page.getByRole('button', { name: 'Emoji, GIFs and stickers' }).click()
     await expect(page.getByRole('tab', { name: 'GIF', exact: true })).toHaveAttribute('aria-selected', 'true')
     await page.getByRole('tab', { name: 'Emoji', exact: true }).click()
-    await expect(page.getByRole('group', { name: 'Emoji categories' }).getByRole('button')).toHaveCount(10)
+    // Recently used, All and the nine Unicode groups of the full emoji list.
+    await expect(page.getByRole('group', { name: 'Emoji categories' }).getByRole('button')).toHaveCount(11)
     await expect.poll(async () => page.locator('.chat-emoji-grid').evaluate((element) => (
       getComputedStyle(element).gridTemplateColumns.split(' ').length
     ))).toBe(10)
@@ -944,7 +950,7 @@ test.describe('mocked core UI smoke', () => {
     await page.goto('/servers')
     await page.getByTitle('Search servers, channels, and direct messages').click()
     await page.getByPlaceholder('Search servers, channels, and direct messages').fill('announcements')
-    await page.getByRole('dialog', { name: 'Quick switcher' }).getByRole('button', { name: /# announcements/ }).click()
+    await page.getByRole('dialog', { name: 'Quick switcher' }).getByRole('button', { name: /announcements/ }).click()
 
     await expect(page).toHaveURL(/\/servers/)
     await expect(page.locator('.chat-header .channel-title')).toHaveText('announcements')
@@ -1012,7 +1018,8 @@ test.describe('mocked core UI smoke', () => {
     await expect(friendRow.locator('.message-reaction-btn')).toContainText('1')
 
     await friendRow.hover()
-    await friendRow.getByRole('button', { name: 'Pin' }).click()
+    await friendRow.getByRole('button', { name: 'More message actions' }).click()
+    await page.getByRole('menuitem', { name: 'Pin message' }).click()
     await page.getByRole('button', { name: 'Pinned messages' }).click()
     await expect(page.locator('.chat-header-pinned-dropdown')).toContainText('Remote searchable topic')
 
@@ -1037,7 +1044,8 @@ test.describe('mocked core UI smoke', () => {
     await page.getByRole('button', { name: 'Close search' }).click()
 
     await ownRow.hover()
-    await ownRow.getByRole('button', { name: 'Delete' }).click()
+    await ownRow.getByRole('button', { name: 'More message actions' }).click()
+    await page.getByRole('menuitem', { name: 'Delete message' }).click()
     const confirmModal = page.locator('.confirm-modal', { hasText: 'Delete message' })
     await confirmModal.getByRole('button', { name: 'Delete' }).click()
     await expect(page.getByText('Edited local note')).toBeHidden()

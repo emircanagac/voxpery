@@ -85,7 +85,7 @@ test.describe('mocked server settings UI regressions', () => {
     await expect(create).toBeFocused()
     const channel = page.locator('.channel-item', { hasText: channels[0].name }).first()
     await channel.click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Edit Channel', exact: true }).click()
     const edit = page.getByRole('dialog', { name: 'Edit Channel', exact: true })
     await expect(edit.getByPlaceholder('new-channel-name')).toBeFocused()
     await page.keyboard.press('Shift+Tab')
@@ -335,7 +335,11 @@ test.describe('mocked server settings UI regressions', () => {
     await expect(page.getByRole('button', { name: 'Event Host' })).toBeVisible()
     expect(state.serverRolesByServerId[server.id].some((role) => role.name === 'Event Host')).toBe(true)
 
-    await page.getByRole('button', { name: 'Event Host' }).click()
+    // The new role stays open in the editor, so its permissions can be set right away.
+    await expect(page.getByText('Choose or create a role')).toHaveCount(0)
+    await expect(page.getByPlaceholder('Role name')).toHaveValue('Event Host')
+    await expect(page.getByLabel('Manage messages')).toBeChecked()
+    await expect(page.getByRole('button', { name: 'Delete role' })).toBeVisible()
     await page.getByPlaceholder('Role name').fill('Event Lead')
     await page.getByRole('button', { name: 'Save role' }).click()
     await expect(page.getByRole('button', { name: 'Event Lead' })).toBeVisible()
@@ -373,7 +377,7 @@ test.describe('mocked server settings UI regressions', () => {
     await openServerSettings(page)
     await page.getByRole('button', { name: 'Community' }).click()
     await expect(page.getByRole('heading', { name: 'Welcome guide' })).toBeVisible()
-    await expect(page.getByText('1 rules')).toBeVisible()
+    await expect(page.getByText('1 rule', { exact: true })).toBeVisible()
 
     await page.getByPlaceholder('Welcome to the community').fill('Welcome, testers')
     await page.getByPlaceholder('Tell new members where to start and what this server is for.').fill('Start in general.')
@@ -385,6 +389,20 @@ test.describe('mocked server settings UI regressions', () => {
     await page.getByRole('button', { name: 'Add rule' }).click()
     await expect(page.getByText('Keep channels readable.')).toBeVisible()
     expect(state.serverRulesByServerId[server.id].some((rule) => rule.rule_text === 'Keep channels readable.')).toBe(true)
+    await expect(page.getByText('2 rules', { exact: true })).toBeVisible()
+
+    // Deleting a rule asks first, like deleting a message, channel or role.
+    const newRule = page.locator('.server-rule-item', { hasText: 'Keep channels readable.' })
+    await newRule.getByRole('button', { name: 'Delete' }).click()
+    const deleteRuleDialog = page.getByRole('dialog', { name: 'Delete rule' })
+    await expect(deleteRuleDialog).toContainText('Delete rule 2?')
+    await deleteRuleDialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(deleteRuleDialog).toHaveCount(0)
+    await expect(newRule).toBeVisible()
+    await newRule.getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog', { name: 'Delete rule' }).getByRole('button', { name: 'Delete rule' }).click()
+    await expect(newRule).toHaveCount(0)
+    await expect(page.getByText('1 rule', { exact: true })).toBeVisible()
 
     await page.getByRole('button', { name: 'Audit Log' }).click()
     await expect(page.getByRole('heading', { name: 'Audit Log', exact: true })).toHaveCount(1)

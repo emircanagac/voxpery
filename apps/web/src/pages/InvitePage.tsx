@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useShallow } from 'zustand/react/shallow'
@@ -10,13 +11,14 @@ import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
 import { useFeatureStore } from '../stores/features'
 import type { Server, ServerInvitePreview } from '../types'
+import { useDocumentTitle } from './publicPageMetadata'
 
 function getServerInitial(name: string) {
     return name.charAt(0).toUpperCase()
 }
 
 function memberCountLabel(count: number) {
-    return `${count} ${count === 1 ? 'member' : 'members'}`
+    return count === 1 ? t('{{count}} member', { count }) : t('{{count}} members', { count })
 }
 
 export default function InvitePage() {
@@ -36,19 +38,21 @@ export default function InvitePage() {
     const trimmedCode = code?.trim() ?? ''
     const [preview, setPreview] = useState<ServerInvitePreview | null>(null)
     const [previewLoading, setPreviewLoading] = useState(true)
-    const [previewError, setPreviewError] = useState<string | null>(null)
+    // 'invalid': the server does not know the code; 'unreachable': the preview could not be loaded.
+    const [previewError, setPreviewError] = useState<'invalid' | 'unreachable' | null>(null)
     const [rules, setRules] = useState<ServerRule[]>([])
     const [rulesLoading, setRulesLoading] = useState(true)
     const [acceptedRules, setAcceptedRules] = useState(false)
     const [joining, setJoining] = useState(false)
     const [joinError, setJoinError] = useState<string | null>(null)
     const [memberServers, setMemberServers] = useState<Server[] | null>(null)
+    useDocumentTitle(preview ? t('Join {{name}} | Voxpery', { name: preview.name }) : t('Invite | Voxpery'))
 
     useEffect(() => {
         if (!user && isDesktopApp) return
         if (!trimmedCode) {
             setPreview(null)
-            setPreviewError('Invalid invite code.')
+            setPreviewError('invalid')
             setPreviewLoading(false)
             setRules([])
             setRulesLoading(false)
@@ -63,7 +67,8 @@ export default function InvitePage() {
             })
             .catch((err: unknown) => {
                 setPreview(null)
-                setPreviewError(err instanceof Error ? err.message : 'Could not load invite preview.')
+                const message = err instanceof Error ? err.message : ''
+                setPreviewError(message.startsWith('CONNECTION_ERROR:') ? 'unreachable' : 'invalid')
             })
             .finally(() => setPreviewLoading(false))
     }, [trimmedCode, user, isDesktopApp])
@@ -112,7 +117,7 @@ export default function InvitePage() {
             setActiveServer(server.id)
             navigate(ROUTES.servers, { replace: true })
         } catch (err: unknown) {
-            setJoinError(err instanceof Error ? err.message : 'Could not join server.')
+            setJoinError(err instanceof Error ? err.message : t('Could not join server.'))
         } finally {
             setJoining(false)
         }
@@ -130,42 +135,43 @@ export default function InvitePage() {
     const signedOut = !user
 
     const heading = previewLoading
-        ? 'Checking invite…'
-        : previewError
-            ? 'Invite unavailable'
-            : signedOut
-                ? 'You’re invited'
-                : alreadyMember
-                    ? 'You’re already a member'
-                    : 'Join server'
+        ? t('Checking invite…')
+        : previewError === 'unreachable'
+            ? t('Could not load invite')
+            : previewError
+                ? t('Invite unavailable')
+                : signedOut
+                    ? t('You’re invited')
+                    : alreadyMember
+                        ? t('You’re already a member')
+                        : t('Join server')
     const subheading = previewLoading
-        ? 'Loading server details.'
-        : previewError
-            ? 'This invite may have expired or been removed. Ask for a new link.'
-            : signedOut
-                ? registrationClosed
-                    ? 'Sign in to join this server.'
-                    : 'Create a Voxpery account or sign in to join this server.'
-                : alreadyMember
-                    ? 'You are already in this server.'
-                    : 'Preview the server before you join.'
+        ? t('Loading server details.')
+        : previewError === 'unreachable'
+            ? t('Could not reach the server. Check your connection and try again.')
+            : previewError
+                ? t('This invite may have expired or been removed. Ask for a new link.')
+                : signedOut
+                    ? registrationClosed
+                        ? t('Sign in to join this server.')
+                        : t('Create a Voxpery account or sign in to join this server.')
+                    : alreadyMember
+                        ? t('You are already in this server.')
+                        : t('Preview the server before you join.')
 
     return (
         <main className="auth-page">
             <div className="auth-card invite-preview-card">
-                <img src="/voxpery-logo.svg" alt="Voxpery" className="auth-logo" width={80} height={80} />
+                <img src="/voxpery-logo.svg" alt={t('Voxpery')} className="auth-logo" width={80} height={80} />
                 <h1>{heading}</h1>
                 <p>{subheading}</p>
 
                 {previewError ? (
                     <>
-                        <div className="auth-error" role="alert">
-                            {previewError}
-                        </div>
                         <div className="invite-preview-actions">
                             {signedOut && (
                                 <button type="button" className="auth-btn" onClick={() => navigate(ROUTES.login)}>
-                                    Sign in
+                                    {t('Sign in')}
                                 </button>
                             )}
                             <button
@@ -173,7 +179,7 @@ export default function InvitePage() {
                                 className={signedOut ? 'btn btn-secondary' : 'auth-btn'}
                                 onClick={() => navigate(ROUTES.home, { replace: true })}
                             >
-                                Back to Voxpery
+                                {t('Back to Voxpery')}
                             </button>
                         </div>
                     </>
@@ -199,11 +205,11 @@ export default function InvitePage() {
                         </div>
 
                         {signedOut || alreadyMember ? null : rulesLoading ? (
-                            <div className="invite-rules-loading">Loading rules...</div>
+                            <div className="invite-rules-loading">{t('Loading rules...')}</div>
                         ) : rules.length > 0 ? (
                             <div className="invite-rules-section">
                                 <div className="invite-rules-header">
-                                    <span className="invite-rules-eyebrow">Server Rules</span>
+                                    <span className="invite-rules-eyebrow">{t('Server Rules')}</span>
                                     <span className="invite-rules-count">{rules.length} {rules.length === 1 ? 'rule' : 'rules'}</span>
                                 </div>
                                 <ol className="invite-rules-list">
@@ -220,14 +226,14 @@ export default function InvitePage() {
                                         checked={acceptedRules}
                                         onChange={(e) => setAcceptedRules(e.target.checked)}
                                     />
-                                    <span>I have read and agree to the server rules</span>
+                                    <span>{t('I have read and agree to the server rules')}</span>
                                 </label>
                             </div>
                         ) : null}
 
                         {joinError && (
                             <div className="auth-error invite-preview-error" role="alert">
-                                {joinError}
+                                {joinError && t(joinError)}
                             </div>
                         )}
 
@@ -235,7 +241,7 @@ export default function InvitePage() {
                             <div className="invite-preview-actions">
                                 {!registrationClosed && (
                                     <button type="button" className="auth-btn" onClick={() => navigate(registerUrl)}>
-                                        Create account
+                                        {t('Create account')}
                                     </button>
                                 )}
                                 <button
@@ -243,14 +249,14 @@ export default function InvitePage() {
                                     className={registrationClosed ? 'auth-btn' : 'btn btn-secondary'}
                                     onClick={() => navigate(loginUrl)}
                                 >
-                                    Sign in
+                                    {t('Sign in')}
                                 </button>
                             </div>
                         ) : (
                             <div className="invite-preview-actions">
                                 {alreadyMember ? (
                                     <button type="button" className="auth-btn" onClick={() => openServer(preview.id)}>
-                                        Open server
+                                        {t('Open server')}
                                     </button>
                                 ) : (
                                     <button
@@ -259,7 +265,7 @@ export default function InvitePage() {
                                         onClick={() => void joinServer()}
                                         disabled={joining || !canJoin}
                                     >
-                                        {joining ? 'Joining…' : 'Join server'}
+                                        {joining ? t('Joining…') : t('Join server')}
                                     </button>
                                 )}
                                 <button
@@ -267,7 +273,7 @@ export default function InvitePage() {
                                     className="btn btn-secondary"
                                     onClick={() => navigate(ROUTES.home, { replace: true })}
                                 >
-                                    Not now
+                                    {t('Not now')}
                                 </button>
                             </div>
                         )}

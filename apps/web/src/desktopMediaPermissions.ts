@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { isTauri } from './secureStorage'
 
 export type MediaPermissionKind = 'microphone' | 'camera' | 'screen'
@@ -35,26 +36,26 @@ export function isMediaPermissionDeniedError(err: unknown, kind: MediaPermission
 }
 
 export function desktopMediaPermissionRecoveryMessage(kind: MediaPermissionKind): string {
-  const label = mediaLabel(kind)
+  const label = kind === 'camera' ? t('camera') : kind === 'screen' ? t('screen recording') : t('microphone')
   if (!isTauri()) {
-    return `Permission was blocked. Allow ${label} access in your browser or system settings and try again.`
+    return t('Permission was blocked. Allow {{label}} access in your browser or system settings and try again.', { label })
   }
 
   const platform = currentDesktopPlatform()
   if (platform === 'windows') {
-    return `Permission was blocked. Open Windows Privacy & security settings, allow ${label} access for desktop apps, then return to Voxpery and retry.`
+    return t('Permission was blocked. Open Windows Privacy & security settings, allow {{label}} access for desktop apps, then return to Voxpery and retry.', { label })
   }
   if (platform === 'macos') {
-    return `Permission was blocked. Open macOS Privacy & Security settings, allow Voxpery to use ${label}, then restart Voxpery and retry.`
+    return t('Permission was blocked. Open macOS Privacy & Security settings, allow Voxpery to use {{label}}, then restart Voxpery and retry.', { label })
   }
   if (platform === 'linux') {
     if (kind === 'microphone') {
-      return 'Microphone capture was denied or failed. Allow the Voxpery permission prompt and retry. If it still fails, check the WebKitGTK and PipeWire logs.'
+      return t('Microphone capture was denied or failed. Allow the Voxpery permission prompt and retry. If it still fails, check the WebKitGTK and PipeWire logs.')
     }
-    return `Permission was blocked. Ensure xdg-desktop-portal, a portal backend, and PipeWire are installed/running, then restart Voxpery and retry ${label} access.`
+    return t('Permission was blocked. Ensure xdg-desktop-portal, a portal backend, and PipeWire are installed/running, then restart Voxpery and retry {{label}} access.', { label })
   }
 
-  return `Permission was blocked. Allow ${label} access in system settings, restart Voxpery if needed, and try again.`
+  return t('Permission was blocked. Allow {{label}} access in system settings, restart Voxpery if needed, and try again.', { label })
 }
 
 export function canOpenDesktopMediaPermissionSettings(): boolean {

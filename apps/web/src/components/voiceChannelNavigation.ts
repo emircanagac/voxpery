@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useAppStore } from '../stores/app'
 import { useToastStore } from '../stores/toast'
 
@@ -26,7 +27,7 @@ export async function joinVoiceChannelFromNavigation(channelId: string): Promise
   try {
     if (!voiceWindow.__voxperyJoinVoice) {
       useToastStore.getState().pushToast({
-        level: 'error', title: 'Voice Error', message: 'Voice service is not ready. Please refresh.',
+        level: 'error', title: t('Voice Error'), message: t('Voice service is not ready. Please refresh.'),
       })
       return
     }

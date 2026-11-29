@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api'
 import type { Channel } from '../api'
 import { useAppStore } from '../stores/app'
+import { MemoryRouter } from 'react-router'
 import ChatArea from './ChatArea'
 
 const scrollToIndex = vi.fn()
@@ -84,7 +85,8 @@ function renderChatArea(overrides?: Partial<React.ComponentProps<typeof ChatArea
       onRetryMessage={vi.fn()}
       onScrollRefReady={setScrollableMetrics}
       {...overrides}
-    />
+    />,
+    { wrapper: MemoryRouter },
   )
 }
 
@@ -108,6 +110,8 @@ function mockDecodedImages() {
   vi.stubGlobal('Image', MockImage)
 }
 
+const initialAppState = useAppStore.getState()
+
 describe('ChatArea regressions', () => {
   beforeEach(() => {
     vi.useRealTimers()
@@ -123,6 +127,7 @@ describe('ChatArea regressions', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    useAppStore.setState(initialAppState, true)
   })
 
   it('toggles the desktop member panel from the header and keeps the draft', () => {
@@ -366,7 +371,19 @@ describe('ChatArea regressions', () => {
     const input = screen.getByPlaceholderText('Message #general')
     fireEvent.change(input, { target: { value: '😀'.repeat(4100), selectionStart: 4100 } })
     expect(Array.from(onMessageInputChange.mock.lastCall?.[0] ?? '')).toHaveLength(3983)
-    expect(screen.getByLabelText('Characters remaining')).toHaveTextContent('3983')
+    // The counter stays out of the way until the last 200 characters of the budget.
+    expect(screen.queryByLabelText('Characters remaining')).not.toBeInTheDocument()
+  })
+
+  it('shows the characters left only near the limit, in red at zero', () => {
+    const view = renderChatArea({ messageInput: 'a'.repeat(3799) })
+    expect(screen.queryByLabelText('Characters remaining')).not.toBeInTheDocument()
+    view.unmount()
+    const near = renderChatArea({ messageInput: 'a'.repeat(3850) })
+    expect(screen.getByLabelText('Characters remaining')).toHaveTextContent('150')
+    near.unmount()
+    renderChatArea({ messageInput: 'a'.repeat(4000) })
+    expect(screen.getByLabelText('Characters remaining')).toHaveClass('is-at-limit')
   })
 
   it('matches desktop CSS heights for the first avatar row and compact continuation rows', () => {
@@ -384,8 +401,25 @@ describe('ChatArea regressions', () => {
 
     renderChatArea({ messages: rows })
 
-    expect(estimateVirtualRow?.(1)).toBe(53)
-    expect(estimateVirtualRow?.(2)).toBe(23)
+    // The default message text is 16 px on a 22 px line (Settings > Appearance).
+    expect(estimateVirtualRow?.(1)).toBe(55)
+    expect(estimateVirtualRow?.(2)).toBe(25)
+  })
+
+  it('follows the chosen message text size in its row estimates', () => {
+    const rows = [
+      message('message-1', 'first author', 0),
+      { ...message('message-2', 'new author', 1), author: { user_id: 'user-2', username: 'friend' } },
+      { ...message('message-3', 'compact continuation', 2), author: { user_id: 'user-2', username: 'friend' } },
+    ]
+    for (const [size, group, grouped] of [['small', 53, 23], ['default', 55, 25], ['large', 61, 28]] as const) {
+      document.documentElement.dataset.messageTextSize = size
+      const view = renderChatArea({ messages: rows })
+      expect(estimateVirtualRow?.(1), size).toBe(group)
+      expect(estimateVirtualRow?.(2), size).toBe(grouped)
+      view.unmount()
+    }
+    delete document.documentElement.dataset.messageTextSize
   })
 
   it('matches mobile CSS heights before the first virtualizer measurement', () => {
@@ -404,7 +438,7 @@ describe('ChatArea regressions', () => {
 
     renderChatArea({ messages: rows })
 
-    expect(estimateVirtualRow?.(1)).toBe(44)
+    expect(estimateVirtualRow?.(1)).toBe(46)
     expect(estimateVirtualRow?.(2)).toBe(23)
   })
 
@@ -1222,6 +1256,35 @@ describe('ChatArea regressions', () => {
     expect(screen.getByRole('dialog', { name: 'admin' })).toBeVisible()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('fills the author profile from the live server member, with DM and friend actions', async () => {
+    vi.spyOn(api.serverApi, 'get').mockRejectedValue(new Error('offline'))
+    const { author } = message('message-1', 'hello', 0)
+    useAppStore.setState({
+      activeServerId: 'server-1',
+      servers: [{ id: 'server-1', name: 'Guild', owner_id: author.user_id } as never],
+      members: [{
+        user_id: author.user_id, username: author.username, avatar_url: null, role: 'member', status: 'dnd',
+        about_me: 'Plays on Fridays', account_created_at: '2025-01-02T00:00:00Z', server_joined_at: '2025-03-04T00:00:00Z',
+        role_color: null,
+      }],
+      friends: [],
+    })
+    renderChatArea()
+    fireEvent.click(screen.getByRole('button', { name: `View profile for ${author.username}` }))
+    const dialog = screen.getByRole('dialog', { name: author.username })
+    expect(dialog).toHaveTextContent('DND')
+    expect(dialog).toHaveTextContent('Plays on Fridays')
+    expect(dialog).toHaveTextContent('Member since')
+    expect(dialog).toHaveTextContent('Joined server')
+    expect(screen.getByRole('button', { name: /Send DM/ })).toBeVisible()
+    act(() => {
+      useAppStore.setState({ members: useAppStore.getState().members.map((member) => ({ ...member, status: 'online' })) })
+    })
+    expect(dialog).toHaveTextContent('ONLINE')
+    await waitFor(() => expect(api.serverApi.get).toHaveBeenCalled())
+    expect(vi.mocked(api.serverApi.get).mock.calls[0]?.[0]).toBe('server-1')
   })
 
   it('lets a shared GIF be saved to the same favorites store as the picker', () => {

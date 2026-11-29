@@ -101,4 +101,45 @@ test.describe('voice focus view', () => {
       expect(overlaps(hidden.toggle, hidden.fullscreen)).toBe(false)
     })
   }
+
+  for (const viewport of [{ width: 1784, height: 1000 }, { width: 390, height: 844 }]) {
+    test(`keeps an unwatched stream's Watch button inside its strip tile at ${viewport.width}x${viewport.height}`, { tag: '@core' }, async ({ page }) => {
+      await installMockCoreApi(page, createMockCoreState())
+      await page.setViewportSize(viewport)
+      await page.goto('/social')
+      await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
+      await mountFocusView(page, 3, true, viewport.width < 960)
+
+      // The same markup VoiceStage renders for a stream the user does not watch yet.
+      const result = await page.evaluate(() => {
+        const stage = document.querySelector('#focus-view-fixture')!
+        const tile = document.createElement('div')
+        tile.className = 'voice-stage-hidden-media-tile voice-stage-share-tile'
+        tile.innerHTML = '<span class="voice-stage-media-avatar"><span aria-label="Profile of alice">A</span></span>'
+          + '<div class="voice-stage-hidden-media-title">Stream available</div>'
+          + '<div class="voice-stage-hidden-media-sub">alice</div>'
+          + '<button type="button" class="voice-stage-hidden-media-show">Watch stream</button>'
+        stage.querySelector('.is-theater-focused')!.after(tile)
+        const box = tile.getBoundingClientRect()
+        const inside = (element: Element) => {
+          const r = element.getBoundingClientRect()
+          return r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5
+        }
+        const button = tile.querySelector('.voice-stage-hidden-media-show')!
+        return {
+          width: box.width,
+          height: box.height,
+          avatarInside: inside(tile.querySelector('.voice-stage-media-avatar')!),
+          buttonInside: inside(button),
+          buttonOneLine: button.getBoundingClientRect().height < 32,
+          contentFits: tile.scrollHeight <= tile.clientHeight + 1,
+        }
+      })
+      expect(result.width).toBeLessThanOrEqual(160)
+      expect(result.avatarInside).toBe(true)
+      expect(result.buttonInside).toBe(true)
+      expect(result.buttonOneLine).toBe(true)
+      expect(result.contentFits).toBe(true)
+    })
+  }
 })

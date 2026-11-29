@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AudioPresets,
@@ -59,6 +60,7 @@ import {
 } from './remoteMediaControls'
 import { reportObservabilityEvent } from '../observability'
 import { associateLiveKitVideoTrack } from './livekitVideoAttachment'
+import { MicrophoneBlockedError } from './microphoneBlocked'
 
 if (import.meta.env.PROD) {
   setLogLevel('silent')
@@ -77,7 +79,7 @@ class VoiceJoinStalledError extends Error {}
 
 /** A join step (other than the microphone prompt) that makes no progress for this long is stuck. */
 const VOICE_JOIN_STALL_MS = 20_000
-const VOICE_JOIN_STALLED_MESSAGE = 'Joining voice stopped responding. Try again.'
+const VOICE_JOIN_STALLED_MESSAGE = t('Joining voice stopped responding. Try again.')
 
 /** A connection that timed out or dropped while joining; a refusal or a removal is final. */
 export function isRetryableVoiceJoinError(error: unknown): boolean {
@@ -909,7 +911,7 @@ export function useLiveKitVoice() {
         rawMicTrackRef.current = previousRawTrack
         inputGainNodeRef.current = previousInputGainNode
         gateCancelRef.current = previousGateCancel ?? null
-        setLastError(error instanceof Error ? error.message : 'Could not rebuild microphone pipeline')
+        setLastError(error instanceof Error ? error.message : t('Could not rebuild microphone pipeline'))
       }
     }
   }, [applyLocalMicSettings, buildMicSendTrack, getInputVolumeFactor, getMicrophoneStream, refreshLocalStreams, setLocalMicMuted, startLocalSpeakingMonitor])
@@ -989,7 +991,7 @@ export function useLiveKitVoice() {
     }
   }, [getAudioContext])
   const reportRecoveryError = useCallback((error: unknown) => {
-    const message = error instanceof Error ? error.message : 'Could not resume voice audio'
+    const message = error instanceof Error ? error.message : t('Could not resume voice audio')
     audioRecoveryErrorRef.current = message
     setLastError(message)
   }, [])
@@ -1720,7 +1722,7 @@ export function useLiveKitVoice() {
         // An attempt that will be retried stays quiet; only the final failure is reported.
         if (!(options?.willRetryConnectionFailure && isRetryableVoiceJoinError(e))) {
           reportObservabilityEvent('voice_join_failed')
-          const msg = (e as Error)?.message ?? 'Failed to join voice'
+          const msg = (e as Error)?.message ?? t('Failed to join voice')
           setLastError(msg)
         }
       }
@@ -2193,6 +2195,13 @@ export function useLiveKitVoice() {
    */
   const enableMicrophone = useCallback(async () => {
     if (!listenOnlyRef.current) return
+    // A server mute or deafen keeps the microphone from being published: stay a listener and say
+    // so instead of hiding the notice with nothing sent.
+    const control = useAppStore.getState().voiceControls[userId ?? '']
+    const room = roomRef.current
+    if (control?.serverMuted || control?.serverDeafened || (room && !room.localParticipant.permissions?.canPublish)) {
+      throw new MicrophoneBlockedError()
+    }
     listenOnlyRef.current = false
     try {
       await publishModeratedMicrophone({ rethrow: true })
@@ -2203,7 +2212,7 @@ export function useLiveKitVoice() {
     const raw = rawMicTrackRef.current
     if (raw) raw.onended = () => microphoneEndedHandlerRef.current(raw)
     setMicrophoneUnavailable(false)
-  }, [publishModeratedMicrophone])
+  }, [publishModeratedMicrophone, userId])
 
   const setMemberVoiceControls = useCallback(
     (targetUserId: string, next: { muted?: boolean; deafened?: boolean }) => {
@@ -2335,8 +2344,8 @@ export function useLiveKitVoice() {
       leaveVoice({ skipLeaveSound: true, skipServerLeave: true })
       useToastStore.getState().pushToast({
         level: 'info',
-        title: 'Voice moved',
-        message: 'You joined voice on another device.',
+        title: t('Voice moved'),
+        message: t('You joined voice on another device.'),
       })
     }
   }, [leaveVoice])

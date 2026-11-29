@@ -107,6 +107,8 @@ Important behavior:
   - Export format: `voxpery-user-data-v3`; an archive larger than 256 MB is refused with `409`.
   - Export is intentionally user-readable and data-minimized: internal database IDs, tokens, sessions, password hashes, raw avatar URLs, signed attachment URLs, and storage identifiers are omitted.
   - Payload sections include export metadata, account, profile summary, servers, personal notes, relationships, and authored messages.
+- `GET /api/auth/account/deletion-preview`
+  - Lists the servers the account owns as `owned_servers: [{ id, name, successor: { id, username } | null }]`: who takes each one over if the account is deleted now, chosen like the deletion below. `successor` is `null` when nobody else is a member. The delete-account dialog shows it.
 - `DELETE /api/auth/account`
   - Body: `{ "confirm": "DELETE", "password"?: "..." }`
   - Permanently deletes account and authored content, including the files the account uploaded (removed from storage after the database commit).
@@ -205,7 +207,9 @@ Notes:
 ### Moderation
 
 - `DELETE /api/servers/:server_id/members/:user_id` (kick, requires `KICK_MEMBERS`)
+  - Optional body `{ "reason": "..." }` (at most 500 characters), recorded in the `member_kick` audit entry.
 - `POST /api/servers/:server_id/members/:user_id/ban` (requires `BAN_MEMBERS`)
+  - Body `{ "reason"?: "..." }` (at most 500 characters), stored with the ban and in the `member_ban` audit entry.
 - `POST /api/servers/:server_id/members/:user_id/timeout` (requires `MANAGE_MESSAGES`)
   - Body: `{ "duration_minutes": 60, "reason": "optional note" }`
   - Duration must be 1 minute to 7 days. Active timeouts block server-channel sends, edits, new reactions and voice: the member cannot join a voice channel of the server (`GET /api/webrtc/livekit-token` returns `403` naming the timeout), and a member already in voice there is removed from the room at once. Clearing the timeout, or its end, lets them join again; nothing rejoins them automatically.
@@ -224,7 +228,8 @@ Notes:
   - See the report rules under Message Endpoints.
 - `GET /api/servers/:server_id/audit-log` (requires `VIEW_AUDIT_LOG`)
   - Message text quoted in entries (`before_preview`, `after_preview`, `content_preview`) is omitted, with `content_hidden: true`, for channels the caller cannot view.
-  - Optional exact filters: `action`, `actor_id`, `target_id`, and `channel_id`.
+  - Optional exact filters: `action`, `actor_id`, `target_id`, and `channel_id`. The `channel_update` filter also returns `channel_rename` entries written before v0.8.0.
+  - Channel edits are recorded as `channel_update` with `changes` (any of `name`, `description`, `category`) and the old and new values; a save that changes nothing writes no entry.
   - Cursor pagination uses `before=<audit-entry-id>` and `limit` from 1 to 100 (default 50).
   - Returns `{ entries, next_before }`, newest first. Pass `next_before` as the next request's `before` value.
   - Voice moderation entries identify the actor, target member, channel, action, and optional reason.
@@ -322,7 +327,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
 - `PATCH /api/messages/item/:message_id` (author only; requires `SEND_MESSAGES`, and shares the message rate limit and raid protection)
 - Server-channel and direct messages are limited to 4000 Unicode code points, including any reply quote prepended by the client. Send and edit requests exceeding this limit are rejected by the API.
 - `DELETE /api/messages/item/:message_id` (author or `MANAGE_MESSAGES`)
-- Enabled AutoMod rules are evaluated before server-channel sends/edits are stored or broadcast. Keyword, link, invite, and mention-spam checks normalize invisible Unicode format/control characters before matching.
+- Enabled AutoMod rules are evaluated before server-channel sends/edits are stored or broadcast. Keyword, link, invite, and mention-spam checks normalize invisible Unicode format/control characters before matching, and compare text case-insensitively with Turkish letters folded onto their base letter (`I`/`İ`/`ı`/`i` all match, as do `ş`/`s`, `ğ`/`g`, `ü`/`u`, `ö`/`o`, `ç`/`c` and `â`/`a`). The rule tester in Server Settings > Safety > AutoMod applies the same rules.
 - Active member timeouts block server-channel sends/edits and new reactions before persistence or broadcast.
 - Server-level raid protection records join bursts, new-account join bursts, message bursts, and invite spikes in moderation activity/audit logs; message and invite bursts can return `429`.
 - User and message reports are rate limited per reporter/server, deduplicated while an open report for the same target exists, and moderation report listing returns the most recent 200 entries.
@@ -353,6 +358,9 @@ Unread counts, mention counts and mutes of server channels are kept per account,
 - `POST /api/notifications/channels/:channel_id/read`
   - Body `{ "message_id": "..." }` (optional): moves the caller's read mark to that message, or to the newest message of the channel when it is absent or no longer exists. The mark is the creation time of the message, never the time of the request, and it only moves forward; a late request for an older message changes nothing.
   - Requires that the caller can see the channel (`403` otherwise). When the mark moves, the caller's other sessions receive `ChannelRead`. Limited to 120 requests per minute, shared with `POST /api/dm/channels/:channel_id/read`.
+- `POST /api/notifications/channels/:channel_id/unread` ("Mark unread")
+  - Body `{ "message_id": "..." }`: moves the caller's read mark back to just before that message, so the channel is unread from it on. Returns `{ channel_id, last_read_at, unread_count }`; `unread_count` leaves out the caller's own messages, like the badge.
+  - Requires that the caller can see the channel (`403`); an unknown message or one of another channel returns `404`. Other sessions of the caller see the change with their next `GET /api/notifications/state`. Shares the read-mark rate limit.
 - `PUT /api/notifications/mutes`
   - Body `{ "server_ids": [...], "channel_ids": [...], "muted": true|false }`, at most 200 ids of each kind. Servers and channels the caller is not a member of are ignored. Returns the caller's full mute lists. Limited to 60 requests per minute.
   - Other open sessions pick up mute changes the next time they load the notification state (sign-in or reconnect); no event is sent.

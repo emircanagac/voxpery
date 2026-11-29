@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { formatTimeoutUntil } from './timeouts'
 
 export interface SendErrorDescription {
@@ -6,7 +7,7 @@ export interface SendErrorDescription {
   retryable: boolean
 }
 
-const CONNECTION_MESSAGE = 'Message not sent. Check your connection and try again.'
+const CONNECTION_MESSAGE = t('Message not sent. Check your connection and try again.')
 
 /** Turns a failed send's raw API error into a short, user-facing explanation. */
 export function describeSendError(raw: string | null | undefined): SendErrorDescription {
@@ -16,8 +17,8 @@ export function describeSendError(raw: string | null | undefined): SendErrorDesc
     const end = Date.parse(timeout[1])
     return {
       message: Number.isFinite(end)
-        ? `You are timed out until ${formatTimeoutUntil(new Date(end))}.`
-        : 'You are timed out in this server.',
+        ? t('You are timed out until {{value}}.', { value: formatTimeoutUntil(new Date(end)) })
+        : t('You are timed out in this server.'),
       retryable: false,
     }
   }

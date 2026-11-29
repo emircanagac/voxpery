@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { authApi, getAuthErrorMessage } from '../api'
@@ -25,7 +26,7 @@ export default function ForgotPasswordPage() {
             setMessage(res.message)
         } catch (err: unknown) {
             const { message, code } = getAuthErrorMessage(err)
-            setError(code ? `${message} (Error code: ${code})` : message || 'Failed to request password reset')
+            setError(code ? t('{{message}} (Error code: {{code}})', { message, code }) : message || t('Failed to request password reset'))
         } finally {
             setLoading(false)
         }
@@ -35,16 +36,16 @@ export default function ForgotPasswordPage() {
         return (
             <main className="auth-page">
                 <div className="auth-card">
-                    <img src="/voxpery-logo.svg" alt="Voxpery" className="auth-logo" width={80} height={80} />
-                    <h1>Reset Password</h1>
+                    <img src="/voxpery-logo.svg" alt={t('Voxpery')} className="auth-logo" width={80} height={80} />
+                    <h1>{t('Reset Password')}</h1>
                     <AuthIntegrationStatus
-                        loadingMessage="Checking password recovery availability..."
-                        errorMessage="We couldn't check password recovery right now. Retry in a moment."
+                        loadingMessage={t("Checking password recovery availability...")}
+                        errorMessage={t("We couldn't check password recovery right now. Retry in a moment.")}
                     />
 
                     <div className="auth-footer" style={{ marginTop: '1.5rem' }}>
                         <a onClick={() => navigate(ROUTES.login)} style={{ cursor: 'pointer', color: 'var(--text-link)' }}>
-                            Back to Login
+                            {t('Back to Login')}
                         </a>
                     </div>
                 </div>
@@ -56,13 +57,13 @@ export default function ForgotPasswordPage() {
         return (
             <main className="auth-page">
                 <div className="auth-card">
-                    <img src="/voxpery-logo.svg" alt="Voxpery" className="auth-logo" width={80} height={80} />
-                    <h1>Reset Password</h1>
-                    <p>Password reset is not available because this server has not configured email delivery.</p>
+                    <img src="/voxpery-logo.svg" alt={t('Voxpery')} className="auth-logo" width={80} height={80} />
+                    <h1>{t('Reset Password')}</h1>
+                    <p>{t('Password reset is not available because this server has not configured email delivery.')}</p>
 
                     <div className="auth-footer" style={{ marginTop: '1.5rem' }}>
                         <a onClick={() => navigate(ROUTES.login)} style={{ cursor: 'pointer', color: 'var(--text-link)' }}>
-                            Back to Login
+                            {t('Back to Login')}
                         </a>
                     </div>
                 </div>
@@ -73,13 +74,13 @@ export default function ForgotPasswordPage() {
     return (
         <main className="auth-page">
             <form className="auth-card" onSubmit={handleSubmit}>
-                <img src="/voxpery-logo.svg" alt="Voxpery" className="auth-logo" width={80} height={80} />
-                <h1>Reset Password</h1>
-                <p>Enter your email to receive a reset link</p>
+                <img src="/voxpery-logo.svg" alt={t('Voxpery')} className="auth-logo" width={80} height={80} />
+                <h1>{t('Reset Password')}</h1>
+                <p>{t('Enter your email to receive a reset link')}</p>
 
                 {error && (
                     <div className="auth-error" role="alert">
-                        {error}
+                        {error && t(error)}
                     </div>
                 )}
                 {message && (
@@ -89,23 +90,23 @@ export default function ForgotPasswordPage() {
                 )}
 
                 <div className="form-group">
-                    <label htmlFor="forgot-password-page-email">Email</label>
+                    <label htmlFor="forgot-password-page-email">{t('Email')}</label>
                     <input id="forgot-password-page-email"
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="user@example.com"
+                        placeholder={t('user@example.com')}
                         required
                     />
                 </div>
 
                 <button className="auth-btn" type="submit" disabled={loading}>
-                    {loading ? 'Sending...' : 'Send Reset Link'}
+                    {loading ? t('Sending...') : t('Send Reset Link')}
                 </button>
 
                 <div className="auth-footer" style={{ marginTop: '1.5rem' }}>
                     <a onClick={() => navigate(ROUTES.login)} style={{ cursor: 'pointer', color: 'var(--text-link)' }}>
-                        Back to Login
+                        {t('Back to Login')}
                     </a>
                 </div>
             </form>

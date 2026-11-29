@@ -3217,3 +3217,44 @@ async fn a_timeout_removes_the_member_from_voice_and_keeps_them_out_until_it_end
     let (status, body) = api_json(&mut app, "GET", &token_uri, &member_auth, None).await;
     assert_ne!(status, StatusCode::FORBIDDEN, "{body}");
 }
+
+#[tokio::test]
+async fn typing_shows_the_name_after_a_rename_without_reconnecting() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (owner_auth, _, _) = register_named_user(&mut app, "typingowner").await;
+    let (member_auth, member_id, _) = register_named_user(&mut app, "typingmember").await;
+    let (_, channel_id, invite_code) =
+        create_server_with_default_text_channel(&mut app, &state, &owner_auth, "typing names")
+            .await;
+    join_with_invite(&mut app, &member_auth, &invite_code).await;
+
+    let addr = spawn_ws_app(&state).await;
+    let mut owner_ws = connect_ws(addr, &owner_auth).await;
+    ws_subscribe(&mut owner_ws, &[channel_id]).await;
+    let mut member_ws = connect_ws(addr, &member_auth).await;
+    ws_barrier(&mut member_ws).await;
+
+    let new_name = format!("renamed_{}", Uuid::new_v4().as_u128() % 1_000_000);
+    let (status, body) = api_json(
+        &mut app,
+        "PATCH",
+        "/api/auth/profile",
+        &member_auth,
+        Some(json!({ "username": new_name })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "rename failed: {body}");
+
+    ws_send(
+        &mut member_ws,
+        json!({ "type": "Typing", "data": { "channel_id": channel_id, "is_typing": true } }),
+    )
+    .await;
+    let event = receive_ws_event(&mut owner_ws, "Typing").await;
+    assert_eq!(event["data"]["user_id"], json!(member_id));
+    assert_eq!(event["data"]["username"], json!(new_name));
+}

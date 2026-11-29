@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState } from 'react'
 import { Check, CircleAlert, FileArchive, FileText, Image, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import { resolveAttachmentUrl } from '../api'
@@ -54,15 +55,15 @@ export default function DraftAttachmentCard({ attachment, onRemove, onRetry }: P
   const FileIcon = canPreview ? Image : /zip|compressed|archive/i.test(type) ? FileArchive : FileText
 
   return (
-    <div className={`dm-draft-attachment is-${uploadStatus}`} role="group" aria-label={`Attachment ${name}`}>
+    <div className={`dm-draft-attachment is-${uploadStatus}`} role="group" aria-label={t('Attachment {{name}}', { name })}>
       <div className="dm-draft-attachment-preview">
         {preview && !previewFailed
-          ? <img src={preview} alt={`Preview of ${name}`} draggable={false} onError={() => setPreviewFailed(true)} />
+          ? <img src={preview} alt={t('Preview of {{name}}', { name })} draggable={false} onError={() => setPreviewFailed(true)} />
           : <FileIcon size={36} aria-hidden="true" />}
       </div>
       <div className="dm-draft-attachment-controls">
-        {failed && onRetry && <button type="button" onClick={onRetry} aria-label={`Retry upload of ${name}`} title="Retry upload"><RotateCcw size={16} aria-hidden="true" /></button>}
-        <button type="button" onClick={onRemove} aria-label={`Remove attachment ${name}`} title="Remove attachment"><X size={16} aria-hidden="true" /></button>
+        {failed && onRetry && <button type="button" onClick={onRetry} aria-label={t('Retry upload of {{name}}', { name })} title={t('Retry upload')}><RotateCcw size={16} aria-hidden="true" /></button>}
+        <button type="button" onClick={onRemove} aria-label={t('Remove attachment {{name}}', { name })} title={t('Remove attachment')}><X size={16} aria-hidden="true" /></button>
       </div>
       <div className="dm-draft-attachment-meta">
         <span className="dm-draft-attachment-name" title={name}>{name}</span>
@@ -70,11 +71,11 @@ export default function DraftAttachmentCard({ attachment, onRemove, onRetry }: P
         <span className="dm-draft-attachment-state" role="status">
           {uploading ? <LoaderCircle size={14} className="dm-draft-attachment-spinner" aria-hidden="true" />
             : failed ? <CircleAlert size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
-          {uploading ? 'Uploading...' : failed ? 'Upload failed' : 'Ready to send'}
+          {uploading ? t('Uploading...') : failed ? t('Upload failed') : t('Ready to send')}
         </span>
-        {failed && <span className="dm-draft-attachment-error">{uploadError && uploadError !== 'Upload failed' ? uploadError : 'Remove this file or retry the upload.'}</span>}
+        {failed && <span className="dm-draft-attachment-error">{uploadError && uploadError !== 'Upload failed' ? uploadError : t('Remove this file or retry the upload.')}</span>}
       </div>
-      {uploading && <div className="dm-draft-attachment-progress" role="progressbar" aria-label={`Uploading ${name}`}><span /></div>}
+      {uploading && <div className="dm-draft-attachment-progress" role="progressbar" aria-label={t('Uploading {{name}}', { name })}><span /></div>}
     </div>
   )
 }

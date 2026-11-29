@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { type MessageWithAuthor, type Channel } from '../api'
 import { type SafetySettingsTab } from '../components/ServerSettingsSafety'
 import { LAST_CHANNELS_STORAGE_KEY } from '../localSessionData'
@@ -15,36 +16,36 @@ export type ServerSettingsOpenTab = ServerSettingsLocalTab | SafetySettingsTab
 
 export const SERVER_SETTINGS_SECTION_META = {
     overview: {
-        eyebrow: 'Workspace',
-        title: 'Overview',
-        hint: 'Update your server identity, invite flow, and core presentation.',
+        eyebrow: t('Workspace'),
+        title: t('Overview'),
+        hint: t('Update your server identity, invite flow, and core presentation.'),
         /** Shown to members who can view the overview but not edit it. */
-        readOnlyHint: 'See this server’s name, description, and invite link.',
+        readOnlyHint: t('See this server’s name, description, and invite link.'),
     },
     roles: {
-        eyebrow: 'Access Control',
-        title: 'Roles',
-        hint: 'Shape permissions, moderation powers, and the hierarchy your members see.',
+        eyebrow: t('Access Control'),
+        title: t('Roles'),
+        hint: t('Shape permissions, moderation powers, and the hierarchy your members see.'),
     },
     rules: {
-        eyebrow: 'Community',
-        title: 'Community',
-        hint: 'Give new members a clear starting point, then set expectations with server rules.',
+        eyebrow: t('Community'),
+        title: t('Community'),
+        hint: t('Give new members a clear starting point, then set expectations with server rules.'),
     },
     audit: {
-        eyebrow: 'Moderation',
-        title: 'Audit Log',
-        hint: 'Review important changes and actions taken across the server.',
+        eyebrow: t('Moderation'),
+        title: t('Audit Log'),
+        hint: t('Review important changes and actions taken across the server.'),
     },
     safety: {
-        eyebrow: 'Safety',
-        title: 'Safety',
-        hint: 'Review reports, configure moderation filters, and manage bans in one place.',
+        eyebrow: t('Safety'),
+        title: t('Safety'),
+        hint: t('Review reports, configure moderation filters, and manage bans in one place.'),
     },
     danger: {
-        eyebrow: 'Ownership',
-        title: 'Danger Zone',
-        hint: 'Destructive actions live here. Review carefully before continuing.',
+        eyebrow: t('Ownership'),
+        title: t('Danger Zone'),
+        hint: t('Destructive actions live here. Review carefully before continuing.'),
     },
 } as const
 
@@ -64,11 +65,11 @@ export const SERVER_NAME_MAX = 100
 export const CHANNEL_DESCRIPTION_MAX = 120
 export const WELCOME_GUIDE_DISMISSED_STORAGE_KEY = 'voxpery-dismissed-welcome-guides'
 export const REPORT_REASONS = [
-    { value: 'spam', label: 'Spam' },
-    { value: 'harassment', label: 'Harassment' },
-    { value: 'inappropriate_content', label: 'Inappropriate content' },
-    { value: 'impersonation', label: 'Impersonation' },
-    { value: 'other', label: 'Other' },
+    { value: 'spam', label: t('Spam') },
+    { value: 'harassment', label: t('Harassment') },
+    { value: 'inappropriate_content', label: t('Inappropriate content') },
+    { value: 'impersonation', label: t('Impersonation') },
+    { value: 'other', label: t('Other') },
 ] as const
 
 // Permission bit masks (must stay in sync with backend Permissions flags).
@@ -91,30 +92,30 @@ export { LAST_CHANNELS_STORAGE_KEY }
 
 export function validateChannelNameInput(raw: string): string | null {
     const value = raw.trim()
-    if (!value) return 'Channel name is required.'
+    if (!value) return t('Channel name is required.')
     if (Array.from(value).length > CHANNEL_NAME_MAX) {
-        return `Channel name must be ${CHANNEL_NAME_MAX} characters or fewer.`
+        return t('Channel name must be {{max}} characters or fewer.', { max: CHANNEL_NAME_MAX })
     }
     if (!/^[\p{L}\p{N}_ #-]+$/u.test(value)) {
-        return "Channel name can only include letters, numbers, spaces, '#', '-' and '_'."
+        return t("Channel name can only include letters, numbers, spaces, '#', '-' and '_'.")
     }
     if (value.includes('  ')) {
-        return 'Channel name cannot contain consecutive spaces.'
+        return t('Channel name cannot contain consecutive spaces.')
     }
     return null
 }
 
 export function validateCategoryNameInput(raw: string): string | null {
     const value = raw.trim()
-    if (!value) return 'Category name is required.'
+    if (!value) return t('Category name is required.')
     if (Array.from(value).length > CATEGORY_NAME_MAX) {
-        return `Category name must be ${CATEGORY_NAME_MAX} characters or fewer.`
+        return t('Category name must be {{max}} characters or fewer.', { max: CATEGORY_NAME_MAX })
     }
     if (!/^[\p{L}\p{N}_ #-]+$/u.test(value)) {
-        return "Category name can only include letters, numbers, spaces, '#', '-' and '_'."
+        return t("Category name can only include letters, numbers, spaces, '#', '-' and '_'.")
     }
     if (value.includes('  ')) {
-        return 'Category name cannot contain consecutive spaces.'
+        return t('Category name cannot contain consecutive spaces.')
     }
     return null
 }
@@ -123,7 +124,7 @@ export function validateChannelDescriptionInput(raw: string): string | null {
     const value = raw.trim()
     if (!value) return null
     if (Array.from(value).length > CHANNEL_DESCRIPTION_MAX) {
-        return `Channel description must be ${CHANNEL_DESCRIPTION_MAX} characters or fewer.`
+        return t('Channel description must be {{max}} characters or fewer.', { max: CHANNEL_DESCRIPTION_MAX })
     }
     return null
 }
@@ -223,11 +224,11 @@ export function messageMentionsUser(content: string | undefined, username: strin
 export function removalNoticeFor(reason: string | undefined, serverName: string): { title: string; message: string } | null {
     switch (reason) {
         case 'kicked':
-            return { title: 'Removed from server', message: `You were removed from ${serverName}.` }
+            return { title: t('Removed from server'), message: t('You were removed from {{serverName}}.', { serverName }) }
         case 'banned':
-            return { title: 'Banned from server', message: `You were banned from ${serverName}.` }
+            return { title: t('Banned from server'), message: t('You were banned from {{serverName}}.', { serverName }) }
         case 'deleted':
-            return { title: 'Server deleted', message: `${serverName} was deleted.` }
+            return { title: t('Server deleted'), message: t('{{serverName}} was deleted.', { serverName }) }
         default:
             return null
     }

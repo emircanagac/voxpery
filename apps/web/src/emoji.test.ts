@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { getAllEmojiOptions } from './emoji'
+import { dedupeEmojiOptions, EMOJI_REACTION_OPTIONS } from './emoji'
 
-describe('emoji catalog layout contract', () => {
-  it('keeps the complete catalog aligned to the ten-column desktop grid', () => {
-    const emoji = getAllEmojiOptions()
-    expect(emoji.length).toBeGreaterThan(0)
-    expect(emoji.length % 10).toBe(0)
-    expect(new Set(emoji.map((entry) => entry.emoji)).size).toBe(emoji.length)
+describe('quick reactions', () => {
+  it('lists each emoji once, shown before the full list has loaded', () => {
+    expect(EMOJI_REACTION_OPTIONS.length).toBeGreaterThan(0)
+    expect(dedupeEmojiOptions(EMOJI_REACTION_OPTIONS)).toHaveLength(EMOJI_REACTION_OPTIONS.length)
   })
 })

@@ -8,9 +8,11 @@ import { isTauri } from './secureStorage'
 import { registerPwaServiceWorker } from './pwa'
 import { installGlobalObservabilityHandlers } from './observability'
 import { initializeTheme } from './theme'
+import { initializeMessageTextSize } from './messageTextSize'
 import { preloadPublicPage } from './pages/publicPageModules'
 
 initializeTheme()
+initializeMessageTextSize()
 registerPwaServiceWorker()
 installGlobalObservabilityHandlers()
 

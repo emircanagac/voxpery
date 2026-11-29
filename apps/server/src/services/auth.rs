@@ -169,12 +169,9 @@ pub fn generate_token(
         jti: Some(Uuid::new_v4().simple().to_string()),
     };
 
-    encode(
-        &Header::default(),
-        &claims,
-        &EncodingKey::from_secret(secret.as_bytes()),
-    )
-    .map_err(|e| AppError::Internal(format!("Failed to generate token: {}", e)))
+    EncodingKey::from_secret(secret.as_bytes())
+        .and_then(|key| encode(&Header::default(), &claims, &key))
+        .map_err(|e| AppError::Internal(format!("Failed to generate token: {}", e)))
 }
 
 /// Generate a random invite code for servers.
@@ -222,11 +219,13 @@ mod tests {
         let token =
             generate_token(user_id, username, 0, &secret, expiration_secs).expect("token gen");
         assert!(!token.is_empty());
-        let mut validation = Validation::default();
-        validation.validate_exp = true;
+        let validation = Validation {
+            validate_exp: true,
+            ..Validation::default()
+        };
         let decoded = decode::<Claims>(
             &token,
-            &DecodingKey::from_secret(secret.as_bytes()),
+            &DecodingKey::from_secret(secret.as_bytes()).expect("test secret is not empty"),
             &validation,
         )
         .expect("decode should succeed");

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useCallback, useState } from 'react'
 import { useToastStore } from '../stores/toast'
 import { downloadAndInstallUpdate, updateProgressLabel, type UpdateProgress } from '../updater'
@@ -16,15 +17,15 @@ export function useDesktopUpdateInstall() {
       if (!ok) {
         pushToast({
           level: 'error',
-          title: 'Update failed',
-          message: 'Could not download or install the desktop update. Try again later.',
+          title: t('Update failed'),
+          message: t('Could not download or install the desktop update. Try again later.'),
         })
         return
       }
       pushToast({
         level: 'info',
-        title: 'Installing update',
-        message: 'Voxpery will restart after the update is applied.',
+        title: t('Installing update'),
+        message: t('Voxpery will restart after the update is applied.'),
       })
     } finally {
       setInstalling(false)

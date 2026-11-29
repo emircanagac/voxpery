@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { Maximize2, EyeOff } from 'lucide-react'
 import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
@@ -157,12 +158,12 @@ export default function FloatingScreenShare({ visible, owner, layoutKey, onRetur
 
   if (!visible) return null
   return (
-    <aside ref={playerRef} className="screen-share-mini-player" data-preview-width={width} aria-label={`Watching ${owner}'s screen share`}>
+    <aside ref={playerRef} className="screen-share-mini-player" data-preview-width={width} aria-label={t('Watching {{owner}}\'s screen share', { owner })}>
       <button
           type="button"
           className="screen-share-mini-player-open"
-          title={`Return to ${owner}'s stream`}
-          aria-label={`Return to ${owner}'s stream`}
+          title={t('Return to {{owner}}\'s stream', { owner })}
+          aria-label={t('Return to {{owner}}\'s stream', { owner })}
           draggable={false}
           onDragStart={event => event.preventDefault()}
           onClick={event => {
@@ -193,15 +194,15 @@ export default function FloatingScreenShare({ visible, owner, layoutKey, onRetur
         <span className="screen-share-mini-player-label">{owner}</span>
       </button>
       <div className="screen-share-mini-player-toolbar">
-        <button type="button" className="screen-share-mini-player-stop" title="Stop watching" aria-label={`Stop watching ${owner}'s screen share`} onClick={onStop}><EyeOff size={15} aria-hidden="true" /></button>
+        <button type="button" className="screen-share-mini-player-stop" title={t('Stop watching')} aria-label={t('Stop watching {{owner}}\'s screen share', { owner })} onClick={onStop}><EyeOff size={15} aria-hidden="true" /></button>
       </div>
       {(['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).map(corner => (
         <button
           key={corner}
           type="button"
           className={`screen-share-mini-player-resize screen-share-mini-player-resize--${corner}`}
-          aria-label={`Resize stream preview from ${corner.replace('-', ' ')}`}
-          title="Resize stream preview"
+          aria-label={t('Resize stream preview from {{replace}}', { replace: corner.replace('-', ' ') })}
+          title={t('Resize stream preview')}
           onPointerDown={event => startDrag(event, corner)}
           onPointerMove={moveDrag}
           onPointerUp={finishDrag}

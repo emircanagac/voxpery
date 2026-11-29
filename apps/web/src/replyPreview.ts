@@ -42,3 +42,12 @@ export function createReplyContentSnippet(content: string, maxLength = 80): stri
   const normalized = cleanReplyQuotePreview(text)
   return normalized.length > maxLength ? `${normalized.slice(0, maxLength)}...` : normalized
 }
+
+/**
+ * One line of a message as a reader sees it, for lists that quote messages (search results,
+ * pinned messages, reports): the reply body without its quote, and no markdown markers or code
+ * fences.
+ */
+export function messagePreviewText(content: string, maxLength = 280): string {
+  return createReplyContentSnippet(content, maxLength)
+}

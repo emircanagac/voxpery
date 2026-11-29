@@ -43,6 +43,7 @@ The app should feel calm and dependable during normal use:
 
 ## Recently Completed
 
+- 0.8.0: a Turkish interface, shareable addresses for channels and messages, keyboard shortcuts, a message menu with Mark unread, a message text size setting, a member list grouped by role, and steadier voice tiles.
 - 0.7.0: listening in voice without a microphone, phone calls that go on in the background, a typing indicator, invite previews for visitors, timeouts that cover voice, account disabling for operators, arm64 server images, system notifications on Windows, and steadier chat switching.
 - 0.6.0 and 0.6.1: notifications while Voxpery is closed, unread badges kept by the server across devices, one-command setup with HTTPS, invite link reset, registration modes for self-hosters, and short network drops that keep the call.
 - Community safety: reports, bans, timeouts, AutoMod (blocked keywords, invite and link filters, mention spam, exempt roles and channels), raid protection for join, message and invite bursts, and a filterable audit log.

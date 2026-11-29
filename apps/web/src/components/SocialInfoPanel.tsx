@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { MouseEvent, ReactNode } from 'react'
 import { ArrowUpRight, ChevronRight, Compass, Heart, Info, Star } from 'lucide-react'
 import { openExternalUrl } from '../openExternalUrl'
@@ -17,7 +18,7 @@ function ProjectLink({ href, label, icon, className = '' }: {
   const openLink = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
     void openExternalUrl(href).catch(() => {
-      pushToast({ level: 'error', title: `Could not open ${label}`, message: 'Please try again.' })
+      pushToast({ level: 'error', title: t('Could not open {{label}}', { label }), message: t('Please try again.') })
     })
   }
 
@@ -36,17 +37,17 @@ export default function SocialInfoPanel({ onOpenCommunity }: { onOpenCommunity: 
     : new URL(ROUTES.about, window.location.origin).href
 
   return (
-    <aside className="home-side home-side--resources" aria-label="Voxpery information">
+    <aside className="home-side home-side--resources" aria-label={t('Voxpery information')}>
       <SocialActivityPanel />
-      <nav className="social-resource-nav" aria-label="Voxpery resources">
+      <nav className="social-resource-nav" aria-label={t('Voxpery resources')}>
         <button type="button" className="social-resource-link" onClick={onOpenCommunity}>
           <Compass size={18} aria-hidden="true" />
-          <span>Community</span>
+          <span>{t('Community')}</span>
           <ChevronRight size={16} className="social-resource-link-trailing" aria-hidden="true" />
         </button>
-        <ProjectLink href="https://github.com/emircanagac/voxpery" label="Star on GitHub"
+        <ProjectLink href="https://github.com/emircanagac/voxpery" label={t('Star on GitHub')}
           icon={<Star size={18} aria-hidden="true" />} className="social-resource-link--star" />
-        <ProjectLink href={aboutUrl} label="About Voxpery" icon={<Info size={18} aria-hidden="true" />} />
+        <ProjectLink href={aboutUrl} label={t('About Voxpery')} icon={<Info size={18} aria-hidden="true" />} />
       </nav>
     </aside>
   )
@@ -54,7 +55,7 @@ export default function SocialInfoPanel({ onOpenCommunity }: { onOpenCommunity: 
 
 export function ProjectSupportLink() {
   return (
-    <ProjectLink href="https://github.com/sponsors/emircanagac" label="Support Voxpery"
+    <ProjectLink href="https://github.com/sponsors/emircanagac" label={t('Support Voxpery')}
       icon={<Heart size={18} aria-hidden="true" />} className="project-support-link" />
   )
 }

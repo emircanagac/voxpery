@@ -26,13 +26,29 @@ For releases that touch voice, WebRTC, LiveKit, service workers, build output, o
 
 ## Release Candidate Info
 
-### v0.7.0 preparation (not release sign-off)
+### v0.8.0 preparation (not release sign-off)
 
-Version metadata is prepared for `0.7.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
+Version metadata is prepared for `0.8.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
 
-Record real desktop smoke results, two-user voice/screen-share and moderation/reconnect checks, real-device mobile background-audio results, required CI/security/build results, and any platform limitations before publishing. Confirm that the glib 0.18 advisory (#242) still stays out of every shipped build (see `docs/DESKTOP_RELEASE_HARDENING.md`, Upstream issues tracked).
+Record real desktop smoke results, two-user voice/screen-share and moderation/reconnect checks, real-device mobile results, required CI/security/build results, and any platform limitations before publishing. Confirm that the glib 0.18 advisory (#242) still stays out of every shipped build (see `docs/DESKTOP_RELEASE_HARDENING.md`, Upstream issues tracked).
 
-For the final tag build, verify Docker images `voxpery/voxpery-server:v0.7.0` and `voxpery/voxpery-web:v0.7.0`, the embedded web badge/build tag, desktop version `0.7.0`, the `Voxpery_0.7.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version and .deb SHA-256) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+For the final tag build, verify Docker images `voxpery/voxpery-server:v0.8.0` and `voxpery/voxpery-web:v0.8.0`, the embedded web badge/build tag, desktop version `0.8.0`, the `Voxpery_0.8.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version and .deb SHA-256) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+
+### v0.8.0 checks
+
+This release has no database migration. Take a fresh database backup before the deploy anyway, and copy every new setting from `.env.example` into the production `.env`.
+
+- [ ] voxpery.com `/version.json` reports `v0.8.0` after the deploy, the header badge shows `v0.8.0`, and the server starts without migration errors.
+- [ ] `docker buildx imagetools inspect voxpery/voxpery-server:v0.8.0` and the same for `voxpery/voxpery-web:v0.8.0` list `linux/amd64` and `linux/arm64`; the `docker_arm64_smoke` job of the tag run passed.
+- [ ] Windows desktop: sharing a game window that is then minimized keeps the tile in its last shape (16:9 before the first picture) instead of a small black square, the sharer and the viewers see "The shared window is minimized or not visible", and the share dialog suggests Entire Screen for games.
+- [ ] Settings > Appearance > Language on the web and the Windows desktop app: Türkçe reloads the app in Turkish (sign-in and registration, chat, voice, settings, server settings, friends and DMs), dates and times are Turkish, a server error such as a wrong password shows in Turkish, and English switches it back. A fresh browser profile with Turkish as its language, and the desktop app on a Windows with Turkish display language, start in Turkish until a language is chosen.
+- [ ] Two users in voice on desktop and phone: tiles keep their size with one to six participants, the server-mute and deafen status lines show under the names, and focus view keeps the "Watch stream" button of an unwatched stream inside its strip tile.
+- [ ] Settings > Appearance > Message text size: Small, Default and Large change only the messages, on desktop and phone, and the choice survives a reload.
+- [ ] A copied message link opens in a new tab with the message highlighted; Back and Forward move between channels; an address of a server you are not in says so and opens your last channel.
+- [ ] The message menu: Copy text, Copy message link, Pin, Mark unread (the channel turns unread from that message for this account on every device), Report and Delete.
+- [ ] Keyboard shortcuts in the desktop app: Alt+Up/Down, Alt+Shift+Up/Down, Shift+Esc and Ctrl+/ (Shift+Esc opens the Chrome task manager in Chrome, so check it in the desktop app and Firefox).
+- [ ] The member list groups online members by role in role order; members without a role stay under "ONLINE" and everyone offline under "OFFLINE".
+- [ ] The emoji picker finds emoji by Turkish words (for example "kalp", "gülmek") and shows every category tab without a scrollbar.
 
 ### v0.7.0 checks
 

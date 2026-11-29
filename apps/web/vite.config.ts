@@ -121,6 +121,8 @@ export default defineConfig(({ mode }) => {
               if (id.includes('rnnoise-wasm')) return undefined
               // Icons go with the chunks that use them, so the first screen loads only its own.
               if (id.includes('lucide-react')) return undefined
+              // The emoji list loads when a picker first opens, as its own chunk.
+              if (id.includes('emojibase-data')) return 'emoji-data'
               if (id.includes('@tauri-apps')) return 'tauri'
               // Precise matching for core React libraries to avoid circular dependencies
               if (

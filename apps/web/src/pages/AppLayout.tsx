@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState, useRef, useCallback, useMemo, type FormEvent, type RefObject, type SetStateAction } from 'react'
 import { markStartup } from '../startupTiming'
 import { createPortal } from 'react-dom'
@@ -40,6 +41,8 @@ import {
 } from '../messageDrafts'
 import { isAppBackgrounded } from '../pushNotifications'
 import { loadNotificationState, scheduleChannelRead, startMuteSync } from '../notificationSync'
+import { adjacentId, sidebarTextChannelIds } from '../channelNavigation'
+import { isEditableShortcutTarget } from '../globalMuteShortcut'
 import { getMemberPanelOpen, setMemberPanelOpen } from '../memberPanelPreference'
 import { createReplyContentSnippet } from '../replyPreview'
 import { countMessageCharacters, MESSAGE_MAX_CHARACTERS } from '../messageLength'
@@ -50,6 +53,9 @@ import { handleAppLayoutEvent } from './appLayoutEvents'
 import type { UiMessage, ServerSettingsLocalTab, ServerSettingsOpenTab } from './appLayoutModel'
 import { isSafetySettingsTab, normalizeServerSettingsTab, MESSAGE_PAGE_SIZE, REPORT_REASONS, PERM_VIEW_SERVER, PERM_MANAGE_SERVER, PERM_MANAGE_ROLES, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_VIEW_AUDIT_LOG, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_CONNECT_VOICE, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
 import ServerSettingsModal from './ServerSettingsModal'
+import { notificationApi } from '../api/notifications'
+import { useConversationUrl } from './useConversationUrl'
+import { serverSettingsUpdate } from './serverSettingsDraft'
 import ServerCreationDialogs from './ServerCreationDialogs'
 import ServerConfirmDialogs from './ServerConfirmDialogs'
 
@@ -258,6 +264,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
     const [editingRuleText, setEditingRuleText] = useState('')
     const [activeOnboardingGuide, setActiveOnboardingGuide] = useState<ServerOnboardingGuide | null>(null)
+    const onboardingGuideCacheRef = useRef<Record<string, ServerOnboardingGuide>>({})
     const [welcomeGuideDismissed, setWelcomeGuideDismissed] = useState(false)
     const [settingsOnboardingGuide, setSettingsOnboardingGuide] = useState<ServerOnboardingGuide | null>(null)
     const [onboardingLoading, setOnboardingLoading] = useState(false)
@@ -590,10 +597,13 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
         const serverId = activeServerId
         let cancelled = false
-        setActiveOnboardingGuide(null)
+        // A server seen before shows its guide from the first frame; the card appearing a moment
+        // later would push the conversation down. The fresh copy replaces it when it arrives.
+        setActiveOnboardingGuide(onboardingGuideCacheRef.current[serverId] ?? null)
         setWelcomeGuideDismissed(isWelcomeGuideDismissed(serverId))
         serverApi.getOnboardingGuide(serverId, token)
             .then((guide) => {
+                onboardingGuideCacheRef.current[serverId] = guide
                 if (!cancelled && activeServerIdRef.current === serverId) {
                     setActiveOnboardingGuide(guide)
                 }
@@ -801,7 +811,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             await messageApi.pinMessage(activeChannelId, messageId, token)
             refreshChannelPins()
         } catch (e) {
-            pushToast({ level: 'error', title: 'Pin failed', message: e instanceof Error ? e.message : 'Failed to pin' })
+            pushToast({ level: 'error', title: t('Pin failed'), message: e instanceof Error ? e.message : t('Failed to pin') })
         }
     }, [activeChannelId, token, isLoggedIn, refreshChannelPins, pushToast])
 
@@ -811,7 +821,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             await messageApi.unpinMessage(activeChannelId, messageId, token)
             refreshChannelPins()
         } catch (e) {
-            pushToast({ level: 'error', title: 'Unpin failed', message: e instanceof Error ? e.message : 'Failed to unpin' })
+            pushToast({ level: 'error', title: t('Unpin failed'), message: e instanceof Error ? e.message : t('Failed to unpin') })
         }
     }, [activeChannelId, token, isLoggedIn, refreshChannelPins, pushToast])
 
@@ -866,10 +876,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return
             pushToast({
                 level: 'error',
-                title: 'Message unavailable',
-                message: error instanceof Error && error.message.includes('Message not found')
-                    ? `This ${source === 'pin' ? 'pinned ' : ''}message is no longer available.`
-                    : `Could not load this ${source === 'pin' ? 'pinned ' : ''}message. Try again.`,
+                title: t('Message unavailable'),
+                message: error instanceof Error && error.message.includes(t('Message not found'))
+                    ? source === 'pin' ? t('This pinned message is no longer available.') : t('This message is no longer available.')
+                    : source === 'pin' ? t('Could not load this pinned message. Try again.') : t('Could not load this message. Try again.'),
             })
             if (source === 'pin') refreshChannelPins()
         } finally {
@@ -895,7 +905,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setPinnedJumpTargetId(merged.at(-1)?.id ?? null)
         } catch {
             if (requestId === channelMessagesRequestRef.current && activeChannelIdRef.current === channelId) {
-                pushToast({ level: 'error', title: 'Could not load latest messages', message: 'Try again.' })
+                pushToast({ level: 'error', title: t('Could not load latest messages'), message: t('Try again.') })
             }
         } finally {
             setReturningToLatest(false)
@@ -903,6 +913,102 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [activeChannelId, isLoggedIn, pushToast, returningToLatest, token])
 
     const handlePinnedJumpVisible = useCallback(() => setPinnedJumpTargetId(null), [])
+
+    // Keyboard: Alt+Up/Down for the previous/next text channel of the server (voice channels are
+    // skipped, nothing is joined), Alt+Shift+Up/Down for the previous/next unread channel in any
+    // server, Shift+Esc marks the open channel read. Nothing runs while a dialog is open, and on
+    // macOS Option+arrows keep moving the caret in a text field.
+    const [unreadDividerResetKey, setUnreadDividerResetKey] = useState(0)
+    const channelCategoriesByServerIdRef = useRef(channelCategoriesByServerId)
+    useEffect(() => { channelCategoriesByServerIdRef.current = channelCategoriesByServerId }, [channelCategoriesByServerId])
+    useEffect(() => {
+        if (!isViewActive) return
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.defaultPrevented || event.ctrlKey || event.metaKey) return
+            if (document.querySelector('[aria-modal="true"]')) return
+            const store = useAppStore.getState()
+            const serverId = store.activeServerId
+            const channelId = store.activeChannelId
+            if (!serverId) return
+            if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+                if (isEditableShortcutTarget(event.target) && /Mac|iPhone|iPad/.test(navigator.platform)) return
+                const step = event.key === 'ArrowDown' ? 1 : -1
+                event.preventDefault()
+                if (!event.shiftKey) {
+                    const ids = sidebarTextChannelIds(
+                        store.channels.filter((channel) => channel.server_id === serverId),
+                        channelCategoriesByServerIdRef.current[serverId] ?? [],
+                    )
+                    const next = adjacentId(ids, channelId, step)
+                    if (next) setActiveChannel(next)
+                    return
+                }
+                const serverOf = new Map<string, string>()
+                const ids = store.servers.flatMap((server) => {
+                    const channels = server.id === serverId
+                        ? store.channels.filter((channel) => channel.server_id === serverId)
+                        : store.channelsByServerId[server.id] ?? []
+                    const ordered = sidebarTextChannelIds(channels, channelCategoriesByServerIdRef.current[server.id] ?? [])
+                    for (const id of ordered) serverOf.set(id, server.id)
+                    return ordered
+                })
+                const muted = new Set(store.mutedChannelIds)
+                const mutedServers = new Set(store.mutedServerIds)
+                const isUnread = (id: string) => {
+                    const owner = serverOf.get(id)
+                    if (!owner || muted.has(id) || mutedServers.has(owner)) return false
+                    return (store.serverUnreadByChannel[id] ?? 0) > 0 || (store.serverMentionsByChannel[id] ?? 0) > 0
+                }
+                const next = adjacentId(ids, channelId, step, isUnread)
+                const nextServer = next ? serverOf.get(next) : undefined
+                if (!next || !nextServer) return
+                if (nextServer !== serverId) {
+                    setStoredChannelId(nextServer, next)
+                    setActiveServer(nextServer)
+                }
+                setActiveChannel(next)
+                return
+            }
+            if (event.key === 'Escape' && event.shiftKey && !event.altKey && channelId) {
+                event.preventDefault()
+                clearServerUnread(channelId)
+                clearServerMention(channelId)
+                setChannelUnreadDividerCount(0)
+                setUnreadDividerResetKey((key) => key + 1)
+                scheduleChannelRead(channelId, tokenRef.current ?? null)
+            }
+        }
+        window.addEventListener('keydown', onKeyDown)
+        return () => window.removeEventListener('keydown', onKeyDown)
+    }, [clearServerMention, clearServerUnread, isViewActive, setActiveChannel, setActiveServer])
+
+    // "Mark unread": the server moves the read mark back; the badge shows what is unread again and
+    // the conversation draws its divider at the chosen message (ChatArea) instead of the old one.
+    const handleMarkUnread = useCallback(async (messageId: string) => {
+        if (!activeChannelId) return
+        const channelId = activeChannelId
+        const result = await notificationApi.markChannelUnread(channelId, messageId, tokenRef.current ?? null)
+        useAppStore.setState((state) => ({
+            serverUnreadByChannel: { ...state.serverUnreadByChannel, [channelId]: result.unread_count },
+        }))
+        setChannelUnreadDividerCount(0)
+    }, [activeChannelId])
+
+    // A message opened from elsewhere (a report card) once its channel is the open one.
+    const [pendingMessageJump, setPendingMessageJump] = useState<{ channelId: string; messageId: string } | null>(null)
+    useConversationUrl({
+        active: !!isViewActive,
+        activeServerId,
+        activeChannelId,
+        setActiveServer,
+        setActiveChannel,
+        openMessage: setPendingMessageJump,
+    })
+    useEffect(() => {
+        if (!pendingMessageJump || activeChannelId !== pendingMessageJump.channelId || !olderMessagesReady) return
+        setPendingMessageJump(null)
+        void handleJumpToPinnedMessage(pendingMessageJump.messageId, 'search')
+    }, [activeChannelId, handleJumpToPinnedMessage, olderMessagesReady, pendingMessageJump])
 
     useEffect(() => {
         if (!activeChannelId || !isViewActive) {
@@ -1006,8 +1112,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (hasPendingDraftAttachments(draftAttachments)) {
             pushToast({
                 level: 'error',
-                title: 'Attachment still pending',
-                message: 'Finish uploading attachments or retry failed ones before sending.',
+                title: t('Attachment still pending'),
+                message: t('Finish uploading attachments or retry failed ones before sending.'),
             })
             return
         }
@@ -1020,7 +1126,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             ? `> @${replyingTo.username}: ${replyingTo.contentSnippet}\n\n${bodyText}`
             : bodyText
         if (countMessageCharacters(content) > MESSAGE_MAX_CHARACTERS) {
-            pushToast({ level: 'error', title: 'Message too long', message: 'Messages can contain up to 4000 characters, including the reply quote.' })
+            pushToast({ level: 'error', title: t('Message too long'), message: t('Messages can contain up to 4000 characters, including the reply quote.') })
             return
         }
         const sendFingerprint = `${channelId}\n${content}\n${JSON.stringify(attachments)}`
@@ -1038,7 +1144,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             edited_at: null,
             author: {
                 user_id: user?.id ?? 'local',
-                username: user?.username ?? 'You',
+                username: user?.username ?? t('You'),
                 avatar_url: user?.avatar_url,
                 role_color: currentServerMember?.role_color ?? null,
             },
@@ -1075,7 +1181,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const applyFailedMessage = (current: UiMessage[]) =>
                 current.map((m) =>
                     m.clientId === clientId
-                        ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : 'Send failed', clientDraft: isForcedContent ? undefined : inputValue }
+                        ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : t('Send failed'), clientDraft: isForcedContent ? undefined : inputValue }
                         : m
                 ) as UiMessage[]
             if (activeChannelIdRef.current === channelId) {
@@ -1134,7 +1240,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const applyFailedRetry = (current: UiMessage[]) =>
                 current.map((m) =>
                     m.clientId === clientId
-                        ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : 'Retry failed' }
+                        ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : t('Retry failed') }
                         : m
                 ) as UiMessage[]
             if (activeChannelIdRef.current === channelId) {
@@ -1167,8 +1273,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         } catch (err) {
             pushToast({
                 level: 'error',
-                title: 'Reaction failed',
-                message: err instanceof Error ? err.message : 'Could not update reaction.',
+                title: t('Reaction failed'),
+                message: err instanceof Error ? err.message : t('Could not update reaction.'),
             })
         }
     }
@@ -1196,15 +1302,15 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         } catch (err) {
             pushToast({
                 level: 'error',
-                title: 'Delete failed',
-                message: err instanceof Error ? err.message : 'Could not delete message',
+                title: t('Delete failed'),
+                message: err instanceof Error ? err.message : t('Could not delete message'),
             })
             setDeleteMessageConfirmId(null)
         }
     }
 
     const handleReplyToMessage = useCallback((msg: { id: string; author?: { username?: string }; content: string }) => {
-        const username = msg.author?.username ?? 'User'
+        const username = msg.author?.username ?? t('User')
         const snippet = createReplyContentSnippet(msg.content)
         setReplyingTo({ id: msg.id, username, contentSnippet: snippet })
     }, [])
@@ -1215,7 +1321,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (!body && !editingReplyQuotePart) return
         const contentToSend = editingReplyQuotePart ? `${editingReplyQuotePart}\n\n${body}` : body
         if (countMessageCharacters(contentToSend) > MESSAGE_MAX_CHARACTERS) {
-            pushToast({ level: 'error', title: 'Edit too long', message: 'Messages can contain up to 4000 characters, including the reply quote.' })
+            pushToast({ level: 'error', title: t('Edit too long'), message: t('Messages can contain up to 4000 characters, including the reply quote.') })
             return
         }
         try {
@@ -1228,8 +1334,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         } catch (err) {
             pushToast({
                 level: 'error',
-                title: 'Edit failed',
-                message: err instanceof Error ? err.message : 'Could not edit message',
+                title: t('Edit failed'),
+                message: err instanceof Error ? err.message : t('Could not edit message'),
             })
         }
     }, [editingMessageId, editingContent, editingReplyQuotePart, token, activeChannelId, pushToast, isLoggedIn])
@@ -1247,8 +1353,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (remainingSlots === 0) {
             pushToast({
                 level: 'error',
-                title: 'Upload blocked',
-                message: 'Maximum 4 attachments per message.',
+                title: t('Upload blocked'),
+                message: t('Maximum 4 attachments per message.'),
             })
             return
         }
@@ -1256,8 +1362,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (incoming.length > remainingSlots) {
             pushToast({
                 level: 'error',
-                title: 'Upload blocked',
-                message: 'Maximum 4 attachments per message.',
+                title: t('Upload blocked'),
+                message: t('Maximum 4 attachments per message.'),
             })
         }
         const allowed: File[] = []
@@ -1273,8 +1379,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const maxMb = getMaxChatAttachmentMb()
             pushToast({
                 level: 'error',
-                title: 'Upload blocked',
-                message: `Maximum ${maxMb} MB per file. Too large: ${oversized.join(', ')}`,
+                title: t('Upload blocked'),
+                message: t('Maximum {{maxMb}} MB per file. Too large: {{join}}', { maxMb, join: oversized.join(', ') }),
             })
         }
         if (allowed.length === 0) return
@@ -1287,11 +1393,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const uploaded = await attachmentApi.uploadFiles(allowed, token)
             setDraftAttachments((prev) => applyUploadedDraftAttachments(prev, pendingIds, uploaded))
         } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : 'Could not upload attachment(s).'
-            setDraftAttachments((prev) => markDraftAttachmentsFailed(prev, pendingIds, 'Upload failed'))
+            const errorMessage = err instanceof Error ? err.message : t('Could not upload attachment(s).')
+            setDraftAttachments((prev) => markDraftAttachmentsFailed(prev, pendingIds, t('Upload failed')))
             pushToast({
                 level: 'error',
-                title: 'Upload failed',
+                title: t('Upload failed'),
                 message: errorMessage,
             })
         }
@@ -1321,7 +1427,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             createServerRequestIdRef.current = null
             setShowCreateServer(false)
         } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Failed to create server.'
+            const message = err instanceof Error ? err.message : t('Failed to create server.')
             setCreateServerError(message)
         } finally {
             createServerInFlightRef.current = false
@@ -1342,7 +1448,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setInviteCode('')
             setShowJoinServer(false)
         } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Failed to join server.'
+            const message = err instanceof Error ? err.message : t('Failed to join server.')
             setJoinServerError(message)
         }
     }
@@ -1465,7 +1571,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const timer = window.setTimeout(() => setTimeoutClock(Date.now()), Math.min(Math.max(ownTimeoutEnd - Date.now(), 0) + 500, 2_147_000_000))
         return () => window.clearTimeout(timer)
     }, [ownTimeoutEnd])
-    const composerBlockedMessage = ownTimeoutUntil ? `You are timed out until ${formatTimeoutUntil(ownTimeoutUntil)}.` : null
+    const composerBlockedMessage = ownTimeoutUntil ? t('You are timed out until {{time}}.', { time: formatTimeoutUntil(ownTimeoutUntil) }) : null
     const canSendMessages = (activeChannelPerms & PERM_SEND_MESSAGES) === PERM_SEND_MESSAGES && !ownTimeoutUntil
     const canManageMessages = (activeChannelPerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES
     const canManagePins = (activeChannelPerms & PERM_MANAGE_PINS) === PERM_MANAGE_PINS
@@ -1480,6 +1586,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const canBanMembers = (activePerms & PERM_BAN_MEMBERS) === PERM_BAN_MEMBERS
     const canManageBans = canBanMembers
     const canViewAuditLog = (activePerms & PERM_VIEW_AUDIT_LOG) === PERM_VIEW_AUDIT_LOG
+    // Timeouts and deleting others' messages both need Manage Messages (the server checks it).
+    const canManageMessagesInServer = hasManageServer || (activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES
     const settingsServer = servers.find((s) => s.id === serverSettingsServerId) ?? activeServer
     const settingsServerId = settingsServer?.id ?? null
     const settingsServerInviteLink = settingsServer ? `${inviteBaseUrl}/invite/${settingsServer.invite_code}` : ''
@@ -1494,29 +1602,17 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         return tabs
     }, [canManageAutoMod, canManageBans, canViewReports, isOwner])
     const canViewSafety = availableSafetyTabs.length > 0
-    const trimmedServerSettingsName = serverSettingsName.trim()
-    const hasNameChanges = !!(
-        isOwner &&
-        settingsServer &&
-        trimmedServerSettingsName.length > 0 &&
-        trimmedServerSettingsName !== settingsServer.name
-    )
     const effectiveServerIcon = serverSettingsIconDraft !== undefined
         ? serverSettingsIconDraft
         : (settingsServer?.icon_url ?? null)
     const effectiveServerIconSrc = resolveServerIconUrl(effectiveServerIcon)
-    const hasIconChanges = !!(
-        isOwner &&
-        settingsServer &&
-        serverSettingsIconDraft !== undefined &&
-        serverSettingsIconDraft !== (settingsServer.icon_url ?? null)
-    )
-    const hasDescriptionChanges = !!(
-        isOwner &&
-        settingsServer &&
-        serverSettingsDescription !== (settingsServer.description ?? '')
-    )
-    const canSaveServerSettings = hasNameChanges || hasIconChanges || hasDescriptionChanges
+    const serverSettingsChanges = isOwner && settingsServer
+        ? serverSettingsUpdate(
+            { name: serverSettingsName, description: serverSettingsDescription, icon: serverSettingsIconDraft },
+            settingsServer,
+        )
+        : {}
+    const canSaveServerSettings = Object.keys(serverSettingsChanges).length > 0
 
     useEffect(() => {
         setServerSettingsName(settingsServer?.name ?? '')
@@ -1532,8 +1628,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (!activeServerInviteLink || typeof navigator === 'undefined' || !navigator.clipboard) {
             pushToast({
                 level: 'error',
-                title: 'Copy failed',
-                message: 'Could not copy the invite link to your clipboard.',
+                title: t('Copy failed'),
+                message: t('Could not copy the invite link to your clipboard.'),
             })
             return
         }
@@ -1543,8 +1639,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }).catch(() => {
             pushToast({
                 level: 'error',
-                title: 'Copy failed',
-                message: 'Could not copy the invite link to your clipboard.',
+                title: t('Copy failed'),
+                message: t('Could not copy the invite link to your clipboard.'),
             })
         })
     }, [activeServerInviteLink, pushToast])
@@ -1564,7 +1660,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setReportTarget({
             kind: 'message',
             userId: target.author.user_id,
-            username: target.author.username ?? 'Unknown user',
+            username: target.author.username ?? t('Unknown user'),
             messageId: target.id,
             messageContent: target.content,
         })
@@ -1602,10 +1698,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             }
             pushToast({
                 level: 'info',
-                title: 'Report submitted',
+                title: t('Report submitted'),
                 message: reportTarget.kind === 'message'
-                    ? 'The message was reported to the server moderators.'
-                    : 'The user was reported to the server moderators.',
+                    ? t('The message was reported to the server moderators.')
+                    : t('The user was reported to the server moderators.'),
             })
             if (showServerSettings && serverSettingsTab === 'safety' && safetySettingsTab === 'reports' && settingsServerId === activeServerId) {
                 const refreshed = await serverApi.listReports(activeServerId, token)
@@ -1617,8 +1713,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         } catch (err) {
             pushToast({
                 level: 'error',
-                title: 'Report failed',
-                message: err instanceof Error ? err.message : 'Could not submit report.',
+                title: t('Report failed'),
+                message: err instanceof Error ? err.message : t('Could not submit report.'),
             })
         } finally {
             setReportSubmitting(false)
@@ -1654,7 +1750,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                     setRoleEditPermissions(0)
                 }
             } catch (err) {
-                const message = err instanceof Error ? err.message : 'Failed to load roles.'
+                const message = err instanceof Error ? err.message : t('Failed to load roles.')
                 setRolesError(message)
             } finally {
                 setRolesLoading(false)
@@ -1674,7 +1770,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 const rules = await serverApi.listRules(settingsServerId, token)
                 setServerRules(rules)
             } catch (err) {
-                const message = err instanceof Error ? err.message : 'Failed to load rules.'
+                const message = err instanceof Error ? err.message : t('Failed to load rules.')
                 setRulesError(message)
             } finally {
                 setRulesLoading(false)
@@ -1694,7 +1790,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 if (active) setSettingsOnboardingGuide(guide)
             })
             .catch((err) => {
-                if (active) setOnboardingError(err instanceof Error ? err.message : 'Failed to load welcome guide.')
+                if (active) setOnboardingError(err instanceof Error ? err.message : t('Failed to load welcome guide.'))
             })
             .finally(() => {
                 if (active) setOnboardingLoading(false)
@@ -1726,7 +1822,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             } catch (err) {
                 if (auditLogRequestSequence.current !== requestSequence) return
                 const message =
-                    err instanceof Error ? err.message : 'Failed to load audit log.'
+                    err instanceof Error ? err.message : t('Failed to load audit log.')
                 setAuditLogError(message)
             } finally {
                 if (auditLogRequestSequence.current === requestSequence) {
@@ -1758,7 +1854,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setAuditLogNextBefore(page.next_before)
         } catch (err) {
             if (auditLogRequestSequence.current !== requestSequence) return
-            setAuditLogError(err instanceof Error ? err.message : 'Failed to load older audit entries.')
+            setAuditLogError(err instanceof Error ? err.message : t('Failed to load older audit entries.'))
         } finally {
             if (auditLogRequestSequence.current === requestSequence) {
                 setAuditLogLoadingMore(false)
@@ -1786,7 +1882,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
             .catch((err) => {
                 if (!active) return
-                setReportEntriesError(err instanceof Error ? err.message : 'Failed to load moderation activity.')
+                setReportEntriesError(err instanceof Error ? err.message : t('Failed to load moderation activity.'))
             })
             .finally(() => {
                 if (!active) return
@@ -1809,7 +1905,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 const entries = await serverApi.listBans(settingsServerId, token)
                 setBanEntries(entries)
             } catch (err) {
-                const message = err instanceof Error ? err.message : 'Failed to load banned members.'
+                const message = err instanceof Error ? err.message : t('Failed to load banned members.')
                 setBanEntriesError(message)
             } finally {
                 setBanEntriesLoading(false)
@@ -1865,6 +1961,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setRoleEditPreAdminPermissions(null)
             return
         }
+        openRoleForEdit(role)
+    }
+
+    const openRoleForEdit = (role: ServerRole) => {
         setSelectedRoleId(role.id)
         setRoleEditName(role.name)
         setRoleEditPermissions(role.permissions)
@@ -1896,7 +1996,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const message =
                 err instanceof Error
                     ? err.message
-                    : 'Failed to reorder roles.'
+                    : t('Failed to reorder roles.')
             setRolesError(message)
         }
     }
@@ -1954,9 +2054,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             ? serverRoles.find((r) => r.id === selectedRoleId)
             : undefined
         setRolesError(null)
+        let created: ServerRole | null = null
         try {
             if (!existing) {
-                await serverApi.createRole(
+                created = await serverApi.createRole(
                     settingsServer.id,
                     roleEditName.trim(),
                     roleEditPermissions,
@@ -1979,13 +2080,19 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const message =
                 err instanceof Error
                     ? err.message
-                    : 'Failed to save role.'
+                    : t('Failed to save role.')
             setRolesError(message)
             return
         }
 
-        // Prevent duplicate submissions if the follow-up refresh fails.
+        // Prevent duplicate submissions if the follow-up refresh fails. A new role stays open in
+        // the editor, so its permissions can be set right away.
         handleCancelRoleEdit()
+        if (created) {
+            const role = created
+            setServerRoles((prev) => (prev.some((entry) => entry.id === role.id) ? prev : [...prev, role]))
+            openRoleForEdit(role)
+        }
 
         try {
             const roles = await serverApi.listRoles(
@@ -1997,12 +2104,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const message =
                 err instanceof Error
                     ? err.message
-                    : 'Role was saved, but the latest role list could not be loaded.'
+                    : t('Role was saved, but the latest role list could not be loaded.')
             setRolesError(message)
             pushToast({
                 level: 'error',
-                title: 'Role refresh failed',
-                message: 'The role change was saved, but the role list could not be refreshed yet.',
+                title: t('Role refresh failed'),
+                message: t('The role change was saved, but the role list could not be refreshed yet.'),
             })
         }
     }
@@ -2016,11 +2123,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             if (!uploaded) throw new Error('Could not upload attachment.')
             setDraftAttachments((prev) => applyUploadedDraftAttachments(prev, [localId], [uploaded]))
         } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : 'Could not upload attachment(s).'
-            setDraftAttachments((prev) => markDraftAttachmentsFailed(prev, [localId], 'Upload failed'))
+            const errorMessage = err instanceof Error ? err.message : t('Could not upload attachment(s).')
+            setDraftAttachments((prev) => markDraftAttachmentsFailed(prev, [localId], t('Upload failed')))
             pushToast({
                 level: 'error',
-                title: 'Upload failed',
+                title: t('Upload failed'),
                 message: errorMessage,
             })
         }
@@ -2064,18 +2171,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (!canSaveServerSettings) return
         setServerSettingsError(null)
         try {
-            const payload: { name?: string; icon_url?: string; description?: string; clear_icon?: boolean } = {}
-            if (hasNameChanges) payload.name = trimmedServerSettingsName
-            if (hasDescriptionChanges) payload.description = serverSettingsDescription.trim() || undefined
-            if (hasIconChanges) {
-                if (serverSettingsIconDraft == null) payload.clear_icon = true
-                else payload.icon_url = serverSettingsIconDraft
-            }
-            await serverApi.update(settingsServer.id, payload, token)
+            await serverApi.update(settingsServer.id, serverSettingsChanges, token)
             await refreshServerList()
             setServerSettingsIconDraft(undefined)
+            pushToast({ level: 'info', title: t('Server settings saved'), message: t('Changes to {{name}} are saved.', { name: settingsServer.name }) })
         } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Failed to update server settings.'
+            const message = err instanceof Error ? err.message : t('Failed to update server settings.')
             setServerSettingsError(message)
         }
     }
@@ -2093,11 +2194,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             }
             pushToast({
                 level: 'info',
-                title: 'Welcome guide saved',
-                message: guide.enabled ? 'New members will see the welcome guide.' : 'The welcome guide is disabled.',
+                title: t('Welcome guide saved'),
+                message: guide.enabled ? t('New members will see the welcome guide.') : t('The welcome guide is disabled.'),
             })
         } catch (err) {
-            setOnboardingError(err instanceof Error ? err.message : 'Failed to save welcome guide.')
+            setOnboardingError(err instanceof Error ? err.message : t('Failed to save welcome guide.'))
         } finally {
             setOnboardingSaving(false)
         }
@@ -2113,12 +2214,37 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 const refreshed = await serverApi.listReports(settingsServerId, token)
                 setReportEntries(refreshed)
             } catch (err) {
-                setReportEntriesError(err instanceof Error ? err.message : 'Failed to resolve report.')
+                setReportEntriesError(err instanceof Error ? err.message : t('Failed to resolve report.'))
             } finally {
                 setResolveReportInFlightId(null)
             }
         })()
     }, [settingsServerId, token])
+
+    const handleDeleteReportedMessage = useCallback(async (report: ServerReportEntry) => {
+        if (!report.message_id || !settingsServerId) return
+        try {
+            await messageApi.delete(report.message_id, token)
+            pushToast({ level: 'info', title: t('Message deleted'), message: t('The reported message from {{reported_username}} is deleted.', { reported_username: report.reported_username }) })
+            setReportEntries(await serverApi.listReports(settingsServerId, token))
+        } catch (err) {
+            setReportEntriesError(err instanceof Error ? err.message : t('Failed to delete the message.'))
+        }
+    }, [pushToast, settingsServerId, token])
+
+    const handleTimeoutReportedMember = useCallback(async (report: ServerReportEntry, durationMinutes: number, reason: string) => {
+        if (!settingsServerId) return
+        try {
+            await serverApi.timeoutMember(settingsServerId, report.reported_user_id, token, {
+                duration_minutes: durationMinutes,
+                reason: reason.trim() || null,
+            })
+            pushToast({ level: 'info', title: t('Member timed out'), message: t('{{reported_username}} cannot send messages or join voice until the timeout ends.', { reported_username: report.reported_username }) })
+            setTimeoutEntries(await serverApi.listTimeouts(settingsServerId, token))
+        } catch (err) {
+            setReportEntriesError(err instanceof Error ? err.message : t('Failed to timeout the member.'))
+        }
+    }, [pushToast, settingsServerId, token])
 
     const handleClearSafetyTimeout = useCallback((userId: string) => {
         if (!settingsServerId) return
@@ -2130,7 +2256,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 const refreshed = await serverApi.listTimeouts(settingsServerId, token)
                 setTimeoutEntries(refreshed)
             } catch (err) {
-                setReportEntriesError(err instanceof Error ? err.message : 'Failed to clear timeout.')
+                setReportEntriesError(err instanceof Error ? err.message : t('Failed to clear timeout.'))
             } finally {
                 setClearTimeoutInFlightUserId(null)
             }
@@ -2147,7 +2273,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 const refreshed = await serverApi.listBans(settingsServerId, token)
                 setBanEntries(refreshed)
             } catch (err) {
-                const message = err instanceof Error ? err.message : 'Failed to unban member.'
+                const message = err instanceof Error ? err.message : t('Failed to unban member.')
                 setBanEntriesError(message)
             } finally {
                 setUnbanInFlightUserId(null)
@@ -2177,14 +2303,27 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         actuallyCloseServerSettings()
     }, [canSaveServerSettings, serverIconEditor, actuallyCloseServerSettings])
 
+    const handleOpenReportedMessage = useCallback((report: ServerReportEntry) => {
+        if (!report.channel_id || !report.message_id) return
+        if (canSaveServerSettings || serverIconEditor) {
+            handleCloseServerSettings()
+            return
+        }
+        actuallyCloseServerSettings()
+        setStoredChannelId(report.server_id, report.channel_id)
+        if (activeServerId !== report.server_id) setActiveServer(report.server_id)
+        setActiveChannel(report.channel_id)
+        setPendingMessageJump({ channelId: report.channel_id, messageId: report.message_id })
+    }, [activeServerId, actuallyCloseServerSettings, canSaveServerSettings, handleCloseServerSettings, serverIconEditor, setActiveChannel, setActiveServer])
+
     const handleServerIconPick = (files: FileList | null) => {
         if (!files || files.length === 0 || !settingsServer) return
         const file = files[0]
         if (!file.type.startsWith('image/')) {
             pushToast({
                 level: 'error',
-                title: 'Invalid file type',
-                message: 'Only image files are supported for server icon uploads.',
+                title: t('Invalid file type'),
+                message: t('Only image files are supported for server icon uploads.'),
             })
             return
         }
@@ -2192,8 +2331,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const maxMb = Math.round(MAX_IMAGE_BYTES / (1024 * 1024))
             pushToast({
                 level: 'error',
-                title: 'Image too large',
-                message: `Server icon must be ${maxMb} MB or smaller.`,
+                title: t('Image too large'),
+                message: t('Server icon must be {{maxMb}} MB or smaller.', { maxMb }),
             })
             return
         }
@@ -2228,7 +2367,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setServerSettingsError(null)
         setDeleteServerError(null)
         if (deleteServerInput.trim() !== settingsServer.name) {
-            setDeleteServerError('Server name does not match.')
+            setDeleteServerError(t('Server name does not match.'))
             return
         }
         try {
@@ -2243,7 +2382,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setDeleteServerError(null)
             setCopiedInvite(null)
         } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Failed to delete server.'
+            const message = err instanceof Error ? err.message : t('Failed to delete server.')
             setDeleteServerError(message)
         }
     }, [deleteServerInput, refreshServerList, setActiveServer, token, settingsServer, isLoggedIn])
@@ -2458,7 +2597,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
         setCreateChannelError(null)
         try {
-            await channelApi.create(
+            const created = await channelApi.create(
                 activeServerId,
                 createChannelName.trim(),
                 createChannelType,
@@ -2477,12 +2616,14 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 return next
             })
             setShowCreateChannel(false)
+            // A new text channel opens right away; a voice channel is not joined or opened.
+            if (created.channel_type === 'text') setActiveChannel(created.id)
             setCreateChannelName('')
             setCreateChannelType('text')
             setCreateChannelCategory('')
             setCreateChannelDescription('')
         } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Failed to create channel.'
+            const message = err instanceof Error ? err.message : t('Failed to create channel.')
             setCreateChannelError(message)
         }
     }
@@ -2520,7 +2661,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setShowCreateCategory(false)
             setCreateCategoryName('')
         } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Failed to create category.'
+            const message = err instanceof Error ? err.message : t('Failed to create category.')
             setCreateCategoryError(message)
         }
     }
@@ -2561,7 +2702,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setRenameCategoryFrom(null)
             setRenameCategoryName('')
         } catch (err: unknown) {
-            setRenameCategoryError(err instanceof Error ? err.message : 'Failed to rename category.')
+            setRenameCategoryError(err instanceof Error ? err.message : t('Failed to rename category.'))
         }
     }
 
@@ -2630,7 +2771,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setRenameChannelName('')
             setRenameChannelDescription('')
         } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Failed to rename channel.'
+            const message = err instanceof Error ? err.message : t('Failed to rename channel.')
             setRenameChannelError(message)
         }
     }
@@ -2673,8 +2814,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             if (activeChannelId === channel.id) setActiveChannel(channel.id)
             pushToast({
                 level: 'error',
-                title: 'Failed to delete channel',
-                message: err instanceof Error ? err.message : 'Could not delete channel',
+                title: t('Failed to delete channel'),
+                message: err instanceof Error ? err.message : t('Could not delete channel'),
             })
         } finally {
             setDeleteChannelConfirm(null)
@@ -2867,7 +3008,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 <button
                     type="button"
                     className="mobile-sidebar-backdrop"
-                    aria-label="Close channel sidebar"
+                    aria-label={t('Close channel sidebar')}
                     onClick={() => setMobileSidebarPanel('none')}
                 />
             )}
@@ -2887,6 +3028,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onRetryMessage={handleRetryMessage}
                 onDeleteMessage={(messageId) => setDeleteMessageConfirmId(messageId)}
                 onReportMessage={openMessageReport}
+                onMarkUnread={handleMarkUnread}
+                unreadDividerResetKey={unreadDividerResetKey}
                 onReplyToMessage={handleReplyToMessage}
                 replyingTo={replyingTo}
                 onCancelReply={() => setReplyingTo(null)}
@@ -2917,7 +3060,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 pinnedMessages={channelPins}
                 onGoToPinnedMessage={handleJumpToPinnedMessage}
                 searchResults={channelSearch.trim() ? channelSearchResults : null}
-                searchScopeLabel={activeChannel ? `#${activeChannel.name}` : 'this channel'}
+                searchScopeLabel={activeChannel ? `#${activeChannel.name}` : t('this channel')}
                 onGoToSearchResult={(messageId) => { void handleJumpToPinnedMessage(messageId, 'search') }}
                 searchJumpingMessageId={pinnedJumpLoadingId}
                 pinnedJumpLoadingId={pinnedJumpLoadingId}
@@ -2937,12 +3080,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onOpenChannelList={isMobileViewport && activeServerId ? () => setMobileSidebarPanel('channels') : undefined}
                 emptyStateDescription={activeServer
                     ? isSoloServer
-                        ? 'You are the first member here. Share the invite link or send the first message to get the server moving.'
-                        : 'This channel is quiet for now. Send the first message to get things moving.'
+                        ? t('You are the first member here. Share the invite link or send the first message to get the server moving.')
+                        : t('This channel is quiet for now. Send the first message to get things moving.')
                     : undefined}
                 emptyStateActions={activeServer && isSoloServer ? [
                     {
-                        label: emptyInviteCopied ? 'Copied' : 'Copy invite',
+                        label: emptyInviteCopied ? t('Copied') : t('Copy invite'),
                         onClick: copyActiveServerInvite,
                     },
                 ] : undefined}
@@ -2961,26 +3104,26 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                     <button
                         type="button"
                         className="mobile-member-sheet-backdrop"
-                        aria-label="Close members panel"
+                        aria-label={t('Close members panel')}
                         onClick={() => setShowMobileMemberSheet(false)}
                     />
                     <aside
                         className="mobile-member-sheet"
                         role="dialog"
                         aria-modal="true"
-                        aria-label="Server members"
+                        aria-label={t('Server members')}
                         onClick={(e) => e.stopPropagation()}
                     >
                         <header className="mobile-member-sheet-header">
                             <div className="mobile-member-sheet-copy">
-                                <h3>Members</h3>
+                                <h3>{t('Members')}</h3>
                                 <p>{members.length} {members.length === 1 ? 'member' : 'members'}</p>
                             </div>
                             <button
                                 type="button"
                                 className="mobile-member-sheet-close"
                                 onClick={() => setShowMobileMemberSheet(false)}
-                                aria-label="Close members panel"
+                                aria-label={t('Close members panel')}
                             >
                                 <X size={16} />
                             </button>
@@ -3088,6 +3231,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       handleCreateRoleDraft={handleCreateRoleDraft}
                       handleDropRole={handleDropRole}
                       handleResolveSafetyReport={handleResolveSafetyReport}
+                      reportQuickActions={{
+                          onOpenReportedMessage: handleOpenReportedMessage,
+                          onDeleteReportedMessage: isOwner || canManageMessagesInServer ? handleDeleteReportedMessage : undefined,
+                          onTimeoutReportedMember: isOwner || canManageMessagesInServer ? handleTimeoutReportedMember : undefined,
+                      }}
                       handleSaveOnboardingGuide={handleSaveOnboardingGuide}
                       handleSaveRole={handleSaveRole}
                       handleSelectRole={handleSelectRole}

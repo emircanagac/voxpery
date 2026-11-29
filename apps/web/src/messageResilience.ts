@@ -1,3 +1,4 @@
+import { t } from './i18n'
 type RetryableClientStatus = 'sending' | 'failed'
 
 type RetryableMessage = {
@@ -9,7 +10,7 @@ type RetryableMessage = {
   clientDraft?: string
 }
 
-const RECONNECT_RETRY_HINT = 'Connection changed while sending. Retry this message.'
+const RECONNECT_RETRY_HINT = t('Connection changed while sending. Retry this message.')
 
 /** A manual resend of the same text replaces the earlier failed attempt instead of duplicating it. */
 export function withoutFailedDuplicates<T extends RetryableMessage & { content: string; attachments?: unknown }>(

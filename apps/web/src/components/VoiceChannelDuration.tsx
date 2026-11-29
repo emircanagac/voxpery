@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState } from 'react'
 import { describeVoiceChannelDuration, formatVoiceChannelDuration } from '../voiceChannelDuration'
 
@@ -22,7 +23,7 @@ export default function VoiceChannelDuration({ startedAt }: { startedAt: number 
   }, [])
 
   const duration = formatVoiceChannelDuration(now - startedAt)
-  const label = `Voice channel active for ${describeVoiceChannelDuration(now - startedAt)}`
+  const label = t('Voice channel active for {{duration}}', { duration: describeVoiceChannelDuration(now - startedAt) })
   return <span className="channel-voice-duration" role="timer" aria-live="off" aria-label={label} title={label}>
     <span className="channel-voice-duration__wave" aria-hidden="true"><i /><i /><i /></span>
     <span>{duration}</span>

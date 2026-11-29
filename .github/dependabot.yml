@@ -6,7 +6,7 @@ updates:
       - "/.github/actions/*"
     schedule:
       interval: "monthly"
-      day: "monday"
+      day: "friday"
       time: "04:00"
       timezone: "UTC"
     open-pull-requests-limit: 2
@@ -24,7 +24,7 @@ updates:
     directory: "/apps/server"
     schedule:
       interval: "weekly"
-      day: "monday"
+      day: "friday"
       time: "04:15"
       timezone: "UTC"
     open-pull-requests-limit: 2
@@ -44,7 +44,7 @@ updates:
     versioning-strategy: increase
     schedule:
       interval: "weekly"
-      day: "monday"
+      day: "friday"
       time: "04:30"
       timezone: "UTC"
     open-pull-requests-limit: 2

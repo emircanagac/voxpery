@@ -76,13 +76,11 @@ pub(crate) async fn claims_match_current_token_version(
 /// must not take an outage for a signed-out session.
 pub(crate) async fn authenticate_token(state: &AppState, token: &str) -> Result<Claims, AppError> {
     // The signature comes first: an unsigned string must not cost a Redis lookup.
-    let claims = decode::<Claims>(
-        token,
-        &DecodingKey::from_secret(state.jwt_secret.as_bytes()),
-        &Validation::new(Algorithm::HS256),
-    )
-    .map_err(|_| AppError::Unauthorized)?
-    .claims;
+    let key = DecodingKey::from_secret(state.jwt_secret.as_bytes())
+        .map_err(|_| AppError::Unauthorized)?;
+    let claims = decode::<Claims>(token, &key, &Validation::new(Algorithm::HS256))
+        .map_err(|_| AppError::Unauthorized)?
+        .claims;
 
     match crate::services::jwt_blacklist::is_blacklisted(&state.redis, token).await {
         Ok(true) => return Err(AppError::Unauthorized),

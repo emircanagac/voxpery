@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState } from 'react'
 import { useDesktopUpdateInstall } from '../hooks/useDesktopUpdateInstall'
 import { checkForUpdates, type UpdateResult } from '../updater'
@@ -20,14 +21,14 @@ export default function DesktopUpdateNotice() {
   if (!update?.available) return null
   return (
     <div className="auth-notice auth-update-notice" role="status">
-      <span>Voxpery {update.version} is available.</span>
+      <span>{t('Voxpery {{version}} is available.', { version: update.version })}</span>
       <button
         type="button"
         className="auth-update-btn"
         onClick={() => void install()}
         disabled={installing}
       >
-        {installing ? statusLabel : 'Install'}
+        {installing ? statusLabel : t('Install')}
       </button>
     </div>
   )

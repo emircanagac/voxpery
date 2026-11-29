@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useState } from 'react'
 import { serverApi } from '../api'
 import { useAppStore } from '../stores/app'
@@ -23,14 +24,14 @@ export default function InviteRotateControl({ serverId }: { serverId: string }) 
         : server)))
       useToastStore.getState().pushToast({
         level: 'info',
-        title: 'Invite link reset',
-        message: 'The old invite link no longer works. Share the new one.',
+        title: t('Invite link reset'),
+        message: t('The old invite link no longer works. Share the new one.'),
       })
     } catch (error) {
       useToastStore.getState().pushToast({
         level: 'error',
-        title: 'Could not reset the invite link',
-        message: error instanceof Error ? error.message : 'Please try again.',
+        title: t('Could not reset the invite link'),
+        message: error instanceof Error ? error.message : t('Please try again.'),
       })
     } finally {
       setBusy(false)
@@ -42,23 +43,23 @@ export default function InviteRotateControl({ serverId }: { serverId: string }) 
     return (
       <div className="invite-rotate">
         <button type="button" className="copy-btn" onClick={() => setConfirming(true)}>
-          Reset invite link
+          {t('Reset invite link')}
         </button>
       </div>
     )
   }
 
   return (
-    <div className="invite-rotate" role="group" aria-label="Reset invite link">
+    <div className="invite-rotate" role="group" aria-label={t('Reset invite link')}>
       <p className="invite-rotate__warning">
-        The current link and code stop working right away. People who already joined stay.
+        {t('The current link and code stop working right away. People who already joined stay.')}
       </p>
       <div className="invite-unified-actions">
         <button type="button" className="copy-btn invite-rotate__confirm" disabled={busy} onClick={() => { void rotate() }}>
-          {busy ? 'Resetting…' : 'Reset link'}
+          {busy ? t('Resetting…') : t('Reset link')}
         </button>
         <button type="button" className="copy-btn" disabled={busy} onClick={() => setConfirming(false)}>
-          Cancel
+          {t('Cancel')}
         </button>
       </div>
     </div>

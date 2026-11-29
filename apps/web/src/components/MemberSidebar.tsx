@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+import { tRich } from '../i18nRich'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
@@ -14,6 +16,7 @@ import { createPortal } from 'react-dom'
 import useViewportMenu from '../useViewportMenu'
 import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 import ModalSurface from './ModalSurface'
+import { groupMembersForSidebar, withLiveMemberState } from './memberSidebarModel'
 import { Clock } from 'lucide-react'
 import { activeTimeoutUntil, timeoutLabel, useTimeoutExpiryRerender } from '../timeouts'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
@@ -57,7 +60,7 @@ const MemberItem = memo(function MemberItem({
 }: MemberItemProps) {
     const status = (m: { status?: string | null }) => (m.status || 'offline').toLowerCase()
     const isOnline = status(member) === 'online' || status(member) === 'dnd'
-    const statusLabel = (s: string) => ({ online: 'Online', dnd: 'Do not disturb', offline: 'Offline' })[s] ?? s
+    const statusLabel = (s: string) => ({ online: t('Online'), dnd: t('Do Not Disturb'), offline: t('Offline') })[s] ?? s
     const getInitial = (name: string) => name.charAt(0).toUpperCase()
     const readableTextColor = useReadableTextColor()
     // The row is memoized, so it redraws itself when the timeout ends instead of keeping the badge.
@@ -101,7 +104,7 @@ const MemberItem = memo(function MemberItem({
             className={`member-item ${showContextMenu ? 'is-contextable' : ''}`}
             role={showContextMenu ? 'button' : undefined}
             tabIndex={showContextMenu ? 0 : undefined}
-            aria-label={showContextMenu ? `View profile for ${member.username}` : undefined}
+            aria-label={showContextMenu ? t('View profile for {{username}}', { username: member.username }) : undefined}
             onClick={() => { if (interactive) onProfile(member, isServerOwner) }}
             onContextMenu={(e) => {
                 if (!showContextMenu) return
@@ -133,7 +136,7 @@ const MemberItem = memo(function MemberItem({
             >
                 {member.username}
                 {isServerOwner && (
-                    <span className="member-owner-badge" title="Server owner" aria-label="Server owner">
+                    <span className="member-owner-badge" title={t('Server owner')} aria-label={t('Server owner')}>
                         {' 🦊'}
                     </span>
                 )}
@@ -236,8 +239,8 @@ export default function MemberSidebar({
         roles: ServerRole[]
         selectedRoleIds: string[]
     } | null>(null)
-    const [kickConfirm, setKickConfirm] = useState<{ userId: string; username: string } | null>(null)
-    const [banConfirm, setBanConfirm] = useState<{ userId: string; username: string } | null>(null)
+    const [kickConfirm, setKickConfirm] = useState<{ userId: string; username: string; reason: string } | null>(null)
+    const [banConfirm, setBanConfirm] = useState<{ userId: string; username: string; reason: string } | null>(null)
     const [timeoutConfirm, setTimeoutConfirm] = useState<{ userId: string; username: string; durationMinutes: number; reason: string } | null>(null)
     const [profileCard, setProfileCard] = useState<{
         member: MemberItemProps['member']
@@ -469,8 +472,8 @@ export default function MemberSidebar({
             } catch (e) {
                 pushToast({
                     level: 'error',
-                    title: 'Add friend failed',
-                    message: e instanceof Error ? e.message : 'Could not send friend request.',
+                    title: t('Add friend failed'),
+                    message: e instanceof Error ? e.message : t('Could not send friend request.'),
                 })
             }
         },
@@ -497,8 +500,8 @@ export default function MemberSidebar({
             } catch (e) {
                 pushToast({
                     level: 'error',
-                    title: 'DM unavailable',
-                    message: e instanceof Error ? e.message : `Could not start a DM with ${username}.`,
+                    title: t('DM unavailable'),
+                    message: e instanceof Error ? e.message : t('Could not start a DM with {{username}}.', { username }),
                 })
             }
         },
@@ -506,18 +509,18 @@ export default function MemberSidebar({
     )
 
     const handleKick = useCallback(
-        async (memberUserId: string) => {
+        async (memberUserId: string, reason: string) => {
             if (!activeServerId) return
             setKickConfirm(null)
             try {
-                await serverApi.kickMember(activeServerId, memberUserId, token)
+                await serverApi.kickMember(activeServerId, memberUserId, token, reason.trim() || undefined)
                 const detail = await serverApi.get(activeServerId, token)
                 setMembers(detail.members)
             } catch (e) {
                 pushToast({
                     level: 'error',
-                    title: 'Kick failed',
-                    message: e instanceof Error ? e.message : 'Could not kick member.',
+                    title: t('Kick failed'),
+                    message: e instanceof Error ? e.message : t('Could not kick member.'),
                 })
             }
         },
@@ -525,18 +528,18 @@ export default function MemberSidebar({
     )
 
     const handleBan = useCallback(
-        async (memberUserId: string) => {
+        async (memberUserId: string, reason: string) => {
             if (!activeServerId) return
             setBanConfirm(null)
             try {
-                await serverApi.banMember(activeServerId, memberUserId, token)
+                await serverApi.banMember(activeServerId, memberUserId, token, reason.trim() || undefined)
                 const detail = await serverApi.get(activeServerId, token)
                 setMembers(detail.members)
             } catch (e) {
                 pushToast({
                     level: 'error',
-                    title: 'Ban failed',
-                    message: e instanceof Error ? e.message : 'Could not ban member.',
+                    title: t('Ban failed'),
+                    message: e instanceof Error ? e.message : t('Could not ban member.'),
                 })
             }
         },
@@ -553,15 +556,15 @@ export default function MemberSidebar({
                 })
                 pushToast({
                     level: 'info',
-                    title: 'Member timed out',
-                    message: 'They cannot send messages or join voice until the timeout expires.',
+                    title: t('Member timed out'),
+                    message: t('They cannot send messages or join voice until the timeout expires.'),
                 })
                 setTimeoutConfirm(null)
             } catch (e) {
                 pushToast({
                     level: 'error',
-                    title: 'Timeout failed',
-                    message: e instanceof Error ? e.message : 'Could not timeout member.',
+                    title: t('Timeout failed'),
+                    message: e instanceof Error ? e.message : t('Could not timeout member.'),
                 })
             }
         },
@@ -576,14 +579,14 @@ export default function MemberSidebar({
                 await serverApi.clearMemberTimeout(activeServerId, userId, token)
                 pushToast({
                     level: 'info',
-                    title: 'Timeout removed',
-                    message: 'They can send messages again.',
+                    title: t('Timeout removed'),
+                    message: t('They can send messages again.'),
                 })
             } catch (e) {
                 pushToast({
                     level: 'error',
-                    title: 'Could not remove timeout',
-                    message: e instanceof Error ? e.message : 'Could not remove the timeout.',
+                    title: t('Could not remove timeout'),
+                    message: e instanceof Error ? e.message : t('Could not remove the timeout.'),
                 })
             }
         },
@@ -599,12 +602,12 @@ export default function MemberSidebar({
                 setMembers(useAppStore.getState().members.map((member) => (
                     member.user_id === userId ? { ...member, ...next } : member
                 )))
-                pushToast({ level: 'info', title: 'Voice restriction removed', message: 'They can speak and hear in voice again.' })
+                pushToast({ level: 'info', title: t('Voice restriction removed'), message: t('They can speak and hear in voice again.') })
             } catch (e) {
                 pushToast({
                     level: 'error',
-                    title: 'Could not remove the voice restriction',
-                    message: e instanceof Error ? e.message : 'Try again.',
+                    title: t('Could not remove the voice restriction'),
+                    message: e instanceof Error ? e.message : t('Try again.'),
                 })
             }
         },
@@ -649,28 +652,21 @@ export default function MemberSidebar({
 
     if (!activeServer) return null
 
-    const status = (m: { status?: string | null }) => (m.status || 'offline').toLowerCase()
-    const isOnline = (m: { status?: string | null }) =>
-        status(m) === 'online' || status(m) === 'dnd'
     const membersForSidebar =
         activeChannel && activeChannel.channel_type === 'text' && activeChannelId
-            ? (channelMembersById[activeChannelId] ?? members)
+            ? withLiveMemberState(channelMembersById[activeChannelId] ?? members, members)
             : members
-    const byRoleThenName = (a: (typeof membersForSidebar)[0], b: (typeof membersForSidebar)[0]) =>
-        Number(b.user_id === activeServer.owner_id) - Number(a.user_id === activeServer.owner_id)
-        || a.username.localeCompare(b.username, undefined, { sensitivity: 'base' })
-    const onlineMembers = membersForSidebar.filter(isOnline).sort(byRoleThenName)
-    const offlineMembers = membersForSidebar.filter((m) => !isOnline(m)).sort(byRoleThenName)
+    const memberGroups = groupMembersForSidebar(membersForSidebar, activeServer.owner_id)
     const friendUsernames = new Set(friends.map((f) => f.username.toLowerCase()))
 
     return (
         <div className={`member-sidebar ${variant === 'sheet' ? 'member-sidebar--sheet' : ''}${collapsed ? ' member-sidebar--collapsed' : ''}`}>
-            {onlineMembers.length > 0 && (
-                <>
-                    <div className="member-category member-category-online">
-                        ONLINE — {onlineMembers.length}
+            {memberGroups.map((group) => (
+                <section key={group.key} className="member-group" aria-label={`${group.label} — ${group.members.length}`}>
+                    <div className={`member-category member-category-${group.key === 'offline' ? 'offline' : 'online'}`}>
+                        {group.label} — {group.members.length}
                     </div>
-                    {onlineMembers.map((member) => (
+                    {group.members.map((member) => (
                         <MemberItem
                             key={member.user_id}
                             member={member}
@@ -688,41 +684,15 @@ export default function MemberSidebar({
                             onContextMenu={handleContextMenu}
                         />
                     ))}
-                </>
-            )}
-
-            {offlineMembers.length > 0 && (
-                <>
-                    <div className="member-category member-category-offline">
-                        OFFLINE — {offlineMembers.length}
-                    </div>
-                    {offlineMembers.map((member) => (
-                        <MemberItem
-                            key={member.user_id}
-                            member={member}
-                            isOwner={isOwner}
-                            isServerOwner={activeServer.owner_id === member.user_id}
-                            currentUserId={user?.id}
-                            isFriend={friendUsernames.has(member.username.toLowerCase())}
-                            canKickAsRole={canKickAsRole}
-                            canBanAsRole={canBanAsRole}
-                            canTimeoutAsRole={canTimeoutAsRole}
-                            canManageRoles={canManageRoles}
-                            myRolePosition={myRolePosition}
-                            interactive={interactive}
-                            onProfile={openProfile}
-                            onContextMenu={handleContextMenu}
-                        />
-                    ))}
-                </>
-            )}
+                </section>
+            ))}
 
             {contextMenu && createPortal(
                 <div
                     ref={menuRef}
                     className="server-context-menu member-context-menu"
                     role="menu"
-                    aria-label={`Actions for ${contextMenu.username}`}
+                    aria-label={t('Actions for {{username}}', { username: contextMenu.username })}
                     style={menuStyle}
                     onKeyDown={handleMenuKeyboardNavigation}
                     onClick={(e) => e.stopPropagation()}
@@ -736,7 +706,7 @@ export default function MemberSidebar({
                             setContextMenu(null)
                         }}
                     >
-                        View profile (@{contextMenu.username})
+                        {t('View profile (@{{username}})', { username: contextMenu.username })}
                     </button>
                     {contextMenu.member.user_id !== user?.id && (
                         <button
@@ -748,7 +718,7 @@ export default function MemberSidebar({
                                 setContextMenu(null)
                             }}
                         >
-                            Add note
+                            {t('Add note')}
                         </button>
                     )}
                     {contextMenu.canAddFriend && (
@@ -761,7 +731,7 @@ export default function MemberSidebar({
                                 setContextMenu(null)
                             }}
                         >
-                            Add Friend
+                            {t('Add Friend')}
                         </button>
                     )}
                     {contextMenu.canSendDm && (
@@ -773,7 +743,7 @@ export default function MemberSidebar({
                                 void handleSendDm(contextMenu.userId, contextMenu.username)
                             }}
                         >
-                            Send DM
+                            {t('Send DM')}
                         </button>
                     )}
                     {contextMenu.canEditRoles && (
@@ -786,7 +756,7 @@ export default function MemberSidebar({
                                 setContextMenu(null)
                             }}
                         >
-                            Manage roles
+                            {t('Manage roles')}
                         </button>
                     )}
                     {contextMenu.canReport && onReportMember && (
@@ -799,7 +769,7 @@ export default function MemberSidebar({
                                 setContextMenu(null)
                             }}
                         >
-                            Report user
+                            {t('Report user')}
                         </button>
                     )}
                     {contextMenu.canTimeout && activeTimeoutUntil(contextMenu.member.timed_out_until) && (
@@ -813,7 +783,7 @@ export default function MemberSidebar({
                                 void handleClearTimeout(userId)
                             }}
                         >
-                            Remove timeout
+                            {t('Remove timeout')}
                         </button>
                     )}
                     {contextMenu.canTimeout && !activeTimeoutUntil(contextMenu.member.timed_out_until) && (
@@ -831,7 +801,7 @@ export default function MemberSidebar({
                                 setContextMenu(null)
                             }}
                         >
-                            Timeout user
+                            {t('Timeout user')}
                         </button>
                     )}
                     {(() => {
@@ -839,8 +809,8 @@ export default function MemberSidebar({
                         const clearDeafened = canDeafenAsRole && !!contextMenu.member.voice_server_deafened
                         if (!clearMuted && !clearDeafened) return null
                         const label = clearMuted && clearDeafened
-                            ? 'Remove server mute and deafen'
-                            : clearMuted ? 'Remove server mute' : 'Remove server deafen'
+                            ? t('Remove server mute and deafen')
+                            : clearMuted ? t('Remove server mute') : t('Remove server deafen')
                         return (
                             <button
                                 type="button"
@@ -862,11 +832,11 @@ export default function MemberSidebar({
                             className="server-context-menu-item danger"
                             role="menuitem"
                             onClick={() => {
-                                setKickConfirm({ userId: contextMenu.userId, username: contextMenu.username })
+                                setKickConfirm({ userId: contextMenu.userId, username: contextMenu.username, reason: '' })
                                 setContextMenu(null)
                             }}
                         >
-                            Kick user
+                            {t('Kick user')}
                         </button>
                     )}
                     {contextMenu.canBan && (
@@ -875,11 +845,11 @@ export default function MemberSidebar({
                             className="server-context-menu-item danger"
                             role="menuitem"
                             onClick={() => {
-                                setBanConfirm({ userId: contextMenu.userId, username: contextMenu.username })
+                                setBanConfirm({ userId: contextMenu.userId, username: contextMenu.username, reason: '' })
                                 setContextMenu(null)
                             }}
                         >
-                            Ban user
+                            {t('Ban user')}
                         </button>
                     )}
                 </div>, document.body,
@@ -919,15 +889,15 @@ export default function MemberSidebar({
                         onEscape={() => setRoleEditor(null)}
                         returnFocusRef={menuTriggerRef}
                     >
-                        <h2>Manage roles</h2>
+                        <h2>{t('Manage roles')}</h2>
                         <p style={{ marginBottom: 12, color: 'var(--text-secondary)', fontSize: 13 }}>
                             {roleEditor.username}
                         </p>
                         {roleEditor.loading ? (
-                            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Loading roles…</div>
+                            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{t('Loading roles…')}</div>
                         ) : roleEditor.roles.length === 0 ? (
                             <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                                No roles in this server yet. Create roles in Server Settings &gt; Roles.
+                                {t('No roles in this server yet. Create roles in Server Settings > Roles.')}
                             </div>
                         ) : (
                             <div
@@ -979,7 +949,7 @@ export default function MemberSidebar({
                                 className="btn btn-secondary"
                                 onClick={() => setRoleEditor(null)}
                             >
-                                Cancel
+                                {t('Cancel')}
                             </button>
                             <button
                                 type="button"
@@ -1004,7 +974,7 @@ export default function MemberSidebar({
                                     }
                                 }}
                             >
-                                Save
+                                {t('Save')}
                             </button>
                         </div>
                     </ModalSurface>
@@ -1014,20 +984,31 @@ export default function MemberSidebar({
             {kickConfirm && (
                 <div className="modal-overlay" onClick={() => setKickConfirm(null)}>
                     <ModalSurface name="Kick member" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setKickConfirm(null)} returnFocusRef={menuTriggerRef}>
-                        <h2>Kick member</h2>
+                        <h2>{t('Kick member')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                            Kick <strong>{kickConfirm.username}</strong>? They will be removed from the server.
+                            {tRich('Kick {{name}}? They will be removed from the server.', { name: <strong>{kickConfirm.username}</strong> })}
                         </p>
+                        <div className="form-group">
+                            <label htmlFor="member-kick-reason">{t('Reason')}</label>
+                            <textarea
+                                id="member-kick-reason"
+                                value={kickConfirm.reason}
+                                maxLength={500}
+                                rows={3}
+                                onChange={(e) => setKickConfirm((prev) => prev ? { ...prev, reason: e.target.value } : prev)}
+                                placeholder={t('Optional moderation note')}
+                            />
+                        </div>
                         <div className="modal-actions">
                             <button type="button" className="btn btn-secondary" onClick={() => setKickConfirm(null)}>
-                                Cancel
+                                {t('Cancel')}
                             </button>
                             <button
                                 type="button"
                                 className="btn btn-danger"
-                                onClick={() => void handleKick(kickConfirm.userId)}
+                                onClick={() => void handleKick(kickConfirm.userId, kickConfirm.reason)}
                             >
-                                Kick user
+                                {t('Kick user')}
                             </button>
                         </div>
                     </ModalSurface>
@@ -1036,20 +1017,31 @@ export default function MemberSidebar({
             {banConfirm && (
                 <div className="modal-overlay" onClick={() => setBanConfirm(null)}>
                     <ModalSurface name="Ban member" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setBanConfirm(null)} returnFocusRef={menuTriggerRef}>
-                        <h2>Ban member</h2>
+                        <h2>{t('Ban member')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                            Ban <strong>{banConfirm.username}</strong>? They will be removed and blocked from rejoining.
+                            {tRich('Ban {{name}}? They will be removed and blocked from rejoining.', { name: <strong>{banConfirm.username}</strong> })}
                         </p>
+                        <div className="form-group">
+                            <label htmlFor="member-ban-reason">{t('Reason')}</label>
+                            <textarea
+                                id="member-ban-reason"
+                                value={banConfirm.reason}
+                                maxLength={500}
+                                rows={3}
+                                onChange={(e) => setBanConfirm((prev) => prev ? { ...prev, reason: e.target.value } : prev)}
+                                placeholder={t('Optional moderation note')}
+                            />
+                        </div>
                         <div className="modal-actions">
                             <button type="button" className="btn btn-secondary" onClick={() => setBanConfirm(null)}>
-                                Cancel
+                                {t('Cancel')}
                             </button>
                             <button
                                 type="button"
                                 className="btn btn-danger"
-                                onClick={() => void handleBan(banConfirm.userId)}
+                                onClick={() => void handleBan(banConfirm.userId, banConfirm.reason)}
                             >
-                                Ban user
+                                {t('Ban user')}
                             </button>
                         </div>
                     </ModalSurface>
@@ -1058,44 +1050,44 @@ export default function MemberSidebar({
             {timeoutConfirm && (
                 <div className="modal-overlay" onClick={() => setTimeoutConfirm(null)}>
                     <ModalSurface name="Timeout member" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setTimeoutConfirm(null)} returnFocusRef={menuTriggerRef}>
-                        <h2>Timeout member</h2>
+                        <h2>{t('Timeout member')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                            Timeout <strong>{timeoutConfirm.username}</strong> from sending messages and talking in voice. If they are in a voice channel, they are disconnected.
+                            {tRich('Timeout {{name}} from sending messages and talking in voice. If they are in a voice channel, they are disconnected.', { name: <strong>{timeoutConfirm.username}</strong> })}
                         </p>
                         <div className="form-group">
-                            <label htmlFor="member-timeout-duration">Duration</label>
+                            <label htmlFor="member-timeout-duration">{t('Duration')}</label>
                             <select
                                 id="member-timeout-duration"
                                 value={timeoutConfirm.durationMinutes}
                                 onChange={(e) => setTimeoutConfirm((prev) => prev ? { ...prev, durationMinutes: Number(e.target.value) } : prev)}
                             >
-                                <option value={5}>5 minutes</option>
-                                <option value={60}>1 hour</option>
-                                <option value={1440}>24 hours</option>
-                                <option value={10080}>7 days</option>
+                                <option value={5}>{t('5 minutes')}</option>
+                                <option value={60}>{t('1 hour')}</option>
+                                <option value={1440}>{t('24 hours')}</option>
+                                <option value={10080}>{t('7 days')}</option>
                             </select>
                         </div>
                         <div className="form-group">
-                            <label htmlFor="member-timeout-reason">Reason</label>
+                            <label htmlFor="member-timeout-reason">{t('Reason')}</label>
                             <textarea
                                 id="member-timeout-reason"
                                 value={timeoutConfirm.reason}
                                 maxLength={500}
                                 rows={3}
                                 onChange={(e) => setTimeoutConfirm((prev) => prev ? { ...prev, reason: e.target.value } : prev)}
-                                placeholder="Optional moderation note"
+                                placeholder={t('Optional moderation note')}
                             />
                         </div>
                         <div className="modal-actions">
                             <button type="button" className="btn btn-secondary" onClick={() => setTimeoutConfirm(null)}>
-                                Cancel
+                                {t('Cancel')}
                             </button>
                             <button
                                 type="button"
                                 className="btn btn-danger"
                                 onClick={() => void handleTimeout(timeoutConfirm)}
                             >
-                                Timeout user
+                                {t('Timeout user')}
                             </button>
                         </div>
                     </ModalSurface>

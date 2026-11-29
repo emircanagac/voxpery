@@ -1,7 +1,9 @@
+import { t } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Hash, MessageCircleMore, Search, Server, Volume2, X } from 'lucide-react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { foldSearchText } from '../textSearch'
 
 export type QuickSwitcherItem = {
   id: string
@@ -20,15 +22,15 @@ function itemIcon(item: QuickSwitcherItem) {
 }
 
 function itemKindLabel(item: QuickSwitcherItem) {
-  if (item.kind === 'server') return 'Server'
-  if (item.kind === 'channel') return item.channelType === 'voice' ? 'Voice' : 'Channel'
+  if (item.kind === 'server') return t('Server')
+  if (item.kind === 'channel') return item.channelType === 'voice' ? t('Voice') : t('Channel')
   return 'DM'
 }
 
 const ITEM_GROUPS = [
-  { kind: 'dm', label: 'Direct messages' },
-  { kind: 'server', label: 'Servers' },
-  { kind: 'channel', label: 'Channels' },
+  { kind: 'dm', label: t('Direct messages') },
+  { kind: 'server', label: t('Servers') },
+  { kind: 'channel', label: t('Channels') },
 ] as const
 
 export default function QuickSwitcher({
@@ -49,11 +51,11 @@ export default function QuickSwitcher({
   useDialogFocus(dialogRef, true)
 
   const filteredItems = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase()
+    const normalizedQuery = foldSearchText(query.trim())
     const matches = !normalizedQuery ? items : items
       .map((item) => {
-        const haystack = item.searchText.toLowerCase()
-        const starts = item.label.toLowerCase().startsWith(normalizedQuery)
+        const haystack = foldSearchText(item.searchText)
+        const starts = foldSearchText(item.label).startsWith(normalizedQuery)
         const includes = haystack.includes(normalizedQuery)
         return { item, starts, includes }
       })
@@ -120,7 +122,7 @@ export default function QuickSwitcher({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Quick switcher"
+        aria-label={t('Quick switcher')}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="quick-switcher-search">
@@ -128,8 +130,8 @@ export default function QuickSwitcher({
           <input
             ref={inputRef}
             className="quick-switcher-input"
-            placeholder="Search servers, channels, and direct messages"
-            aria-label="Search servers, channels, and direct messages"
+            placeholder={t('Search servers, channels, and direct messages')}
+            aria-label={t('Search servers, channels, and direct messages')}
             value={query}
             onChange={(event) => {
               scrollSelectionRef.current = true
@@ -137,7 +139,7 @@ export default function QuickSwitcher({
               setActiveIndex(0)
             }}
           />
-          <button type="button" className="quick-switcher-close" onClick={onClose} aria-label="Close quick switcher">
+          <button type="button" className="quick-switcher-close" onClick={onClose} aria-label={t('Close quick switcher')}>
             <X size={15} />
           </button>
         </div>
@@ -145,7 +147,7 @@ export default function QuickSwitcher({
         <div className="quick-switcher-list" ref={listRef}>
           {filteredItems.length === 0 ? (
             <div className="quick-switcher-empty">
-              No matches for <strong>{query}</strong>
+              {t('No matches for')}{' '}<strong>{query}</strong>
             </div>
           ) : (
             ITEM_GROUPS.map(group => {

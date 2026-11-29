@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { SENSITIVITY_THRESHOLD_KEY } from '../webrtc/sensitivityThreshold'
 import { VOICE_SETTINGS_CHANGED_EVENT } from '../voiceDevices'
 
@@ -20,13 +21,8 @@ export function getInitial(name: string) {
 }
 
 export function statusLabel(status?: string) {
-  if (status === 'dnd') return 'Do Not Disturb'
-  if (status === 'invisible' || status === 'offline') return 'Invisible'
-  return 'Online'
+  if (status === 'dnd') return t('Do Not Disturb')
+  if (status === 'invisible' || status === 'offline') return t('Invisible')
+  return t('Online')
 }
 
-export function footerStatusLabel(status?: string) {
-  if (status === 'dnd') return 'DND'
-  if (status === 'invisible' || status === 'offline') return 'Invisible'
-  return 'Online'
-}

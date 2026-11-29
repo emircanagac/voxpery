@@ -1,8 +1,10 @@
+import { t } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Shield, X } from 'lucide-react'
 import { channelApi, serverApi, type ChannelOverride, type ServerRole } from '../api'
 import { useAuthStore } from '../stores/auth'
 import ModalSurface from './ModalSurface'
+import { channelPermissionOptions } from '../channelPermissionOptions'
 
 interface CategoryPermissionsModalProps {
     serverId: string
@@ -11,11 +13,8 @@ interface CategoryPermissionsModalProps {
     onClose: () => void
 }
 
-const PERM_OPTIONS = [
-    { label: 'View Channel', bit: 1 << 0 },
-    { label: 'Send Messages', bit: 1 << 7 },
-    { label: 'Connect to Voice', bit: 1 << 10 },
-]
+// A category holds text and voice channels, so its override offers every channel permission.
+const PERM_OPTIONS = channelPermissionOptions('text', 'category')
 
 function isEveryoneRole(role: ServerRole): boolean {
     return role.name.trim().toLowerCase() === 'everyone'
@@ -92,7 +91,7 @@ export default function CategoryPermissionsModal({
             })
             .catch((err) => {
                 if (!active) return
-                setError(err instanceof Error ? err.message : 'Failed to load category permissions.')
+                setError(err instanceof Error ? err.message : t('Failed to load category permissions.'))
             })
             .finally(() => {
                 if (!active) return
@@ -196,7 +195,7 @@ export default function CategoryPermissionsModal({
             setRemovedRoleIds(new Set())
             setRoleToAddId('')
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to save category permissions.')
+            setError(err instanceof Error ? err.message : t('Failed to save category permissions.'))
         } finally {
             setSaving(false)
         }
@@ -267,38 +266,38 @@ export default function CategoryPermissionsModal({
                 <div className="server-settings-layout">
                     <div className="server-settings-nav channel-settings-nav">
                         <div className="channel-settings-nav-title">{category}</div>
-                        <div className="channel-settings-nav-subtitle">Category settings</div>
+                        <div className="channel-settings-nav-subtitle">{t('Category settings')}</div>
                         <button className="server-settings-nav__item server-settings-nav__item--active">
                             <Shield size={16} />
-                            Permissions
+                            {t('Permissions')}
                         </button>
                     </div>
                     <div className="server-settings-content">
                         <div className="server-settings-card channel-settings-card">
                             <div className="server-settings-header channel-settings-header">
                                 <div className="server-settings-header__text">
-                                    <h2>Category Permissions</h2>
+                                    <h2>{t('Category Permissions')}</h2>
                                     <p className="server-settings-header__hint">
-                                        Applies to all channels under this category.
+                                        {t('Applies to all channels under this category.')}
                                     </p>
                                 </div>
-                                <button className="server-settings-close-btn" onClick={onClose} aria-label="Close">
+                                <button className="server-settings-close-btn" onClick={onClose} aria-label={t('Close')}>
                                     <X size={18} />
                                 </button>
                             </div>
                             <div className="server-settings-body server-settings-body--with-tabs">
-                                {error && <div className="modal-error server-settings-error" role="alert">{error}</div>}
+                                {error && <div className="modal-error server-settings-error" role="alert">{error && t(error)}</div>}
                                 <div className="server-settings-section channel-settings-permissions">
                                     <div className="channel-settings-roles-col">
                                         <div className="channel-settings-roles-header">
-                                            <label className="channel-settings-label" htmlFor="category-permissions-modal-roles">Roles</label>
+                                            <label className="channel-settings-label" htmlFor="category-permissions-modal-roles">{t('Roles')}</label>
                                             <div className="channel-settings-role-add">
                                                 <select id="category-permissions-modal-roles"
                                                     className="channel-role-add-select"
                                                     value={roleToAddId}
                                                     onChange={(e) => setRoleToAddId(e.target.value)}
                                                 >
-                                                    <option value="">Add role…</option>
+                                                    <option value="">{t('Add role…')}</option>
                                                     {addableRoles.map((role) => (
                                                         <option key={role.id} value={role.id}>
                                                             {role.name}
@@ -343,8 +342,8 @@ export default function CategoryPermissionsModal({
                                                                 e.stopPropagation()
                                                                 handleRemoveRole(role.id)
                                                             }}
-                                                            aria-label={`Remove ${role.name}`}
-                                                            title="Remove role from category permissions"
+                                                            aria-label={t('Remove {{name}}', { name: role.name })}
+                                                            title={t('Remove role from category permissions')}
                                                         >
                                                             ×
                                                         </span>
@@ -356,14 +355,14 @@ export default function CategoryPermissionsModal({
                                     <div className="channel-settings-perm-col">
                                         {!activeSelectedRoleId ? (
                                             <div className="role-edit-empty channel-settings-empty">
-                                                Select a role to configure category permissions
+                                                {t('Select a role to configure category permissions')}
                                             </div>
                                         ) : loading ? (
-                                            <div className="role-edit-empty channel-settings-empty">Loading...</div>
+                                            <div className="role-edit-empty channel-settings-empty">{t('Loading...')}</div>
                                         ) : (
                                             <>
                                                 <label className="channel-settings-label channel-settings-label--spaced">
-                                                    Advanced Permissions
+                                                    {t('Advanced Permissions')}
                                                 </label>
                                                 {PERM_OPTIONS.map((opt) => {
                                                     const isAllowed = (currentOverride!.allow & opt.bit) === opt.bit
@@ -375,9 +374,9 @@ export default function CategoryPermissionsModal({
                                                                 <button
                                                                     type="button"
                                                                     className={`channel-perm-btn ${isDenied ? 'is-denied' : ''}`}
-                                                                    aria-label={`${opt.label}: Deny`}
+                                                                    aria-label={t('{{label}}: Deny', { label: opt.label })}
                                                                     aria-pressed={isDenied}
-                                                                    title="Deny"
+                                                                    title={t('Deny')}
                                                                     onClick={() => updateOverrideBit(opt.bit, 'deny')}
                                                                 >
                                                                     <X size={14} />
@@ -385,9 +384,9 @@ export default function CategoryPermissionsModal({
                                                                 <button
                                                                     type="button"
                                                                     className={`channel-perm-btn ${!isAllowed && !isDenied ? 'is-inherit' : ''}`}
-                                                                    aria-label={`${opt.label}: Inherit`}
+                                                                    aria-label={t('{{label}}: Inherit', { label: opt.label })}
                                                                     aria-pressed={!isAllowed && !isDenied}
-                                                                    title="Inherit"
+                                                                    title={t('Inherit')}
                                                                     onClick={() => updateOverrideBit(opt.bit, 'inherit')}
                                                                 >
                                                                     /
@@ -395,9 +394,9 @@ export default function CategoryPermissionsModal({
                                                                 <button
                                                                     type="button"
                                                                     className={`channel-perm-btn ${isAllowed ? 'is-allowed' : ''}`}
-                                                                    aria-label={`${opt.label}: Allow`}
+                                                                    aria-label={t('{{label}}: Allow', { label: opt.label })}
                                                                     aria-pressed={isAllowed}
-                                                                    title="Allow"
+                                                                    title={t('Allow')}
                                                                     onClick={() => updateOverrideBit(opt.bit, 'allow')}
                                                                 >
                                                                     ✓
@@ -413,7 +412,7 @@ export default function CategoryPermissionsModal({
                                                         onClick={handleCancel}
                                                         disabled={saving}
                                                     >
-                                                        Cancel
+                                                        {t('Cancel')}
                                                     </button>
                                                     <button
                                                         type="button"
@@ -421,7 +420,7 @@ export default function CategoryPermissionsModal({
                                                         onClick={() => void handleSave()}
                                                         disabled={!isDirty || saving}
                                                     >
-                                                        {saving ? 'Saving...' : 'Save'}
+                                                        {saving ? t('Saving...') : t('Save')}
                                                     </button>
                                                 </div>
                                             </>

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { create } from 'zustand'
 import { systemApi, type SystemFeatures } from '../api'
 
@@ -37,6 +38,6 @@ export const useFeatureStore = create<FeatureState>((set, get) => ({
         }
 
         const message = lastError instanceof Error ? lastError.message : String(lastError ?? '')
-        set({ loading: false, error: message || 'Could not load server features' })
+        set({ loading: false, error: message || t('Could not load server features') })
     },
 }))

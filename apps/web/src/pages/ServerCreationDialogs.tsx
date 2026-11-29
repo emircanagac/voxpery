@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import ModalSurface from '../components/ModalSurface'
 import { MessageSquare, Mic } from 'lucide-react'
@@ -129,12 +130,12 @@ export default function ServerCreationDialogs({
                     }}
                 >
                     <form ref={serverDialogRef} className={`modal${isMobileViewport ? ' modal-compact-mobile' : ''}`} role="dialog" aria-modal="true" aria-labelledby="create-server-dialog-title" tabIndex={-1} onClick={(e) => e.stopPropagation()} onSubmit={handleCreateServer}>
-                        <h2 id="create-server-dialog-title">Create a Server</h2>
+                        <h2 id="create-server-dialog-title">{t('Create a Server')}</h2>
                         {createServerError && (
-                            <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{createServerError}</div>
+                            <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{createServerError && t(createServerError)}</div>
                         )}
                         <div className="form-group">
-                            <label htmlFor="server-creation-dialogs-server-name">Server Name</label>
+                            <label htmlFor="server-creation-dialogs-server-name">{t('Server Name')}</label>
                             <input id="server-creation-dialogs-server-name"
                                 type="text"
                                 value={newServerName}
@@ -142,7 +143,7 @@ export default function ServerCreationDialogs({
                                     setNewServerName(e.target.value)
                                     createServerRequestIdRef.current = null
                                 }}
-                                placeholder="My Awesome Server"
+                                placeholder={t('My Awesome Server')}
                                 maxLength={SERVER_NAME_MAX}
                                 aria-describedby="server-creation-dialogs-server-name-count"
                                 autoFocus
@@ -154,7 +155,7 @@ export default function ServerCreationDialogs({
                             </div>
                         </div>
                         <div className="form-group">
-                            <label htmlFor="server-creation-dialogs-description">Description <span style={{ opacity: 0.6 }}>(optional)</span></label>
+                            <label htmlFor="server-creation-dialogs-description">{t('Description')}{' '}<span style={{ opacity: 0.6 }}>{t('(optional)')}</span></label>
                             <input id="server-creation-dialogs-description"
                                 type="text"
                                 value={newServerDescription}
@@ -162,7 +163,7 @@ export default function ServerCreationDialogs({
                                     setNewServerDescription(e.target.value)
                                     createServerRequestIdRef.current = null
                                 }}
-                                placeholder="What's this server about?"
+                                placeholder={t('What\'s this server about?')}
                                 maxLength={500}
                                 disabled={isCreatingServer}
                             />
@@ -178,10 +179,10 @@ export default function ServerCreationDialogs({
                                     setCreateServerError(null)
                                 }}
                             >
-                                Cancel
+                                {t('Cancel')}
                             </button>
                             <button type="submit" className="btn btn-primary" disabled={isCreatingServer || !newServerName.trim()}>
-                                {isCreatingServer ? 'Creating...' : 'Create'}
+                                {isCreatingServer ? t('Creating...') : t('Create')}
                             </button>
                         </div>
                     </form>
@@ -192,25 +193,25 @@ export default function ServerCreationDialogs({
             {showJoinServer && (
                 <div className={`modal-overlay${isMobileViewport ? ' modal-overlay--compact' : ''}`} onClick={() => { setShowJoinServer(false); setJoinServerError(null); }}>
                     <form ref={serverDialogRef} className={`modal${isMobileViewport ? ' modal-compact-mobile' : ''}`} role="dialog" aria-modal="true" aria-labelledby="join-server-dialog-title" tabIndex={-1} onClick={(e) => e.stopPropagation()} onSubmit={handleJoinServer}>
-                        <h2 id="join-server-dialog-title">Join a Server</h2>
+                        <h2 id="join-server-dialog-title">{t('Join a Server')}</h2>
                         {joinServerError && (
-                            <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{joinServerError}</div>
+                            <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{joinServerError && t(joinServerError)}</div>
                         )}
                         <div className="form-group">
-                            <label htmlFor="server-creation-dialogs-invite-link-or-code">Invite link or code</label>
+                            <label htmlFor="server-creation-dialogs-invite-link-or-code">{t('Invite link or code')}</label>
                             <input id="server-creation-dialogs-invite-link-or-code"
                                 type="text"
                                 value={inviteCode}
                                 onChange={(e) => setInviteCode(e.target.value)}
-                                placeholder="Paste an invite link or short code"
+                                placeholder={t('Paste an invite link or short code')}
                                 autoFocus
                                 required
                             />
-                            <div className="form-hint">Invite links are preferred. Short codes still work.</div>
+                            <div className="form-hint">{t('Invite links are preferred. Short codes still work.')}</div>
                         </div>
                         <div className="modal-actions">
-                            <button type="button" className="btn btn-secondary" onClick={() => { setShowJoinServer(false); setJoinServerError(null); }}>Cancel</button>
-                            <button type="submit" className="btn btn-primary" disabled={!parseInviteInput(inviteCode)}>Join</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => { setShowJoinServer(false); setJoinServerError(null); }}>{t('Cancel')}</button>
+                            <button type="submit" className="btn btn-primary" disabled={!parseInviteInput(inviteCode)}>{t('Join')}</button>
                         </div>
                     </form>
                 </div>
@@ -220,23 +221,23 @@ export default function ServerCreationDialogs({
             {showCreateChannel && activeServerId && (
                 <div className="modal-overlay" onClick={() => { setShowCreateChannel(false); setCreateChannelError(null); setCreateChannelCategory(''); setCreateChannelDescription('') }}>
                     <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name="Create Channel" className="modal modal-create-channel" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateChannel}>
-                        <h2>Create Channel</h2>
+                        <h2>{t('Create Channel')}</h2>
                         {createChannelError && (
-                            <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{createChannelError}</div>
+                            <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{createChannelError && t(createChannelError)}</div>
                         )}
                         <div className="form-group">
-                            <label htmlFor="server-creation-dialogs-channel-name">Channel name</label>
+                            <label htmlFor="server-creation-dialogs-channel-name">{t('Channel name')}</label>
                             <input id="server-creation-dialogs-channel-name"
                                 type="text"
                                 value={createChannelName}
                                 onChange={(e) => setCreateChannelName(e.target.value)}
-                                placeholder="e.g. general"
+                                placeholder={t('e.g. general')}
                                 required
                                 maxLength={CHANNEL_NAME_MAX}
                             />
                         </div>
                         <div className="form-group">
-                            <label id="create-channel-type-label">Channel type</label>
+                            <label id="create-channel-type-label">{t('Channel type')}</label>
                             <div className="channel-type-selector" role="group" aria-labelledby="create-channel-type-label">
                                 <button
                                     type="button"
@@ -245,8 +246,8 @@ export default function ServerCreationDialogs({
                                     onClick={() => setCreateChannelType('text')}
                                 >
                                     <MessageSquare size={24} strokeWidth={1.8} />
-                                    <span className="channel-type-option__label">Text</span>
-                                    <span className="channel-type-option__desc">Chat and share files</span>
+                                    <span className="channel-type-option__label">{t('Text')}</span>
+                                    <span className="channel-type-option__desc">{t('Chat and share files')}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -255,13 +256,13 @@ export default function ServerCreationDialogs({
                                     onClick={() => setCreateChannelType('voice')}
                                 >
                                     <Mic size={24} strokeWidth={1.8} />
-                                    <span className="channel-type-option__label">Voice</span>
-                                    <span className="channel-type-option__desc">Talk with voice</span>
+                                    <span className="channel-type-option__label">{t('Voice')}</span>
+                                    <span className="channel-type-option__desc">{t('Talk with voice')}</span>
                                 </button>
                             </div>
                         </div>
                         <div className="form-group">
-                            <label htmlFor="server-creation-dialogs-category">Category (optional, default: GENERAL)</label>
+                            <label htmlFor="server-creation-dialogs-category">{t('Category (optional, default: GENERAL)')}</label>
                             <input id="server-creation-dialogs-category"
                                 type="text"
                                 value={createChannelCategory}
@@ -277,18 +278,18 @@ export default function ServerCreationDialogs({
                                 </datalist>
                             </div>
                             <div className="form-group">
-                                <label htmlFor="server-creation-dialogs-description-2">Description (optional)</label>
+                                <label htmlFor="server-creation-dialogs-description-2">{t('Description (optional)')}</label>
                                 <textarea id="server-creation-dialogs-description-2"
                                     value={createChannelDescription}
                                     onChange={(e) => setCreateChannelDescription(e.target.value)}
-                                    placeholder="What is this channel for?"
+                                    placeholder={t('What is this channel for?')}
                                     maxLength={CHANNEL_DESCRIPTION_MAX}
                                     rows={3}
                                 />
                             </div>
                         <div className="modal-actions">
-                            <button type="button" className="btn btn-secondary" onClick={() => { setShowCreateChannel(false); setCreateChannelError(null); setCreateChannelCategory(''); setCreateChannelDescription('') }}>Cancel</button>
-                            <button type="submit" className="btn btn-primary">Create Channel</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => { setShowCreateChannel(false); setCreateChannelError(null); setCreateChannelCategory(''); setCreateChannelDescription('') }}>{t('Cancel')}</button>
+                            <button type="submit" className="btn btn-primary">{t('Create Channel')}</button>
                         </div>
                     </ModalSurface>
                 </div>
@@ -298,24 +299,24 @@ export default function ServerCreationDialogs({
             {showCreateCategory && activeServerId && (
                 <div className="modal-overlay" onClick={() => { setShowCreateCategory(false); setCreateCategoryError(null) }}>
                     <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name="Create Category" className="modal modal-create-channel" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateCategory}>
-                        <h2>Create Category</h2>
+                        <h2>{t('Create Category')}</h2>
                         {createCategoryError && (
-                            <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{createCategoryError}</div>
+                            <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{createCategoryError && t(createCategoryError)}</div>
                         )}
                         <div className="form-group">
-                            <label htmlFor="server-creation-dialogs-category-name">Category name</label>
+                            <label htmlFor="server-creation-dialogs-category-name">{t('Category name')}</label>
                             <input id="server-creation-dialogs-category-name"
                                 type="text"
                                 value={createCategoryName}
                                 onChange={(e) => setCreateCategoryName(e.target.value)}
-                                placeholder="e.g. Squad 1"
+                                placeholder={t('e.g. Squad 1')}
                                 required
                                 maxLength={CATEGORY_NAME_MAX}
                             />
                         </div>
                         <div className="modal-actions">
-                            <button type="button" className="btn btn-secondary" onClick={() => { setShowCreateCategory(false); setCreateCategoryError(null); }}>Cancel</button>
-                            <button type="submit" className="btn btn-primary">Create Category</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => { setShowCreateCategory(false); setCreateCategoryError(null); }}>{t('Cancel')}</button>
+                            <button type="submit" className="btn btn-primary">{t('Create Category')}</button>
                         </div>
                     </ModalSurface>
                 </div>
@@ -325,12 +326,12 @@ export default function ServerCreationDialogs({
             {showRenameChannel && (
                 <div className="modal-overlay" onClick={() => { setShowRenameChannel(false); setRenameChannelError(null); setRenameChannelId(null); setRenameChannelDescription('') }}>
                     <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name="Edit Channel" className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleRenameChannel}>
-                        <h2>Edit Channel</h2>
+                        <h2>{t('Edit Channel')}</h2>
                         {renameChannelError && (
-                            <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{renameChannelError}</div>
+                            <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{renameChannelError && t(renameChannelError)}</div>
                         )}
                         <div className="form-group">
-                            <label htmlFor="server-creation-dialogs-channel-name-2">Channel Name</label>
+                            <label htmlFor="server-creation-dialogs-channel-name-2">{t('Channel Name')}</label>
                             <input id="server-creation-dialogs-channel-name-2"
                                 type="text"
                                 value={renameChannelName}
@@ -341,18 +342,18 @@ export default function ServerCreationDialogs({
                             />
                         </div>
                         <div className="form-group">
-                            <label htmlFor="server-creation-dialogs-description-3">Description</label>
+                            <label htmlFor="server-creation-dialogs-description-3">{t('Description')}</label>
                             <textarea id="server-creation-dialogs-description-3"
                                 value={renameChannelDescription}
                                 onChange={(e) => setRenameChannelDescription(e.target.value)}
-                                placeholder="What is this channel for?"
+                                placeholder={t('What is this channel for?')}
                                 rows={3}
                                 maxLength={CHANNEL_DESCRIPTION_MAX}
                             />
                         </div>
                         <div className="modal-actions">
-                            <button type="button" className="btn btn-secondary" onClick={() => { setShowRenameChannel(false); setRenameChannelError(null); setRenameChannelId(null); setRenameChannelDescription('') }}>Cancel</button>
-                            <button type="submit" className="btn btn-primary">Save</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => { setShowRenameChannel(false); setRenameChannelError(null); setRenameChannelId(null); setRenameChannelDescription('') }}>{t('Cancel')}</button>
+                            <button type="submit" className="btn btn-primary">{t('Save')}</button>
                         </div>
                     </ModalSurface>
                 </div>

@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { useAppStore } from './stores/app'
@@ -228,18 +229,18 @@ function App() {
   // A remembered profile on / means the visitor is about to be sent into the app; show the
   // loading card rather than the landing page while the session is checked.
   if (restoring && (!publicRoute || (location.pathname === ROUTES.landing && user))) {
-    return <GlobalLoading label="Loading…" description="Please wait." />
+    return <GlobalLoading label={t('Loading…')} description={t('Please wait.')} />
   }
 
   if (sessionState === 'error' && (!publicRoute || isDesktopApp)) {
     return (
       <main className="legal-consent-page">
         <section className="legal-consent-panel" aria-labelledby="session-error-title">
-          <h1 id="session-error-title">Your session could not be checked</h1>
-          <p>{sessionError}</p>
+          <h1 id="session-error-title">{t('Your session could not be checked')}</h1>
+          <p>{sessionError && t(sessionError)}</p>
           <div className="legal-consent-actions">
-            <button type="button" className="pw-button pw-button-primary" onClick={() => void restoreSession()}>Try again</button>
-            <button type="button" className="pw-button pw-button-ghost" onClick={logout}>Log out</button>
+            <button type="button" className="pw-button pw-button-primary" onClick={() => void restoreSession()}>{t('Try again')}</button>
+            <button type="button" className="pw-button pw-button-ghost" onClick={logout}>{t('Log out')}</button>
           </div>
         </section>
       </main>
@@ -248,7 +249,7 @@ function App() {
 
   if (!user || sessionState !== 'ready') {
     return (
-      <Suspense fallback={<GlobalLoading label="Loading…" description="Please wait." />}>
+      <Suspense fallback={<GlobalLoading label={t('Loading…')} description={t('Please wait.')} />}>
         <Routes>
           <Route path={ROUTES.landing} element={isDesktopApp ? <Navigate to={ROUTES.login} replace /> : <AboutPage />} />
           <Route path={ROUTES.about} element={<AboutPage />} />
@@ -276,7 +277,7 @@ function App() {
   return (
     <ErrorBoundary>
       <RnnoisePreloadOnInteraction />
-      <Suspense fallback={<GlobalLoading label="Loading…" description="Please wait." />}>
+      <Suspense fallback={<GlobalLoading label={t('Loading…')} description={t('Please wait.')} />}>
         <Routes>
           <Route path={ROUTES.privacy} element={<LegalPage />} />
           <Route path={ROUTES.terms} element={<LegalPage />} />
@@ -291,7 +292,8 @@ function App() {
                 <Route path={ROUTES.home} element={null} />
                 <Route path={ROUTES.dm} element={null} />
                 <Route path={ROUTES.servers} element={null} />
-                <Route path={`${ROUTES.servers}/*`} element={<Navigate to={ROUTES.servers} replace />} />
+                {/* /servers/<server>/<channel>[/<message>]: read by useConversationUrl */}
+                <Route path={`${ROUTES.servers}/*`} element={null} />
               </Route>
               <Route path={`${ROUTES.dm}/:userId`} element={<RedirectDmToSocial />} />
             </Route>

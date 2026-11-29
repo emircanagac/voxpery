@@ -70,6 +70,63 @@
   margin-top: 20px;
 }
 
+.keyboard-shortcuts-modal {
+  max-width: 520px;
+  max-height: min(640px, calc(100dvh - 32px));
+  overflow-y: auto;
+}
+
+.keyboard-shortcuts-section h3 {
+  margin: 14px 0 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.keyboard-shortcuts-section dl {
+  margin: 0;
+}
+
+.keyboard-shortcuts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: var(--border-subtle);
+}
+
+.keyboard-shortcuts-row dt {
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.keyboard-shortcuts-row dd {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 4px;
+  margin: 0;
+}
+
+.keyboard-shortcuts-row kbd {
+  min-width: 24px;
+  padding: 2px 6px;
+  border: var(--border-subtle);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font: 600 12px var(--font-mono);
+  text-align: center;
+}
+
+.screen-share-confirm-modal .screen-share-confirm-hint {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .screen-share-confirm-modal .screen-share-quality-picker {
   margin-top: 12px;
   margin-bottom: 12px;

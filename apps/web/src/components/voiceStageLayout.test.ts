@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitMediaFrame, fitStageGrid, stageGridStyle, stripVisibleCount } from './voiceStageLayout'
+import { FIRST_PICTURE_TIMEOUT_MS, fitMediaFrame, fitStageGrid, stageGridStyle, streamFrameAspect, streamPictureMissing, stripVisibleCount, voiceStageStatus, voiceStageTileSizes } from './voiceStageLayout'
 
 describe('fitStageGrid', () => {
   it('keeps two tiles at 16:9 instead of stretching them to the stage height', () => {
@@ -81,5 +81,64 @@ describe('stageGridStyle', () => {
       gridAutoRows: 'fit-content(180px)',
       '--stage-row-min': '180px',
     })
+  })
+})
+
+describe('streamFrameAspect', () => {
+  it('reads the shape of a real frame', () => {
+    expect(streamFrameAspect(1920, 1080)).toBe(1.778)
+    expect(streamFrameAspect(1280, 1024)).toBe(1.25)
+  })
+
+  it('ignores the placeholder frames of a minimized window, so the tile keeps its shape', () => {
+    expect(streamFrameAspect(1, 1)).toBeNull()
+    expect(streamFrameAspect(2, 2)).toBeNull()
+    expect(streamFrameAspect(0, 0)).toBeNull()
+    expect(streamFrameAspect(1920, 8)).toBeNull()
+  })
+})
+
+describe('streamPictureMissing', () => {
+  const base = { startedAt: 0, frameWidth: 0, frameHeight: 0, sawPicture: false }
+
+  it('waits for the first picture before telling anyone', () => {
+    expect(streamPictureMissing({ ...base, now: FIRST_PICTURE_TIMEOUT_MS - 1 })).toBe(false)
+    expect(streamPictureMissing({ ...base, now: FIRST_PICTURE_TIMEOUT_MS })).toBe(true)
+  })
+
+  it('reports a placeholder frame at once', () => {
+    expect(streamPictureMissing({ ...base, now: 10, frameWidth: 1, frameHeight: 1 })).toBe(true)
+  })
+
+  it('does not report a still window that showed a picture', () => {
+    expect(streamPictureMissing({ ...base, now: 60_000, frameWidth: 1920, frameHeight: 1080, sawPicture: true })).toBe(false)
+  })
+
+  it('reports a window minimized after it showed a picture once its frames turn into placeholders', () => {
+    expect(streamPictureMissing({ ...base, now: 60_000, frameWidth: 1, frameHeight: 1, sawPicture: true })).toBe(true)
+  })
+})
+
+describe('voiceStageTileSizes', () => {
+  it('grows the avatar with the tile: 30% of the short side, between 56 and 128 px', () => {
+    // Four people on a 1366 px desktop stage get tiles of about 600 x 338.
+    expect(voiceStageTileSizes(600, 338).avatar).toBe(101)
+    expect(voiceStageTileSizes(640, 374)).toEqual({ avatar: 112, name: 17.1 })
+    expect(voiceStageTileSizes(1600, 900)).toEqual({ avatar: 128, name: 18 })
+    expect(voiceStageTileSizes(180, 101)).toEqual({ avatar: 56, name: 14 })
+  })
+})
+
+describe('voiceStageStatus', () => {
+  it('shows nothing for someone who can talk and hear', () => {
+    expect(voiceStageStatus(undefined)).toBeNull()
+    expect(voiceStageStatus({ muted: false, deafened: false })).toBeNull()
+  })
+
+  it('names what keeps a participant from talking or hearing, the moderator first', () => {
+    expect(voiceStageStatus({ muted: true })).toEqual({ label: 'Muted', kind: 'mute' })
+    expect(voiceStageStatus({ muted: true, deafened: true })).toEqual({ label: 'Deafened', kind: 'deafen' })
+    expect(voiceStageStatus({ muted: true, serverMuted: true })).toEqual({ label: 'Server muted', kind: 'mute' })
+    expect(voiceStageStatus({ serverMuted: true, serverDeafened: true })).toEqual({ label: 'Server deafened', kind: 'deafen' })
   })
 })

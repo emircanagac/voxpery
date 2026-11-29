@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { getDesktopCaptchaFrameUrl } from '../api'
 
@@ -40,7 +41,7 @@ export default function DesktopRegistrationCaptcha({ onToken, resetSignal }: Des
         <iframe
             ref={frameRef}
             className="auth-captcha-frame"
-            title="CAPTCHA verification"
+            title={t('CAPTCHA verification')}
             src={src}
             style={{ height }}
             referrerPolicy="no-referrer"

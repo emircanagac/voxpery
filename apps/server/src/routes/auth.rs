@@ -381,6 +381,7 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         )
         .route("/data-export", post(export_my_data))
         .route("/account", delete(delete_my_account))
+        .route("/account/deletion-preview", get(account_deletion_preview))
         .layer(DefaultBodyLimit::max(PUBLIC_AUTH_BODY_LIMIT));
 
     let protected = small_requests
@@ -871,11 +872,15 @@ async fn login(
 /// No auth required; idempotent.
 async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> impl IntoResponse {
     if let Some(token) = token_from_request(&headers, &state.cookie_name) {
-        if let Ok(data) = jsonwebtoken::decode::<Claims>(
-            &token,
-            &jsonwebtoken::DecodingKey::from_secret(state.jwt_secret.as_bytes()),
-            &jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256),
-        ) {
+        let decoded =
+            jsonwebtoken::DecodingKey::from_secret(state.jwt_secret.as_bytes()).and_then(|key| {
+                jsonwebtoken::decode::<Claims>(
+                    &token,
+                    &key,
+                    &jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256),
+                )
+            });
+        if let Ok(data) = decoded {
             let revoked = crate::services::jwt_blacklist::blacklist_until_exp(
                 &state.redis,
                 &token,

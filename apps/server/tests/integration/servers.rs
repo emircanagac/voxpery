@@ -3743,6 +3743,149 @@ async fn role_changes_are_written_to_the_audit_log() {
 }
 
 #[tokio::test]
+async fn channel_edits_record_which_fields_changed_in_the_audit_log() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (auth, owner_id, _) = register_named_user(&mut app, "auditchannel").await;
+    let (server_id, channel_id, _) =
+        create_server_with_default_text_channel(&mut app, &state, &auth, "audit channel").await;
+    let name: String = sqlx::query_scalar("SELECT name FROM channels WHERE id = $1")
+        .bind(channel_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let channel_uri = format!("/api/channels/{channel_id}");
+
+    // Only the description changes: the entry says so and keeps the name as it was.
+    let (status, body) = api_json(
+        &mut app,
+        "PATCH",
+        &channel_uri,
+        &auth,
+        Some(json!({ "name": name, "description": "Talk about anything" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let entry = latest_audit_entry(&mut app, &auth, server_id, "channel_update").await;
+    assert_eq!(entry["action"], "channel_update");
+    assert_eq!(entry["actor_id"], json!(owner_id));
+    assert_eq!(entry["resource_id"], json!(channel_id));
+    assert_eq!(entry["details"]["changes"], json!(["description"]));
+    assert_eq!(entry["details"]["old_name"], json!(name));
+    assert_eq!(entry["details"]["new_name"], json!(name));
+    assert_eq!(entry["details"]["new_description"], "Talk about anything");
+    let first_entry_id = entry["id"].clone();
+
+    // Saving without a change writes no entry.
+    let (status, body) = api_json(
+        &mut app,
+        "PATCH",
+        &channel_uri,
+        &auth,
+        Some(json!({ "name": name, "description": "Talk about anything" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let entry = latest_audit_entry(&mut app, &auth, server_id, "channel_update").await;
+    assert_eq!(entry["id"], first_entry_id);
+
+    // A rename is recorded as a name change.
+    let (status, body) = api_json(
+        &mut app,
+        "PATCH",
+        &channel_uri,
+        &auth,
+        Some(json!({ "name": "lobby", "description": "Talk about anything" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let entry = latest_audit_entry(&mut app, &auth, server_id, "channel_update").await;
+    assert_eq!(entry["details"]["changes"], json!(["name"]));
+    assert_eq!(entry["details"]["new_name"], "lobby");
+
+    // Entries written before channel_update existed stay findable under the same filter.
+    sqlx::query(
+        "INSERT INTO audit_log (actor_id, server_id, action, resource_type, resource_id, details, at)
+         VALUES ($1, $2, 'channel_rename', 'channel', $3, $4, now() + interval '1 second')",
+    )
+    .bind(owner_id)
+    .bind(server_id)
+    .bind(channel_id)
+    .bind(json!({ "old_name": "old", "new_name": "lobby" }))
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let entry = latest_audit_entry(&mut app, &auth, server_id, "channel_update").await;
+    assert_eq!(entry["action"], "channel_rename");
+}
+
+#[tokio::test]
+async fn kick_and_ban_reasons_are_written_to_the_audit_log() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (auth, _, _) = register_named_user(&mut app, "auditreasons").await;
+    let (server_id, _, invite_code) =
+        create_server_with_default_text_channel(&mut app, &state, &auth, "audit reasons").await;
+    let (kicked_auth, kicked_id, _) = register_named_user(&mut app, "reasonkick").await;
+    let (banned_auth, banned_id, _) = register_named_user(&mut app, "reasonban").await;
+    for member_auth in [&kicked_auth, &banned_auth] {
+        join_with_invite(&mut app, member_auth, &invite_code).await;
+    }
+
+    let (status, body) = api_json(
+        &mut app,
+        "DELETE",
+        &format!("/api/servers/{server_id}/members/{kicked_id}"),
+        &auth,
+        Some(json!({ "reason": "  Spamming invites  " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "kick failed: {body}");
+    let entry = latest_audit_entry(&mut app, &auth, server_id, "member_kick").await;
+    assert_eq!(entry["resource_id"], json!(kicked_id));
+    assert_eq!(entry["details"]["reason"], "Spamming invites");
+
+    let (status, body) = api_json(
+        &mut app,
+        "POST",
+        &format!("/api/servers/{server_id}/members/{banned_id}/ban"),
+        &auth,
+        Some(json!({ "reason": "Harassment" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "ban failed: {body}");
+    let entry = latest_audit_entry(&mut app, &auth, server_id, "member_ban").await;
+    assert_eq!(entry["details"]["reason"], "Harassment");
+
+    // A reason over the limit is refused before anyone is removed.
+    join_with_invite(&mut app, &kicked_auth, &invite_code).await;
+    let (status, body) = api_json(
+        &mut app,
+        "DELETE",
+        &format!("/api/servers/{server_id}/members/{kicked_id}"),
+        &auth,
+        Some(json!({ "reason": "x".repeat(501) })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let still_member: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM server_members WHERE server_id = $1 AND user_id = $2)",
+    )
+    .bind(server_id)
+    .bind(kicked_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert!(still_member);
+}
+
+#[tokio::test]
 async fn category_override_and_reorder_changes_are_written_to_the_audit_log() {
     let Some(_) = test_db_url() else {
         eprintln!("SKIP: DATABASE_URL not set");
@@ -4094,4 +4237,34 @@ async fn moderators_lift_a_stored_voice_restriction_while_the_member_is_out_of_v
     .await;
     state.voice_sessions.remove(&member_id);
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
+}
+
+#[tokio::test]
+async fn category_override_for_an_unknown_role_creates_no_category() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (auth, _, _) = register_named_user(&mut app, "catrole").await;
+    let (server_id, _, _) =
+        create_server_with_default_text_channel(&mut app, &state, &auth, "category roles").await;
+    let unknown_role = Uuid::new_v4();
+    let (status, body) = api_json(
+        &mut app,
+        "PUT",
+        &format!("/api/channels/server/{server_id}/categories/Ghost/overrides/{unknown_role}"),
+        &auth,
+        Some(json!({ "allow": 0, "deny": 1_i64 << 7 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let categories: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM server_channel_categories WHERE server_id = $1 AND LOWER(name) = 'ghost'",
+    )
+    .bind(server_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(categories, 0, "no category may be left behind");
 }

@@ -1,7 +1,7 @@
 {
   "name": "web",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "AGPL-3.0",
   "type": "module",
   "engines": {
@@ -44,6 +44,7 @@
     "@tauri-apps/plugin-opener": "3.0.0-alpha.3",
     "@tauri-apps/plugin-process": "3.0.0-alpha.3",
     "@tauri-apps/plugin-updater": "3.0.0-alpha.3",
+    "emojibase-data": "18.0.0",
     "livekit-client": "2.25.0",
     "lucide-react": "0.577.0",
     "react": "19.3.1",

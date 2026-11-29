@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState, type CSSProperties } from 'react'
 
 export const STAGE_TILE_ASPECT = 16 / 9
@@ -96,6 +97,38 @@ export function fitMediaFrame(aspect: number, width: number, height: number): { 
 }
 
 /**
+ * A frame smaller than this on either side carries no picture: Windows hands out such placeholder
+ * frames (1x1 and the like) for a shared window that is minimized or not drawn.
+ */
+export const MIN_PICTURE_FRAME_PX = 16
+/** How long a new stream may take for its first real picture before viewers are told why. */
+export const FIRST_PICTURE_TIMEOUT_MS = 3000
+
+/** The stream's aspect from a frame, or null for a placeholder frame without a picture. */
+export function streamFrameAspect(width: number, height: number): number | null {
+  if (!(width >= MIN_PICTURE_FRAME_PX) || !(height >= MIN_PICTURE_FRAME_PX)) return null
+  return Math.round((width / height) * 1000) / 1000
+}
+
+/**
+ * Whether a stream shows no picture: its current frame is a placeholder, or no real frame has
+ * arrived since it started. A stream that showed a picture and then stays still is not reported:
+ * a window whose content does not change sends no new frames either.
+ */
+export function streamPictureMissing(stream: {
+  startedAt: number
+  now: number
+  frameWidth: number
+  frameHeight: number
+  sawPicture: boolean
+}): boolean {
+  if (stream.frameWidth > 0 && stream.frameHeight > 0 && streamFrameAspect(stream.frameWidth, stream.frameHeight) === null) {
+    return true
+  }
+  return !stream.sawPicture && stream.now - stream.startedAt >= FIRST_PICTURE_TIMEOUT_MS
+}
+
+/**
  * Aspect ratios of the videos inside the stage, keyed by their tile's `data-fullscreen-key`.
  * `loadedmetadata` and `resize` do not bubble, so they are captured on the stage instead of
  * wiring every video element.
@@ -106,10 +139,12 @@ export function useStageMediaAspects(element: HTMLElement | null): Record<string
     if (!element) return
     const update = (event: Event) => {
       const video = event.target
-      if (!(video instanceof HTMLVideoElement) || !video.videoWidth || !video.videoHeight) return
+      if (!(video instanceof HTMLVideoElement)) return
+      // Placeholder frames keep the last known shape (16:9 before the first picture).
+      const aspect = streamFrameAspect(video.videoWidth, video.videoHeight)
+      if (aspect === null) return
       const key = video.closest<HTMLElement>('[data-fullscreen-key]')?.dataset.fullscreenKey
       if (!key) return
-      const aspect = Math.round((video.videoWidth / video.videoHeight) * 1000) / 1000
       setAspects((current) => (current[key] === aspect ? current : { ...current, [key]: aspect }))
     }
     element.addEventListener('loadedmetadata', update, true)
@@ -148,4 +183,35 @@ export function useStageBox(element: HTMLElement | null): StageBox | null {
     return () => observer.disconnect()
   }, [element])
   return box
+}
+
+/** Avatar on a participant tile: ~30% of the tile's short side, at least 56 and at most 128 px. */
+export const VOICE_STAGE_AVATAR_MIN_PX = 56
+export const VOICE_STAGE_AVATAR_MAX_PX = 128
+
+export function voiceStageTileSizes(tileWidth: number, tileHeight: number): { avatar: number; name: number } {
+  const shortSide = Math.min(tileWidth, tileHeight)
+  const avatar = Math.round(Math.min(VOICE_STAGE_AVATAR_MAX_PX, Math.max(VOICE_STAGE_AVATAR_MIN_PX, shortSide * 0.3)))
+  // The name grows with the avatar, from 14 px next to the smallest one to 18 px next to the largest.
+  const growth = (avatar - VOICE_STAGE_AVATAR_MIN_PX) / (VOICE_STAGE_AVATAR_MAX_PX - VOICE_STAGE_AVATAR_MIN_PX)
+  return { avatar, name: Math.round((14 + growth * 4) * 10) / 10 }
+}
+
+export type VoiceStageStatus = { label: string; kind: 'mute' | 'deafen' }
+
+/**
+ * The status line under a participant's name: what keeps them from talking or hearing, the
+ * moderator's restriction first. Nothing for someone who can talk and hear.
+ */
+export function voiceStageStatus(control: {
+  muted?: boolean
+  deafened?: boolean
+  serverMuted?: boolean
+  serverDeafened?: boolean
+} | null | undefined): VoiceStageStatus | null {
+  if (control?.serverDeafened) return { label: t('Server deafened'), kind: 'deafen' }
+  if (control?.serverMuted) return { label: t('Server muted'), kind: 'mute' }
+  if (control?.deafened) return { label: t('Deafened'), kind: 'deafen' }
+  if (control?.muted) return { label: t('Muted'), kind: 'mute' }
+  return null
 }

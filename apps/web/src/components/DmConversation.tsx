@@ -1,8 +1,11 @@
+import { t } from '../i18n'
 import type { Dispatch, FormEvent, SetStateAction } from 'react'
 import type { NavigateFunction } from 'react-router'
 import { ArrowRight, Settings, Users } from 'lucide-react'
 import type { DmChannel, Friend, Message, Server, UserPublic } from '../api'
 import ChatArea from './ChatArea'
+import { useCompactLayout } from '../hooks/useCompactLayout'
+import { useAppStore } from '../stores/app'
 import OnboardingCard from './OnboardingCard'
 import { ROUTES } from '../routes'
 import { createReplyContentSnippet } from '../replyPreview'
@@ -115,6 +118,8 @@ export default function DmConversation(props: DmConversationProps) {
     dmSearchJumpLoadingId,
     navigate,
   } = props
+  const compactLayout = useCompactLayout()
+  const setMobileSidebarPanel = useAppStore((state) => state.setMobileSidebarPanel)
   const dmChannel = activeDmChannelId ? storeDmChannels.find((c) => c.id === activeDmChannelId) : null
   if (showSocialBootstrapLoading) {
     return (
@@ -132,15 +137,15 @@ export default function DmConversation(props: DmConversationProps) {
       <div className="home-dm-chat">
         <div className="welcome-screen" style={{ padding: 24 }}>
           <OnboardingCard
-            title="Start a conversation"
+            title={t('Start a conversation')}
             description={
               friends.length > 0
-                ? 'Pick a friend from the sidebar or jump back to Friends to start your first DM.'
-                : 'You need at least one friend before you can start a DM.'
+                ? t('Pick a friend from the sidebar or jump back to Friends to start your first DM.')
+                : t('You need at least one friend before you can start a DM.')
             }
             actions={[
               {
-                label: friends.length > 0 ? 'Open friends' : 'Add a friend',
+                label: friends.length > 0 ? t('Open friends') : t('Add a friend'),
                 onClick: () => {
                   setView('friends')
                   setPersistedSocialView('friends')
@@ -149,7 +154,7 @@ export default function DmConversation(props: DmConversationProps) {
                 icon: <Users size={14} />,
               },
               {
-                label: voxperyServer ? 'Open community' : 'Join community',
+                label: voxperyServer ? t('Open community') : t('Join community'),
                 onClick: () => {
                   void openOfficialCommunity()
                 },
@@ -170,7 +175,7 @@ export default function DmConversation(props: DmConversationProps) {
     name: dmChannel.peer_username,
     channel_type: 'text' as const,
     position: 0,
-    description: isGroupDm ? `${groupMembers.length} members` : null,
+    description: isGroupDm ? t('{{count}} members', { count: groupMembers.length }) : null,
   }
   const dmMentionUsers = isGroupDm
     ? groupMembers.map((member) => ({ user_id: member.id, username: member.username, avatar_url: member.avatar_url, status: member.status }))
@@ -181,6 +186,8 @@ export default function DmConversation(props: DmConversationProps) {
   return (
     <ChatArea
       activeChannel={syntheticChannel}
+      onOpenChannelList={compactLayout ? () => setMobileSidebarPanel('social') : undefined}
+      channelListLabel={t("Open direct messages")}
       messages={displayedDmMessages}
       hasMoreOlder={dmHasMoreOlder}
       loadingOlder={dmLoadingOlder}
@@ -216,7 +223,7 @@ export default function DmConversation(props: DmConversationProps) {
       replyingTo={replyingToDm}
       onCancelReply={() => setReplyingToDm(null)}
       onReplyToMessage={(msg) => {
-        const username = msg.author?.username ?? 'User'
+        const username = msg.author?.username ?? t('User')
         const snippet = createReplyContentSnippet(msg.content)
         setReplyingToDm({ id: msg.id, username, contentSnippet: snippet })
       }}
@@ -227,15 +234,15 @@ export default function DmConversation(props: DmConversationProps) {
       onPinMessage={handlePinDmMessage}
       onUnpinMessage={handleUnpinDmMessage}
       onToggleReaction={handleToggleDmReaction}
-      emptyStateTitle={isGroupDm ? `Welcome to ${dmChannel.peer_username}` : `Start your conversation with ${dmChannel.peer_username}`}
-      emptyStateDescription={isGroupDm ? 'This is the beginning of this group conversation.' : 'This is the beginning of your direct message history.'}
+      emptyStateTitle={isGroupDm ? t('Welcome to {{name}}', { name: dmChannel.peer_username }) : t('Start your conversation with {{name}}', { name: dmChannel.peer_username })}
+      emptyStateDescription={isGroupDm ? t('This is the beginning of this group conversation.') : t('This is the beginning of your direct message history.')}
       headerActions={isGroupDm ? (
         <button
           type="button"
           className="chat-header-member-btn"
           onClick={() => setGroupDmDialog({ kind: 'settings', channelId: dmChannel.id })}
-          title="Group settings"
-          aria-label="Group settings"
+          title={t('Group settings')}
+          aria-label={t('Group settings')}
         >
           <Settings size={17} />
         </button>
@@ -244,7 +251,7 @@ export default function DmConversation(props: DmConversationProps) {
         ?? (dmSearchJump?.channelId === activeDmChannelId ? dmSearchJump.messageId : null)}
       onJumpToMessageHandled={notificationJumpMessageId ? handleDmNotificationAnchorVisible : () => setDmSearchJump(null)}
       searchResults={dmSearch.trim() ? dmSearchResults : null}
-      searchScopeLabel="this conversation"
+      searchScopeLabel={t('this conversation')}
       onGoToSearchResult={(messageId) => { void goToDmSearchResult(messageId) }}
       searchJumpingMessageId={dmSearchJumpLoadingId}
       onOpenInviteLink={(code) => navigate(ROUTES.invite(code))}

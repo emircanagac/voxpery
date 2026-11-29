@@ -100,6 +100,16 @@ export interface DeleteAccountPayload {
     password?: string
 }
 
+/** `GET /api/auth/account/deletion-preview`: who takes over each server the account owns. */
+export interface AccountDeletionPreview {
+    owned_servers: Array<{
+        id: string
+        name: string
+        /** `null` when nobody else is a member. */
+        successor: { id: string; username: string } | null
+    }>
+}
+
 export interface LatestReleaseDownloads {
     windows?: string
     macos?: string

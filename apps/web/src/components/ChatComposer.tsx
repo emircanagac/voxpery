@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { KeyboardEvent } from 'react'
 import type { DraftAttachmentItem } from '../draftAttachments'
 import type { Channel } from '../types'
@@ -8,7 +9,7 @@ import { hasPendingDraftAttachments } from '../draftAttachments'
 import EmojiPicker from './EmojiPicker'
 import DraftAttachmentCard from './DraftAttachmentCard'
 import { setLastExpressionMode } from '../expressionPreferences'
-import { messageBodyLimit } from '../messageLength'
+import { messageBodyLimit, MESSAGE_COUNTER_THRESHOLD } from '../messageLength'
 
 export type MentionUser = {
     user_id: string
@@ -72,7 +73,6 @@ interface ChatComposerProps {
   textareaRef: RefObject<HTMLTextAreaElement | null>
   toggleMessagePicker: (anchor: HTMLButtonElement) => void
   useCompactMobileTimestamp: boolean
-  useMobileMessageLayout: boolean
   userReadingHistoryRef: RefObject<boolean>
   userScrollIntentUntilRef: RefObject<number>
 }
@@ -123,7 +123,6 @@ export default function ChatComposer({
   textareaRef,
   toggleMessagePicker,
   useCompactMobileTimestamp,
-  useMobileMessageLayout,
   userReadingHistoryRef,
   userScrollIntentUntilRef,
 }: ChatComposerProps) {
@@ -151,31 +150,33 @@ export default function ChatComposer({
                       })
                   }}
                   aria-label={newWhileReadingCount > 0
-                      ? `${newWhileReadingCount} new message${newWhileReadingCount === 1 ? '' : 's'}, jump to latest`
-                      : 'Jump to latest messages'}
-                  title={returningToLatest ? 'Loading latest messages' : 'Jump to latest messages'}
+                      ? (newWhileReadingCount === 1 ? t('{{count}} new message, jump to latest', { count: newWhileReadingCount }) : t('{{count}} new messages, jump to latest', { count: newWhileReadingCount }))
+                      : t('Jump to latest messages')}
+                  title={returningToLatest ? t('Loading latest messages') : t('Jump to latest messages')}
                   aria-busy={returningToLatest}
                   data-new-messages={newWhileReadingCount > 0 ? 'true' : undefined}
               >
                   {returningToLatest ? <LoaderCircle size={20} aria-hidden="true" /> : <ArrowDown size={20} aria-hidden="true" />}
                   {!returningToLatest && newWhileReadingCount > 0 && (
                       <span className="chat-jump-to-latest-label" aria-hidden="true">
-                          {newWhileReadingCount > 99 ? '99+' : newWhileReadingCount} new {newWhileReadingCount === 1 ? 'message' : 'messages'}
+                          {newWhileReadingCount === 1
+                              ? t('{{count}} new message', { count: 1 })
+                              : t('{{count}} new messages', { count: newWhileReadingCount > 99 ? '99+' : newWhileReadingCount })}
                       </span>
                   )}
               </button>
           )}
           {replyingTo && onCancelReply && (
               <div className="message-reply-bar">
-                  <span className="message-reply-bar-label">Replying to @{replyingTo.username}</span>
+                  <span className="message-reply-bar-label">{t('Replying to @')}{replyingTo.username}</span>
                   <span className="message-reply-bar-snippet">{replyingTo.contentSnippet}</span>
-                  <button type="button" className="message-reply-bar-cancel" onClick={onCancelReply} aria-label="Cancel reply">
+                  <button type="button" className="message-reply-bar-cancel" onClick={onCancelReply} aria-label={t('Cancel reply')}>
                       <X size={14} />
                   </button>
               </div>
           )}
           {mentionOpen && mentionSuggestions.length > 0 && (
-              <div id="mention-suggestions" className="mention-suggest-menu" role="listbox" aria-label="Mention suggestions">
+              <div id="mention-suggestions" className="mention-suggest-menu" role="listbox" aria-label={t('Mention suggestions')}>
                   {mentionSuggestions.map((member, index) => (
                       <button
                           key={`${member.user_id}-${member.username}`}
@@ -198,7 +199,7 @@ export default function ChatComposer({
                           )}
                           <span className="mention-suggest-name">@{member.username}</span>
                           {member.user_id === '__all__' && (
-                              <span className="mention-suggest-hint">Notify everyone</span>
+                              <span className="mention-suggest-hint">{t('Notify everyone')}</span>
                           )}
                       </button>
                   ))}
@@ -215,7 +216,7 @@ export default function ChatComposer({
               </div>
           )}
           <div className="message-input-wrapper" ref={messageInputWrapperRef}>
-              <button type="button" className="dm-attach-btn" title="Attach files" aria-label="Attach files" disabled={!canSendMessages} onClick={() => attachmentInputRef.current?.click()}>
+              <button type="button" className="dm-attach-btn" title={t('Attach files')} aria-label={t('Attach files')} disabled={!canSendMessages} onClick={() => attachmentInputRef.current?.click()}>
                   <Paperclip size={18} aria-hidden="true" />
               </button>
               <input
@@ -234,8 +235,8 @@ export default function ChatComposer({
                   type="button"
                   className="chat-emoji-btn"
                   disabled={!canSendMessages}
-                  title="Emoji, GIFs and stickers"
-                  aria-label="Emoji, GIFs and stickers"
+                  title={t('Emoji, GIFs and stickers')}
+                  aria-label={t('Emoji, GIFs and stickers')}
                   aria-expanded={emojiOpen}
                   aria-controls={emojiOpen ? 'message-expression-picker' : undefined}
                   aria-haspopup="dialog"
@@ -252,7 +253,7 @@ export default function ChatComposer({
                       ref={emojiPickerRef}
                       id="message-expression-picker"
                       role="dialog"
-                      aria-label="Emoji, GIFs and stickers"
+                      aria-label={t('Emoji, GIFs and stickers')}
                       className="chat-emoji-picker-shell chat-emoji-picker-portal"
                       style={{
                           top: emojiPickerPosition.top,
@@ -275,7 +276,7 @@ export default function ChatComposer({
               <textarea
                   ref={textareaRef}
                   className="message-input"
-                  aria-label={isDm ? (isGroupDm ? `Message ${activeChannel.name}` : `Message @${activeChannel.name}`) : `Message #${activeChannel.name}`}
+                  aria-label={isDm ? (isGroupDm ? t('Message {{name}}', { name: activeChannel.name }) : t('Message @{{name}}', { name: activeChannel.name })) : t('Message #{{name}}', { name: activeChannel.name })}
                   aria-autocomplete="list"
                   aria-controls={mentionOpen && mentionSuggestions.length > 0 ? 'mention-suggestions' : undefined}
                   aria-activedescendant={mentionOpen && mentionSuggestions.length > 0 ? `mention-option-${mentionActiveIndex}` : undefined}
@@ -284,6 +285,7 @@ export default function ChatComposer({
                   disabled={!canSendMessages}
                   onChange={(e) => handleInputChange(e.target.value, e.target.selectionStart)}
                   onKeyDown={handleKeyDown}
+                  data-message-composer=""
                   onClick={(e) => syncMentionMenu(messageInput, e.currentTarget.selectionStart)}
                   onKeyUp={(e) => {
                       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') return
@@ -296,27 +298,28 @@ export default function ChatComposer({
                   }}
                   onPaste={handlePaste}
                   placeholder={canSendMessages
-                      ? (useCompactMobileTimestamp ? 'Message' : (isDm ? (isGroupDm ? `Message ${activeChannel.name}` : `Message @${activeChannel.name}`) : `Message #${activeChannel.name}`))
-                      : (composerBlockedMessage ?? (useCompactMobileTimestamp ? 'Read only' : `You don't have permission to send messages in #${activeChannel.name}`))}
+                      ? (useCompactMobileTimestamp ? t('Message') : (isDm ? (isGroupDm ? t('Message {{name}}', { name: activeChannel.name }) : t('Message @{{name}}', { name: activeChannel.name })) : t('Message #{{name}}', { name: activeChannel.name })))
+                      : (composerBlockedMessage ?? (useCompactMobileTimestamp ? t('Read only') : t('You don\'t have permission to send messages in #{{name}}', { name: activeChannel.name })))}
                   rows={1}
               />
-              {canSendMessages && (!useMobileMessageLayout || remainingCharacters <= 200) && (
-                  <span className={`message-character-count${remainingCharacters < 0 ? ' is-over-limit' : remainingCharacters === 0 ? ' is-at-limit' : ''}`} aria-label="Characters remaining">
-                      {remainingCharacters < 0 ? `${-remainingCharacters} over limit` : remainingCharacters}
+              {/* The counter appears for the last 200 characters only; at 0 it turns red. */}
+              {canSendMessages && remainingCharacters <= MESSAGE_COUNTER_THRESHOLD && (
+                  <span className={`message-character-count${remainingCharacters < 0 ? ' is-over-limit' : remainingCharacters === 0 ? ' is-at-limit' : ''}`} aria-label={t('Characters remaining')}>
+                      {remainingCharacters < 0 ? t('{{value}} over limit', { value: -remainingCharacters }) : remainingCharacters}
                   </span>
               )}
               {canSendMessages && inputWasShortened && (
                   <span className="message-truncation-note" role="status">
-                      Shortened to {messageBodyLimit(replyingTo)} characters
+                      {t('Shortened to {{count}} characters', { count: messageBodyLimit(replyingTo) })}
                   </span>
               )}
-              <div className="message-input-actions" aria-label="Message actions">
+              <div className="message-input-actions" aria-label={t('Message actions')}>
                   <button
                       type="button"
                       className={`message-send-btn ${(messageInput.trim() || draftAttachments.length > 0) ? 'is-ready' : ''}`}
                       disabled={!canSendMessages || hasPendingDraftAttachments(draftAttachments) || (!messageInput.trim() && draftAttachments.length === 0)}
-                      title="Send message"
-                      aria-label="Send message"
+                      title={t('Send message')}
+                      aria-label={t('Send message')}
                       onClick={() => {
                           if (!canSendMessages) return
                           submitMessage()

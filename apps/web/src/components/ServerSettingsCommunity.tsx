@@ -1,3 +1,7 @@
+import { t } from '../i18n'
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import ModalSurface from './ModalSurface'
 import ServerSettingsOnboarding from './ServerSettingsOnboarding'
 import { serverApi, type AuthToken, type Channel, type ServerOnboardingGuide, type ServerRule, type UpdateServerOnboardingGuideRequest } from '../api'
 
@@ -44,6 +48,7 @@ export default function ServerSettingsCommunity({
     onEditingRuleIdChange,
     onEditingRuleTextChange,
 }: ServerSettingsCommunityProps) {
+    const [deleteConfirmRule, setDeleteConfirmRule] = useState<{ id: string; number: number } | null>(null)
     const refreshRules = async () => {
         if (!serverId) return
         const nextRules = await serverApi.listRules(serverId, token)
@@ -58,17 +63,18 @@ export default function ServerSettingsCommunity({
             onEditingRuleTextChange('')
             await refreshRules()
         } catch (err: unknown) {
-            onRulesError(err instanceof Error ? err.message : 'Failed to update rule')
+            onRulesError(err instanceof Error ? err.message : t('Failed to update rule'))
         }
     }
 
     const deleteRule = async (ruleId: string) => {
+        setDeleteConfirmRule(null)
         if (!serverId) return
         try {
             await serverApi.deleteRule(serverId, ruleId, token)
             await refreshRules()
         } catch (err: unknown) {
-            onRulesError(err instanceof Error ? err.message : 'Failed to delete rule')
+            onRulesError(err instanceof Error ? err.message : t('Failed to delete rule'))
         }
     }
 
@@ -79,7 +85,7 @@ export default function ServerSettingsCommunity({
             onNewRuleTextChange('')
             await refreshRules()
         } catch (err: unknown) {
-            onRulesError(err instanceof Error ? err.message : 'Failed to create rule')
+            onRulesError(err instanceof Error ? err.message : t('Failed to create rule'))
         }
     }
 
@@ -96,26 +102,26 @@ export default function ServerSettingsCommunity({
             <section className="server-settings-card server-settings-card--rules">
                 {rulesError && (
                     <div className="auth-error" role="alert" style={{ marginBottom: 12 }}>
-                        {rulesError}
+                        {rulesError && t(rulesError)}
                     </div>
                 )}
                 <div className="server-rules-layout">
                     <div className="server-rules-toolbar">
                         <div className="server-rules-toolbar__copy">
-                            <span className="server-rules-toolbar__eyebrow">Rules</span>
-                            <strong className="server-rules-toolbar__title">{rules.length} rules</strong>
+                            <span className="server-rules-toolbar__eyebrow">{t('Rules')}</span>
+                            <strong className="server-rules-toolbar__title">{rules.length} {rules.length === 1 ? 'rule' : 'rules'}</strong>
                             <span className="server-rules-toolbar__hint">
-                                Set clear expectations for your community. Rules are shown to users before they join.
+                                {t('Set clear expectations for your community. Rules are shown to users before they join.')}
                             </span>
                         </div>
                     </div>
                     <div className="server-rules-list">
                         {rulesLoading && (
-                            <div className="server-rules-loading">Loading rules...</div>
+                            <div className="server-rules-loading">{t('Loading rules...')}</div>
                         )}
                         {!rulesLoading && rules.length === 0 && (
                             <div className="server-rules-empty">
-                                No rules yet. Add your first rule below.
+                                {t('No rules yet. Add your first rule below.')}
                             </div>
                         )}
                         {rules.map((rule, index) => (
@@ -139,7 +145,7 @@ export default function ServerSettingsCommunity({
                                                     onEditingRuleTextChange('')
                                                 }}
                                             >
-                                                Cancel
+                                                {t('Cancel')}
                                             </button>
                                             <button
                                                 type="button"
@@ -147,7 +153,7 @@ export default function ServerSettingsCommunity({
                                                 disabled={!editingRuleText.trim() || !serverId}
                                                 onClick={() => void updateRule(rule.id)}
                                             >
-                                                Save
+                                                {t('Save')}
                                             </button>
                                         </div>
                                     </div>
@@ -163,15 +169,15 @@ export default function ServerSettingsCommunity({
                                                     onEditingRuleTextChange(rule.rule_text)
                                                 }}
                                             >
-                                                Edit
+                                                {t('Edit')}
                                             </button>
                                             <button
                                                 type="button"
                                                 className="btn btn-danger-outline btn-sm"
                                                 disabled={!serverId}
-                                                onClick={() => void deleteRule(rule.id)}
+                                                onClick={() => setDeleteConfirmRule({ id: rule.id, number: index + 1 })}
                                             >
-                                                Delete
+                                                {t('Delete')}
                                             </button>
                                         </div>
                                     </div>
@@ -184,8 +190,8 @@ export default function ServerSettingsCommunity({
                             value={newRuleText}
                             onChange={(event) => onNewRuleTextChange(event.target.value)}
                             className="server-rule-textarea"
-                            placeholder="Add a new rule..."
-                            aria-label="New rule"
+                            placeholder={t('Add a new rule...')}
+                            aria-label={t('New rule')}
                             rows={2}
                             maxLength={1000}
                         />
@@ -195,11 +201,34 @@ export default function ServerSettingsCommunity({
                             disabled={!newRuleText.trim() || !serverId}
                             onClick={() => void createRule()}
                         >
-                            Add rule
+                            {t('Add rule')}
                         </button>
                     </div>
                 </div>
             </section>
+            {deleteConfirmRule && typeof document !== 'undefined' && createPortal((
+                <div className="modal-overlay" onClick={() => setDeleteConfirmRule(null)}>
+                    <ModalSurface
+                        name="Delete rule"
+                        className="modal confirm-modal"
+                        onClick={(e) => e.stopPropagation()}
+                        onEscape={() => setDeleteConfirmRule(null)}
+                    >
+                        <h2>{t('Delete rule')}</h2>
+                        <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
+                            {t('Delete rule {{number}}? New members will no longer see it before they join. This cannot be undone.', { number: deleteConfirmRule.number })}
+                        </p>
+                        <div className="modal-actions">
+                            <button type="button" className="btn btn-secondary" onClick={() => setDeleteConfirmRule(null)}>
+                                {t('Cancel')}
+                            </button>
+                            <button type="button" className="btn btn-danger" onClick={() => void deleteRule(deleteConfirmRule.id)}>
+                                {t('Delete rule')}
+                            </button>
+                        </div>
+                    </ModalSurface>
+                </div>
+            ), document.body)}
         </>
     )
 }

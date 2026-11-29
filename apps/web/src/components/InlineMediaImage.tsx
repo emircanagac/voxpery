@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { t } from '../i18n'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { resolveInlineMediaUrl } from '../api'
 import { trustedInlineMediaFallbackUrl } from '../inlineMediaSources'
+import { getAttachmentImageSize, inlineMediaSizeKey, rememberAttachmentImageSize } from './chatAttachmentCache'
 
 type InlineMediaImageProps = {
   src: string
@@ -26,6 +28,14 @@ export default function InlineMediaImage({ src, alt, className, loading = 'eager
   const fallbackUrl = trustedDirectUrl && trustedDirectUrl !== primaryUrl ? trustedDirectUrl : null
   const activeUrl = state.useFallback && fallbackUrl ? fallbackUrl : primaryUrl
   const isSticker = className?.includes('sticker') ?? false
+  // A GIF seen before is laid out at its own shape from the first frame, so a conversation that
+  // ends with one does not move when it loads again (stickers always use a square box).
+  const knownSize = isSticker ? null : getAttachmentImageSize(inlineMediaSizeKey(src))
+  const sizeStyle = knownSize ? {
+    '--inline-media-width': `${knownSize.width}px`,
+    '--inline-media-ratio': `${knownSize.width} / ${knownSize.height}`,
+    '--inline-media-ratio-value': `${knownSize.width / knownSize.height}`,
+  } as CSSProperties : undefined
 
   useEffect(() => {
     setState(inlineMediaStateCache.get(src) ?? { useFallback: false, loadFailed: false })
@@ -36,7 +46,7 @@ export default function InlineMediaImage({ src, alt, className, loading = 'eager
       <span
         className={`${className ?? ''} inline-media-unavailable`.trim()}
         role="img"
-        aria-label={`${alt} unavailable`}
+        aria-label={t('{{alt}} unavailable', { alt })}
       />
     )
   }
@@ -46,12 +56,16 @@ export default function InlineMediaImage({ src, alt, className, loading = 'eager
       src={activeUrl}
       alt={alt}
       className={className}
+      data-known-size={knownSize ? '' : undefined}
+      style={sizeStyle}
       draggable={false}
       loading={loading}
       decoding="async"
       width={isSticker ? 120 : 320}
       height={isSticker ? 120 : 180}
-      onLoad={() => {
+      onLoad={(event) => {
+        const image = event.currentTarget
+        if (!isSticker) rememberAttachmentImageSize(inlineMediaSizeKey(src), image.naturalWidth, image.naturalHeight)
         const nextState = { useFallback: state.useFallback, loadFailed: false }
         inlineMediaStateCache.set(src, nextState)
         setState(nextState)

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
 import { checkHealth } from '../api'
 
@@ -59,18 +60,18 @@ export default function ConnectionGate({ children }: Props) {
             <div className="connection-gate-card">
                 {/* Fox logo */}
                 <div className="connection-gate-logo">
-                    <img src="/fox-animated.svg" alt="Voxpery" width={72} height={72} />
+                    <img src="/fox-animated.svg" alt={t('Voxpery')} width={72} height={72} />
                 </div>
 
                 {/* Spinner */}
                 <div className="connection-gate-spinner" />
 
                 <h2 className="connection-gate-title">
-                    {isChecking ? 'Loading…' : 'Unable to Connect'}
+                    {isChecking ? t('Loading…') : t('Unable to Connect')}
                 </h2>
 
                 <p className="connection-gate-desc">
-                    {isChecking ? 'Please wait.' : 'The server is currently unreachable. Retrying automatically…'}
+                    {isChecking ? t('Please wait.') : t('The server is currently unreachable. Retrying automatically…')}
                 </p>
 
                 {!isChecking && (
@@ -79,7 +80,7 @@ export default function ConnectionGate({ children }: Props) {
                         className="connection-gate-retry"
                         onClick={() => { setStatus('checking'); probe() }}
                     >
-                        Retry
+                        {t('Retry')}
                     </button>
                 )}
             </div>

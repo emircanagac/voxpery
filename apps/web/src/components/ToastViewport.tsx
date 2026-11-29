@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { X } from 'lucide-react'
 import { useToastStore } from '../stores/toast'
 
@@ -16,14 +17,15 @@ export default function ToastViewport() {
           role={toast.level === 'error' ? 'alert' : 'status'}
         >
           <div className="toast-content">
-            <div className="toast-title">{toast.title}</div>
-            <div className="toast-message">{toast.message}</div>
+            <div className="toast-title">{t(toast.title)}</div>
+            {/* Server error messages arrive in English and are translated here. */}
+            <div className="toast-message">{t(toast.message)}</div>
           </div>
           <button
             type="button"
             className="toast-close"
             onClick={() => dismissToast(toast.id)}
-            aria-label="Dismiss notification"
+            aria-label={t('Dismiss notification')}
           >
             <X size={14} />
           </button>

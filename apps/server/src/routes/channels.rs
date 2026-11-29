@@ -342,23 +342,34 @@ async fn rename_channel(
     .fetch_one(&state.db)
     .await?;
 
-    crate::services::audit::log(
-        &state.db,
-        claims.sub,
-        Some(channel.server_id),
-        "channel_rename",
-        "channel",
-        Some(channel_id),
-        Some(serde_json::json!({
-            "old_name": channel.name,
-            "new_name": updated.name,
-            "old_description": channel.description,
-            "new_description": updated.description,
-            "old_category": channel.category,
-            "new_category": updated.category,
-        })),
-    )
-    .await?;
+    let changes: Vec<&str> = [
+        ("name", updated.name != channel.name),
+        ("description", updated.description != channel.description),
+        ("category", updated.category != channel.category),
+    ]
+    .into_iter()
+    .filter_map(|(field, changed)| changed.then_some(field))
+    .collect();
+    if !changes.is_empty() {
+        crate::services::audit::log(
+            &state.db,
+            claims.sub,
+            Some(channel.server_id),
+            "channel_update",
+            "channel",
+            Some(channel_id),
+            Some(serde_json::json!({
+                "changes": changes,
+                "old_name": channel.name,
+                "new_name": updated.name,
+                "old_description": channel.description,
+                "new_description": updated.description,
+                "old_category": channel.category,
+                "new_category": updated.category,
+            })),
+        )
+        .await?;
+    }
 
     crate::ws::publish_event(
         &state,
@@ -1145,8 +1156,9 @@ async fn update_category_override(
     if category.is_empty() {
         return Err(AppError::Validation("Category name is required".into()));
     }
-    let category = ensure_category_exists(&state.db, server_id, category, claims.sub).await?;
+    // Check the role first: a request for an unknown role must not leave a new category behind.
     let role_name = role_name_in_server(&state.db, server_id, role_id).await?;
+    let category = ensure_category_exists(&state.db, server_id, category, claims.sub).await?;
 
     let mut tx = state.db.begin().await?;
     let previous = sqlx::query_as::<_, CategoryOverride>(

@@ -100,6 +100,21 @@ test.describe('mocked invite and desktop runtime regressions', () => {
       const signIn = page.getByRole('button', { name: 'Sign in' })
       await expect(createAccount).toBeInViewport({ ratio: 1 })
       await expect(signIn).toBeInViewport({ ratio: 1 })
+      // "Sign in" is as readable as "Create account": full width, full opacity, the main text color.
+      expect(await signIn.evaluate((button) => {
+        const style = getComputedStyle(button)
+        const text = getComputedStyle(document.documentElement).getPropertyValue('--text-primary').trim()
+        const probe = document.createElement('span')
+        probe.style.color = text
+        document.body.appendChild(probe)
+        const textColor = getComputedStyle(probe).color
+        probe.remove()
+        return {
+          opacity: style.opacity,
+          sameWidth: Math.abs(button.getBoundingClientRect().width - document.querySelector('.invite-preview-actions .auth-btn')!.getBoundingClientRect().width) <= 1,
+          primaryText: style.color === textColor,
+        }
+      })).toEqual({ opacity: '1', sameWidth: true, primaryText: true })
       await expect(page.getByRole('button', { name: 'Join server' })).toHaveCount(0)
 
       await createAccount.click()
@@ -130,13 +145,16 @@ test.describe('mocked invite and desktop runtime regressions', () => {
 
     await page.goto('/invite/core-invite')
     await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible()
+    await expect(page).toHaveTitle('Join Invite Guild | Voxpery')
     await expect(page.getByText('Sign in to join this server.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Create account' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
 
     await page.goto('/invite/doesnotexist')
     await expect(page.getByRole('heading', { name: 'Invite unavailable' })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('Invalid invite code')
+    await expect(page.getByText('This invite may have expired or been removed. Ask for a new link.')).toBeVisible()
+    await expect(page.getByText(/Invalid invite code/i)).toHaveCount(0)
+    await expect(page).toHaveTitle('Invite | Voxpery')
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page).toHaveURL(/\/login$/)
   })
@@ -202,7 +220,7 @@ test.describe('mocked invite and desktop runtime regressions', () => {
     await page.goto('/invite/doesnotexist')
     await expect(page.getByRole('main')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Invite unavailable' })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('Invalid invite code')
+    await expect(page.getByText(/Invalid invite code/i)).toHaveCount(0)
     await page.getByRole('button', { name: 'Back to Voxpery' }).click()
     await expect(page).not.toHaveURL(/\/invite\//)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanReplyQuotePreview, createReplyContentSnippet } from './replyPreview'
+import { cleanReplyQuotePreview, createReplyContentSnippet, messagePreviewText } from './replyPreview'
 
 describe('reply preview helpers', () => {
   it('uses the body when replying to an existing reply message', () => {
@@ -18,5 +18,12 @@ describe('reply preview helpers', () => {
   it('shows formatted text without its markdown markers', () => {
     expect(createReplyContentSnippet('**bold** *italic* `code` ~~gone~~ _soft_')).toBe('bold italic code gone soft')
     expect(cleanReplyQuotePreview('see **this** at https://example.com/a_b_c')).toBe('see this at https://example.com/a_b_c')
+  })
+
+  it('quotes messages in search, pins and reports as plain text', () => {
+    expect(messagePreviewText('**bold** and ~~strike~~')).toBe('bold and strike')
+    expect(messagePreviewText('before\n```ts\nconst a = 1\n```\nafter')).toBe('before const a = 1 after')
+    expect(messagePreviewText('> @kai: **old**\n\nmy *answer*')).toBe('my answer')
+    expect(messagePreviewText('a'.repeat(300), 200)).toBe(`${'a'.repeat(200)}...`)
   })
 })

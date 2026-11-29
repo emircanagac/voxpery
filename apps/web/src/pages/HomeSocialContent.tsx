@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { NavigateFunction } from 'react-router'
 import type { Message, Server, User } from '../api'
 import { presenceLabel, type SocialContextMenu } from './homeSocialModel'
@@ -8,10 +9,12 @@ import type { DraftAttachmentItem } from '../draftAttachments'
 import type { DmChannel, Friend, FriendRequest } from '../api/contracts'
 import type { CachedDmMessage } from '../dmMessageCache'
 import type { Dispatch, FormEvent, MouseEvent as ReactMouseEvent, RefObject, SetStateAction } from 'react'
-import { Activity, Check, Compass, Inbox, MessageCircle, MessageSquarePlus, MoreHorizontal, Search, Send, UserPlus, Users, X } from 'lucide-react'
+import { Activity, Check, ChevronLeft, Compass, Inbox, MessageCircle, MessageSquarePlus, MoreHorizontal, Search, Send, UserPlus, Users, X } from 'lucide-react'
 import { resolveAvatarUrl } from '../api'
 import OnboardingCard from '../components/OnboardingCard'
 import DmConversation from '../components/DmConversation'
+import { useCompactLayout } from '../hooks/useCompactLayout'
+import { useAppStore } from '../stores/app'
 import { formatBadgeCount } from '../formatUnreadBadgeCount'
 import { normalizePresence } from '../friendsList'
 
@@ -168,16 +171,29 @@ export default function HomeSocialContent({
   visibleOutgoingRequests,
   voxperyServer,
 }: HomeSocialContentProps) {
+  const compactLayout = useCompactLayout()
+  const setMobileSidebarPanel = useAppStore((state) => state.setMobileSidebarPanel)
   return (
     <>
       <div ref={socialContentRef} className={`social-content${view === 'dm' ? ' social-content-dm' : ' social-content--friends'}`}>
         {view === 'friends' && (
           <>
             <header className="friends-page-header">
-              <div className="friends-page-title"><Users size={22} aria-hidden="true" /><h1>Friends</h1></div>
+              {compactLayout && (
+                <button
+                  type="button"
+                  className="chat-header-member-btn chat-header-channels-btn"
+                  onClick={() => setMobileSidebarPanel('social')}
+                  title={t('Open direct messages')}
+                  aria-label={t('Open direct messages')}
+                >
+                  <ChevronLeft size={20} />
+                </button>
+              )}
+              <div className="friends-page-title"><Users size={22} aria-hidden="true" /><h1>{t('Friends')}</h1></div>
             </header>
             <div className="friends-toolbar">
-            <div className="home-chip-row" role="group" aria-label="Friends filters">
+            <div className="home-chip-row" role="group" aria-label={t('Friends filters')}>
               <button
                 type="button"
                 className={`home-chip ${friendsFilter === 'online' ? 'active' : ''}`}
@@ -185,7 +201,7 @@ export default function HomeSocialContent({
                 onClick={() => setFriendsFilter('online')}
               >
                 <Activity size={14} />
-                <span className="home-chip-label">Online</span>
+                <span className="home-chip-label">{t('Online')}</span>
               </button>
               <button
                 type="button"
@@ -194,19 +210,19 @@ export default function HomeSocialContent({
                 onClick={() => setFriendsFilter('all')}
               >
                 <Users size={14} />
-                <span className="home-chip-label">All</span>
+                <span className="home-chip-label">{t('All')}</span>
               </button>
               <button
                 type="button"
                 className={`home-chip ${friendsFilter === 'requests' ? 'active' : ''}`}
                 aria-pressed={friendsFilter === 'requests'}
-                aria-label={incomingRequests.length > 0 ? `Pending, ${incomingRequests.length} incoming friend request${incomingRequests.length === 1 ? '' : 's'}` : 'Pending'}
+                aria-label={incomingRequests.length > 0 ? (incomingRequests.length === 1 ? t('Pending, {{count}} incoming friend request', { count: incomingRequests.length }) : t('Pending, {{count}} incoming friend requests', { count: incomingRequests.length })) : t('Pending')}
                 onClick={() => { setFriendsSearch(''); setFriendsFilter('requests') }}
               >
                 <Inbox size={14} />
-                <span className="home-chip-label">Pending</span>
+                <span className="home-chip-label">{t('Pending')}</span>
                 {incomingRequests.length > 0 && (
-                  <span className="home-chip-badge" aria-hidden="true" title={`${incomingRequests.length} incoming friend request${incomingRequests.length === 1 ? '' : 's'}`}>{formatBadgeCount(incomingRequests.length)}</span>
+                  <span className="home-chip-badge" aria-hidden="true" title={(incomingRequests.length === 1 ? t('{{count}} incoming friend request', { count: incomingRequests.length }) : t('{{count}} incoming friend requests', { count: incomingRequests.length }))}>{formatBadgeCount(incomingRequests.length)}</span>
                 )}
               </button>
               <button
@@ -216,36 +232,36 @@ export default function HomeSocialContent({
                 onClick={openAddFriend}
               >
                 <UserPlus size={14} />
-                <span className="home-chip-label">Add Friend</span>
+                <span className="home-chip-label">{t('Add Friend')}</span>
               </button>
             </div>
             {friendsFilter !== 'add' && <div className="friends-search">
               <Search size={16} aria-hidden="true" />
-              <input ref={friendsSearchRef} type="search" aria-label={friendsFilter === 'requests' ? 'Search requests' : 'Search friends'}
-                placeholder={friendsFilter === 'requests' ? 'Search requests' : 'Search friends'} value={friendsSearch}
+              <input ref={friendsSearchRef} type="search" aria-label={friendsFilter === 'requests' ? t('Search requests') : t('Search friends')}
+                placeholder={friendsFilter === 'requests' ? t('Search requests') : t('Search friends')} value={friendsSearch}
                 onChange={event => setFriendsSearch(event.target.value)}
                 onKeyDown={event => { if (event.key === 'Escape' && friendsSearch) { event.stopPropagation(); setFriendsSearch('') } }} />
-              <button type="button" title="Clear search" aria-label="Clear friends search" disabled={!friendsSearch}
+              <button type="button" title={t('Clear search')} aria-label={t('Clear friends search')} disabled={!friendsSearch}
                 onClick={() => { setFriendsSearch(''); friendsSearchRef.current?.focus() }}><X size={14} aria-hidden="true" /></button>
             </div>}
             </div>
             {friendsFilter === 'add' ? (
               <div className="home-friends-scroll home-friends-scroll--requests">
                 <div className="home-list-group home-requests-add-card">
-                  <div className="home-list-title">Add a Friend</div>
+                  <div className="home-list-title">{t('Add a Friend')}</div>
                   <form className="home-add-row" aria-busy={sendingFriendRequest} onSubmit={event => { event.preventDefault(); void sendFriendRequest() }}>
                     <input
                       ref={addFriendInputRef}
-                      aria-label="Friend username"
+                      aria-label={t('Friend username')}
                       className="home-search"
-                      placeholder="Enter username"
+                      placeholder={t('Enter username')}
                       value={addFriendUsername}
                       disabled={sendingFriendRequest}
                       onChange={(e) => setAddFriendUsername(e.target.value)}
                     />
                     <button type="submit" className="home-send-request-btn" disabled={!addFriendUsername.trim() || sendingFriendRequest}>
                       <Send size={14} aria-hidden="true" />
-                      <span>{sendingFriendRequest ? 'Sending...' : 'Send Request'}</span>
+                      <span>{sendingFriendRequest ? t('Sending...') : t('Send Request')}</span>
                     </button>
                   </form>
                   {addFriendMessage && <div className={`home-empty-row home-add-message is-${addFriendMessage.tone}`} role={addFriendMessage.tone === 'error' ? 'alert' : 'status'}>{addFriendMessage.text}</div>}
@@ -256,11 +272,11 @@ export default function HomeSocialContent({
                 <div className="home-list-group">
                   <div className="home-list-title home-list-title-with-icon">
                     <Inbox size={16} />
-                    <span>Incoming</span>
+                    <span>{t('Incoming')}</span>
                     <span className="home-list-count">{formatBadgeCount(visibleIncomingRequests.length)}</span>
                   </div>
                   {visibleIncomingRequests.length === 0 ? (
-                    <div className="home-empty-row home-empty-muted">{requestQuery ? 'No matching incoming requests.' : 'No incoming requests.'}</div>
+                    <div className="home-empty-row home-empty-muted">{requestQuery ? t('No matching incoming requests.') : t('No incoming requests.')}</div>
                   ) : (
                     visibleIncomingRequests.map((r) => (
                       <div key={r.id} className="home-request-row">
@@ -272,8 +288,8 @@ export default function HomeSocialContent({
                           <button
                             type="button"
                             className="home-request-btn accept"
-                            aria-label={`Accept friend request from ${r.requester_username}`}
-                            title="Accept request"
+                            aria-label={t('Accept friend request from {{requester_username}}', { requester_username: r.requester_username })}
+                            title={t('Accept request')}
                             onClick={() => acceptRequest(r.id)}
                           >
                             <Check size={14} />
@@ -281,8 +297,8 @@ export default function HomeSocialContent({
                           <button
                             type="button"
                             className="home-request-btn reject"
-                            aria-label={`Reject friend request from ${r.requester_username}`}
-                            title="Reject request"
+                            aria-label={t('Reject friend request from {{requester_username}}', { requester_username: r.requester_username })}
+                            title={t('Reject request')}
                             onClick={() => rejectRequest(r.id)}
                           >
                             <X size={14} />
@@ -293,24 +309,24 @@ export default function HomeSocialContent({
                   )}
                   <div className="home-list-title home-list-title-with-icon home-list-title-secondary">
                     <Send size={16} />
-                    <span>Outgoing</span>
+                    <span>{t('Outgoing')}</span>
                     <span className="home-list-count">{formatBadgeCount(visibleOutgoingRequests.length)}</span>
                   </div>
                   {visibleOutgoingRequests.length === 0 ? (
-                    <div className="home-empty-row home-empty-muted">{requestQuery ? 'No matching outgoing requests.' : 'No outgoing requests.'}</div>
+                    <div className="home-empty-row home-empty-muted">{requestQuery ? t('No matching outgoing requests.') : t('No outgoing requests.')}</div>
                   ) : (
                     visibleOutgoingRequests.map((r) => (
                       <div key={`out-${r.id}`} className="home-request-row home-request-row-outgoing">
                         <span className="friends-request-person">
                           <span className="friends-request-avatar" aria-hidden="true">{r.receiver_username.charAt(0).toUpperCase()}</span>
-                          <span className="friends-request-copy"><strong title={r.receiver_username}>{r.receiver_username}</strong><span>Pending request</span></span>
+                          <span className="friends-request-copy"><strong title={r.receiver_username}>{r.receiver_username}</strong><span>{t('Pending request')}</span></span>
                         </span>
                         <div className="home-request-actions">
                           <button
                             type="button"
                             className="home-request-btn reject"
-                            title="Cancel request"
-                            aria-label={`Cancel request to ${r.receiver_username}`}
+                            title={t('Cancel request')}
+                            aria-label={t('Cancel request to {{receiver_username}}', { receiver_username: r.receiver_username })}
                             onClick={() => void cancelOutgoingRequest(r.id)}
                           >
                             <X size={14} />
@@ -326,9 +342,9 @@ export default function HomeSocialContent({
                 <div className="home-list-group">
                   <div className="home-list-title">
                     {friendsFilter === 'online'
-                      ? `Online Friends — ${visibleFriends.length}`
-                      : `All Friends — ${visibleFriends.length}`}
-                    {requestQuery && <> <span className="friends-filter-total">of {friendsFilter === 'online' ? onlineFriends.length : friends.length}</span></>}
+                      ? t('Online Friends — {{count}}', { count: visibleFriends.length })
+                      : t('All Friends — {{count}}', { count: visibleFriends.length })}
+                    {requestQuery && <> <span className="friends-filter-total">{t('of {{total}}', { total: friendsFilter === 'online' ? onlineFriends.length : friends.length })}</span></>}
                   </div>
                   {showSocialBootstrapLoading ? (
                     <div className="home-list-skeleton" aria-hidden="true">
@@ -338,19 +354,19 @@ export default function HomeSocialContent({
                     </div>
                   ) : visibleFriends.length === 0 ? (
                     requestQuery ? (
-                      <div className="friends-empty-state"><Search size={28} aria-hidden="true" /><h3>No matching friends</h3><button type="button" className="btn btn-secondary" onClick={() => { setFriendsSearch(''); friendsSearchRef.current?.focus() }}>Clear search</button></div>
+                      <div className="friends-empty-state"><Search size={28} aria-hidden="true" /><h3>{t('No matching friends')}</h3><button type="button" className="btn btn-secondary" onClick={() => { setFriendsSearch(''); friendsSearchRef.current?.focus() }}>{t('Clear search')}</button></div>
                     ) : friends.length === 0 ? (
                       <OnboardingCard
-                        title="No friends yet"
-                        description="Your friend list is empty."
+                        title={t('No friends yet')}
+                        description={t('Your friend list is empty.')}
                         actions={[
                           {
-                            label: 'Add a friend',
+                            label: t('Add a friend'),
                             onClick: openAddFriend,
                             icon: <MessageSquarePlus size={14} />,
                           },
                           {
-                            label: voxperyServer ? 'Open community' : 'Join community',
+                            label: voxperyServer ? t('Open community') : t('Join community'),
                             onClick: () => {
                               void openOfficialCommunity()
                             },
@@ -362,9 +378,9 @@ export default function HomeSocialContent({
                     ) : (
                       <div className="friends-empty-state"><Users size={28} aria-hidden="true" /><h3>
                         {friendsFilter === 'online'
-                          ? "No one's online right now."
-                          : 'No friends found for this view.'}
-                      </h3><button type="button" className="btn btn-secondary" onClick={() => setFriendsFilter('all')}>Show everyone</button></div>
+                          ? t('No one\'s online right now.')
+                          : t('No friends found for this view.')}
+                      </h3><button type="button" className="btn btn-secondary" onClick={() => setFriendsFilter('all')}>{t('Show everyone')}</button></div>
                     )
                   ) : (
                     visibleFriends.map((friend) => {
@@ -386,7 +402,7 @@ export default function HomeSocialContent({
                           <button
                             type="button"
                             className="home-member-profile-button"
-                            aria-label={`View profile for ${friend.username}`}
+                            aria-label={t('View profile for {{username}}', { username: friend.username })}
                             onClick={() => setProfileCard({ user_id: friend.id, username: friend.username, avatar_url: friend.avatar_url, status: friend.status, role: '' })}
                           >
                             <div className={`home-member-avatar avatar-status-${['online', 'dnd', 'offline'].includes((friend.status ?? '').toLowerCase()) ? (friend.status ?? 'offline').toLowerCase() : 'offline'}`}>
@@ -400,7 +416,7 @@ export default function HomeSocialContent({
                           <button
                             type="button"
                             className="home-member-main"
-                            aria-label={`Message ${friend.username}`}
+                            aria-label={t('Message {{username}}', { username: friend.username })}
                             disabled={openingDmPeerId === friend.id}
                             onClick={() => void openMessageForFriend(friend.id)}
                           >
@@ -416,15 +432,15 @@ export default function HomeSocialContent({
                           </button>
                           <div className="home-member-actions">
                             <button type="button" className="home-member-action home-member-action--message"
-                              title={`Send a message to ${friend.username}`} tabIndex={-1} aria-hidden="true"
+                              title={t('Send a message to {{username}}', { username: friend.username })} tabIndex={-1} aria-hidden="true"
                               disabled={openingDmPeerId !== null} onClick={() => void openMessageForFriend(friend.id)}>
                               <MessageCircle size={17} aria-hidden="true" />
                             </button>
                             <button
                               type="button"
                               className="home-member-action"
-                              title={`More actions for ${friend.username}`}
-                              aria-label={`More actions for ${friend.username}`}
+                              title={t('More actions for {{username}}', { username: friend.username })}
+                              aria-label={t('More actions for {{username}}', { username: friend.username })}
                               disabled={openingDmPeerId === friend.id}
                               onClick={(e) => {
                                 e.stopPropagation()

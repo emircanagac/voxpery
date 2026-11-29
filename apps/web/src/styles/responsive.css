@@ -533,10 +533,26 @@ textarea {
     min-height: 40px;
   }
 
+  /* The panel opens under the header at its right edge, inside the chat column, so it never
+     reaches under the server rail however far left the pin button sits. */
+  .chat-header {
+    position: relative;
+  }
+
+  .chat-header-pinned-wrap {
+    position: static;
+  }
+
   .chat-header-pinned-dropdown {
+    right: 8px;
+    margin-top: 4px;
     width: min(340px, calc(100vw - var(--server-bar-width) - 24px));
     max-height: calc(100dvh - 180px);
     overflow-y: auto;
+  }
+
+  .chat-header-pinned-dropdown::before {
+    display: none;
   }
 
   .chat-header-pinned-item {
@@ -839,6 +855,15 @@ textarea {
     width: 28px;
     height: 28px;
     font-size: 13px;
+  }
+
+  .screen-share-stage--strip .voice-stage-hidden-media-tile {
+    padding: 4px;
+  }
+
+  .screen-share-stage--strip .voice-stage-hidden-media-tile .voice-stage-media-avatar {
+    width: 24px;
+    height: 24px;
   }
 
   .voice-stage-tile {
@@ -1534,7 +1559,7 @@ textarea {
   }
 
   .message-author {
-    font-size: 13px;
+    font-size: calc(var(--message-text-size) - 1px);
     line-height: 18px;
     flex: 0 1 auto;
     min-width: 0;
@@ -1545,7 +1570,7 @@ textarea {
   }
 
   .message-timestamp {
-    font-size: 10px;
+    font-size: calc(var(--message-time-size) - 1px);
     line-height: 18px;
     margin-left: 0;
     flex-shrink: 0;
@@ -1618,7 +1643,7 @@ textarea {
     z-index: 3200;
     display: flex;
     flex-direction: column;
-    width: 154px;
+    width: 176px;
     max-width: calc(100vw - 16px);
     padding: 4px;
     border: var(--border-subtle);
@@ -1672,7 +1697,7 @@ textarea {
   }
 
   .chat-inline-gif {
-    max-height: 176px;
+    --inline-gif-max-height: 176px;
   }
 
   .chat-inline-sticker-link {
@@ -1907,6 +1932,34 @@ textarea {
 }
 
 @media (max-width: 360px) {
+  /* Four header buttons leave a short channel name ("community") room to show in full. */
+  .chat-header {
+    padding: 0 8px;
+    gap: 4px;
+  }
+
+  .chat-header-right {
+    gap: 2px;
+  }
+
+  .chat-header .chat-header-member-btn,
+  .chat-header-search-trigger,
+  .chat-header-pinned-btn {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+  }
+
+  .chat-header .channel-hash {
+    width: 18px;
+    min-width: 18px;
+  }
+
+  /* The description is hidden on phones, so the title needs no gap after it. */
+  .chat-header .channel-header-copy {
+    gap: 0;
+  }
+
   .callbar-control-btn:not(.audio-control),
   .callbar-control-btn.danger {
     width: 32px;

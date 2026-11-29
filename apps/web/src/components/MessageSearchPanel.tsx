@@ -1,12 +1,9 @@
+import { t } from '../i18n'
 import { ChevronRight, LoaderCircle, X } from 'lucide-react'
 import type { MessageWithAuthor } from '../api'
 import { parseReplyContent } from './chatMessageLayout'
 import { formatDateTime } from '../dateFormat'
-
-/** Search results show the reply text itself; the quoted message only appears as a short label. */
-function searchResultText(content: string): string {
-    return parseReplyContent(content)?.replyBody ?? content
-}
+import { messagePreviewText } from '../replyPreview'
 
 function formatResultDate(value: string) {
     return formatDateTime(value)
@@ -31,43 +28,43 @@ export default function MessageSearchPanel({
 }) {
     const count = results?.length ?? 0
     return (
-        <aside className="chat-search-panel" aria-label="Search results">
+        <aside className="chat-search-panel" aria-label={t('Search results')}>
             <div className="chat-search-panel-head">
                 <div className="chat-search-panel-summary">
                     <span className="chat-search-panel-title">
-                        {results === null ? 'Searching…' : `${count} result${count === 1 ? '' : 's'}`}
+                        {results === null ? t('Searching…') : (count === 1 ? t('{{count}} result', { count }) : t('{{count}} results', { count }))}
                     </span>
                     <span className="chat-search-panel-scope">
-                        “{query.trim()}” in {scopeLabel}
+                        {t('“{{query}}” in {{scope}}', { query: query.trim(), scope: scopeLabel })}
                     </span>
                 </div>
-                <button type="button" className="chat-search-panel-close" onClick={onClose} aria-label="Dismiss search results">
+                <button type="button" className="chat-search-panel-close" onClick={onClose} aria-label={t('Dismiss search results')}>
                     <X size={16} aria-hidden />
                 </button>
             </div>
             {results === null ? (
                 <div className="chat-search-panel-empty" role="status">
-                    <LoaderCircle size={18} className="chat-search-panel-spinner" aria-hidden /> Searching messages
+                    <LoaderCircle size={18} className="chat-search-panel-spinner" aria-hidden />{' '}{t('Searching messages')}
                 </div>
             ) : count === 0 ? (
-                <div className="chat-search-panel-empty" role="status">No messages found</div>
+                <div className="chat-search-panel-empty" role="status">{t('No messages found')}</div>
             ) : (
                 <ul className="chat-search-panel-list">
                     {results.map((message) => (
                         <li key={message.id} className="chat-search-panel-item">
                             <div className="chat-search-panel-item-head">
-                                <span className="chat-search-panel-item-author">{message.author?.username ?? 'Unknown'}</span>
+                                <span className="chat-search-panel-item-author">{message.author?.username ?? t('Unknown')}</span>
                                 {message.created_at && (
                                     <span className="chat-search-panel-item-date">{formatResultDate(message.created_at)}</span>
                                 )}
                             </div>
                             <p className="chat-search-panel-item-content">
                                 {parseReplyContent(message.content) && (
-                                    <span className="chat-search-panel-item-reply">Reply to @{parseReplyContent(message.content)?.replyUsername} </span>
+                                    <span className="chat-search-panel-item-reply">{t('Reply to @')}{parseReplyContent(message.content)?.replyUsername} </span>
                                 )}
-                                {searchResultText(message.content).slice(0, 280)}{searchResultText(message.content).length > 280 ? '…' : ''}
+                                {messagePreviewText(message.content, 280)}
                                 {!message.content.trim() && (message.attachments?.length ?? 0) > 0 && (
-                                    <span className="chat-search-panel-item-attachment">Attachment</span>
+                                    <span className="chat-search-panel-item-attachment">{t('Attachment')}</span>
                                 )}
                             </p>
                             <button
@@ -77,7 +74,7 @@ export default function MessageSearchPanel({
                                 disabled={!!jumpingMessageId}
                                 aria-busy={jumpingMessageId === message.id}
                             >
-                                Go to message
+                                {t('Go to message')}
                                 <ChevronRight size={14} aria-hidden />
                             </button>
                         </li>

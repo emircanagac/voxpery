@@ -436,7 +436,8 @@ test.describe('mocked mobile web smoke', () => {
       element.scrollWidth <= element.clientWidth + 1
     ))).toBe(true)
     await expressionPicker.getByRole('tab', { name: 'Emoji' }).click()
-    await expect(page.getByRole('group', { name: 'Emoji categories' }).getByRole('button')).toHaveCount(10)
+    // Recently used, All and the nine Unicode groups of the full emoji list.
+    await expect(page.getByRole('group', { name: 'Emoji categories' }).getByRole('button')).toHaveCount(11)
     await expect.poll(async () => page.locator('.chat-emoji-grid').evaluate((element) => (
       getComputedStyle(element).gridTemplateColumns.split(' ').every(width => parseFloat(width) >= 34)
     ))).toBe(true)
@@ -476,12 +477,13 @@ test.describe('mocked mobile web smoke', () => {
     expect(reactionBounds[0]!.y + reactionBounds[0]!.height).toBeLessThanOrEqual(reactionBounds[1]!.y + 1)
     expect(reactionBounds[1]!.y + reactionBounds[1]!.height).toBeLessThanOrEqual(reactionBounds[2]!.y + 1)
 
-    const content = `Mobile smoke message ${Date.now()}`
+    // Short enough for one line with any system font, so the row height is the same everywhere.
+    const content = `Smoke ${Date.now()}`
     const messageInput = page.getByPlaceholder('Message', { exact: true })
     await messageInput.fill(content)
     await messageInput.press('Enter')
     await expect(page.getByText(content)).toBeVisible()
-    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: content }), 44)
+    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: content }), 46)
     expect(state.messagesByChannelId[general.id]?.some((message) => message.content === content)).toBe(true)
 
     const continuation = `Mobile smoke continuation ${Date.now()}`

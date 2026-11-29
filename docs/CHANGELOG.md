@@ -5,6 +5,61 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-11-29
+
+### Security
+- Security updates.
+
+### Added
+- Turkish interface (#508): Settings > Appearance > Language switches between English and Türkçe, and the page reloads in the chosen language. Until you choose, Voxpery follows the browser or system language (Turkish for a Turkish one, English otherwise); a choice is kept on this device. Dates and times follow the language, and error messages from the server are shown translated. Emails, legal pages and the public pages stay as they are. Translators: see "Translations" in `docs/CONTRIBUTING.md`.
+- Channels and messages have their own addresses: `/servers/<server>/<channel>` and `/servers/<server>/<channel>/<message>`. They can be shared, bookmarked and opened in a new tab; Back and Forward move between channels; a message address opens the message highlighted. An address of a server you are not in or a channel you cannot see says so and opens your last channel. "Copy message link" uses these addresses.
+- Keyboard shortcuts: Alt+Up/Down for the previous or next text channel, Alt+Shift+Up/Down for the previous or next unread channel (in any server), Shift+Esc to mark the open channel read, and Ctrl+/ (Cmd+/ on a Mac) for the list of shortcuts, including the microphone shortcut set in Voice & Audio. They do nothing while a dialog is open.
+- Message menu ("More message actions"): Copy text, Copy message link, Pin message, Mark unread, Report and Delete message (red, last). "Mark unread" makes the channel unread again from that message, with the divider above it.
+- Up arrow in an empty message box opens your last message in the conversation for editing.
+- A new text channel opens right after you create it.
+- Settings > Appearance > Message text size: Small (14 px), Default (16 px) or Large (18 px), with a live preview and kept on this device. Messages are larger by default (16 px text, 12 px times); channel and member lists keep their size, and message lines run to the end of the column.
+- Server Settings > Safety > Reports: a report card can open the reported message (the channel opens with the message highlighted), delete it, or time out the reported member.
+- Kick and ban dialogs take an optional reason, shown in the audit log like a timeout reason.
+- The delete-account dialog names each server you own and who takes it over (its highest-ranked member), or says that it has no other members.
+
+### Changed
+- The member list groups online members: the owner first, then each role in role order with its own heading and count, then members without a role under "ONLINE"; everyone offline stays in one "OFFLINE" section. Names keep their role color.
+- The bar that appears over a message has four buttons: reaction, reply, edit (your own messages) and more; pin, report and delete moved into the message menu.
+- The characters-left counter appears only for the last 200 characters and turns red at 0, in the message box and while editing.
+- Voice channel tiles: instead of "In voice" under every name, a red status line says "Muted", "Deafened", "Server muted" or "Server deafened" (empty when nothing applies). Avatars and names grow with the tile (avatars 56 to 128 px), and the tile of whoever speaks gets a green edge like camera tiles.
+- The emoji picker has the full Unicode emoji list in its nine categories (animals included), loaded when a picker first opens. Search looks through every emoji, puts whole-word matches first ("cat" finds the cat, not the palm tree) and understands common Turkish words ("kalp", "gülmek") with or without Turkish letters.
+- Audit log: a channel edit says what changed (renamed, description changed, moved to a category) instead of always "Renamed channel", and the action filter lists every recorded action, including bans, kicks, timeouts, channel and message changes, reports, AutoMod and server settings.
+- Channel permissions show the permissions of the channel type, now including Manage Pins for text channels; voice permissions appear only on voice channels, and a category shows all of them.
+- A role you create stays open in the role editor, so its permissions can be set right away.
+- Deleting a server rule asks for confirmation; the rules header says "1 rule".
+- Server Settings > Overview confirms a successful save.
+- The same wording everywhere: "Do Not Disturb" as status name, "Edit Channel" in the channel menu, and the compare, sign-in and sign-up pages describe Voxpery as your group's own voice and chat server.
+- Invite pages are titled "Join <server> | Voxpery"; an invite that does not exist no longer shows the server's raw error text.
+- The disabled microphone button of a listener says why it is disabled.
+
+### Fixed
+- Quick switcher (Ctrl+K) ignores Turkish letters and case: "sofrasi" or "SOFRASI" finds "kurtlar-sofrası".
+- Escape cancels a reply.
+- After saving or cancelling a message edit, and after closing the delete-message dialog, the caret returns to the message box.
+- The profile card opened from a message shows the member's live status, about me, dates and "Send DM", like the card opened from the member list.
+- Clearing a server description is saved, and "Save changes" no longer stays enabled afterwards.
+- In a text channel, a member who is timed out shows the timeout badge and "Remove timeout" in the member menu right away, without a reload.
+- The reaction picker shows every emoji category tab, without a scrollbar under them.
+- Phones: the pinned messages panel opens inside the chat column instead of under the server column, and on 320 px screens a short channel name shows in full next to the header buttons.
+- Leaving a voice channel you joined as a listener gives back your own microphone choice; the microphone no longer stays muted until a reload or on the next join.
+- Conversation search results, pinned messages, the report dialog and report cards show messages without markdown markers or code fences.
+- The quick switcher shows text channels with a single "#".
+- Phones: the direct message and Friends screens have a back button to the direct message list.
+- Screen share of a minimized or hidden window (for example a game) on Windows: the tile keeps its last shape (16:9 before the first picture) instead of turning into a small black square, and the sharer and viewers are told that the window is minimized or not visible. The share dialog suggests Entire Screen for games.
+- A server mute or deafen given in voice stays visible in the member menu ("Remove server mute") after the member leaves voice, without a reload.
+- A category permission saved for a role that does not exist no longer leaves a new empty category behind.
+- "Turn on microphone" no longer hides the listener notice of a member who is muted by the server; the notice says why the microphone stays off.
+- The typing indicator shows a member's new name right after a rename.
+- Phones: the home page note under the downloads matches the new description, and the "Sign in" button on an invite is as readable as "Create account".
+- Switching back to a server whose welcome guide is shown no longer pushes the conversation down a moment after it appears.
+- A conversation that ends with a GIF no longer jumps by the GIF's height each time you switch back to it: a GIF seen before is drawn at its size from the first frame, like uploaded photos.
+- Focus view: the "Watch stream" button of a stream you do not watch yet stays inside its tile in the participant strip.
+
 ## [0.7.0] - 2026-11-28
 
 Server migration `068` runs on the first start. Self-hosted servers can now run on arm64 as well as x86-64.

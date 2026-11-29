@@ -126,7 +126,7 @@ export default function AboutPage() {
               <ShieldCheck size={16} />
               <span>{releaseMeta ? `Latest release: ${releaseMeta}` : 'Latest release available on GitHub'}</span>
             </p>}
-            {isCompact && <p className="about-mobile-note">Community chat, wherever you are. No desktop download needed.</p>}
+            {isCompact && <p className="about-mobile-note">Your group's voice and chat, right in the browser. No download needed.</p>}
             </div>
           </section>
 

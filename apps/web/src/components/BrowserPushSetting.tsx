@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState } from 'react'
 import type { ToastItem } from '../stores/toast'
 import { useFeatureStore } from '../stores/features'
@@ -44,8 +45,8 @@ export default function BrowserPushSetting({
     } catch (error) {
       pushToast({
         level: 'error',
-        title: 'Could not turn on notifications',
-        message: error instanceof Error ? error.message : 'Please try again.',
+        title: t('Could not turn on notifications'),
+        message: error instanceof Error ? error.message : t('Please try again.'),
       })
     } finally {
       setBusy(false)
@@ -55,20 +56,20 @@ export default function BrowserPushSetting({
   return (
     <div className="user-setting-row user-setting-row--span-two">
       <div>
-        <div className="user-setting-title">Notifications when Voxpery is closed</div>
+        <div className="user-setting-title">{t('Notifications when Voxpery is closed')}</div>
         <div className="user-setting-desc">
-          Get direct messages and mentions on this device even when no Voxpery tab is open. Only the sender&apos;s name is sent, never the message.
+          {t("Get direct messages and mentions on this device even when no Voxpery tab is open. Only the sender's name is sent, never the message.")}
         </div>
       </div>
       <button
         type="button"
         className={`user-toggle ${enabled ? 'active' : ''}`}
-        aria-label="Notifications when Voxpery is closed"
+        aria-label={t('Notifications when Voxpery is closed')}
         aria-pressed={enabled}
         disabled={busy}
         onClick={() => { void toggle() }}
       >
-        {enabled ? 'On' : 'Off'}
+        {enabled ? t('On') : t('Off')}
       </button>
     </div>
   )

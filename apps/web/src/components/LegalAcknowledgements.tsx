@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+import { tRich } from '../i18nRich'
 import type { ReactNode } from 'react'
 import type { LegalConsentStatus } from '../api/contracts'
 import { legalDocumentHref } from '../legal'
@@ -31,16 +33,20 @@ export default function LegalAcknowledgements({ documents, terms, privacy, kvkk,
     <div className="auth-legal-confirmations">
       <label className="auth-legal-check">
         <input type="checkbox" checked={terms} onChange={(event) => onTerms(event.target.checked)} disabled={disabled} />
-        <span>I accept the <DocumentLink href={legalDocumentHref(documents, 'terms')}>Terms of Service</DocumentLink>.</span>
+        <span>{tRich('I accept the {{terms}}.', { terms: <DocumentLink href={legalDocumentHref(documents, 'terms')}>{t('Terms of Service')}</DocumentLink> })}</span>
       </label>
       <label className="auth-legal-check">
         <input type="checkbox" checked={privacy} onChange={(event) => onPrivacy(event.target.checked)} disabled={disabled} />
-        <span>I have read the <DocumentLink href={legalDocumentHref(documents, 'privacy')}>Privacy Notice</DocumentLink>
-          {!onKvkk && <> and <DocumentLink href={legalDocumentHref(documents, 'kvkk')}>KVKK Aydınlatma Metni</DocumentLink></>}.</span>
+        <span>{onKvkk
+          ? tRich('I have read the {{privacy}}.', { privacy: <DocumentLink href={legalDocumentHref(documents, 'privacy')}>{t('Privacy Notice')}</DocumentLink> })
+          : tRich('I have read the {{privacy}} and {{kvkk}}.', {
+            privacy: <DocumentLink href={legalDocumentHref(documents, 'privacy')}>{t('Privacy Notice')}</DocumentLink>,
+            kvkk: <DocumentLink href={legalDocumentHref(documents, 'kvkk')}>{t('KVKK Aydınlatma Metni')}</DocumentLink>,
+          })}</span>
       </label>
       {onKvkk && <label className="auth-legal-check">
         <input type="checkbox" checked={!!kvkk} onChange={(event) => onKvkk(event.target.checked)} disabled={disabled} />
-        <span>I have read the <DocumentLink href={legalDocumentHref(documents, 'kvkk')}>KVKK Aydınlatma Metni</DocumentLink>.</span>
+        <span>{tRich('I have read the {{kvkk}}.', { kvkk: <DocumentLink href={legalDocumentHref(documents, 'kvkk')}>{t('KVKK Aydınlatma Metni')}</DocumentLink> })}</span>
       </label>}
     </div>
   )

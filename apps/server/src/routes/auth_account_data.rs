@@ -680,6 +680,86 @@ pub(super) async fn export_my_data(
     Ok((headers, Body::from(archive)).into_response())
 }
 
+/// The member an owned server passes to when its owner deletes the account: the highest-ranked
+/// remaining member, the earliest to join on a tie. System accounts (the deleted-account
+/// placeholder) never inherit a server.
+async fn server_successor<'e, E>(
+    executor: E,
+    server_id: Uuid,
+    owner_id: Uuid,
+) -> Result<Option<Uuid>, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar::<_, Uuid>(
+        r#"SELECT sm.user_id
+           FROM server_members sm
+           JOIN users u ON u.id = sm.user_id
+           LEFT JOIN server_member_roles smr
+             ON smr.server_id = sm.server_id AND smr.user_id = sm.user_id
+           LEFT JOIN server_roles sr
+             ON sr.id = smr.role_id AND LOWER(sr.name) <> 'everyone'
+           WHERE sm.server_id = $1 AND sm.user_id <> $2 AND NOT u.is_system
+           GROUP BY sm.user_id, sm.joined_at
+           ORDER BY MIN(sr.position) ASC NULLS LAST, sm.joined_at ASC, sm.user_id ASC
+           LIMIT 1"#,
+    )
+    .bind(server_id)
+    .bind(owner_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+#[derive(Debug, serde::Serialize)]
+pub(super) struct DeletionPreviewSuccessor {
+    id: Uuid,
+    username: String,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub(super) struct DeletionPreviewServer {
+    id: Uuid,
+    name: String,
+    /// `None` when nobody else is a member: the server goes to the deleted-account placeholder.
+    successor: Option<DeletionPreviewSuccessor>,
+}
+
+/// GET /api/auth/account/deletion-preview — what deleting the account would do to the servers
+/// it owns, so the confirmation dialog can name them and who takes each one over.
+pub(super) async fn account_deletion_preview(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let owned = sqlx::query_as::<_, (Uuid, String)>(
+        "SELECT id, name FROM servers WHERE owner_id = $1 ORDER BY LOWER(name), id",
+    )
+    .bind(claims.sub)
+    .fetch_all(&state.db)
+    .await?;
+    let mut owned_servers = Vec::with_capacity(owned.len());
+    for (id, name) in owned {
+        let successor = match server_successor(&state.db, id, claims.sub).await? {
+            Some(user_id) => {
+                sqlx::query_scalar::<_, String>("SELECT username FROM users WHERE id = $1")
+                    .bind(user_id)
+                    .fetch_optional(&state.db)
+                    .await?
+                    .map(|username| DeletionPreviewSuccessor {
+                        id: user_id,
+                        username,
+                    })
+            }
+            None => None,
+        };
+        owned_servers.push(DeletionPreviewServer {
+            id,
+            name,
+            successor,
+        });
+    }
+    Ok(Json(serde_json::json!({ "owned_servers": owned_servers })))
+}
+
 /// DELETE /api/auth/account
 /// GDPR/KVKK:
 /// - permanently remove account + authored content.
@@ -751,23 +831,7 @@ pub(super) async fn delete_my_account(
             .await?;
     let mut transferred_server_ids = Vec::new();
     for server_id in owned_server_ids {
-        let successor = sqlx::query_scalar::<_, Uuid>(
-            r#"SELECT sm.user_id
-               FROM server_members sm
-               LEFT JOIN server_member_roles smr
-                 ON smr.server_id = sm.server_id AND smr.user_id = sm.user_id
-               LEFT JOIN server_roles sr
-                 ON sr.id = smr.role_id AND LOWER(sr.name) <> 'everyone'
-               WHERE sm.server_id = $1 AND sm.user_id NOT IN ($2, $3)
-               GROUP BY sm.user_id, sm.joined_at
-               ORDER BY MIN(sr.position) ASC NULLS LAST, sm.joined_at ASC, sm.user_id ASC
-               LIMIT 1"#,
-        )
-        .bind(server_id)
-        .bind(claims.sub)
-        .bind(deleted_placeholder_id)
-        .fetch_optional(&mut *tx)
-        .await?;
+        let successor = server_successor(&mut *tx, server_id, claims.sub).await?;
         let Some(successor) = successor else {
             continue;
         };

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { RefreshCw } from 'lucide-react'
 import { useFeatureStore } from '../stores/features'
 
@@ -7,8 +8,8 @@ interface AuthIntegrationStatusProps {
 }
 
 export default function AuthIntegrationStatus({
-  loadingMessage = 'Checking sign-in options...',
-  errorMessage = 'Some sign-in options are unavailable right now. Retry, or sign in with your email and password.',
+  loadingMessage = t('Checking sign-in options...'),
+  errorMessage = t('Some sign-in options are unavailable right now. Retry, or sign in with your email and password.'),
 }: AuthIntegrationStatusProps) {
   const features = useFeatureStore((state) => state.features)
   const loading = useFeatureStore((state) => state.loading)
@@ -27,7 +28,7 @@ export default function AuthIntegrationStatus({
       {error && (
         <button type="button" onClick={() => void loadFeatures()} disabled={loading}>
           <RefreshCw size={13} aria-hidden />
-          Retry
+          {t('Retry')}
         </button>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { isTauri } from './secureStorage'
 import { pushToTalkShortcutFromKey } from './globalPushToTalk'
 import { getStoredVoiceMode } from './webrtc/voiceInputProfile'
@@ -48,7 +49,7 @@ export function shortcutFromKeyboardEvent(event: KeyboardEvent): string | null {
 }
 
 export function formatGlobalMuteShortcut(shortcut: string | null): string {
-  if (!shortcut) return 'Not assigned'
+  if (!shortcut) return t('Not assigned')
   return shortcut
     .replace('CommandOrControl', 'Ctrl/Cmd')
     .replace('ArrowUp', 'Up')

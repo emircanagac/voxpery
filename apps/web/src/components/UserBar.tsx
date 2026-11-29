@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { Settings, ChevronsUpDown } from 'lucide-react'
 import type { StatusValue } from './StatusIcon'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -91,7 +92,6 @@ import {
   setGlobalPushToTalkCaptureActive,
 } from '../globalPushToTalk'
 import {
-  footerStatusLabel,
   getInitial,
   INPUT_VOL_KEY,
   NOISE_SUPPRESSION_KEY,
@@ -126,21 +126,21 @@ const DEFAULT_OUTPUT_DEVICE_OPTION: VoiceDeviceOption = {
 const DEFAULT_SETTINGS_SECTION: SettingsSection = 'profile'
 
 function mobilePopoverStatusLabel(status: 'online' | 'dnd' | 'invisible') {
-  if (status === 'dnd') return 'Do Not Disturb'
-  if (status === 'invisible') return 'Invisible'
-  return 'Online'
+  if (status === 'dnd') return t('Do Not Disturb')
+  if (status === 'invisible') return t('Invisible')
+  return t('Online')
 }
 
 function statusDescription(status: 'online' | 'dnd' | 'invisible') {
-  if (status === 'dnd') return 'You will not receive notifications.'
-  if (status === 'invisible') return 'You appear offline to others.'
+  if (status === 'dnd') return t('You will not receive notifications.')
+  if (status === 'invisible') return t('You appear offline to others.')
   return null
 }
 
 function getEmailVerificationErrorMessage(err: unknown) {
   const message = getAuthErrorMessage(err).message
   if (!message || message === 'Internal server error') {
-    return 'Email delivery is temporarily unavailable. Please try again later.'
+    return t('Email delivery is temporarily unavailable. Please try again later.')
   }
   return message
 }
@@ -573,7 +573,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     try {
       await openExternalUrl(url)
     } catch {
-      pushToast({ level: 'error', title: 'Could not open About Voxpery', message: 'Please try again.' })
+      pushToast({ level: 'error', title: t('Could not open About Voxpery'), message: t('Please try again.') })
     }
   }, [pushToast])
 
@@ -791,11 +791,11 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       if (!key) return
       const shortcut = pushToTalkShortcutFromKey(key)
       if (!shortcut) {
-        setPttShortcutError('Choose a letter, number, function key, Space, or navigation key.')
+        setPttShortcutError(t('Choose a letter, number, function key, Space, or navigation key.'))
         return
       }
       if (shortcut === globalMuteShortcut) {
-        setPttShortcutError('This key already toggles microphone mute. Choose another key.')
+        setPttShortcutError(t('This key already toggles microphone mute. Choose another key.'))
         return
       }
       setPttKey(shortcut)
@@ -978,11 +978,11 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     if (!isTauri() || !globalMuteShortcut) return
     if (voiceMode === 'push_to_talk' && globalMuteShortcut === pttKey) {
       void registerDesktopGlobalMuteShortcut(null)
-      setGlobalMuteShortcutError('This key is also assigned to push-to-talk. Choose another shortcut.')
+      setGlobalMuteShortcutError(t('This key is also assigned to push-to-talk. Choose another shortcut.'))
       return
     }
     void registerDesktopGlobalMuteShortcut(globalMuteShortcut).catch(() => {
-      setGlobalMuteShortcutError('This shortcut could not be registered. It may be used by another application.')
+      setGlobalMuteShortcutError(t('This shortcut could not be registered. It may be used by another application.'))
     })
   }, [globalMuteShortcut, pttKey, voiceMode])
 
@@ -990,7 +990,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     if (!isTauri()) return
     const key = voiceMode === 'push_to_talk' ? pttKey : null
     void registerDesktopGlobalPushToTalk(key).catch(() => {
-      setPttShortcutError('This key could not be registered system-wide. It may be used by another application.')
+      setPttShortcutError(t('This key could not be registered system-wide. It may be used by another application.'))
     })
   }, [pttKey, voiceMode])
 
@@ -1001,7 +1001,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const saveGlobalMuteShortcut = useCallback(async (shortcut: string | null) => {
     if (globalMuteShortcutSavingRef.current) return
     if (voiceMode === 'push_to_talk' && shortcut === pttKey) {
-      setGlobalMuteShortcutError('This key is also assigned to push-to-talk. Choose another shortcut.')
+      setGlobalMuteShortcutError(t('This key is also assigned to push-to-talk. Choose another shortcut.'))
       return
     }
     globalMuteShortcutSavingRef.current = true
@@ -1013,15 +1013,15 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       setCapturingGlobalMuteShortcut(false)
       pushToast({
         level: 'info',
-        title: shortcut ? 'Mute shortcut updated' : 'Mute shortcut cleared',
+        title: shortcut ? t('Mute shortcut updated') : t('Mute shortcut cleared'),
         message: shortcut
-          ? `${formatGlobalMuteShortcut(shortcut)} is ready to toggle your microphone.`
+          ? t('{{value}} is ready to toggle your microphone.', { value: formatGlobalMuteShortcut(shortcut) })
           : isTauri()
-            ? 'The global microphone shortcut is no longer assigned.'
-            : 'The microphone shortcut for this tab is no longer assigned.',
+            ? t('The global microphone shortcut is no longer assigned.')
+            : t('The microphone shortcut for this tab is no longer assigned.'),
       })
     } catch {
-      setGlobalMuteShortcutError('This shortcut is unavailable. Choose another combination.')
+      setGlobalMuteShortcutError(t('This shortcut is unavailable. Choose another combination.'))
     } finally {
       globalMuteShortcutSavingRef.current = false
       setGlobalMuteShortcutSaving(false)
@@ -1042,7 +1042,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       }
       const shortcut = shortcutFromKeyboardEvent(event)
       if (!shortcut) {
-        setGlobalMuteShortcutError('Choose a letter, number, function key, or a shortcut with modifiers.')
+        setGlobalMuteShortcutError(t('Choose a letter, number, function key, or a shortcut with modifiers.'))
         return
       }
       void saveGlobalMuteShortcut(shortcut)
@@ -1065,7 +1065,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       const updated = await authApi.updateStatus(status, token ?? null)
       setUserStatus(updated.status)
     } catch (err: unknown) {
-      setStatusError(err instanceof Error ? err.message : 'Failed to update status')
+      setStatusError(err instanceof Error ? err.message : t('Failed to update status'))
       setShowStatusMenu(true)
     } finally {
       setStatusSaving(false)
@@ -1146,8 +1146,8 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       console.error('Failed to update profile avatar:', err)
       pushToast({
         level: 'error',
-        title: avatarUrl ? 'Profile photo update failed' : 'Profile photo removal failed',
-        message: err instanceof Error ? err.message : 'Could not update your profile photo.',
+        title: avatarUrl ? t('Profile photo update failed') : t('Profile photo removal failed'),
+        message: err instanceof Error ? err.message : t('Could not update your profile photo.'),
       })
       return false
     }
@@ -1193,14 +1193,14 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
 
       pushToast({
         level: 'info',
-        title: 'Profile updated',
-        message: 'Your profile details are visible to members of your shared servers.',
+        title: t('Profile updated'),
+        message: t('Your profile details are visible to members of your shared servers.'),
       })
     } catch (err) {
       pushToast({
         level: 'error',
-        title: 'Profile update failed',
-        message: err instanceof Error ? err.message : 'Could not update your profile details.',
+        title: t('Profile update failed'),
+        message: err instanceof Error ? err.message : t('Could not update your profile details.'),
       })
     } finally {
       setProfileDetailsSaving(false)
@@ -1211,12 +1211,12 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     if (!files || files.length === 0) return
     const file = files[0]
     if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'].includes(file.type)) {
-      setAvatarSelectionError('Choose a JPEG, PNG, WebP, GIF, or AVIF image.')
+      setAvatarSelectionError(t('Choose a JPEG, PNG, WebP, GIF, or AVIF image.'))
       return
     }
     if (file.size > MAX_PROFILE_IMAGE_BYTES) {
       const maxMb = Math.round(MAX_PROFILE_IMAGE_BYTES / (1024 * 1024))
-      setAvatarSelectionError(`Profile photo must be ${maxMb} MB or smaller.`)
+      setAvatarSelectionError(t('Profile photo must be {{maxMb}} MB or smaller.', { maxMb }))
       return
     }
     setAvatarSelectionError(null)
@@ -1246,15 +1246,15 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       setExportPassword('')
       pushToast({
         level: 'info',
-        title: 'Data export ready',
-        message: 'Your protected account archive has been downloaded as a ZIP file.',
+        title: t('Data export ready'),
+        message: t('Your protected account archive has been downloaded as a ZIP file.'),
       })
     } catch (err: unknown) {
       const { message, code } = getAuthErrorMessage(err)
       setExportError(
         code === 'REAUTH_REQUIRED' && isGoogleOnlyAccount
-          ? 'Sign in with Google again, then return here to create the archive.'
-          : message || 'Could not export account data.',
+          ? t('Sign in with Google again, then return here to create the archive.')
+          : message || t('Could not export account data.'),
       )
     } finally {
       setExportingData(false)
@@ -1280,12 +1280,12 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       if (manual) {
         pushToast({
           level: result.available ? 'info' : result.error ? 'error' : 'info',
-          title: result.available ? 'Update found' : result.error ? 'Update check failed' : 'You are up to date',
+          title: result.available ? t('Update found') : result.error ? t('Update check failed') : t('You are up to date'),
           message: result.available
-            ? `Voxpery ${result.version} is available for installation.`
+            ? t('Voxpery {{version}} is available for installation.', { version: result.version })
             : result.error
-              ? 'Could not check for a new desktop release right now. Try again later.'
-              : 'No newer desktop release is available right now.',
+              ? t('Could not check for a new desktop release right now. Try again later.')
+              : t('No newer desktop release is available right now.'),
         })
       }
     } finally {
@@ -1303,16 +1303,16 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       setDesktopAutostartState(next)
       pushToast({
         level: 'info',
-        title: next ? 'Launch on startup enabled' : 'Launch on startup disabled',
+        title: next ? t('Launch on startup enabled') : t('Launch on startup disabled'),
         message: next
-          ? `Voxpery will open automatically when ${desktopStartupTargetLabel}.`
-          : `Voxpery will no longer open automatically when ${desktopStartupTargetLabel}.`,
+          ? t('Voxpery will open automatically when {{system}} starts.', { system: desktopStartupTargetLabel })
+          : t('Voxpery will no longer open automatically when {{system}} starts.', { system: desktopStartupTargetLabel }),
       })
     } catch {
       pushToast({
         level: 'error',
-        title: 'Startup setting failed',
-        message: 'Could not update the desktop startup preference.',
+        title: t('Startup setting failed'),
+        message: t('Could not update the desktop startup preference.'),
       })
     } finally {
       setDesktopAutostartLoading(false)
@@ -1328,16 +1328,16 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       setMinimizeToTrayOnCloseEnabled(next)
       pushToast({
         level: 'info',
-        title: next ? 'Tray mode enabled' : 'Tray mode disabled',
+        title: next ? t('Tray mode enabled') : t('Tray mode disabled'),
         message: next
-          ? 'Closing the window will keep Voxpery running in the system tray.'
-          : 'Closing the window will fully exit Voxpery, which is safer for installs and updates.',
+          ? t('Closing the window will keep Voxpery running in the system tray.')
+          : t('Closing the window will fully exit Voxpery, which is safer for installs and updates.'),
       })
     } catch {
       pushToast({
         level: 'error',
-        title: 'Close behavior failed',
-        message: 'Could not update the desktop close behavior.',
+        title: t('Close behavior failed'),
+        message: t('Could not update the desktop close behavior.'),
       })
     } finally {
       setMinimizeToTrayLoading(false)
@@ -1365,9 +1365,9 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       const { message, code } = getAuthErrorMessage(err)
       if (code === 'REAUTH_REQUIRED' && isGoogleOnlyAccount) {
         setDeleteNeedsGoogleSignIn(true)
-        setDeleteError('Sign in with Google again, then return here to delete your account.')
+        setDeleteError(t('Sign in with Google again, then return here to delete your account.'))
       } else {
-        setDeleteError(message || 'Could not process account deletion request.')
+        setDeleteError(message || t('Could not process account deletion request.'))
       }
     } finally {
       setDeleteSubmitting(false)
@@ -1402,12 +1402,12 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const submitEmailChange = async () => {
     const trimmed = emailEdit.trim().toLowerCase()
     if (!isValidEmailAddress(trimmed)) {
-      setEmailError('Enter a valid email address.')
+      setEmailError(t('Enter a valid email address.'))
       return
     }
     const changing = trimmed !== (user?.email ?? '').toLowerCase()
     if (changing && !isGoogleOnlyAccount && !emailPassword) {
-      setEmailError('Enter your current password to change your email address.')
+      setEmailError(t('Enter your current password to change your email address.'))
       return
     }
     setEmailSaving(true)
@@ -1418,18 +1418,18 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       closeEmailModal()
       pushToast({
         level: 'info',
-        title: !changing && updated?.email_verified ? 'Email already verified' : 'Verification email sent',
+        title: !changing && updated?.email_verified ? t('Email already verified') : t('Verification email sent'),
         message: changing
-          ? `We sent a confirmation link to ${trimmed}. Your email changes after you open it.`
+          ? t('We sent a confirmation link to {{trimmed}}. Your email changes after you open it.', { trimmed })
           : updated?.email_verified
-            ? 'Your email address is already verified.'
-            : `We sent a verification link to ${trimmed}.`,
+            ? t('Your email address is already verified.')
+            : t('We sent a verification link to {{trimmed}}.', { trimmed }),
       })
     } catch (err: unknown) {
       const { code } = getAuthErrorMessage(err)
       if (code === 'REAUTH_REQUIRED' && isGoogleOnlyAccount) {
         setEmailNeedsGoogleSignIn(true)
-        setEmailError('Sign in with Google again, then return here to change your email.')
+        setEmailError(t('Sign in with Google again, then return here to change your email.'))
       } else {
         setEmailError(getEmailVerificationErrorMessage(err))
       }
@@ -1444,15 +1444,15 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       const updated = await requestEmailVerification()
       pushToast({
         level: 'info',
-        title: updated?.email_verified ? 'Email already verified' : 'Verification email sent',
+        title: updated?.email_verified ? t('Email already verified') : t('Verification email sent'),
         message: updated?.email_verified
-          ? 'Your email address is already verified.'
-          : `We sent a verification link to ${updated?.email ?? user?.email}.`,
+          ? t('Your email address is already verified.')
+          : t('We sent a verification link to {{value}}.', { value: updated?.email ?? user?.email ?? '' }),
       })
     } catch (err: unknown) {
       pushToast({
         level: 'error',
-        title: 'Verification email failed',
+        title: t('Verification email failed'),
         message: getEmailVerificationErrorMessage(err),
       })
     } finally {
@@ -1464,10 +1464,10 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const currentInputDevice = inputDevices.find((device) => device.id === selectedInputDeviceId) ?? DEFAULT_INPUT_DEVICE_OPTION
   const currentOutputDevice = outputDevices.find((device) => device.id === selectedOutputDeviceId) ?? DEFAULT_OUTPUT_DEVICE_OPTION
   const microphoneAccessAllowed = microphonePermissionState === 'granted'
-  const microphoneAccessButtonLabel = microphonePermissionState === 'denied' ? 'Retry mic access' : 'Allow mic access'
+  const microphoneAccessButtonLabel = microphonePermissionState === 'denied' ? t('Retry mic access') : t('Allow mic access')
   const microphoneRecoveryMessage = microphonePermissionState === 'denied'
     ? desktopMediaPermissionRecoveryMessage('microphone')
-    : 'Allow microphone access to unlock full voice controls.'
+    : t('Allow microphone access to unlock full voice controls.')
   const showDesktopMicrophoneRecovery = canOpenDesktopMediaPermissionSettings() && microphonePermissionState === 'denied'
   const desktopRuntime = isTauri()
 
@@ -1485,7 +1485,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
           bottom: deviceMenuAnchor.bottom != null ? `${deviceMenuAnchor.bottom}px` : undefined,
         }}
         role="listbox"
-        aria-label={openDeviceMenu === 'input' ? 'Input device' : 'Output device'}
+        aria-label={openDeviceMenu === 'input' ? t('Input device') : t('Output device')}
       >
         {(openDeviceMenu === 'input' ? inputDevices : outputDevices).map((device) => {
           const isActive = openDeviceMenu === 'input'
@@ -1526,13 +1526,13 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       ref={statusMenuRef}
       className={`user-status-popover ${isMobileViewport ? 'user-status-popover--fixed' : ''}`}
       role="dialog"
-      aria-label="SET YOUR STATUS"
+      aria-label={t('SET YOUR STATUS')}
     >
       <div className="user-status-popover-header">
-        <span className="user-status-popover-title">SET YOUR STATUS</span>
+        <span className="user-status-popover-title">{t('SET YOUR STATUS')}</span>
       </div>
       {statusError && (
-        <div className="user-status-popover-error" role="alert">{statusError}</div>
+        <div className="user-status-popover-error" role="alert">{statusError && t(statusError)}</div>
       )}
       <div className="user-status-list">
         {(['online', 'dnd', 'invisible'] as const).map((status) => (
@@ -1563,7 +1563,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
         ))}
       </div>
       {statusSaving && (
-        <div className="user-status-popover-saving">Updating…</div>
+        <div className="user-status-popover-saving">{t('Updating…')}</div>
       )}
     </div>
   )
@@ -1574,8 +1574,8 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       className="user-panel-icon-btn"
       ref={settingsButtonRef}
       onClick={openSettingsPanel}
-      title="User settings"
-      aria-label="Settings"
+      title={t('User settings')}
+      aria-label={t('Settings')}
     >
       <Settings size={18} />
     </button>
@@ -1589,8 +1589,8 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
           type="button"
           className={`user-avatar user-avatar-btn avatar-status-${(user?.status ?? 'online') as StatusValue}`}
           onClick={() => setShowOwnProfile(true)}
-          title="View my profile"
-          aria-label="View my profile"
+          title={t('View my profile')}
+          aria-label={t('View my profile')}
           ref={profileButtonRef}
         >
           {user?.avatar_url ? (
@@ -1599,16 +1599,16 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             user ? getInitial(user.username) : '?'
           )}
         </button>
-        <button type="button" className="user-info user-info-btn user-status-button" onClick={toggleStatusMenu} title="Set status" aria-label="Set status" aria-haspopup="dialog" aria-expanded={showStatusMenu}>
-          <span className="user-name" title={user?.username || 'User'}>
-            {user?.username || 'User'}
+        <button type="button" className="user-info user-info-btn user-status-button" onClick={toggleStatusMenu} title={t('Set status')} aria-label={t('Set status')} aria-haspopup="dialog" aria-expanded={showStatusMenu}>
+          <span className="user-name" title={user?.username || t('User')}>
+            {user?.username || t('User')}
           </span>
           <span className="user-status-row">
             <span className="user-status" title={statusLabel(user?.status)}>
-              {footerStatusLabel(user?.status)}
+              {statusLabel(user?.status)}
             </span>
             <span className="user-status-cue" aria-hidden>
-              <span className="user-status-cue-label">Status</span>
+              <span className="user-status-cue-label">{t('Status')}</span>
               <ChevronsUpDown size={11} strokeWidth={2} />
             </span>
           </span>
@@ -1624,7 +1624,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
           <button
             type="button"
             className="user-status-mobile-backdrop"
-            aria-label="Close status menu"
+            aria-label={t('Close status menu')}
             onClick={closeStatusMenu}
           />
           {statusPopover}

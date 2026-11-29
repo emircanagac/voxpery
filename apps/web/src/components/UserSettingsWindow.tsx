@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { formatStartupReport, getLastStartupReport } from '../startupTiming'
 import {
@@ -41,7 +42,6 @@ import CustomServerPanel from './CustomServerPanel'
 import BrowserPushSetting from './BrowserPushSetting'
 import VoiceBackgroundLogSetting from './VoiceBackgroundLogSetting'
 import {
-  footerStatusLabel,
   getInitial,
   INPUT_VOL_KEY,
   NOISE_SUPPRESSION_KEY,
@@ -85,7 +85,7 @@ export type UserSettingsWindowProps = {
   showDesktopMicrophoneRecovery: boolean
   voiceDevicesUnlocking: boolean
   refreshVoiceDevices: (unlockLabels?: boolean) => Promise<void>
-  microphoneAccessButtonLabel: "Retry mic access" | "Allow mic access"
+  microphoneAccessButtonLabel: string
   inputDeviceTriggerRef: RefObject<HTMLButtonElement | null>
   currentInputDevice: VoiceDeviceOption
   voiceDevicesLoading: boolean
@@ -130,7 +130,7 @@ export type UserSettingsWindowProps = {
   updateInstallLabel: string
   installDesktopUpdate: () => Promise<void>
   desktopAutostartSupported: boolean
-  desktopStartupTargetLabel: "your computer starts" | "macOS starts" | "Linux starts" | "Windows starts"
+  desktopStartupTargetLabel: string
   desktopAutostartEnabled: boolean
   toggleDesktopAutostart: () => Promise<void>
   desktopAutostartLoading: boolean
@@ -320,36 +320,36 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
       >
         <header className="user-settings-header">
           <div className="user-settings-header-copy">
-            <h2 id="user-settings-title">Settings</h2>
+            <h2 id="user-settings-title">{t('Settings')}</h2>
             <p className="user-settings-subtitle">
               {desktopRuntime
-                ? 'Manage your account, appearance, communication, voice, desktop, and privacy preferences.'
-                : 'Manage your account, appearance, communication, voice, and privacy preferences.'}
+                ? t('Manage your account, appearance, communication, voice, desktop, and privacy preferences.')
+                : t('Manage your account, appearance, communication, voice, and privacy preferences.')}
             </p>
           </div>
         </header>
         <div className="user-settings-body">
-          <nav className="user-settings-nav" aria-label="Settings sections">
+          <nav className="user-settings-nav" aria-label={t('Settings sections')}>
             {isMobileViewport ? (
               <>
                 <select
                   className="user-select user-settings-section-select"
-                  aria-label="Settings section"
+                  aria-label={t('Settings section')}
                   value={activeSettingsSection}
                   onChange={(event) => changeSettingsSection(event.target.value as SettingsSection)}
                 >
-                  <option value="profile">Profile</option>
-                  <option value="appearance">Appearance</option>
-                  <option value="communication">Communication</option>
-                  <option value="voice">Voice &amp; Audio</option>
-                  <option value="privacy">Privacy &amp; Data</option>
-                  {desktopRuntime && <option value="desktop">Desktop</option>}
+                  <option value="profile">{t('Profile')}</option>
+                  <option value="appearance">{t('Appearance')}</option>
+                  <option value="communication">{t('Communication')}</option>
+                  <option value="voice">{t('Voice & Audio')}</option>
+                  <option value="privacy">{t('Privacy & Data')}</option>
+                  {desktopRuntime && <option value="desktop">{t('Desktop')}</option>}
                 </select>
                 <button
                   type="button"
                   className="user-settings-about-btn"
-                  aria-label="About Voxpery"
-                  title="Open the Voxpery website"
+                  aria-label={t('About Voxpery')}
+                  title={t('Open the Voxpery website')}
                   onClick={() => void openAboutPage()}
                 >
                   <Info size={18} aria-hidden="true" />
@@ -363,7 +363,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               onClick={() => changeSettingsSection('profile')}
             >
               <User size={16} />
-              <span>Profile</span>
+              <span>{t('Profile')}</span>
             </button>
             <button
               type="button"
@@ -371,7 +371,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               onClick={() => changeSettingsSection('appearance')}
             >
               <Palette size={16} />
-              <span>Appearance</span>
+              <span>{t('Appearance')}</span>
             </button>
             <button
               type="button"
@@ -379,7 +379,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               onClick={() => changeSettingsSection('communication')}
             >
               <MessageSquare size={16} />
-              <span>Communication</span>
+              <span>{t('Communication')}</span>
             </button>
             <button
               type="button"
@@ -387,7 +387,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               onClick={() => changeSettingsSection('voice')}
             >
               <Mic size={16} />
-              <span>Voice & Audio</span>
+              <span>{t('Voice & Audio')}</span>
             </button>
             <button
               type="button"
@@ -395,7 +395,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               onClick={() => changeSettingsSection('privacy')}
             >
               <Shield size={16} />
-              <span>Privacy & Data</span>
+              <span>{t('Privacy & Data')}</span>
             </button>
             {isTauri() && (
               <button
@@ -404,7 +404,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 onClick={() => changeSettingsSection('desktop')}
               >
                 <Monitor size={16} />
-                <span>Desktop</span>
+                <span>{t('Desktop')}</span>
               </button>
             )}
             <div className="user-settings-nav__footer">
@@ -412,10 +412,10 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 type="button"
                 className="user-settings-nav__item user-settings-nav__item--external"
                 onClick={() => void openAboutPage()}
-                title="Open the Voxpery website"
+                title={t('Open the Voxpery website')}
               >
                 <Info size={16} aria-hidden="true" />
-                <span>About Voxpery</span>
+                <span>{t('About Voxpery')}</span>
                 <ExternalLink size={14} aria-hidden="true" />
               </button>
             </div>
@@ -426,16 +426,16 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
           {activeSettingsSection === 'appearance' && <ThemeSettings />}
           {activeSettingsSection === 'communication' && (
           <section className="user-settings-section">
-            <h3 className="user-settings-section-title">Communication</h3>
+            <h3 className="user-settings-section-title">{t('Communication')}</h3>
             <div className="user-setting-row user-setting-row--span-two">
               <div>
-                <div className="user-setting-title">Notification sounds</div>
-                <div className="user-setting-desc">Play alert sounds for direct messages, mentions, and friend requests.</div>
+                <div className="user-setting-title">{t('Notification sounds')}</div>
+                <div className="user-setting-desc">{t('Play alert sounds for direct messages, mentions, and friend requests.')}</div>
               </div>
               <button
                 type="button"
                 className={`user-toggle ${soundEnabled ? 'active' : ''}`}
-                aria-label="Notification sounds"
+                aria-label={t('Notification sounds')}
                 aria-pressed={soundEnabled}
                 onClick={() => {
                   const next = !soundEnabled
@@ -443,28 +443,28 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   localStorage.setItem(SOUND_KEY, next ? '1' : '0')
                 }}
               >
-                {soundEnabled ? 'On' : 'Off'}
+                {soundEnabled ? t('On') : t('Off')}
               </button>
             </div>
             <div className="user-setting-row user-setting-row--span-two">
               <div>
                 <div className="user-setting-title">
-                  {desktopRuntime ? 'Desktop notifications' : 'Browser notifications'}
+                  {desktopRuntime ? t('Desktop notifications') : t('Browser notifications')}
                 </div>
                 <div className="user-setting-desc">
                   {pushNotificationPermission === 'unsupported'
-                    ? 'This environment does not support system notifications.'
+                    ? t('This environment does not support system notifications.')
                     : pushNotificationPermission === 'denied'
-                      ? 'Notifications are blocked in your browser or desktop shell.'
+                      ? t('Notifications are blocked in your browser or desktop shell.')
                       : desktopRuntime
-                        ? 'Show system notifications for direct messages, friend requests, and selected server messages. If none appear, allow notifications for Voxpery in your system settings (Windows: Settings > System > Notifications).'
-                        : 'Show browser notifications for direct messages, friend requests, and selected server messages.'}
+                        ? t('Show system notifications for direct messages, friend requests, and selected server messages. If none appear, allow notifications for Voxpery in your system settings (Windows: Settings > System > Notifications).')
+                        : t('Show browser notifications for direct messages, friend requests, and selected server messages.')}
                 </div>
               </div>
               <button
                 type="button"
                 className={`user-toggle ${pushNotificationsEnabled && pushNotificationPermission !== 'unsupported' && pushNotificationPermission !== 'denied' ? 'active' : ''}`}
-                aria-label={desktopRuntime ? 'Desktop notifications' : 'Browser notifications'}
+                aria-label={desktopRuntime ? t('Desktop notifications') : t('Browser notifications')}
                 aria-pressed={pushNotificationsEnabled && pushNotificationPermission !== 'unsupported' && pushNotificationPermission !== 'denied'}
                 disabled={pushNotificationPermission === 'unsupported'}
                 onClick={async () => {
@@ -484,24 +484,24 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 {pushNotificationPermission === 'unsupported'
                   ? 'N/A'
                   : pushNotificationPermission === 'denied'
-                    ? 'Blocked'
+                    ? t('Blocked')
                     : pushNotificationsEnabled
-                      ? 'On'
-                      : 'Off'}
+                      ? t('On')
+                      : t('Off')}
               </button>
             </div>
             <BrowserPushSetting token={token} pushToast={pushToast} />
             <div className="user-setting-row user-setting-row--span-two">
               <div>
-                <div className="user-setting-title">Server message notifications</div>
+                <div className="user-setting-title">{t('Server message notifications')}</div>
                 <div className="user-setting-desc">
-                  Choose which server messages can play sounds or show browser notifications. Muted channels only alert for direct mentions.
+                  {t('Choose which server messages can play sounds or show browser notifications. Muted channels only alert for direct mentions.')}
                 </div>
               </div>
               <select
                 className="user-select"
                 value={serverNotificationPreference}
-                aria-label="Server message notifications"
+                aria-label={t('Server message notifications')}
                 onChange={(e) => {
                   const next = e.target.value as ServerNotificationPreference
                   setServerNotificationPreferenceState(next)
@@ -517,13 +517,13 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             </div>
             <div className="user-setting-row user-setting-row--span-two">
               <div>
-                <div className="user-setting-title">Who can send you DMs</div>
-                <div className="user-setting-desc">Who can start a DM with you.</div>
+                <div className="user-setting-title">{t('Who can send you DMs')}</div>
+                <div className="user-setting-desc">{t('Who can start a DM with you.')}</div>
               </div>
               <select
                 className="user-select"
                 value={dmPrivacy}
-                aria-label="Who can send you DMs"
+                aria-label={t('Who can send you DMs')}
                 onChange={async (e) => {
                   const previous = dmPrivacy
                   const next = e.target.value as 'everyone' | 'friends'
@@ -535,23 +535,23 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     setDmPrivacy(previous)
                     pushToast({
                       level: 'error',
-                      title: 'DM privacy update failed',
-                      message: 'Could not update DM privacy preference.',
+                      title: t('DM privacy update failed'),
+                      message: t('Could not update DM privacy preference.'),
                     })
                   }
                 }}
               >
-                <option value="everyone">Everyone</option>
-                <option value="friends">Friends only</option>
+                <option value="everyone">{t('Everyone')}</option>
+                <option value="friends">{t('Friends only')}</option>
               </select>
             </div>
           </section>
           )}
           {activeSettingsSection === 'voice' && (
           <section className="user-settings-section user-settings-section--voice">
-            <h3 className="user-settings-section-title">Voice & Audio</h3>
+            <h3 className="user-settings-section-title">{t('Voice & Audio')}</h3>
             <div className="voice-settings-block">
-              <div className="voice-settings-block__title">Audio devices</div>
+              <div className="voice-settings-block__title">{t('Audio devices')}</div>
               {!microphoneAccessAllowed && (
                 <div className="voice-settings-banner">
                   <span>{microphoneRecoveryMessage}</span>
@@ -564,13 +564,13 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                         if (!opened) {
                           pushToast({
                             level: 'info',
-                            title: 'Open privacy settings',
+                            title: t('Open privacy settings'),
                             message: microphoneRecoveryMessage,
                           })
                         }
                       }}
                     >
-                      Open settings
+                      {t('Open settings')}
                     </button>
                   )}
                   <button
@@ -579,14 +579,14 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     disabled={voiceDevicesUnlocking}
                     onClick={() => void refreshVoiceDevices(true)}
                   >
-                    {voiceDevicesUnlocking ? 'Allowing…' : microphoneAccessButtonLabel}
+                    {voiceDevicesUnlocking ? t('Allowing…') : microphoneAccessButtonLabel}
                   </button>
                 </div>
               )}
               <div className="voice-settings-grid voice-settings-grid--two voice-settings-grid--audio">
                 <div className="user-setting-row">
                   <div>
-                    <div className="user-setting-title">Microphone</div>
+                    <div className="user-setting-title">{t('Microphone')}</div>
                   </div>
                   <div className="user-setting-actions user-setting-actions--device">
                     <button
@@ -604,7 +604,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 </div>
                 <div className="user-setting-row">
                   <div>
-                    <div className="user-setting-title">Speaker</div>
+                    <div className="user-setting-title">{t('Speaker')}</div>
                   </div>
                   <div className="user-setting-actions user-setting-actions--device">
                     <button
@@ -623,7 +623,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 <div className="user-setting-row">
                   <div>
                     <div className="user-setting-title">
-                      Input volume
+                      {t('Input volume')}
                       <span className="voice-settings-inline-value">{inputVolume}%</span>
                     </div>
                   </div>
@@ -632,7 +632,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     min={1}
                     max={100}
                     value={inputVolume}
-                    aria-label="Input volume"
+                    aria-label={t('Input volume')}
                     aria-valuetext={`${inputVolume}%`}
                     className="user-slider"
                     onChange={(e) => {
@@ -646,7 +646,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 <div className="user-setting-row">
                   <div>
                     <div className="user-setting-title">
-                      Output volume
+                      {t('Output volume')}
                       <span className="voice-settings-inline-value">{outputVolume}%</span>
                     </div>
                   </div>
@@ -655,7 +655,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     min={1}
                     max={100}
                     value={outputVolume}
-                    aria-label="Output volume"
+                    aria-label={t('Output volume')}
                     aria-valuetext={`${outputVolume}%`}
                     className="user-slider"
                     onChange={(e) => {
@@ -670,8 +670,8 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             </div>
 
             <div className="voice-settings-block">
-              <div className="voice-settings-block__title">Input tuning</div>
-              <div className="voice-settings-block__desc">Tune sensitivity and suppression for clearer voice pickup.</div>
+              <div className="voice-settings-block__title">{t('Input tuning')}</div>
+              <div className="voice-settings-block__desc">{t('Tune sensitivity and suppression for clearer voice pickup.')}</div>
               <div className="voice-settings-grid">
                 <div className="user-setting-row user-setting-row-full user-setting-row--span-two">
                   <SensitivityBar
@@ -700,15 +700,15 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 </div>
                 <div className="user-setting-row user-setting-row--span-two">
                   <div>
-                    <div className="user-setting-title">Noise suppression</div>
+                    <div className="user-setting-title">{t('Noise suppression')}</div>
                     <div className="user-setting-desc">
-                      Removes background noise (keyboard, fan, etc.) from your mic signal in real time.
+                      {t('Removes background noise (keyboard, fan, etc.) from your mic signal in real time.')}
                     </div>
                   </div>
                   <button
                     type="button"
                     className={`user-toggle ${noiseSuppressionEnabled ? 'active' : ''}`}
-                    aria-label="Noise suppression"
+                    aria-label={t('Noise suppression')}
                     aria-pressed={noiseSuppressionEnabled}
                     onClick={() => {
                       const next = !noiseSuppressionEnabled
@@ -718,18 +718,18 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
                     }}
                   >
-                    {noiseSuppressionEnabled ? 'On' : 'Off'}
+                    {noiseSuppressionEnabled ? t('On') : t('Off')}
                   </button>
                 </div>
                 <div className="user-setting-row user-setting-row--span-two">
                   <div>
-                    <div className="user-setting-title">Activation mode</div>
-                    <div className="user-setting-desc">Choose between automatic voice pickup and manual push-to-talk.</div>
+                    <div className="user-setting-title">{t('Activation mode')}</div>
+                    <div className="user-setting-desc">{t('Choose between automatic voice pickup and manual push-to-talk.')}</div>
                   </div>
                   <select
                     className="user-select"
                     value={voiceMode}
-                    aria-label="Activation mode"
+                    aria-label={t('Activation mode')}
                     onChange={(e) => {
                       const next = e.target.value === 'push_to_talk' ? 'push_to_talk' : 'voice_activity'
                       setVoiceMode(next)
@@ -738,21 +738,21 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
                     }}
                   >
-                    <option value="voice_activity">Voice Activity</option>
-                    <option value="push_to_talk">Push to Talk</option>
+                    <option value="voice_activity">{t('Voice Activity')}</option>
+                    <option value="push_to_talk">{t('Push to Talk')}</option>
                   </select>
                 </div>
                 {voiceMode === 'push_to_talk' && (
                   <div className="user-setting-row user-setting-row--span-two">
                     <div>
-                      <div className="user-setting-title">Push-to-talk key</div>
+                      <div className="user-setting-title">{t('Push-to-talk key')}</div>
                       <div className="user-setting-desc">
-                        Current key: {pttKey}. {isTauri()
-                          ? 'Works system-wide while Voxpery is running.'
-                          : 'Works while this Voxpery tab is focused.'}
+                        {t('Current key:')}{' '}{pttKey}. {isTauri()
+                          ? t('Works system-wide while Voxpery is running.')
+                          : t('Works while this Voxpery tab is focused.')}
                       </div>
                       {pttShortcutError && (
-                        <div className="pw-hint pw-hint-warn">{pttShortcutError}</div>
+                        <div className="pw-hint pw-hint-warn">{pttShortcutError && t(pttShortcutError)}</div>
                       )}
                     </div>
                     <button
@@ -763,24 +763,24 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                         setCapturingPtt((v) => !v)
                       }}
                     >
-                      {capturingPtt ? 'Press key...' : 'Rebind'}
+                      {capturingPtt ? t('Press key...') : t('Rebind')}
                     </button>
                   </div>
                 )}
                 <div className="user-setting-row user-setting-row--span-two">
                   <div>
-                    <div className="user-setting-title">Toggle microphone mute</div>
+                    <div className="user-setting-title">{t('Toggle microphone mute')}</div>
                     <div className="user-setting-desc">
                       {capturingGlobalMuteShortcut
-                        ? 'Press a key. Press Escape to cancel.'
+                        ? t('Press a key. Press Escape to cancel.')
                         : `${formatGlobalMuteShortcut(globalMuteShortcut)}. ${
                           isTauri()
-                            ? 'Keyboard shortcuts work system-wide while Voxpery is running.'
-                            : 'Works while this Voxpery tab is focused.'
+                            ? t('Keyboard shortcuts work system-wide while Voxpery is running.')
+                            : t('Works while this Voxpery tab is focused.')
                         }`}
                     </div>
                     {globalMuteShortcutError && (
-                      <div className="pw-hint pw-hint-warn">{globalMuteShortcutError}</div>
+                      <div className="pw-hint pw-hint-warn">{globalMuteShortcutError && t(globalMuteShortcutError)}</div>
                     )}
                   </div>
                   <div className="user-setting-actions">
@@ -793,7 +793,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       }}
                       disabled={globalMuteShortcutSaving}
                     >
-                      {capturingGlobalMuteShortcut ? 'Press keys…' : globalMuteShortcut ? 'Rebind' : 'Set shortcut'}
+                      {capturingGlobalMuteShortcut ? t('Press keys…') : globalMuteShortcut ? t('Rebind') : t('Set shortcut')}
                     </button>
                     {globalMuteShortcut && (
                       <button
@@ -802,7 +802,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                         onClick={() => void saveGlobalMuteShortcut(null)}
                         disabled={globalMuteShortcutSaving}
                       >
-                        Clear
+                        {t('Clear')}
                       </button>
                     )}
                   </div>
@@ -814,25 +814,25 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
           )}
           {activeSettingsSection === 'desktop' && isTauri() && (
           <section className="user-settings-section">
-            <h3 className="user-settings-section-title">Desktop</h3>
+            <h3 className="user-settings-section-title">{t('Desktop')}</h3>
             {isTauri() && (
               <>
                 <div className="user-setting-row">
                   <div>
-                    <div className="user-setting-title">App updates</div>
+                    <div className="user-setting-title">{t('App updates')}</div>
                     <div className="user-setting-desc">
-                      {desktopAppVersion ? `Installed version: ${desktopAppVersion}. ` : ''}
+                      {desktopAppVersion ? t('Installed version: {{desktopAppVersion}}. ', { desktopAppVersion }) : ''}
                       {updateChecked
                         ? updateInfo?.available
-                          ? `Voxpery ${updateInfo.version} is available to install.`
+                          ? t('Voxpery {{version}} is available to install.', { version: updateInfo.version })
                           : updatesManagedExternally
                             ? updateInfo?.available === false && updateInfo.managedBy === 'pacman'
-                              ? 'This package updates with your system, for example with yay -Syu; your account and settings are kept.'
-                              : 'This Flatpak updates when you install the newer .flatpak file from the Voxpery releases page; your account and settings are kept.'
+                              ? t('This package updates with your system, for example with yay -Syu; your account and settings are kept.')
+                              : t('This Flatpak updates when you install the newer .flatpak file from the Voxpery releases page; your account and settings are kept.')
                           : updateInfo?.error
-                            ? 'Could not check for new desktop releases right now.'
-                          : 'Your desktop app is on the latest version.'
-                        : 'Check for new desktop releases and install them without reinstalling.'}
+                            ? t('Could not check for new desktop releases right now.')
+                          : t('Your desktop app is on the latest version.')
+                        : t('Check for new desktop releases and install them without reinstalling.')}
                     </div>
                   </div>
                   <div className="user-setting-actions">
@@ -842,7 +842,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                         className="user-toggle account-action-btn"
                         onClick={() => void openExternalUrl(VOXPERY_RELEASES_URL)}
                       >
-                        Releases
+                        {t('Releases')}
                       </button>
                     )}
                     {!updatesManagedExternally && (
@@ -852,7 +852,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                         onClick={() => void refreshUpdateStatus(true)}
                         disabled={updateChecking || updateInstalling}
                       >
-                        {updateChecking ? 'Checking…' : 'Check now'}
+                        {updateChecking ? t('Checking…') : t('Check now')}
                       </button>
                     )}
                     {updateInfo?.available && (
@@ -862,17 +862,16 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                         onClick={() => void installDesktopUpdate()}
                         disabled={updateChecking || updateInstalling}
                       >
-                        {updateInstalling ? updateInstallLabel : `Install ${updateInfo.version}`}
+                        {updateInstalling ? updateInstallLabel : t('Install {{version}}', { version: updateInfo.version })}
                       </button>
                     )}
                   </div>
                 </div>
                 <div className="user-setting-row user-setting-row--stacked">
                   <div>
-                    <div className="user-setting-title">Server</div>
+                    <div className="user-setting-title">{t('Server')}</div>
                     <div className="user-setting-desc">
-                      Voxpery connects to voxpery.com. You can connect to a self-hosted Voxpery server instead;
-                      your account and sign-in there are separate.
+                      {t('Voxpery connects to voxpery.com. You can connect to a self-hosted Voxpery server instead; your account and sign-in there are separate.')}
                     </div>
                     <CustomServerPanel variant="settings" />
                   </div>
@@ -880,7 +879,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 {lastStartup && (
                 <div className="user-setting-row">
                   <div>
-                    <div className="user-setting-title">Last start</div>
+                    <div className="user-setting-title">{t('Last start')}</div>
                     <div className="user-setting-desc">{formatStartupReport(lastStartup)}</div>
                   </div>
                 </div>
@@ -888,8 +887,8 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 {desktopAutostartSupported && (
                 <div className="user-setting-row">
                   <div>
-                    <div className="user-setting-title">Launch on startup</div>
-                    <div className="user-setting-desc">{`Open Voxpery automatically when ${desktopStartupTargetLabel}.`}</div>
+                    <div className="user-setting-title">{t('Launch on startup')}</div>
+                    <div className="user-setting-desc">{t('Open Voxpery automatically when {{system}} starts.', { system: desktopStartupTargetLabel })}</div>
                   </div>
                   <button
                     type="button"
@@ -897,14 +896,14 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     onClick={() => void toggleDesktopAutostart()}
                     disabled={desktopAutostartLoading}
                   >
-                    {desktopAutostartLoading ? 'Saving…' : desktopAutostartEnabled ? 'Enabled' : 'Disabled'}
+                    {desktopAutostartLoading ? t('Saving…') : desktopAutostartEnabled ? t('Enabled') : t('Disabled')}
                   </button>
                 </div>
                 )}
                 <div className="user-setting-row">
                   <div>
-                    <div className="user-setting-title">Keep running in tray on close</div>
-                    <div className="user-setting-desc">When disabled, closing the window fully exits the app and avoids installer file locks.</div>
+                    <div className="user-setting-title">{t('Keep running in tray on close')}</div>
+                    <div className="user-setting-desc">{t('When disabled, closing the window fully exits the app and avoids installer file locks.')}</div>
                   </div>
                   <button
                     type="button"
@@ -912,7 +911,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     onClick={() => void toggleMinimizeToTrayOnClose()}
                     disabled={minimizeToTrayLoading}
                   >
-                    {minimizeToTrayLoading ? 'Saving…' : minimizeToTrayOnCloseEnabled ? 'Enabled' : 'Disabled'}
+                    {minimizeToTrayLoading ? t('Saving…') : minimizeToTrayOnCloseEnabled ? t('Enabled') : t('Disabled')}
                   </button>
                 </div>
               </>
@@ -921,9 +920,9 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
           )}
           {activeSettingsSection === 'profile' && (
           <section className="user-settings-section user-settings-section--profile">
-            <h3 className="user-settings-section-title">{avatarDraft ? 'Edit profile photo' : 'Profile'}</h3>
+            <h3 className="user-settings-section-title">{avatarDraft ? t('Edit profile photo') : t('Profile')}</h3>
             {avatarDraft && <div className="profile-avatar-selection-feedback" aria-live="polite">
-              {avatarSelectionError && <p role="alert">{avatarSelectionError}</p>}
+              {avatarSelectionError && <p role="alert">{avatarSelectionError && t(avatarSelectionError)}</p>}
             </div>}
             <input ref={avatarInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden
               onChange={(event) => {
@@ -950,9 +949,9 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   )}
                 </div>
                 <div className="user-profile-preview-meta">
-                  <div className="user-profile-preview-eyebrow">Current profile</div>
-                  <div className="user-profile-preview-name">{user?.username ?? 'Unknown user'}</div>
-                  <div className="profile-status-actions" role="group" aria-label="Set status">
+                  <div className="user-profile-preview-eyebrow">{t('Current profile')}</div>
+                  <div className="user-profile-preview-name">{user?.username ?? t('Unknown user')}</div>
+                  <div className="profile-status-actions" role="group" aria-label={t('Set status')}>
                     {(['online', 'dnd', 'invisible'] as const).map((status) => {
                       const isActive = (user?.status === 'offline' && status === 'invisible') || user?.status === status
                       return (
@@ -962,11 +961,11 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                           className={`profile-status-btn profile-status-btn-${status} ${isActive ? 'is-active' : ''}`}
                           onClick={() => updateMyStatus(status)}
                           disabled={statusSaving}
-                          aria-label={`Set status to ${statusLabel(status)}`}
+                          aria-label={t('Set status to {{statusLabel}}', { statusLabel: statusLabel(status) })}
                           aria-pressed={isActive}
                         >
                           <span className={`profile-status-btn-dot ${status}`} aria-hidden />
-                          {footerStatusLabel(status)}
+                          {statusLabel(status)}
                         </button>
                       )
                     })}
@@ -975,7 +974,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 <div className="user-profile-preview-actions">
                   <button type="button" className="user-toggle account-action-btn"
                     onClick={() => avatarInputRef.current?.click()}>
-                    Upload
+                    {t('Upload')}
                   </button>
                   {user?.avatar_url && (
                     <button
@@ -983,18 +982,18 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       className="user-toggle account-action-btn"
                       onClick={() => void updateProfileAvatar(null)}
                     >
-                      Remove
+                      {t('Remove')}
                     </button>
                   )}
                   {/* Sits under the photo actions on desktop so errors never move the profile. */}
                   <div className="profile-avatar-selection-feedback profile-avatar-selection-feedback--inline" aria-live="polite">
-                    {avatarSelectionError && <p role="alert">{avatarSelectionError}</p>}
+                    {avatarSelectionError && <p role="alert">{avatarSelectionError && t(avatarSelectionError)}</p>}
                   </div>
                 </div>
               </div>
               <div className="user-profile-fields">
                 <div className="user-profile-field">
-                  <label className="user-profile-field-label" htmlFor="profile-about-me">About me</label>
+                  <label className="user-profile-field-label" htmlFor="profile-about-me">{t('About me')}</label>
                   <textarea
                     id="profile-about-me"
                     className="user-profile-textarea"
@@ -1002,7 +1001,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     onChange={(event) => setAboutMe(event.target.value.slice(0, 190))}
                     maxLength={190}
                     rows={3}
-                    placeholder="Tell people a little about yourself"
+                    placeholder={t('Tell people a little about yourself')}
                   />
                   <div className="user-profile-field-footer">
                     <span className="user-profile-field-count">{aboutMe.length}/190</span>
@@ -1013,7 +1012,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       disabled={profileDetailsSaving || aboutMe === (user?.about_me ?? '')}
                       aria-busy={profileDetailsSaving}
                     >
-                      {profileDetailsSaving ? 'Saving...' : 'Save about me'}
+                      {profileDetailsSaving ? t('Saving...') : t('Save about me')}
                     </button>
                   </div>
                 </div>
@@ -1021,8 +1020,8 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             </div>
             <div className="user-setting-row">
               <div>
-                <div className="user-setting-title">Username</div>
-                <div className="user-setting-desc">Your display name. Letters, numbers, underscores, and periods.</div>
+                <div className="user-setting-title">{t('Username')}</div>
+                <div className="user-setting-desc">{t('Your display name. Letters, numbers, underscores, and periods.')}</div>
               </div>
               <button
                 type="button"
@@ -1036,20 +1035,20 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   setShowUsernameModal(true)
                 }}
               >
-                Change
+                {t('Change')}
               </button>
             </div>
             <div className="user-setting-row">
               <div>
-                <div className="user-setting-title">Email address</div>
+                <div className="user-setting-title">{t('Email address')}</div>
                 <div className="user-setting-desc">
-                  <strong>{user?.email ?? 'Unknown email'}</strong>
+                  <strong>{user?.email ?? t('Unknown email')}</strong>
                   {' · '}
-                  {user?.email_verified ? 'Verified' : 'Not verified'}
+                  {user?.email_verified ? t('Verified') : t('Not verified')}
                 </div>
                 {!user?.email_verified && !emailVerificationEnabled && (
                   <div className="user-setting-desc">
-                    Email verification is not available because this server has not configured email delivery.
+                    {t('Email verification is not available because this server has not configured email delivery.')}
                   </div>
                 )}
               </div>
@@ -1062,7 +1061,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     disabled={emailVerificationSending}
                     aria-busy={emailVerificationSending}
                   >
-                    {emailVerificationSending ? 'Sending...' : 'Verify'}
+                    {emailVerificationSending ? t('Sending...') : t('Verify')}
                   </button>
                 )}
                 {emailVerificationEnabled && (
@@ -1075,18 +1074,18 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       setShowEmailModal(true)
                     }}
                   >
-                    Change
+                    {t('Change')}
                   </button>
                 )}
               </div>
             </div>
             <div className="user-setting-row">
               <div>
-                <div className="user-setting-title">Password</div>
+                <div className="user-setting-title">{t('Password')}</div>
                 <div className="user-setting-desc">
                   {isGoogleOnlyAccount
-                    ? 'Add a local password to sign in with email and password.'
-                    : 'Update your account password.'}
+                    ? t('Add a local password to sign in with email and password.')
+                    : t('Update your account password.')}
                 </div>
               </div>
               <button
@@ -1094,13 +1093,13 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 className="user-toggle account-action-btn"
                 onClick={() => void openPasswordModal()}
               >
-                {isGoogleOnlyAccount ? 'Set password' : 'Change'}
+                {isGoogleOnlyAccount ? t('Set password') : t('Change')}
               </button>
             </div>
             <div className="user-setting-row user-setting-row--account-action">
               <div>
-                <div className="user-setting-title">Log out</div>
-                <div className="user-setting-desc">End this session and return to the login screen.</div>
+                <div className="user-setting-title">{t('Log out')}</div>
+                <div className="user-setting-desc">{t('End this session and return to the login screen.')}</div>
               </div>
               <button
                 type="button"
@@ -1108,7 +1107,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 onClick={handleLogout}
               >
                 <LogOut size={14} style={{ marginRight: 6 }} />
-                Log out
+                {t('Log out')}
               </button>
             </div>
             </>}
@@ -1116,12 +1115,12 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
           )}
           {activeSettingsSection === 'privacy' && (
           <section className="user-settings-section">
-            <h3 className="user-settings-section-title">Privacy & Data</h3>
+            <h3 className="user-settings-section-title">{t('Privacy & Data')}</h3>
             <div className="user-setting-row">
               <div>
-                <div className="user-setting-title">Data export</div>
+                <div className="user-setting-title">{t('Data export')}</div>
                 <div className="user-setting-desc">
-                  Download a re-authenticated ZIP with your account, authored messages, avatar, and uploaded files. This bounded convenience archive is not a complete legal access response.
+                  {t('Download a re-authenticated ZIP with your account, authored messages, avatar, and uploaded files. This bounded convenience archive is not a complete legal access response.')}
                 </div>
               </div>
               <button
@@ -1135,13 +1134,13 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 disabled={exportingData}
               >
                 <Download size={14} style={{ marginRight: 6 }} />
-                {exportingData ? 'Exporting…' : 'Export'}
+                {exportingData ? t('Exporting…') : t('Export')}
               </button>
             </div>
             <div className="user-setting-row">
               <div>
-                <div className="user-setting-title">Delete account</div>
-                <div className="user-setting-desc">Permanently delete your account and related data.</div>
+                <div className="user-setting-title">{t('Delete account')}</div>
+                <div className="user-setting-desc">{t('Permanently delete your account and related data.')}</div>
               </div>
               <button
                 type="button"
@@ -1154,7 +1153,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 }}
               >
                 <Trash2 size={14} style={{ marginRight: 6 }} />
-                Manage
+                {t('Manage')}
               </button>
             </div>
           </section>
@@ -1167,7 +1166,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             className="btn btn-primary"
             onClick={requestCloseSettings}
           >
-            Done
+            {t('Done')}
           </button>
         </footer>
         {/* Rendered inside the settings dialog so its focus trap and stacking include the prompt. */}
@@ -1181,12 +1180,12 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               aria-describedby="photo-leave-description"
               onMouseDown={(e) => e.stopPropagation()}
             >
-              <h2 id="photo-leave-title">Save your new profile photo?</h2>
-              <p id="photo-leave-description">You haven't saved the photo you're editing. Save it before leaving, or discard it.</p>
+              <h2 id="photo-leave-title">{t('Save your new profile photo?')}</h2>
+              <p id="photo-leave-description">{t('You haven\'t saved the photo you\'re editing. Save it before leaving, or discard it.')}</p>
               <div className="modal-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => setPhotoLeavePrompt(null)}>Keep editing</button>
-                <button type="button" className="btn btn-secondary" onClick={() => completePhotoLeave(photoLeavePrompt)}>Discard</button>
-                <button type="button" className="btn btn-primary" autoFocus onClick={() => void saveAndCompletePhotoLeave(photoLeavePrompt)}>Save photo</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setPhotoLeavePrompt(null)}>{t('Keep editing')}</button>
+                <button type="button" className="btn btn-secondary" onClick={() => completePhotoLeave(photoLeavePrompt)}>{t('Discard')}</button>
+                <button type="button" className="btn btn-primary" autoFocus onClick={() => void saveAndCompletePhotoLeave(photoLeavePrompt)}>{t('Save photo')}</button>
               </div>
             </div>
           </div>

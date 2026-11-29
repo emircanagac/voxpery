@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 type PermissionBits = {
     manageServer: number
     manageRoles: number
@@ -36,10 +37,10 @@ export default function ServerRoleEditor({
     if (!selectedRoleId) {
         return (
             <div className="server-role-editor-empty">
-                <span className="server-role-editor-empty__eyebrow">Role editor</span>
-                <strong className="server-role-editor-empty__title">Choose or create a role</strong>
+                <span className="server-role-editor-empty__eyebrow">{t('Role editor')}</span>
+                <strong className="server-role-editor-empty__title">{t('Choose or create a role')}</strong>
                 <p className="server-role-editor-empty__hint">
-                    Select a role from the list to edit its permissions, or create a new role to start building access rules.
+                    {t('Select a role from the list to edit its permissions, or create a new role to start building access rules.')}
                 </p>
             </div>
         )
@@ -47,34 +48,34 @@ export default function ServerRoleEditor({
 
     const groups = [
         {
-            title: 'Server',
+            title: t('Server'),
             perms: [
-                { label: 'Full admin', bit: bits.manageServer },
-                { label: 'Manage roles', bit: bits.manageRoles },
-                { label: 'Manage channels', bit: bits.manageChannels },
-                { label: 'View audit log', bit: bits.viewAuditLog },
+                { label: t('Full admin'), bit: bits.manageServer },
+                { label: t('Manage roles'), bit: bits.manageRoles },
+                { label: t('Manage channels'), bit: bits.manageChannels },
+                { label: t('View audit log'), bit: bits.viewAuditLog },
             ],
         },
         {
-            title: 'Messages',
+            title: t('Messages'),
             perms: [
-                { label: 'Manage messages', bit: bits.manageMessages },
-                { label: 'Manage pins', bit: bits.managePins },
+                { label: t('Manage messages'), bit: bits.manageMessages },
+                { label: t('Manage pins'), bit: bits.managePins },
             ],
         },
         {
-            title: 'Voice',
+            title: t('Voice'),
             perms: [
-                { label: 'Mute members', bit: bits.muteMembers },
-                { label: 'Deafen members', bit: bits.deafenMembers },
-                { label: 'Move members', bit: bits.moveMembers },
+                { label: t('Mute members'), bit: bits.muteMembers },
+                { label: t('Deafen members'), bit: bits.deafenMembers },
+                { label: t('Move members'), bit: bits.moveMembers },
             ],
         },
         {
-            title: 'Moderation',
+            title: t('Moderation'),
             perms: [
-                { label: 'Kick members', bit: bits.kickMembers },
-                { label: 'Ban members', bit: bits.banMembers },
+                { label: t('Kick members'), bit: bits.kickMembers },
+                { label: t('Ban members'), bit: bits.banMembers },
             ],
         },
     ] as const
@@ -84,7 +85,7 @@ export default function ServerRoleEditor({
             <div className="server-role-editor-meta">
                 <div>
                     <label className="server-settings-card__title server-role-editor-label" htmlFor="server-role-editor-name">
-                        Role name
+                        {t('Role name')}
                     </label>
                     <input
                         id="server-role-editor-name"
@@ -92,18 +93,18 @@ export default function ServerRoleEditor({
                         value={roleEditName}
                         onChange={(e) => onRoleNameChange(e.target.value)}
                         maxLength={64}
-                        placeholder="Role name"
+                        placeholder={t('Role name')}
                         className="server-role-editor-name-input"
                     />
                 </div>
                 <div className="server-role-editor-color-wrap">
                     <label className="server-settings-card__title server-role-editor-label">
-                        Role color
+                        {t('Role color')}
                     </label>
                     <div className="server-role-editor-color-row">
                         <input
                             type="color"
-                            aria-label="Role color"
+                            aria-label={t('Role color')}
                             value={roleEditColor ?? '#ffffff'}
                             onChange={(e) => onRoleColorChange(e.target.value)}
                             className="server-role-editor-color-input"
@@ -113,14 +114,14 @@ export default function ServerRoleEditor({
                             className="btn btn-secondary btn-xs server-role-color-clear"
                             onClick={() => onRoleColorChange(null)}
                         >
-                            Clear color
+                            {t('Clear color')}
                         </button>
                     </div>
                 </div>
             </div>
             <div className="server-role-permissions-wrap">
                 <div className="server-settings-card__title server-role-editor-label">
-                    Permissions
+                    {t('Permissions')}
                 </div>
                 <div className="server-role-permissions-groups">
                     {groups.map((group) => (

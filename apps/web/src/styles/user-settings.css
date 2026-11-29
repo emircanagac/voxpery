@@ -252,6 +252,26 @@
   line-height: 1.4;
 }
 
+.delete-account-servers,
+.delete-account-servers-note {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.delete-account-servers ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  max-height: 132px;
+  overflow-y: auto;
+}
+
+.delete-account-servers strong {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
 .delete-account-modal .delete-account-input-wrap {
   background: color-mix(in srgb, var(--bg-input) 82%, transparent);
   border-color: rgba(167, 188, 255, 0.24);

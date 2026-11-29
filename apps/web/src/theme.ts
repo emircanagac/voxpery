@@ -1,3 +1,4 @@
+import { t } from './i18n'
 export const THEME_STORAGE_KEY = 'voxpery-settings-theme'
 export const THEME_ACCENT_STORAGE_KEY = 'voxpery-settings-theme-accent'
 export const THEME_CUSTOM_COLOR_STORAGE_KEY = 'voxpery-settings-theme-custom-color'
@@ -60,8 +61,8 @@ export const DEFAULT_THEME: ThemeId = 'voxpery'
 export const THEME_OPTIONS: readonly ThemeOption[] = [
   {
     id: 'voxpery',
-    label: 'Voxpery Blue',
-    description: 'The original deep-blue Voxpery palette.',
+    label: t('Voxpery Blue'),
+    description: t('The original deep-blue Voxpery palette.'),
     colorScheme: 'dark',
     chromeColor: '#16213e',
     backgroundColor: '#1a1a2e',
@@ -72,8 +73,8 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
   },
   {
     id: 'dark',
-    label: 'Dark',
-    description: 'A neutral charcoal palette with reduced blue tint.',
+    label: t('Dark'),
+    description: t('A neutral charcoal palette with reduced blue tint.'),
     colorScheme: 'dark',
     chromeColor: '#17191f',
     backgroundColor: '#181a1f',
@@ -84,8 +85,8 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
   },
   {
     id: 'rose',
-    label: 'Rose',
-    description: 'A dark berry palette with a warm pink accent.',
+    label: t('Rose'),
+    description: t('A dark berry palette with a warm pink accent.'),
     colorScheme: 'dark',
     chromeColor: '#2a1a29',
     backgroundColor: '#211820',
@@ -96,8 +97,8 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
   },
   {
     id: 'light',
-    label: 'Light',
-    description: 'A high-contrast light palette for bright environments.',
+    label: t('Light'),
+    description: t('A high-contrast light palette for bright environments.'),
     colorScheme: 'light',
     chromeColor: '#ffffff',
     backgroundColor: '#f4f6f8',

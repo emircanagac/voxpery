@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Activity, ChevronRight, Radio, Volume2 } from 'lucide-react'
@@ -41,14 +42,14 @@ export default function SocialActivityPanel() {
   }
 
   return <>
-    <h2 className="social-activity-title"><Activity size={18} aria-hidden="true" /><span>Friend Activity</span></h2>
-    <div className="social-activity-body" aria-label="Friend activity">
+    <h2 className="social-activity-title"><Activity size={18} aria-hidden="true" /><span>{t('Friend Activity')}</span></h2>
+    <div className="social-activity-body" aria-label={t('Friend activity')}>
       {!connected || loading ? <p className="social-activity-empty" role="status">
-        {!connected ? 'Reconnecting to activity...' : 'Loading activity...'}
-      </p> : activity.length > 0 ? <section aria-label="Friends in voice">
-        <h3 className="social-activity-heading">Friends in voice</h3>
+        {!connected ? t('Reconnecting to activity...') : t('Loading activity...')}
+      </p> : activity.length > 0 ? <section aria-label={t('Friends in voice')}>
+        <h3 className="social-activity-heading">{t('Friends in voice')}</h3>
         {activity.map(entry => <button type="button" className="social-activity-row social-activity-channel" key={entry.userId}
-          aria-label={`Open ${entry.channel.name}, ${entry.username} in voice`} title="Open channel" onClick={() => openChannel(entry)}>
+          aria-label={t('Open {{name}}, {{username}} in voice', { name: entry.channel.name, username: entry.username })} title={t('Open channel')} onClick={() => openChannel(entry)}>
           <ActivityAvatar entry={entry} />
           <span className="social-activity-copy">
             <strong title={entry.username}>{entry.username}</strong>
@@ -56,12 +57,12 @@ export default function SocialActivityPanel() {
           </span>
           <span className="social-activity-indicators">
             {entry.screenSharing
-              ? <Radio size={16} role="img" aria-label="Screen sharing" className="social-activity-sharing" />
+              ? <Radio size={16} role="img" aria-label={t('Screen sharing')} className="social-activity-sharing" />
               : <Volume2 size={16} aria-hidden="true" />}
             <ChevronRight size={14} aria-hidden="true" />
           </span>
         </button>)}
-      </section> : <p className="social-activity-empty">No friends in voice right now.</p>}
+      </section> : <p className="social-activity-empty">{t('No friends in voice right now.')}</p>}
     </div>
   </>
 }

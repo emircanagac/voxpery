@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { ROUTES } from './routes'
 
 export function resolvePostAuthRoute(redirectTo?: string): string {
@@ -36,19 +37,19 @@ export function safeRedirectPath(redirect: string | null | undefined): string | 
 export function googleOAuthErrorMessage(error: string | null): string {
   switch (error) {
     case 'oauth_cancelled':
-      return 'Google sign-in was cancelled. Try again when you are ready.'
+      return t('Google sign-in was cancelled. Try again when you are ready.')
     case 'oauth_failed_csrf':
-      return 'Your Google sign-in session expired or could not be verified. Please try again.'
+      return t('Your Google sign-in session expired or could not be verified. Please try again.')
     case 'oauth_unverified_email':
-      return 'Google did not verify your email address. Use a verified Google account or email/password.'
+      return t('Google did not verify your email address. Use a verified Google account or email/password.')
     case 'oauth_failed':
-      return 'Sign in with Google failed. Try again or use email/password.'
+      return t('Sign in with Google failed. Try again or use email/password.')
     case 'registration_closed':
-      return 'This server is not accepting new accounts. Sign in with an existing account.'
+      return t('This server is not accepting new accounts. Sign in with an existing account.')
     case 'registration_invite_required':
-      return 'This server is invite-only. Open your invite link and sign up from there.'
+      return t('This server is invite-only. Open your invite link and sign up from there.')
     case 'account_disabled':
-      return 'This account has been disabled. Contact the server operator.'
+      return t('This account has been disabled. Contact the server operator.')
     default:
       return ''
   }
