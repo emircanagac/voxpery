@@ -320,6 +320,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const outputVolumeRef = useRef(outputVolume)
   const deafenedRef = useRef(deafened)
   const prevMutedBeforeDeafenRef = useRef(false)
+  /** The mute choice from before a listener join; `null` when no listener mode is active. */
+  const mutedBeforeListenerRef = useRef<boolean | null>(null)
+  const previousJoinedChannelIdRef = useRef<string | null>(null)
   const micTestAutoDeafenedRef = useRef(false)
   const micTestPrevMutedRef = useRef(false)
   const remoteAudioRefsRef = useRef<Map<string, HTMLAudioElement>>(new Map())
@@ -1150,7 +1153,11 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         if (generation === joinGenerationRef.current) {
           setJoinFailure(null)
           if (listenOnly) {
-            setMuted(true)
+            // Listener mode forces the microphone off; the user's own choice comes back on leave.
+            setMuted((current) => {
+              if (mutedBeforeListenerRef.current === null) mutedBeforeListenerRef.current = current
+              return true
+            })
             setListenOnlyReason(listenOnly)
           }
         }
@@ -1236,6 +1243,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     setEnablingMicrophone(true)
     try {
       await enableMicrophone()
+      mutedBeforeListenerRef.current = null
       setListenOnlyReason(null)
       setMuted(false)
       setVoiceControls(false, deafened, state.isScreenSharing)
@@ -1246,6 +1254,20 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       setEnablingMicrophone(false)
     }
   }, [deafened, enableMicrophone, enablingMicrophone, mapMicPreflightError, playVoiceCue, setVoiceControls, state.isScreenSharing])
+
+  // Leaving a call joined as a listener gives back the user's own mute choice, so the button and
+  // the next join do not stay muted.
+  useEffect(() => {
+    const wasJoined = !!previousJoinedChannelIdRef.current
+    previousJoinedChannelIdRef.current = state.joinedChannelId
+    if (!wasJoined || state.joinedChannelId) return
+    const restore = mutedBeforeListenerRef.current
+    if (restore === null) return
+    mutedBeforeListenerRef.current = null
+    setListenOnlyReason(null)
+    setMuted(restore || deafened)
+    setVoiceControls(restore || deafened, deafened, false)
+  }, [deafened, setVoiceControls, state.joinedChannelId])
 
   const toggleMute = useCallback(() => {
     if (state.microphoneUnavailable && state.joinedChannelId) {

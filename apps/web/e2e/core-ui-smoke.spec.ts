@@ -944,7 +944,7 @@ test.describe('mocked core UI smoke', () => {
     await page.goto('/servers')
     await page.getByTitle('Search servers, channels, and direct messages').click()
     await page.getByPlaceholder('Search servers, channels, and direct messages').fill('announcements')
-    await page.getByRole('dialog', { name: 'Quick switcher' }).getByRole('button', { name: /# announcements/ }).click()
+    await page.getByRole('dialog', { name: 'Quick switcher' }).getByRole('button', { name: /announcements/ }).click()
 
     await expect(page).toHaveURL(/\/servers/)
     await expect(page.locator('.chat-header .channel-title')).toHaveText('announcements')

@@ -8,10 +8,12 @@ import type { DraftAttachmentItem } from '../draftAttachments'
 import type { DmChannel, Friend, FriendRequest } from '../api/contracts'
 import type { CachedDmMessage } from '../dmMessageCache'
 import type { Dispatch, FormEvent, MouseEvent as ReactMouseEvent, RefObject, SetStateAction } from 'react'
-import { Activity, Check, Compass, Inbox, MessageCircle, MessageSquarePlus, MoreHorizontal, Search, Send, UserPlus, Users, X } from 'lucide-react'
+import { Activity, Check, ChevronLeft, Compass, Inbox, MessageCircle, MessageSquarePlus, MoreHorizontal, Search, Send, UserPlus, Users, X } from 'lucide-react'
 import { resolveAvatarUrl } from '../api'
 import OnboardingCard from '../components/OnboardingCard'
 import DmConversation from '../components/DmConversation'
+import { useCompactLayout } from '../hooks/useCompactLayout'
+import { useAppStore } from '../stores/app'
 import { formatBadgeCount } from '../formatUnreadBadgeCount'
 import { normalizePresence } from '../friendsList'
 
@@ -168,12 +170,25 @@ export default function HomeSocialContent({
   visibleOutgoingRequests,
   voxperyServer,
 }: HomeSocialContentProps) {
+  const compactLayout = useCompactLayout()
+  const setMobileSidebarPanel = useAppStore((state) => state.setMobileSidebarPanel)
   return (
     <>
       <div ref={socialContentRef} className={`social-content${view === 'dm' ? ' social-content-dm' : ' social-content--friends'}`}>
         {view === 'friends' && (
           <>
             <header className="friends-page-header">
+              {compactLayout && (
+                <button
+                  type="button"
+                  className="chat-header-member-btn chat-header-channels-btn"
+                  onClick={() => setMobileSidebarPanel('social')}
+                  title="Open direct messages"
+                  aria-label="Open direct messages"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+              )}
               <div className="friends-page-title"><Users size={22} aria-hidden="true" /><h1>Friends</h1></div>
             </header>
             <div className="friends-toolbar">

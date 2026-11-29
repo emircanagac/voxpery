@@ -330,6 +330,34 @@ describe('ActiveCallBar regressions', () => {
     })
   }
 
+  it('gives back the own mute choice after leaving a call joined as a listener', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn() } })
+    const capture = vi.spyOn(voiceDevices, 'getPreferredMicrophoneStream')
+      .mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+    try {
+      const { voice, rerender } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
+      const view = () => <MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>
+      expect(screen.getByRole('button', { name: 'Mute microphone' })).toBeInTheDocument()
+      voice.joinVoice.mockImplementation(async () => {
+        voice.state.joinedChannelId = voiceChannel.id
+        voice.state.microphoneUnavailable = true
+      })
+      const join = (window as Window & { __voxperyJoinVoice?: (id: string) => Promise<void> }).__voxperyJoinVoice!
+      await act(async () => { await join(voiceChannel.id) })
+      rerender(view())
+      expect(voice.joinVoice).toHaveBeenCalledWith(voiceChannel.id, { listenOnly: true })
+      expect(screen.getByRole('button', { name: 'Unmute microphone' })).toBeInTheDocument()
+
+      voice.state.joinedChannelId = null
+      voice.state.microphoneUnavailable = false
+      rerender(view())
+      expect(screen.getByRole('button', { name: 'Mute microphone' })).toBeInTheDocument()
+      expect(voice.setVoiceControls).toHaveBeenLastCalledWith(false, false, false)
+    } finally {
+      capture.mockRestore()
+    }
+  })
+
   it('keeps the listener notice with the reason when the microphone is still unavailable', async () => {
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn() } })
     const capture = vi.spyOn(voiceDevices, 'getPreferredMicrophoneStream')

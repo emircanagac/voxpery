@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The profile card opened from a message shows the member's live status, about me, dates and "Send DM", like the card opened from the member list.
 - Clearing a server description is saved, and "Save changes" no longer stays enabled afterwards.
 - In a text channel, a member who is timed out shows the timeout badge and "Remove timeout" in the member menu right away, without a reload.
+- The reaction picker shows every emoji category tab, without a scrollbar under them.
+- Phones: the pinned messages panel opens inside the chat column instead of under the server column, and on 320 px screens a short channel name shows in full next to the header buttons.
+- Leaving a voice channel you joined as a listener gives back your own microphone choice; the microphone no longer stays muted until a reload or on the next join.
+- Conversation search results, pinned messages, the report dialog and report cards show messages without markdown markers or code fences.
+- The quick switcher shows text channels with a single "#".
+- Phones: the direct message and Friends screens have a back button to the direct message list.
 
 ## [0.7.0] - 2026-11-28
 

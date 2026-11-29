@@ -9,6 +9,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import ActiveCallBar from '../components/ActiveCallBar'
 import QuickSwitcher, { type QuickSwitcherItem } from '../components/QuickSwitcher'
+import { channelSwitcherItem } from '../components/quickSwitcherItems'
 import UserBar from '../components/UserBar'
 import { ProjectSupportLink } from '../components/SocialInfoPanel'
 import WindowControls from '../components/WindowControls'
@@ -678,18 +679,10 @@ export default function AppShell() {
 
     const channelItems: QuickSwitcherItem[] = Object.values(channelsByServerId)
       .flatMap((serverChannels) => serverChannels)
-      .map((channel) => {
-        const serverName = servers.find((server) => server.id === channel.server_id)?.name ?? 'Server'
-        const voice = channel.channel_type === 'voice'
-        return {
-          id: `channel:${channel.id}`,
-          kind: 'channel' as const,
-          channelType: channel.channel_type,
-          label: voice ? channel.name : `# ${channel.name}`,
-          subtitle: serverName,
-          searchText: `${channel.name} ${serverName}${voice ? ' voice' : ''}`,
-        }
-      })
+      .map((channel) => channelSwitcherItem(
+        channel,
+        servers.find((server) => server.id === channel.server_id)?.name ?? 'Server',
+      ))
 
     const dmItems: QuickSwitcherItem[] = dmChannels.map((channel) => ({
       id: `dm:${channel.id}`,

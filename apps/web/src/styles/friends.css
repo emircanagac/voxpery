@@ -13,6 +13,8 @@
 }
 
 .friends-page-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* On phones a back button to the direct message list comes first; the title follows it. */
+.friends-page-header > .chat-header-channels-btn + .friends-page-title { flex: 1 1 auto; }
 .friends-page-title > svg { flex-shrink: 0; color: var(--text-secondary); }
 .friends-page-title h1 { margin: 0; color: var(--text-primary); font-size: 22px; line-height: 28px; letter-spacing: 0; }
 

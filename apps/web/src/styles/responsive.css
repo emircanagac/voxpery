@@ -533,10 +533,26 @@ textarea {
     min-height: 40px;
   }
 
+  /* The panel opens under the header at its right edge, inside the chat column, so it never
+     reaches under the server rail however far left the pin button sits. */
+  .chat-header {
+    position: relative;
+  }
+
+  .chat-header-pinned-wrap {
+    position: static;
+  }
+
   .chat-header-pinned-dropdown {
+    right: 8px;
+    margin-top: 4px;
     width: min(340px, calc(100vw - var(--server-bar-width) - 24px));
     max-height: calc(100dvh - 180px);
     overflow-y: auto;
+  }
+
+  .chat-header-pinned-dropdown::before {
+    display: none;
   }
 
   .chat-header-pinned-item {
@@ -1907,6 +1923,28 @@ textarea {
 }
 
 @media (max-width: 360px) {
+  /* Four header buttons leave a short channel name ("community") room to show in full. */
+  .chat-header {
+    padding: 0 8px;
+    gap: 4px;
+  }
+
+  .chat-header-right {
+    gap: 2px;
+  }
+
+  .chat-header .chat-header-member-btn,
+  .chat-header-search-trigger,
+  .chat-header-pinned-btn {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+  }
+
+  .chat-header .channel-hash {
+    width: 18px;
+  }
+
   .callbar-control-btn:not(.audio-control),
   .callbar-control-btn.danger {
     width: 32px;

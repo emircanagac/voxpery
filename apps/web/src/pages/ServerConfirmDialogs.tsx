@@ -6,6 +6,7 @@ import ModalSurface from '../components/ModalSurface'
 import CategoryPermissionsModal from '../components/CategoryPermissionsModal'
 import { CATEGORY_NAME_MAX, REPORT_REASONS } from './appLayoutModel'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
+import { messagePreviewText } from '../replyPreview'
 
 export interface ServerConfirmDialogsProps {
     activeServerId: string | null
@@ -226,7 +227,7 @@ export default function ServerConfirmDialogs({
                         </p>
                         {reportTarget.kind === 'message' && reportTarget.messageContent && (
                             <div className="server-report-excerpt" style={{ marginBottom: 16 }}>
-                                “{reportTarget.messageContent.length > 220 ? `${reportTarget.messageContent.slice(0, 220)}...` : reportTarget.messageContent}”
+                                “{messagePreviewText(reportTarget.messageContent, 220)}”
                             </div>
                         )}
                         <div className="form-group">

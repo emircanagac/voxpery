@@ -3,6 +3,8 @@ import type { NavigateFunction } from 'react-router'
 import { ArrowRight, Settings, Users } from 'lucide-react'
 import type { DmChannel, Friend, Message, Server, UserPublic } from '../api'
 import ChatArea from './ChatArea'
+import { useCompactLayout } from '../hooks/useCompactLayout'
+import { useAppStore } from '../stores/app'
 import OnboardingCard from './OnboardingCard'
 import { ROUTES } from '../routes'
 import { createReplyContentSnippet } from '../replyPreview'
@@ -115,6 +117,8 @@ export default function DmConversation(props: DmConversationProps) {
     dmSearchJumpLoadingId,
     navigate,
   } = props
+  const compactLayout = useCompactLayout()
+  const setMobileSidebarPanel = useAppStore((state) => state.setMobileSidebarPanel)
   const dmChannel = activeDmChannelId ? storeDmChannels.find((c) => c.id === activeDmChannelId) : null
   if (showSocialBootstrapLoading) {
     return (
@@ -181,6 +185,8 @@ export default function DmConversation(props: DmConversationProps) {
   return (
     <ChatArea
       activeChannel={syntheticChannel}
+      onOpenChannelList={compactLayout ? () => setMobileSidebarPanel('social') : undefined}
+      channelListLabel="Open direct messages"
       messages={displayedDmMessages}
       hasMoreOlder={dmHasMoreOlder}
       loadingOlder={dmLoadingOlder}

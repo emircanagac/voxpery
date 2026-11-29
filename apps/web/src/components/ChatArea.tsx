@@ -140,6 +140,7 @@ interface ChatAreaProps {
     memberPanelOpen?: boolean
     /** Compact layouts: opens the channel list without leaving the chat. */
     onOpenChannelList?: () => void
+    channelListLabel?: string
     /** Opens an invite link of this Voxpery instance inside the app instead of a browser. */
     onOpenInviteLink?: (inviteCode: string) => void
     unreadDividerCount?: number
@@ -208,6 +209,7 @@ export default function ChatArea({
     onOpenMemberSheet,
     memberPanelOpen,
     onOpenChannelList,
+    channelListLabel,
     onOpenInviteLink,
     unreadDividerCount = 0,
     loading = false,
@@ -2059,6 +2061,7 @@ export default function ChatArea({
               memberPanelOpen={memberPanelOpen}
               onGoToPinnedMessage={onGoToPinnedMessage}
               onOpenChannelList={onOpenChannelList}
+              channelListLabel={channelListLabel}
               onOpenMemberSheet={onOpenMemberSheet}
               onPinMessage={onPinMessage}
               onSearchChange={onSearchChange}

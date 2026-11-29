@@ -2,11 +2,7 @@ import { ChevronRight, LoaderCircle, X } from 'lucide-react'
 import type { MessageWithAuthor } from '../api'
 import { parseReplyContent } from './chatMessageLayout'
 import { formatDateTime } from '../dateFormat'
-
-/** Search results show the reply text itself; the quoted message only appears as a short label. */
-function searchResultText(content: string): string {
-    return parseReplyContent(content)?.replyBody ?? content
-}
+import { messagePreviewText } from '../replyPreview'
 
 function formatResultDate(value: string) {
     return formatDateTime(value)
@@ -65,7 +61,7 @@ export default function MessageSearchPanel({
                                 {parseReplyContent(message.content) && (
                                     <span className="chat-search-panel-item-reply">Reply to @{parseReplyContent(message.content)?.replyUsername} </span>
                                 )}
-                                {searchResultText(message.content).slice(0, 280)}{searchResultText(message.content).length > 280 ? '…' : ''}
+                                {messagePreviewText(message.content, 280)}
                                 {!message.content.trim() && (message.attachments?.length ?? 0) > 0 && (
                                     <span className="chat-search-panel-item-attachment">Attachment</span>
                                 )}

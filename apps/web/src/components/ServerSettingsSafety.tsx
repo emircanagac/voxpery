@@ -7,6 +7,7 @@ import ServerSettingsVoiceRestrictions from './ServerSettingsVoiceRestrictions'
 import type { AuthToken, RaidEventEntry, ServerBanEntry, ServerReportEntry, ServerTimeoutEntry } from '../api'
 import { raidEventLabel, raidEventSummary } from '../moderationEventText'
 import { formatDateTime } from '../dateFormat'
+import { messagePreviewText } from '../replyPreview'
 
 export type SafetySettingsTab = 'reports' | 'automod' | 'bans'
 
@@ -176,8 +177,8 @@ export default function ServerSettingsSafety({
                                             )}
                                         </div>
                                         {entry.message_excerpt && (
-                                            <div className="server-report-excerpt" title={entry.message_excerpt}>
-                                                "{entry.message_excerpt}"
+                                            <div className="server-report-excerpt" title={messagePreviewText(entry.message_excerpt, 1000)}>
+                                                "{messagePreviewText(entry.message_excerpt, 1000)}"
                                             </div>
                                         )}
                                         {entry.details && (

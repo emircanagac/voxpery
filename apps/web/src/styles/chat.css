@@ -1836,6 +1836,14 @@
   cursor: default;
 }
 
+/* The reaction picker is narrow: its category tabs wrap into rows instead of scrolling. */
+.message-reaction-picker .chat-emoji-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(36px, 1fr));
+  overflow: visible;
+  padding-bottom: 0;
+}
+
 .chat-emoji-tab:hover {
   background: rgba(var(--ui-contrast-rgb), 0.08);
   color: var(--text-primary);

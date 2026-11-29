@@ -1,6 +1,7 @@
 import type { Message } from '../api'
 import type { ReactNode } from 'react'
 import type { Channel } from '../types'
+import { messagePreviewText } from '../replyPreview'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { AtSign, Hash, X, Search, ChevronLeft, ChevronRight, Pin, PinOff, Users } from 'lucide-react'
 
@@ -16,6 +17,8 @@ interface ChatHeaderProps {
   memberPanelOpen: boolean | undefined
   onGoToPinnedMessage: ((messageId: string) => void) | undefined
   onOpenChannelList: (() => void) | undefined
+  /** Name of the phone back button that opens the channel or direct message list. */
+  channelListLabel?: string
   onOpenMemberSheet: (() => void) | undefined
   onPinMessage: ((messageId: string) => void) | undefined
   onSearchChange: ((value: string) => void) | undefined
@@ -48,6 +51,7 @@ export default function ChatHeader({
   memberPanelOpen,
   onGoToPinnedMessage,
   onOpenChannelList,
+  channelListLabel = 'Open channel list',
   onOpenMemberSheet,
   onPinMessage,
   onSearchChange,
@@ -75,8 +79,8 @@ export default function ChatHeader({
                   type="button"
                   className="chat-header-member-btn chat-header-channels-btn"
                   onClick={onOpenChannelList}
-                  title="Channels"
-                  aria-label="Open channel list"
+                  title={channelListLabel}
+                  aria-label={channelListLabel}
               >
                   <ChevronLeft size={20} />
               </button>
@@ -213,7 +217,7 @@ export default function ChatHeader({
                                               </div>
                                               <div className="chat-header-pinned-item-content-wrap">
                                                   <span className="chat-header-pinned-item-content-label">Message</span>
-                                                  <span className="chat-header-pinned-item-content">{m.content.slice(0, 200)}{m.content.length > 200 ? '…' : ''}</span>
+                                                  <span className="chat-header-pinned-item-content">{messagePreviewText(m.content, 200)}</span>
                                               </div>
                                           </div>
                                           <div className="chat-header-pinned-item-actions">
