@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+import { tRich } from '../i18nRich'
 import { ChevronRight, PhoneOff, Mic, MicOff, Monitor, Volume2, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff, Wifi } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -131,7 +133,7 @@ function screenShareQualitySummary(mode: ScreenShareQuality) {
   if (mode === 'presentation') return '1080p30 · 4 Mbps · detail'
   if (mode === 'video') return '1080p60 · 8 Mbps · motion'
   if (mode === 'gaming') return '1080p60 · 12 Mbps · high motion'
-  return 'Auto uses an adaptive profile up to 1080p60 · 8 Mbps.'
+  return t('Auto uses an adaptive profile up to 1080p60 · 8 Mbps.')
 }
 
 const RemoteAudioPlaybackLayer = memo(function RemoteAudioPlaybackLayer({
@@ -201,10 +203,10 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       value.length <= max ? value : `${value.slice(0, Math.max(1, max - 1))}…`
 
     const id = state.joinedChannelId ?? selectedVoiceChannelId
-    if (!id) return { full: 'Voice', display: 'Voice' }
+    if (!id) return { full: t('Voice'), display: t('Voice') }
     const ch = allKnownChannels.find((c) => c.id === id)
-    if (!ch) return { full: 'Voice', display: 'Voice' }
-    const serverName = servers.find((s) => s.id === ch.server_id)?.name ?? 'Server'
+    if (!ch) return { full: t('Voice'), display: t('Voice') }
+    const serverName = servers.find((s) => s.id === ch.server_id)?.name ?? t('Server')
     const full = `${serverName} / ${ch.name}`
 
     return { full, display: shorten(ch.name, 24) }
@@ -236,13 +238,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       return desktopMediaPermissionRecoveryMessage('microphone')
     }
     if (errName === 'NotFoundError' || errMessage.includes('device not found') || errMessage.includes('no microphone')) {
-      return 'No microphone device detected. Connect a microphone and retry.'
+      return t('No microphone device detected. Connect a microphone and retry.')
     }
     if (errName === 'NotReadableError' || errMessage.includes('in use by another app')) {
-      return 'Microphone is in use by another app. Close other voice apps and retry.'
+      return t('Microphone is in use by another app. Close other voice apps and retry.')
     }
     if (errMessage.includes('microphone access is not supported')) {
-      return 'Microphone capture is not available in this runtime. Update your desktop runtime or use the latest Voxpery desktop build.'
+      return t('Microphone capture is not available in this runtime. Update your desktop runtime or use the latest Voxpery desktop build.')
     }
     return null
   }, [])
@@ -256,13 +258,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       return desktopMediaPermissionRecoveryMessage('camera')
     }
     if (errName === 'NotFoundError' || errMessage.includes('no camera') || errMessage.includes('no camera device detected')) {
-      return 'No camera device detected. Connect a camera and retry.'
+      return t('No camera device detected. Connect a camera and retry.')
     }
     if (errName === 'NotReadableError' || errMessage.includes('in use by another app') || errMessage.includes('busy') || errMessage.includes('allocate camera video source') || errMessage.includes('allocate videosource')) {
-      return 'Camera is busy or unavailable. Close other apps using the camera and retry.'
+      return t('Camera is busy or unavailable. Close other apps using the camera and retry.')
     }
     if (errMessage.includes('camera access is not supported')) {
-      return 'Camera capture is not available in this runtime. Update your desktop runtime or use the latest Voxpery desktop build.'
+      return t('Camera capture is not available in this runtime. Update your desktop runtime or use the latest Voxpery desktop build.')
     }
     return null
   }, [])
@@ -755,7 +757,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
           key,
           peerId,
           kind,
-          label: label ?? (kind === 'screen' ? 'Screen share' : 'Camera'),
+          label: label ?? (kind === 'screen' ? t('Screen share') : t('Camera')),
         })
       } else {
         next.delete(key)
@@ -785,7 +787,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       for (const track of tracks) {
         // Prefer camera: if track was published as Camera, always show "Camera" (not "Screen share")
         if ('__voxpery_isCamera' in track && (track as VoxperyTrack).__voxpery_isCamera) {
-          entries.push({ peerId, track, label: 'Camera', kind: 'camera' })
+          entries.push({ peerId, track, label: t('Camera'), kind: 'camera' })
           continue
         }
         // Screen share: authoritative set from useLiveKitVoice or property set on subscribe
@@ -798,7 +800,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             label.includes('window') ||
             label.includes('tab')
         }
-        entries.push({ peerId, track, label: isScreen ? 'Screen share' : 'Camera', kind: isScreen ? 'screen' : 'camera' })
+        entries.push({ peerId, track, label: isScreen ? t('Screen share') : t('Camera'), kind: isScreen ? 'screen' : 'camera' })
       }
     }
     return entries
@@ -1170,7 +1172,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
           setJoinFailure({ channelId, message })
         } else if (isCurrentAttempt()) {
           setJoinFailure(null)
-          const rawMessage = err instanceof Error ? err.message : 'Failed to join voice'
+          const rawMessage = err instanceof Error ? err.message : t('Failed to join voice')
           // Explicit retries must report failure again; the toast store merges visible duplicates.
           lastShownErrorRef.current = rawMessage
           pushToast(classifyVoiceError(rawMessage))
@@ -1252,7 +1254,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     } catch (error) {
       setListenOnlyReason(error instanceof MicrophoneBlockedError
         ? error.message
-        : mapMicPreflightError(error) ?? 'The microphone is still unavailable.')
+        : mapMicPreflightError(error) ?? t('The microphone is still unavailable.'))
     } finally {
       setEnablingMicrophone(false)
     }
@@ -1453,8 +1455,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         ? desktopMediaPermissionRecoveryMessage('screen')
         : e instanceof Error
           ? e.message
-          : 'Unable to start screen sharing. Check permission and active window selection.'
-      pushToast({ level: 'error', title: 'Screen share failed', message })
+          : t('Unable to start screen sharing. Check permission and active window selection.')
+      pushToast({ level: 'error', title: t('Screen share failed'), message })
     }
   }
 
@@ -1475,8 +1477,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       await switchCamera()
     } catch (error) {
       const message = mapCameraError(error)
-        ?? (error instanceof Error ? error.message : 'Could not switch camera.')
-      pushToast({ level: 'error', title: 'Camera switch failed', message })
+        ?? (error instanceof Error ? error.message : t('Could not switch camera.'))
+      pushToast({ level: 'error', title: t('Camera switch failed'), message })
     } finally {
       setIsSwitchingCamera(false)
     }
@@ -1515,8 +1517,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       if (isMediaPermissionDeniedError(e, 'camera')) {
         void openDesktopMediaPermissionSettings('camera')
       }
-      const message = mapCameraError(e) ?? (e instanceof Error ? e.message : 'Could not access camera. Check permission.')
-      pushToast({ level: 'error', title: 'Camera failed', message })
+      const message = mapCameraError(e) ?? (e instanceof Error ? e.message : t('Could not access camera. Check permission.'))
+      pushToast({ level: 'error', title: t('Camera failed'), message })
     }
   }
 
@@ -1538,13 +1540,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   }
 
   const localInitial = (user?.username?.charAt(0) || 'Y').toUpperCase()
-  const remoteShareOwner = (peerId: string) => members.find((m) => m.user_id === resolvePeerVolumeKey(peerId))?.username ?? 'User'
+  const remoteShareOwner = (peerId: string) => members.find((m) => m.user_id === resolvePeerVolumeKey(peerId))?.username ?? t('User')
   const mediaOwnerAvatar = (peerId: string | null, compact = false) => {
     const owner = peerId ? members.find(member => member.user_id === resolvePeerVolumeKey(peerId)) : user
-    const username = owner?.username ?? 'User'
+    const username = owner?.username ?? t('User')
     const avatar = resolveAvatarUrl(owner?.avatar_url)
     return <span className={`voice-stage-media-avatar${compact ? ' voice-stage-media-avatar--compact' : ''}`}>
-      {avatar ? <img src={avatar} alt={`${username}'s profile`} /> : <span aria-label={`${username}'s profile`}>{username.charAt(0).toUpperCase()}</span>}
+      {avatar ? <img src={avatar} alt={t('{{username}}\'s profile', { username })} /> : <span aria-label={t('{{username}}\'s profile', { username })}>{username.charAt(0).toUpperCase()}</span>}
     </span>
   }
   const visibleRemoteMediaEntries = remoteVideoTrackEntries.filter((entry) => (
@@ -1657,33 +1659,33 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const pingDisplay = formatMetric(state.pingMs, 'ms', '...')
   // How long the join took stays readable for the call, so slow joins can be reported.
   const joinTimeText = state.joinedChannelId && state.lastJoinMs !== null
-    ? ` Joined in ${(state.lastJoinMs / 1000).toFixed(1)} s.`
+    ? ' ' + t('Joined in {{seconds}} s.', { seconds: (state.lastJoinMs / 1000).toFixed(1) })
     : ''
   const pingAriaLabel = !hasActiveVoiceSession
-    ? 'Voice ping: not in voice'
-    : `Voice ping: ${pingDisplay}.${joinTimeText}`
+    ? t('Voice ping: not in voice')
+    : t('Voice ping: {{ping}}.', { ping: pingDisplay }) + joinTimeText
   const micControlLabel = muted
-    ? 'Unmute microphone'
+    ? t('Unmute microphone')
     : (serverMuted || serverDeafened)
-      ? 'Muted by server'
-      : 'Mute microphone'
+      ? t('Muted by server')
+      : t('Mute microphone')
   // In voice without a microphone track the button is disabled; its tooltip says why.
   const micListenOnly = !!state.joinedChannelId && !state.localStream
   const micControlTitle = micListenOnly
     ? state.microphoneUnavailable
-      ? 'Microphone unavailable: you joined as a listener. Allow microphone access, then use Turn on microphone.'
-      : 'Microphone is starting.'
+      ? t('Microphone unavailable: you joined as a listener. Allow microphone access, then use Turn on microphone.')
+      : t('Microphone is starting.')
     : showActiveCallBar
       ? micControlLabel
-      : `${deafened ? 'Undeafen to unmute microphone' : micControlLabel}. Applies when you join voice.`
+      : t('{{action}}. Applies when you join voice.', { action: deafened ? t('Undeafen to unmute microphone') : micControlLabel })
   const deafenControlLabel = deafened
-    ? 'Undeafen'
+    ? t('Undeafen')
     : serverDeafened
-      ? 'Deafened by server'
-      : 'Deafen'
-  const cameraControlLabel = state.cameraStream ? 'Turn off camera' : 'Turn on camera'
-  const screenShareControlLabel = state.isScreenSharing ? 'Stop sharing' : 'Share screen'
-  const disconnectControlLabel = isDisconnectVisualActive ? 'Leave voice channel' : 'Join voice channel'
+      ? t('Deafened by server')
+      : t('Deafen')
+  const cameraControlLabel = state.cameraStream ? t('Turn off camera') : t('Turn on camera')
+  const screenShareControlLabel = state.isScreenSharing ? t('Stop sharing') : t('Share screen')
+  const disconnectControlLabel = isDisconnectVisualActive ? t('Leave voice channel') : t('Join voice channel')
   const audioControls = (
     <>
       <button
@@ -1704,7 +1706,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         className={`callbar-control-btn audio-control ${deafened ? 'is-off' : serverDeafened ? 'is-server-off' : ''}`}
         aria-label={deafenControlLabel}
         aria-pressed={deafened}
-        title={showActiveCallBar ? deafenControlLabel : `${deafenControlLabel}. Applies when you join voice.`}
+        title={showActiveCallBar ? deafenControlLabel : t('{{deafenControlLabel}}. Applies when you join voice.', { deafenControlLabel })}
       >
         {(deafened || serverDeafened) ? <HeadphoneOff size={16} /> : <Headphones size={16} />}
       </button>
@@ -1723,30 +1725,30 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
 
     pushToast({
       level: 'info',
-      title: 'Voice reconnecting',
-      message: 'Voice is reconnecting. Stay in the channel while Voxpery resyncs.',
+      title: t('Voice reconnecting'),
+      message: t('Voice is reconnecting. Stay in the channel while Voxpery resyncs.'),
     })
   }, [hasActiveVoiceSession, pushToast, roomReconnecting])
 
   const screenShareModal = showScreenShareConfirm && (
     <div className="modal-overlay modal-overlay--compact" onClick={() => setShowScreenShareConfirm(false)}>
       <ModalSurface name="Share your screen" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setShowScreenShareConfirm(false)}>
-        <h3>Share your screen</h3>
-        <p>Only share content you&apos;re comfortable with. Everyone in this channel will see your screen.</p>
-        <p className="screen-share-confirm-hint">Sharing a game? Choose <strong>Entire Screen</strong> in the next window: a game or other window that is minimized or behind another one may reach viewers as a black picture.</p>
+        <h3>{t('Share your screen')}</h3>
+        <p>{t("Only share content you're comfortable with. Everyone in this channel will see your screen.")}</p>
+        <p className="screen-share-confirm-hint">{tRich('Sharing a game? Choose {{option}} in the next window: a game or other window that is minimized or behind another one may reach viewers as a black picture.', { option: <strong>{t('Entire Screen')}</strong> })}</p>
         <div className="screen-share-quality-picker">
-          <label htmlFor="screen-share-quality-select">Screen share quality</label>
+          <label htmlFor="screen-share-quality-select">{t('Screen share quality')}</label>
           <select id="screen-share-quality-select" className="user-select" value={screenShareQuality} onChange={(e) => setScreenShareQuality(e.target.value as ScreenShareQuality)}>
-            <option value="auto">Auto</option>
-            <option value="presentation">Presentation</option>
-            <option value="video">Video</option>
-            <option value="gaming">Gaming</option>
+            <option value="auto">{t('Auto')}</option>
+            <option value="presentation">{t('Presentation')}</option>
+            <option value="video">{t('Video')}</option>
+            <option value="gaming">{t('Gaming')}</option>
           </select>
           <div className="screen-share-quality-summary">{screenShareQualitySummary(screenShareQuality)}</div>
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setShowScreenShareConfirm(false)}>Cancel</button>
-          <button type="button" className="btn btn-primary" onClick={() => void confirmScreenShare()}>Share screen</button>
+          <button type="button" className="btn btn-secondary" onClick={() => setShowScreenShareConfirm(false)}>{t('Cancel')}</button>
+          <button type="button" className="btn btn-primary" onClick={() => void confirmScreenShare()}>{t('Share screen')}</button>
         </div>
       </ModalSurface>
     </div>
@@ -1755,11 +1757,11 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const cameraModal = showCameraConfirm && (
     <div className="modal-overlay modal-overlay--compact" onClick={() => setShowCameraConfirm(false)}>
       <ModalSurface name="Turn on camera" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setShowCameraConfirm(false)}>
-        <h3>Turn on camera</h3>
-        <p>Everyone in this channel will see your camera. Only turn it on if you&apos;re comfortable with that.</p>
+        <h3>{t('Turn on camera')}</h3>
+        <p>{t("Everyone in this channel will see your camera. Only turn it on if you're comfortable with that.")}</p>
         <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setShowCameraConfirm(false)}>Cancel</button>
-          <button type="button" className="btn btn-primary" onClick={() => void confirmCamera()}>Turn on camera</button>
+          <button type="button" className="btn btn-secondary" onClick={() => setShowCameraConfirm(false)}>{t('Cancel')}</button>
+          <button type="button" className="btn btn-primary" onClick={() => void confirmCamera()}>{t('Turn on camera')}</button>
         </div>
       </ModalSurface>
     </div>
@@ -1767,32 +1769,32 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
 
   return (
     <>
-      {listenOnlyReason && state.microphoneUnavailable && <section className="voice-permission-recovery" role="status" aria-label="Joined as a listener">
-        <strong>Joined as a listener</strong>
-        <p>You can hear everyone, but your microphone is off. {listenOnlyReason}</p>
+      {listenOnlyReason && state.microphoneUnavailable && <section className="voice-permission-recovery" role="status" aria-label={t('Joined as a listener')}>
+        <strong>{t('Joined as a listener')}</strong>
+        <p>{t('You can hear everyone, but your microphone is off.')}{' '}{listenOnlyReason}</p>
         <div className="legal-consent-actions">
           <button type="button" className="btn btn-primary" disabled={enablingMicrophone}
-            onClick={() => void turnOnMicrophone()}>{enablingMicrophone ? 'Turning on…' : 'Turn on microphone'}</button>
+            onClick={() => void turnOnMicrophone()}>{enablingMicrophone ? t('Turning on…') : t('Turn on microphone')}</button>
           {canOpenDesktopMediaPermissionSettings() && <button type="button" className="btn btn-secondary"
-            onClick={() => void openDesktopMediaPermissionSettings('microphone')}>Open settings</button>}
-          <button type="button" className="btn btn-secondary" onClick={() => setListenOnlyReason(null)}>Dismiss</button>
+            onClick={() => void openDesktopMediaPermissionSettings('microphone')}>{t('Open settings')}</button>}
+          <button type="button" className="btn btn-secondary" onClick={() => setListenOnlyReason(null)}>{t('Dismiss')}</button>
         </div>
       </section>}
-      {joinFailure && <section className="voice-permission-recovery" role="alert" aria-label="Microphone access required">
-        <strong>Microphone access required</strong>
+      {joinFailure && <section className="voice-permission-recovery" role="alert" aria-label={t('Microphone access required')}>
+        <strong>{t('Microphone access required')}</strong>
         <p>{joinFailure.message}</p>
         <div className="legal-consent-actions">
           <button type="button" className="btn btn-primary" disabled={preflightPending || state.isJoining}
-            onClick={() => { void joinWithPreflight(joinFailure.channelId).catch(() => {}) }}>Try again</button>
+            onClick={() => { void joinWithPreflight(joinFailure.channelId).catch(() => {}) }}>{t('Try again')}</button>
           {canOpenDesktopMediaPermissionSettings() && <button type="button" className="btn btn-secondary"
-            onClick={() => void openDesktopMediaPermissionSettings('microphone')}>Open settings</button>}
-          <button type="button" className="btn btn-secondary" onClick={() => { joinGenerationRef.current++; setJoinFailure(null); setPreflightPending(false) }}>Cancel</button>
+            onClick={() => void openDesktopMediaPermissionSettings('microphone')}>{t('Open settings')}</button>}
+          <button type="button" className="btn btn-secondary" onClick={() => { joinGenerationRef.current++; setJoinFailure(null); setPreflightPending(false) }}>{t('Cancel')}</button>
         </div>
       </section>}
       {!showActiveCallBar && (
         <div className="callbar-wrap">
-          <div className="callbar-frame callbar-idle" role="group" aria-label="Voice preferences">
-            <div className="callbar-status callbar-idle-status"><span className="active-call-title">Not in voice</span></div>
+          <div className="callbar-frame callbar-idle" role="group" aria-label={t('Voice preferences')}>
+            <div className="callbar-status callbar-idle-status"><span className="active-call-title">{t('Not in voice')}</span></div>
             <div className="callbar-controls-center">{audioControls}</div>
           </div>
         </div>
@@ -1905,8 +1907,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
                   type="button"
                   className="active-call-title active-call-title-btn"
                   onClick={goToVoiceChannel}
-                  title={`Return to ${voiceLocation.full}`}
-                  aria-label={`Return to ${voiceLocation.full}`}
+                  title={t('Return to {{full}}', { full: voiceLocation.full })}
+                  aria-label={t('Return to {{full}}', { full: voiceLocation.full })}
                 >
                   <Volume2 className="active-call-title-icon" size={14} aria-hidden="true" />
                   <span className="active-call-title-label">{voiceLocation.display}</span>

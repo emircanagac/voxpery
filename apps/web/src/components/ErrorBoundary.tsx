@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { reportFrontendCrash } from '../observability'
 
@@ -48,10 +49,10 @@ export default class ErrorBoundary extends Component<Props, State> {
             textAlign: 'center',
           }}
         >
-          <h2 style={{ marginBottom: 8 }}>Something went wrong</h2>
+          <h2 style={{ marginBottom: 8 }}>{t('Something went wrong')}</h2>
           {/* Technical details stay in the console (componentDidCatch); users get a plain next step. */}
           <p style={{ marginBottom: 16, color: 'var(--text-secondary, #b5bac1)', maxWidth: 400 }}>
-            Voxpery ran into an unexpected problem. Reload the page to continue.
+            {t('Voxpery ran into an unexpected problem. Reload the page to continue.')}
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
             <button
@@ -60,7 +61,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               className="btn btn-primary"
               style={{ padding: '10px 20px' }}
             >
-              Reload
+              {t('Reload')}
             </button>
             <button
               type="button"
@@ -68,7 +69,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               className="btn btn-secondary"
               style={{ padding: '10px 20px' }}
             >
-              Try again
+              {t('Try again')}
             </button>
           </div>
         </div>

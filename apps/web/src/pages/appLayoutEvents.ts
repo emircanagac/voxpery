@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
@@ -66,13 +67,13 @@ export function handleAppLayoutEvent(event: WsEvent, {
 }: AppLayoutEventContext) {
     try {
         if (!event || typeof event.type !== 'string') return
-        const refreshServerSnapshot = (sid: string, t: string | null, refreshChannels: boolean) => {
-            const detailPromise = serverApi.get(sid, t)
+        const refreshServerSnapshot = (sid: string, authToken: string | null, refreshChannels: boolean) => {
+            const detailPromise = serverApi.get(sid, authToken)
             const channelsPromise = refreshChannels
-                ? serverApi.channels(sid, t).catch(() => [] as Channel[])
+                ? serverApi.channels(sid, authToken).catch(() => [] as Channel[])
                 : Promise.resolve([] as Channel[])
             const categoriesPromise = refreshChannels
-                ? channelApi.listCategories(sid, t).catch(() => [])
+                ? channelApi.listCategories(sid, authToken).catch(() => [])
                 : Promise.resolve([] as Array<{ name: string }>)
             Promise.all([detailPromise, channelsPromise, categoriesPromise])
                 .then(([detail, chs, categories]) => {
@@ -101,8 +102,8 @@ export function handleAppLayoutEvent(event: WsEvent, {
                     if (!stillValid && lostChannel) {
                         useToastStore.getState().pushToast({
                             level: 'info',
-                            title: 'Channel unavailable',
-                            message: `#${lostChannel.name} is no longer available to you.`,
+                            title: t('Channel unavailable'),
+                            message: t('#{{name}} is no longer available to you.', { name: lostChannel.name }),
                         })
                     }
                     if (!stillValid) {
@@ -169,8 +170,8 @@ export function handleAppLayoutEvent(event: WsEvent, {
                                     ?? channels.find((channel) => channel.id === incomingChannelId)?.name
                                     ?? 'channel'
                                 showPushNotification({
-                                    title: isMention ? `Mention in #${channelName}` : `New message in #${channelName}`,
-                                    body: `${incoming.author?.username ?? 'Someone'}: ${incoming.content.slice(0, 120)}`,
+                                    title: isMention ? t('Mention in #{{channelName}}', { channelName }) : t('New message in #{{channelName}}', { channelName }),
+                                    body: `${incoming.author?.username ?? t('Someone')}: ${incoming.content.slice(0, 120)}`,
                                     tag: `server:${incomingServerId}:channel:${incomingChannelId}`,
                                     target: { kind: 'server_channel', serverId: incomingServerId, channelId: incomingChannelId },
                                 })
@@ -469,7 +470,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                         send,
                         onError: (message) => pushToast({
                             level: 'error',
-                            title: 'Voice move failed',
+                            title: t('Voice move failed'),
                             message,
                         }),
                         // A member looking at the voice channel they were moved out of follows the
@@ -481,10 +482,10 @@ export function handleAppLayoutEvent(event: WsEvent, {
                             }
                             pushToast({
                                 level: 'info',
-                                title: 'Moved to another voice channel',
+                                title: t('Moved to another voice channel'),
                                 message: destination
-                                    ? `A moderator moved you to ${destination.name}.`
-                                    : 'A moderator moved you to another voice channel.',
+                                    ? t('A moderator moved you to {{name}}.', { name: destination.name })
+                                    : t('A moderator moved you to another voice channel.'),
                             })
                         },
                     },
@@ -497,10 +498,10 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 if (!success) {
                     pushToast({
                         level: 'error',
-                        title: 'Voice move failed',
+                        title: t('Voice move failed'),
                         message: typeof d.message === 'string'
                             ? d.message
-                            : 'The member could not be moved.',
+                            : t('The member could not be moved.'),
                     })
                 }
                 break

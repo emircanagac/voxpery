@@ -135,6 +135,13 @@ Every account is created by `services/registration.rs`, whichever path the sign-
 - Application routes such as `/social` and `/servers` remain behind session validation, legal-document acknowledgement, and the connection gate.
 - The production web server serves a distinct HTML entry for `/compare` so direct requests have the comparison page title, description, and canonical URL before JavaScript runs. Client-side navigation updates those tags as well.
 
+## Interface Language
+
+- The interface is English or Turkish (Settings > Appearance > Language). English text in the code is its own translation key (`t('Send DM')`); `src/locales/tr.json` maps it to Turkish and is loaded only for Turkish. Missing texts fall back to English.
+- `src/i18n.ts` loads the chosen dictionary with a top-level `await` before any module that imports it runs, so texts kept in module constants are translated too; changing the language stores it in `localStorage` and reloads the page. Without a stored choice the browser or system language decides (Turkish for `tr-*`).
+- Dates and times use the language's locale (`getLocaleTag()`). Server error messages stay English on the wire and are translated where they are shown; `src/i18n.test.ts` requires a Turkish entry for every interface text and every `AppError` message in `apps/server/src`.
+- The public pages (`/`, `/about`, `/compare`), legal pages and emails are not translated.
+
 ---
 
 Last verified against code on 2026-11-15 (`main` at `006f225`).

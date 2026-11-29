@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import {
   DEFAULT_SPEAKING_PRESET,
   getSliderFromStorage,
@@ -62,9 +63,9 @@ export function getVoiceInputProfileConfig(profile: VoiceInputProfile): VoiceInp
 }
 
 export function getVoiceProfileSummary(profile: VoiceInputProfile): string {
-  if (profile === 'studio') return 'Raw voice with minimal processing for maximum natural tone.'
-  if (profile === 'custom') return 'Fine-tuned sensitivity and mode with noise isolation kept active when enabled.'
-  return 'Default isolation profile optimized for keyboard and room-noise suppression.'
+  if (profile === 'studio') return t('Raw voice with minimal processing for maximum natural tone.')
+  if (profile === 'custom') return t('Fine-tuned sensitivity and mode with noise isolation kept active when enabled.')
+  return t('Default isolation profile optimized for keyboard and room-noise suppression.')
 }
 
 export function getStoredVoiceMode(): VoiceInputProfileConfig['voiceMode'] {
@@ -101,15 +102,15 @@ export function getVoiceSuppressionTuning(
 }
 
 export function getVoiceSuppressionTuningLabel(tuning: VoiceSuppressionTuning): string {
-  if (tuning === 'high') return 'strong cleanup'
-  if (tuning === 'balanced') return 'balanced cleanup'
-  return 'suppression off'
+  if (tuning === 'high') return t('strong cleanup')
+  if (tuning === 'balanced') return t('balanced cleanup')
+  return t('suppression off')
 }
 
 export function getVoiceSuppressionTuningSummary(tuning: VoiceSuppressionTuning): string {
-  if (tuning === 'high') return 'Stronger cleanup for keyboard and room noise.'
-  if (tuning === 'balanced') return 'Recommended default for most setups.'
-  return 'Noise suppression is disabled.'
+  if (tuning === 'high') return t('Stronger cleanup for keyboard and room noise.')
+  if (tuning === 'balanced') return t('Recommended default for most setups.')
+  return t('Noise suppression is disabled.')
 }
 
 export function getVoiceSuppressionTuningForStoredThreshold(

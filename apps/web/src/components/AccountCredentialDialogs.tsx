@@ -1,3 +1,4 @@
+import { getLocaleTag, t } from '../i18n'
 import { hasOnlyUsernameChars, hasUsernameBoundarySeparator, hasUsernameConsecutiveSeparator, isValidUsername } from './accountValidation'
 import type { UserPublic } from '../api'
 import type { User } from '../types'
@@ -106,24 +107,24 @@ export default function AccountCredentialDialogs({
         <div className="modal-overlay" onClick={() => closeUsernameModal()}>
           <div ref={usernameModalRef} className="modal pw-modal" role="dialog" aria-modal="true" aria-labelledby="change-username-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <header className="pw-modal-header">
-              <h2 id="change-username-title">Change username</h2>
-              <p className="pw-modal-subtitle">3–32 characters, letters, numbers, underscores, and periods.</p>
+              <h2 id="change-username-title">{t('Change username')}</h2>
+              <p className="pw-modal-subtitle">{t('3–32 characters, letters, numbers, underscores, and periods.')}</p>
               <p className="pw-modal-subtitle" style={{ marginTop: 4, fontSize: 13 }}>
-                You can only change your username once every 7 days.
+                {t('You can only change your username once every 7 days.')}
                 {cannotChangeYet && nextAllowedDate && (
-                  <> Next change allowed: <strong>{nextAllowedDate.toLocaleDateString('en-US', { dateStyle: 'long' })}</strong>.</>
+                  <>{' '}{t('Next change allowed:')}{' '}<strong>{nextAllowedDate.toLocaleDateString(getLocaleTag(), { dateStyle: 'long' })}</strong>.</>
                 )}
               </p>
             </header>
             <div className="pw-change-form">
               <div className="pw-field-wrap">
-                <label className="user-setting-title" htmlFor="username-new">New username</label>
+                <label className="user-setting-title" htmlFor="username-new">{t('New username')}</label>
                 <div className="pw-input-wrap">
                   <input
                     id="username-new"
                     type="text"
                     className="pw-input"
-                    placeholder="e.g. myname"
+                    placeholder={t('e.g. myname')}
                     value={usernameEdit}
                     disabled={cannotChangeYet}
                     onChange={(e) => {
@@ -180,30 +181,30 @@ export default function AccountCredentialDialogs({
                   />
                 </div>
                 {usernameEdit.length > 0 && usernameEdit.length < 3 && (
-                  <div className="pw-hint pw-hint-warn">At least 3 characters</div>
+                  <div className="pw-hint pw-hint-warn">{t('At least 3 characters')}</div>
                 )}
                 {usernameEdit.length >= 3 && !hasOnlyUsernameChars(usernameEdit) && (
-                  <div className="pw-hint pw-hint-warn">Only letters, numbers, underscores, and periods</div>
+                  <div className="pw-hint pw-hint-warn">{t('Only letters, numbers, underscores, and periods')}</div>
                 )}
                 {usernameEdit.length >= 3 && hasOnlyUsernameChars(usernameEdit) && hasUsernameBoundarySeparator(usernameEdit) && (
-                  <div className="pw-hint pw-hint-warn">Cannot start or end with '_' or '.'</div>
+                  <div className="pw-hint pw-hint-warn">{t('Cannot start or end with \'_\' or \'.\'')}</div>
                 )}
                 {usernameEdit.length >= 3 && hasOnlyUsernameChars(usernameEdit) && !hasUsernameBoundarySeparator(usernameEdit) && hasUsernameConsecutiveSeparator(usernameEdit) && (
-                  <div className="pw-hint pw-hint-warn">Cannot contain consecutive '_' or '.'</div>
+                  <div className="pw-hint pw-hint-warn">{t('Cannot contain consecutive \'_\' or \'.\'')}</div>
                 )}
                 {isValidUsername(usernameEdit) && usernameChecking && (
-                  <div className="pw-hint">Checking availability…</div>
+                  <div className="pw-hint">{t('Checking availability…')}</div>
                 )}
                 {isValidUsername(usernameEdit) && !usernameChecking && usernameAvailable === false && (
-                  <div className="pw-hint pw-hint-warn">Username already taken</div>
+                  <div className="pw-hint pw-hint-warn">{t('Username already taken')}</div>
                 )}
                 {isValidUsername(usernameEdit) && !usernameChecking && usernameAvailable === true && !usernameCheckFailed && (
-                  <div className="pw-hint pw-hint-ok">Available</div>
+                  <div className="pw-hint pw-hint-ok">{t('Available')}</div>
                 )}
                 {isValidUsername(usernameEdit) && usernameCheckFailed && (
-                  <div className="pw-hint pw-hint-warn">Could not verify. You can try Save.</div>
+                  <div className="pw-hint pw-hint-warn">{t('Could not verify. You can try Save.')}</div>
                 )}
-                {usernameError && <div className="pw-error" role="alert">{usernameError}</div>}
+                {usernameError && <div className="pw-error" role="alert">{usernameError && t(usernameError)}</div>}
               </div>
             </div>
             <footer className="pw-modal-footer">
@@ -212,7 +213,7 @@ export default function AccountCredentialDialogs({
                 className="btn btn-secondary"
                 onClick={() => closeUsernameModal()}
               >
-                Cancel
+                {t('Cancel')}
               </button>
               <button
                 type="button"
@@ -232,7 +233,7 @@ export default function AccountCredentialDialogs({
                     setUser(updated)
                     closeUsernameModal()
                   } catch (err: unknown) {
-                    const msg = getAuthErrorMessage(err).message || 'Could not update username'
+                    const msg = getAuthErrorMessage(err).message || t('Could not update username')
                     setUsernameError(msg)
                     if (/already taken|taken/i.test(msg)) setUsernameAvailable(false)
                   } finally {
@@ -240,7 +241,7 @@ export default function AccountCredentialDialogs({
                   }
                 }}
               >
-                {usernameSaving ? 'Saving…' : 'Save'}
+                {usernameSaving ? t('Saving…') : t('Save')}
               </button>
             </footer>
           </div>
@@ -251,80 +252,80 @@ export default function AccountCredentialDialogs({
           <div ref={passwordModalRef} className="modal pw-modal" role="dialog" aria-modal="true" aria-labelledby="change-password-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <header className="pw-modal-header">
               <Lock size={20} className="pw-modal-icon" />
-              <h2 id="change-password-title">{isGoogleOnlyAccount ? 'Set password' : 'Change password'}</h2>
+              <h2 id="change-password-title">{isGoogleOnlyAccount ? t('Set password') : t('Change password')}</h2>
               <p className="pw-modal-subtitle">
                 {isGoogleOnlyAccount
-                  ? 'Set a password so you can sign in with email and password too.'
-                  : 'You will be logged out after changing your password.'}
+                  ? t('Set a password so you can sign in with email and password too.')
+                  : t('You will be logged out after changing your password.')}
               </p>
             </header>
             <div className="pw-change-form">
               {!isGoogleOnlyAccount && (
                 <div className="pw-field-wrap">
-                  <label className="user-setting-title" htmlFor="pw-old">Current password</label>
+                  <label className="user-setting-title" htmlFor="pw-old">{t('Current password')}</label>
                   <div className="pw-input-wrap">
                     <Lock size={14} className="pw-input-icon" />
                     <input
                       id="pw-old"
                       type={pwShowOld ? 'text' : 'password'}
                       className="pw-input"
-                      placeholder="Enter current password"
+                      placeholder={t('Enter current password')}
                       value={pwOld}
                       onChange={(e) => { setPwOld(e.target.value); setPwError(null); setPwSuccess(false) }}
                       autoComplete="current-password"
                     />
-                    <button type="button" className="pw-eye-btn" onClick={() => setPwShowOld(v => !v)} tabIndex={-1} aria-label="Toggle visibility">
+                    <button type="button" className="pw-eye-btn" onClick={() => setPwShowOld(v => !v)} tabIndex={-1} aria-label={t('Toggle visibility')}>
                       {pwShowOld ? <EyeOff size={14} /> : <Eye size={14} />}
                     </button>
                   </div>
                 </div>
               )}
               <div className="pw-field-wrap">
-                <label className="user-setting-title" htmlFor="pw-new">New password</label>
+                <label className="user-setting-title" htmlFor="pw-new">{t('New password')}</label>
                 <div className="pw-input-wrap">
                   <Lock size={14} className="pw-input-icon" />
                   <input
                     id="pw-new"
                     type={pwShowNew ? 'text' : 'password'}
                     className="pw-input"
-                    placeholder="Min. 8 characters"
+                    placeholder={t('Min. 8 characters')}
                     value={pwNew}
                     onChange={(e) => { setPwNew(e.target.value); setPwError(null); setPwSuccess(false) }}
                     autoComplete="new-password"
                   />
-                  <button type="button" className="pw-eye-btn" onClick={() => setPwShowNew(v => !v)} tabIndex={-1} aria-label="Toggle visibility">
+                  <button type="button" className="pw-eye-btn" onClick={() => setPwShowNew(v => !v)} tabIndex={-1} aria-label={t('Toggle visibility')}>
                     {pwShowNew ? <EyeOff size={14} /> : <Eye size={14} />}
                   </button>
                 </div>
                 {pwNew.length > 0 && pwNew.length < 8 && (
-                  <div className="pw-hint pw-hint-warn">Password must be at least 8 characters</div>
+                  <div className="pw-hint pw-hint-warn">{t('Password must be at least 8 characters')}</div>
                 )}
                 {pwNew.length >= 8 && (
-                  <div className="pw-hint pw-hint-ok">Looks good!</div>
+                  <div className="pw-hint pw-hint-ok">{t('Looks good!')}</div>
                 )}
               </div>
               <div className="pw-field-wrap">
-                <label className="user-setting-title" htmlFor="pw-confirm">Confirm new password</label>
+                <label className="user-setting-title" htmlFor="pw-confirm">{t('Confirm new password')}</label>
                 <div className="pw-input-wrap">
                   <Lock size={14} className="pw-input-icon" />
                   <input
                     id="pw-confirm"
                     type={pwShowNew ? 'text' : 'password'}
                     className="pw-input"
-                    placeholder="Repeat new password"
+                    placeholder={t('Repeat new password')}
                     value={pwConfirm}
                     onChange={(e) => { setPwConfirm(e.target.value); setPwError(null); setPwSuccess(false) }}
                     autoComplete="new-password"
                   />
                 </div>
                 {pwConfirm.length > 0 && pwNew !== pwConfirm && (
-                  <div className="pw-hint pw-hint-warn">Passwords do not match</div>
+                  <div className="pw-hint pw-hint-warn">{t('Passwords do not match')}</div>
                 )}
               </div>
-              {pwError && <div className="pw-error" role="alert">{pwError}</div>}
+              {pwError && <div className="pw-error" role="alert">{pwError && t(pwError)}</div>}
               {pwSuccess && (
                 <div className="pw-success">
-                  {isGoogleOnlyAccount ? 'Password set successfully.' : 'Password changed! Redirecting to login…'}
+                  {isGoogleOnlyAccount ? t('Password set successfully.') : t('Password changed! Redirecting to login…')}
                 </div>
               )}
             </div>
@@ -334,7 +335,7 @@ export default function AccountCredentialDialogs({
                 className="btn btn-secondary"
                 onClick={() => closePasswordModal()}
               >
-                Cancel
+                {t('Cancel')}
               </button>
               <button
                 type="button"
@@ -365,14 +366,14 @@ export default function AccountCredentialDialogs({
                     }
                   } catch (err: unknown) {
                     const errorObj = err as Record<string, Record<string, Record<string, string>>>
-                    const msg = errorObj?.response?.data?.message || (err as Error)?.message || (isGoogleOnlyAccount ? 'Set password failed' : 'Password change failed')
+                    const msg = errorObj?.response?.data?.message || (err as Error)?.message || (isGoogleOnlyAccount ? t('Set password failed') : t('Password change failed'))
                     setPwError(msg)
                   } finally {
                     setPwSaving(false)
                   }
                 }}
               >
-                {pwSaving ? (isGoogleOnlyAccount ? 'Saving…' : 'Changing…') : 'Confirm'}
+                {pwSaving ? (isGoogleOnlyAccount ? t('Saving…') : t('Changing…')) : t('Confirm')}
               </button>
             </footer>
           </div>

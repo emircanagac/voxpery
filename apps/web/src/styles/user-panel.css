@@ -502,7 +502,8 @@
   line-height: 1.4;
 }
 
-.message-text-size-setting {
+.message-text-size-setting,
+.language-setting {
   display: flex;
   flex-direction: column;
   gap: 10px;

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type PointerEvent } from 'react'
 import { ImagePlus } from 'lucide-react'
 import {
@@ -98,10 +99,10 @@ export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, o
     try {
       const dataUrl = renderAvatarCrop(imageRef.current, zoom, offset, previewSize, file.type)
       const saved = await onSave(dataUrl)
-      if (!saved) setError('Photo was not saved. Try again.')
+      if (!saved) setError(t('Photo was not saved. Try again.'))
       return saved
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not edit this photo')
+      setError(cause instanceof Error ? cause.message : t('Could not edit this photo'))
       return false
     } finally {
       setSaving(false)
@@ -117,7 +118,7 @@ export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, o
   return (
     <div className={`profile-avatar-editor${shape === 'rounded-square' ? ' profile-avatar-editor--rounded-square' : ''}`}>
       <div className="profile-avatar-editor__stage" ref={stageRef} tabIndex={0} role="group"
-        aria-label="Move photo crop with arrow keys" onKeyDown={onKeyDown}
+        aria-label={t('Move photo crop with arrow keys')} onKeyDown={onKeyDown}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={() => { dragRef.current = null }} onPointerCancel={() => { dragRef.current = null }}>
         {sourceUrl && <img ref={imageRef} src={sourceUrl} alt="" draggable={false}
@@ -125,7 +126,7 @@ export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, o
             setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
             stageRef.current?.focus()
           }}
-          onError={() => setError('Could not load this image')}
+          onError={() => setError(t('Could not load this image'))}
           style={geometry ? {
             width: geometry.displayWidth,
             height: geometry.displayHeight,
@@ -134,7 +135,7 @@ export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, o
           } : { visibility: 'hidden' }} />}
       </div>
       <div className="profile-avatar-editor__controls">
-        <label htmlFor="profile-avatar-zoom">Zoom</label>
+        <label htmlFor="profile-avatar-zoom">{t('Zoom')}</label>
         <input id="profile-avatar-zoom" type="range" min="1" max="3" step="0.05" value={zoom}
           onChange={(event) => {
             const nextZoom = Number(event.target.value)
@@ -144,16 +145,16 @@ export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, o
             }
           }} disabled={saving || !geometry} />
       </div>
-      {file.type === 'image/gif' && <p className="profile-avatar-editor__note">Animated GIFs are saved as a still image.</p>}
-      {error && <p className="profile-avatar-editor__error" role="alert">{error}</p>}
+      {file.type === 'image/gif' && <p className="profile-avatar-editor__note">{t('Animated GIFs are saved as a still image.')}</p>}
+      {error && <p className="profile-avatar-editor__error" role="alert">{error && t(error)}</p>}
       <div className="profile-avatar-editor__actions">
         <button type="button" className="user-toggle" onClick={onChooseAnother} disabled={saving}>
-          <ImagePlus size={15} aria-hidden="true" /> Choose another
+          <ImagePlus size={15} aria-hidden="true" />{' '}{t('Choose another')}
         </button>
-        <button type="button" className="user-toggle" onClick={onCancel} disabled={saving}>Cancel</button>
+        <button type="button" className="user-toggle" onClick={onCancel} disabled={saving}>{t('Cancel')}</button>
         <button type="button" className="user-toggle user-profile-save-button profile-avatar-editor__save" onClick={() => void save()}
           disabled={!geometry || saving} aria-busy={saving}>
-          {saving ? 'Saving...' : 'Save photo'}
+          {saving ? t('Saving...') : t('Save photo')}
         </button>
       </div>
     </div>

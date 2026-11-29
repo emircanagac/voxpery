@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { authApi, getAuthErrorMessage } from '../api'
@@ -38,8 +39,8 @@ export default function VerifyEmailPage() {
   const activeVerificationState = verificationState?.verifyToken === verifyToken ? verificationState : null
   const status = !verifyToken ? 'error' : activeVerificationState?.status ?? 'loading'
   const message = !verifyToken
-    ? 'This verification link is missing a token.'
-    : activeVerificationState?.message ?? 'Verifying your email address...'
+    ? t('This verification link is missing a token.')
+    : activeVerificationState?.message ?? t('Verifying your email address...')
 
   useEffect(() => {
     authRef.current = { token, user }
@@ -68,7 +69,7 @@ export default function VerifyEmailPage() {
         setVerificationState({
           verifyToken,
           status: 'success',
-          message: result.message || 'Your email address has been verified.',
+          message: result.message || t('Your email address has been verified.'),
         })
         redirectTimeout = window.setTimeout(() => {
           navigate(currentToken && currentUser ? ROUTES.home : ROUTES.login, { replace: true })
@@ -86,7 +87,7 @@ export default function VerifyEmailPage() {
                 setVerificationState({
                   verifyToken,
                   status: 'success',
-                  message: 'Your email address has already been verified.',
+                  message: t('Your email address has already been verified.'),
                 })
                 redirectTimeout = window.setTimeout(() => {
                   navigate(ROUTES.home, { replace: true })
@@ -97,7 +98,7 @@ export default function VerifyEmailPage() {
               setVerificationState({
                 verifyToken,
                 status: 'error',
-                message: getAuthErrorMessage(err).message || 'Could not verify this email address.',
+                message: getAuthErrorMessage(err).message || t('Could not verify this email address.'),
               })
             })
             .catch(() => {
@@ -105,7 +106,7 @@ export default function VerifyEmailPage() {
               setVerificationState({
                 verifyToken,
                 status: 'error',
-                message: getAuthErrorMessage(err).message || 'Could not verify this email address.',
+                message: getAuthErrorMessage(err).message || t('Could not verify this email address.'),
               })
             })
           return
@@ -114,7 +115,7 @@ export default function VerifyEmailPage() {
         setVerificationState({
           verifyToken,
           status: 'error',
-          message: getAuthErrorMessage(err).message || 'Could not verify this email address.',
+          message: getAuthErrorMessage(err).message || t('Could not verify this email address.'),
         })
       })
 
@@ -127,20 +128,20 @@ export default function VerifyEmailPage() {
   return (
     <main className="auth-page">
       <section className="auth-card" style={{ maxWidth: 520 }}>
-        <h1>Verify Email</h1>
+        <h1>{t('Verify Email')}</h1>
         <p>{message}</p>
         {status === 'success' && (
           <p className="auth-success">
-            {token && user ? 'Redirecting you back to Voxpery...' : 'Redirecting you to login...'}
+            {token && user ? t('Redirecting you back to Voxpery...') : t('Redirecting you to login...')}
           </p>
         )}
         {status === 'error' && (
           <div style={{ display: 'grid', gap: 12, marginTop: 20 }}>
             <Link className="btn btn-primary" to={ROUTES.login}>
-              Go to login
+              {t('Go to login')}
             </Link>
             <Link className="btn btn-secondary" to={ROUTES.home}>
-              Back to app
+              {t('Back to app')}
             </Link>
           </div>
         )}

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { conversationPath, parseConversationPath, type ConversationTarget } from '../conversationPaths'
@@ -37,8 +38,8 @@ export function useConversationUrl({ active, activeServerId, activeChannelId, se
         pendingRef.current = null
         pushToast({
             level: 'error',
-            title: 'Channel not available',
-            message: 'You are not a member of that server, or you cannot see that channel. Your last channel is open instead.',
+            title: t('Channel not available'),
+            message: t('You are not a member of that server, or you cannot see that channel. Your last channel is open instead.'),
         })
         lastPathRef.current = fallback
         navigate(fallback, { replace: true })

@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useEffect, useState } from 'react'
 import { formatDateTime } from './dateFormat'
 
@@ -15,7 +16,7 @@ export function formatTimeoutUntil(date: Date): string {
 /** "Timed out until …" for an active timeout, otherwise null. */
 export function timeoutLabel(until: string | null | undefined, now = Date.now()): string | null {
   const end = activeTimeoutUntil(until, now)
-  return end ? `Timed out until ${formatTimeoutUntil(end)}` : null
+  return end ? t('Timed out until {{time}}', { time: formatTimeoutUntil(end) }) : null
 }
 
 /** Browsers cap timers at about 24.8 days; a longer timeout re-arms the timer when it fires. */

@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+import { tRich } from '../i18nRich'
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import {
   checkDesktopServer,
@@ -41,7 +43,7 @@ export default function CustomServerPanel({ variant }: Props) {
     try {
       await task()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.')
+      setError(err instanceof Error ? err.message : t('Something went wrong.'))
     } finally {
       setBusy(false)
     }
@@ -68,7 +70,7 @@ export default function CustomServerPanel({ variant }: Props) {
   if (!open) {
     return (
       <button type="button" className="auth-sign-in-code-toggle" onClick={() => setOpen(true)}>
-        {active ? `Server: ${serverLabel(active)}` : 'Advanced: custom server'}
+        {active ? t('Server: {{serverLabel}}', { serverLabel: serverLabel(active) }) : t('Advanced: custom server')}
       </button>
     )
   }
@@ -76,19 +78,19 @@ export default function CustomServerPanel({ variant }: Props) {
   return (
     <div className={variant === 'login' ? 'auth-sign-in-code custom-server-panel' : 'custom-server-panel custom-server-panel--settings'}>
       <p className="custom-server-current">
-        Connected to <strong>{serverLabel(active)}</strong>
-        {active?.insecure && ' (not encrypted)'}
+        {t('Connected to')}{' '}<strong>{serverLabel(active)}</strong>
+        {active?.insecure && t(' (not encrypted)')}
       </p>
       {active && (
         <button type="button" className="auth-sign-in-code-toggle" onClick={() => void backToOfficial()} disabled={busy}>
-          Use voxpery.com instead (restarts Voxpery)
+          {t('Use voxpery.com instead (restarts Voxpery)')}
         </button>
       )}
       <label htmlFor={`custom-server-address-${variant}`} className={variant === 'settings' ? 'user-setting-title' : undefined}>
-        Self-hosted server address
+        {t('Self-hosted server address')}
       </label>
       <p className="custom-server-hint" id={`custom-server-hint-${variant}`}>
-        The server's website or its API address.
+        {t('The server\'s website or its API address.')}
       </p>
       <div className="auth-sign-in-code-row">
         <input
@@ -107,32 +109,32 @@ export default function CustomServerPanel({ variant }: Props) {
           spellCheck={false}
         />
         <button type="button" className={actionClass} onClick={() => void check()} disabled={busy || !address.trim()}>
-          {busy && !checked ? 'Checking...' : 'Check'}
+          {busy && !checked ? t('Checking...') : t('Check')}
         </button>
       </div>
       {checked && (
         <div className="custom-server-confirm">
           <p>
-            Found a Voxpery server at <strong>{checked.apiOrigin}</strong>
-            {checked.siteOrigin && <> (named by <strong>{checked.siteOrigin}</strong>)</>}. Your account, messages,
-            files and voice go to this server and its owner, not to voxpery.com. Only connect to servers you trust.
+            {checked.siteOrigin
+              ? tRich('Found a Voxpery server at {{api}} (named by {{site}}).', { api: <strong>{checked.apiOrigin}</strong>, site: <strong>{checked.siteOrigin}</strong> })
+              : tRich('Found a Voxpery server at {{api}}.', { api: <strong>{checked.apiOrigin}</strong> })}
+            {' '}{t('Your account, messages, files and voice go to this server and its owner, not to voxpery.com. Only connect to servers you trust.')}
           </p>
           {checked.insecure && (
             <p className="custom-server-warning" role="alert">
-              This address is not encrypted (http). Anyone on the same network can read the traffic. Use it only
-              for a server on this computer or your own network.
+              {t('This address is not encrypted (http). Anyone on the same network can read the traffic. Use it only for a server on this computer or your own network.')}
             </p>
           )}
           <label className="custom-server-trust">
             <input type="checkbox" checked={trusted} onChange={(event) => setTrusted(event.target.checked)} />
-            I trust this server
+            {t('I trust this server')}
           </label>
           <button type="button" className={actionClass} onClick={() => void connect()} disabled={busy || !trusted}>
-            {busy ? 'Connecting...' : 'Connect and restart'}
+            {busy ? t('Connecting...') : t('Connect and restart')}
           </button>
         </div>
       )}
-      {error && <div className="auth-error" role="alert">{error}</div>}
+      {error && <div className="auth-error" role="alert">{error && t(error)}</div>}
     </div>
   )
 }

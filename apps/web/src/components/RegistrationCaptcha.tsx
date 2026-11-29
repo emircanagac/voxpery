@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState, type Ref } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile'
@@ -19,7 +20,7 @@ function CaptchaAttempt({ siteKey, widgetRef, onToken, onRetry }: Props & { onRe
     }).catch((reason: unknown) => {
       if (!cancelled) {
         onToken('')
-        setError(reason instanceof Error ? reason.message : 'CAPTCHA could not be loaded. Try again.')
+        setError(reason instanceof Error ? reason.message : t('CAPTCHA could not be loaded. Try again.'))
       }
     })
     return () => { cancelled = true }
@@ -30,20 +31,20 @@ function CaptchaAttempt({ siteKey, widgetRef, onToken, onRetry }: Props & { onRe
     <div className="form-group">
       {error ? (
         <div className="auth-integration-status is-error" role="alert">
-          <span>{error}</span>
-          <button type="button" onClick={onRetry}><RefreshCw size={13} aria-hidden />Retry CAPTCHA</button>
+          <span>{error && t(error)}</span>
+          <button type="button" onClick={onRetry}><RefreshCw size={13} aria-hidden />{t('Retry CAPTCHA')}</button>
         </div>
       ) : loaded ? (
         <div className="auth-turnstile-wrap">
           <Turnstile ref={widgetRef} siteKey={siteKey} injectScript={false}
             onSuccess={onToken}
-            onError={() => fail('CAPTCHA verification failed. Try again.')}
-            onUnsupported={() => fail('CAPTCHA is not supported in this browser.')}
-            onTimeout={() => fail('CAPTCHA timed out. Try again.')}
+            onError={() => fail(t('CAPTCHA verification failed. Try again.'))}
+            onUnsupported={() => fail(t('CAPTCHA is not supported in this browser.'))}
+            onTimeout={() => fail(t('CAPTCHA timed out. Try again.'))}
             onExpire={() => onToken('')}
             options={{ theme: 'dark', size: 'flexible' }} />
         </div>
-      ) : <div className="auth-integration-status" role="status">Loading CAPTCHA...</div>}
+      ) : <div className="auth-integration-status" role="status">{t('Loading CAPTCHA...')}</div>}
     </div>
   )
 }

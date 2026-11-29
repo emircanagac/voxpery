@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { resolveInlineMediaUrl } from '../api'
 import { trustedInlineMediaFallbackUrl } from '../inlineMediaSources'
@@ -45,7 +46,7 @@ export default function InlineMediaImage({ src, alt, className, loading = 'eager
       <span
         className={`${className ?? ''} inline-media-unavailable`.trim()}
         role="img"
-        aria-label={`${alt} unavailable`}
+        aria-label={t('{{alt}} unavailable', { alt })}
       />
     )
   }

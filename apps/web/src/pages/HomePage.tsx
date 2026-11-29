@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { SocialContextMenu } from './homeSocialModel'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -184,8 +185,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     } catch (err) {
       pushToast({
         level: 'error',
-        title: 'DM failed',
-        message: err instanceof Error ? err.message : 'Could not open direct message.',
+        title: t('DM failed'),
+        message: err instanceof Error ? err.message : t('Could not open direct message.'),
       })
       navigate(ROUTES.home, { replace: true, state: {} })
     } finally {
@@ -208,7 +209,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       pushToast({
         level: 'error',
         title,
-        message: err instanceof Error ? err.message : 'Please try again.',
+        message: err instanceof Error ? err.message : t('Please try again.'),
       })
     } finally {
       setGroupDmBusy(false)
@@ -223,7 +224,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       await openDirectMessage(selectedIds[0])
       return
     }
-    await runGroupDmAction('Group failed', async () => {
+    await runGroupDmAction(t('Group failed'), async () => {
       const channel = await groupDmApi.create(selectedIds, groupName || null, token)
       applyDmChannel(channel)
       setNewDmPickerOpen(false)
@@ -237,7 +238,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
 
   const handleLeaveGroupDm = useCallback(async (channelId: string) => {
     if (!user) return
-    await runGroupDmAction('Leave failed', async () => {
+    await runGroupDmAction(t('Leave failed'), async () => {
       await groupDmApi.removeMember(channelId, user.id, token)
       const nextChannels = useAppStore.getState().dmChannels.filter((channel) => channel.id !== channelId)
       setStoreDmChannels(nextChannels)
@@ -499,8 +500,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     } catch (err) {
       pushToast({
         level: 'error',
-        title: 'Join failed',
-        message: err instanceof Error ? err.message : 'Could not join server.',
+        title: t('Join failed'),
+        message: err instanceof Error ? err.message : t('Could not join server.'),
       })
     }
   }, [navigate, pushToast, setActiveServer, setServers, token, voxperyServer])
@@ -588,7 +589,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       setDmHasMoreOlder(rows.length === 50)
     } catch (error) {
       if (generation === dmMessagesRequestRef.current && activeDmChannelIdRef.current === channelId) {
-        pushToast({ level: 'error', title: 'History could not load', message: error instanceof Error ? error.message : 'Try loading older messages again.' })
+        pushToast({ level: 'error', title: t('History could not load'), message: error instanceof Error ? error.message : t('Try loading older messages again.') })
       }
     } finally {
       if (dmOlderRequestRef.current === request) {
@@ -725,7 +726,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       await dmApi.pinMessage(activeDmChannelId, messageId, token)
       refreshDmPins()
     } catch (e) {
-      pushToast({ level: 'error', title: 'Pin failed', message: e instanceof Error ? e.message : 'Failed to pin' })
+      pushToast({ level: 'error', title: t('Pin failed'), message: e instanceof Error ? e.message : t('Failed to pin') })
     }
   }, [activeDmChannelId, token, user, refreshDmPins, pushToast])
 
@@ -735,7 +736,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       await dmApi.unpinMessage(activeDmChannelId, messageId, token)
       refreshDmPins()
     } catch (e) {
-      pushToast({ level: 'error', title: 'Unpin failed', message: e instanceof Error ? e.message : 'Failed to unpin' })
+      pushToast({ level: 'error', title: t('Unpin failed'), message: e instanceof Error ? e.message : t('Failed to unpin') })
     }
   }, [activeDmChannelId, token, user, refreshDmPins, pushToast])
 
@@ -755,8 +756,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     } catch (e) {
       pushToast({
         level: 'error',
-        title: 'Reaction failed',
-        message: e instanceof Error ? e.message : 'Could not update reaction.',
+        title: t('Reaction failed'),
+        message: e instanceof Error ? e.message : t('Could not update reaction.'),
       })
     }
   }, [token, user, pushToast, activeDmChannelId, rememberDmMessages])
@@ -879,14 +880,14 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     setAddFriendMessage(null)
     try {
       await friendApi.sendRequest(addFriendUsername.trim(), token)
-      setAddFriendMessage({ text: 'Friend request sent.', tone: 'success' })
+      setAddFriendMessage({ text: t('Friend request sent.'), tone: 'success' })
       setAddFriendUsername('')
       const req = await friendApi.requests(token)
       setIncomingRequests(req.incoming)
       setIncomingRequestCount(req.incoming.length)
       setOutgoingRequests(req.outgoing)
     } catch (err: unknown) {
-      setAddFriendMessage({ text: (err as Error)?.message ?? 'Failed to send request', tone: 'error' })
+      setAddFriendMessage({ text: (err as Error)?.message ?? t('Failed to send request'), tone: 'error' })
     } finally {
       sendingFriendRequestRef.current = false
       setSendingFriendRequest(false)
@@ -932,8 +933,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     } catch (err) {
       pushToast({
         level: 'error',
-        title: 'Remove failed',
-        message: err instanceof Error ? err.message : 'Could not remove friend.',
+        title: t('Remove failed'),
+        message: err instanceof Error ? err.message : t('Could not remove friend.'),
       })
     } finally {
       setRemovingFriend(false)
@@ -958,8 +959,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       setStoreDmChannels(previousChannels)
       pushToast({
         level: 'error',
-        title: pinned ? 'Pin failed' : 'Unpin failed',
-        message: err instanceof Error ? err.message : 'Could not update this conversation.',
+        title: pinned ? t('Pin failed') : t('Unpin failed'),
+        message: err instanceof Error ? err.message : t('Could not update this conversation.'),
       })
     } finally {
       setUpdatingDmPreferenceId(null)
@@ -985,8 +986,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       setDmChannelIds(previousChannels.map((channel) => channel.id))
       pushToast({
         level: 'error',
-        title: 'DM hide failed',
-        message: err instanceof Error ? err.message : 'Could not hide this conversation.',
+        title: t('DM hide failed'),
+        message: err instanceof Error ? err.message : t('Could not hide this conversation.'),
       })
     }
   }, [activeDmChannelId, navigate, pushToast, setActiveDmChannelId, setDmChannelIds, setStoreDmChannels, token])
@@ -998,8 +999,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     if (remainingSlots === 0) {
       pushToast({
         level: 'error',
-        title: 'Upload blocked',
-        message: 'Maximum 4 attachments per message.',
+        title: t('Upload blocked'),
+        message: t('Maximum 4 attachments per message.'),
       })
       return
     }
@@ -1007,8 +1008,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     if (incoming.length > remainingSlots) {
       pushToast({
         level: 'error',
-        title: 'Upload blocked',
-        message: 'Maximum 4 attachments per message.',
+        title: t('Upload blocked'),
+        message: t('Maximum 4 attachments per message.'),
       })
     }
     const allowed: File[] = []
@@ -1024,8 +1025,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       const maxMb = getMaxChatAttachmentMb()
       pushToast({
         level: 'error',
-        title: 'Upload blocked',
-        message: `Maximum ${maxMb} MB per file. Too large: ${oversized.join(', ')}`,
+        title: t('Upload blocked'),
+        message: t('Maximum {{maxMb}} MB per file. Too large: {{join}}', { maxMb, join: oversized.join(', ') }),
       })
     }
     if (allowed.length === 0) return
@@ -1036,11 +1037,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       const uploaded = await attachmentApi.uploadFiles(allowed, token)
       setDmDraftAttachments((prev) => applyUploadedDraftAttachments(prev, pendingIds, uploaded))
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Could not upload attachment(s).'
-      setDmDraftAttachments((prev) => markDraftAttachmentsFailed(prev, pendingIds, 'Upload failed'))
+      const errorMessage = err instanceof Error ? err.message : t('Could not upload attachment(s).')
+      setDmDraftAttachments((prev) => markDraftAttachmentsFailed(prev, pendingIds, t('Upload failed')))
       pushToast({
         level: 'error',
-        title: 'Upload failed',
+        title: t('Upload failed'),
         message: errorMessage,
       })
     }
@@ -1055,11 +1056,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       if (!uploaded) throw new Error('Could not upload attachment.')
       setDmDraftAttachments((prev) => applyUploadedDraftAttachments(prev, [localId], [uploaded]))
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Could not upload attachment(s).'
-      setDmDraftAttachments((prev) => markDraftAttachmentsFailed(prev, [localId], 'Upload failed'))
+      const errorMessage = err instanceof Error ? err.message : t('Could not upload attachment(s).')
+      setDmDraftAttachments((prev) => markDraftAttachmentsFailed(prev, [localId], t('Upload failed')))
       pushToast({
         level: 'error',
-        title: 'Upload failed',
+        title: t('Upload failed'),
         message: errorMessage,
       })
     }
@@ -1071,8 +1072,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     if (hasPendingDraftAttachments(dmDraftAttachments)) {
       pushToast({
         level: 'error',
-        title: 'Attachment still pending',
-        message: 'Finish uploading attachments or retry failed ones before sending.',
+        title: t('Attachment still pending'),
+        message: t('Finish uploading attachments or retry failed ones before sending.'),
       })
       return
     }
@@ -1085,7 +1086,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       ? `> @${replyingToDm.username}: ${replyingToDm.contentSnippet}\n\n${bodyText}`
       : bodyText
     if (countMessageCharacters(content) > MESSAGE_MAX_CHARACTERS) {
-      pushToast({ level: 'error', title: 'Message too long', message: 'Messages can contain up to 4000 characters, including the reply quote.' })
+      pushToast({ level: 'error', title: t('Message too long'), message: t('Messages can contain up to 4000 characters, including the reply quote.') })
       return
     }
     const sendFingerprint = `${channelId}\n${content}\n${JSON.stringify(attachmentsToSend)}`
@@ -1105,7 +1106,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       edited_at: null,
       author: {
         user_id: user?.id ?? 'local',
-        username: user?.username ?? 'You',
+        username: user?.username ?? t('You'),
         avatar_url: user?.avatar_url,
       },
       clientId,
@@ -1142,7 +1143,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       const applyFailedDm = (current: UiDmMessage[]) =>
         current.map((m) =>
           m.clientId === clientId
-            ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : 'Send failed', clientDraft: isForcedContent ? undefined : inputValue }
+            ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : t('Send failed'), clientDraft: isForcedContent ? undefined : inputValue }
             : m
         )
       if (activeDmChannelIdRef.current === channelId) {
@@ -1202,7 +1203,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         const applyFailedRetry = (current: UiDmMessage[]) =>
           current.map((m) =>
             m.clientId === clientId
-              ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : 'Retry failed' }
+              ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : t('Retry failed') }
               : m
           )
         if (activeDmChannelIdRef.current === channelId) {
@@ -1259,11 +1260,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       if (loaded.some((message) => message.id === messageId)) {
         setDmSearchJump({ channelId, messageId })
       } else {
-        pushToast({ level: 'error', title: 'Message is further back', message: 'Scroll up to load older messages and find it.' })
+        pushToast({ level: 'error', title: t('Message is further back'), message: t('Scroll up to load older messages and find it.') })
       }
     } catch {
       if (generation === dmMessagesRequestRef.current && activeDmChannelIdRef.current === channelId) {
-        pushToast({ level: 'error', title: 'Message unavailable', message: 'Could not load this message. Try again.' })
+        pushToast({ level: 'error', title: t('Message unavailable'), message: t('Could not load this message. Try again.') })
       }
     } finally {
       setDmSearchJumpLoadingId(null)
@@ -1298,7 +1299,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const saveDmEdit = useCallback(async () => {
     if (!user || !editingDmMessageId || !editingDmContent.trim()) return
     if (countMessageCharacters(editingDmContent.trim()) > MESSAGE_MAX_CHARACTERS) {
-      pushToast({ level: 'error', title: 'Edit too long', message: 'Messages can contain up to 4000 characters.' })
+      pushToast({ level: 'error', title: t('Edit too long'), message: t('Messages can contain up to 4000 characters.') })
       return
     }
     try {
@@ -1314,7 +1315,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       setEditingDmMessageId(null)
       setEditingDmContent('')
     } catch (err) {
-      pushToast({ level: 'error', title: 'Edit failed', message: err instanceof Error ? err.message : 'Could not edit message.' })
+      pushToast({ level: 'error', title: t('Edit failed'), message: err instanceof Error ? err.message : t('Could not edit message.') })
     }
   }, [user, token, editingDmMessageId, editingDmContent, activeDmChannelId, dmSearch, rememberDmMessages, pushToast])
 
@@ -1354,7 +1355,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   return (
     <div className={`home-page ${isMobileSocialSidebarOpen ? 'home-page--mobile-sidebar-open' : ''}`}>
       <aside ref={socialSidebarRef} className={`social-sidebar ${isMobileSocialSidebarOpen ? 'social-sidebar--mobile-open' : ''}`}>
-        <div className="social-sidebar-header"><MessageCircle size={17} aria-hidden="true" /><span>Social</span></div>
+        <div className="social-sidebar-header"><MessageCircle size={17} aria-hidden="true" /><span>{t('Social')}</span></div>
         <button
           type="button"
           className={`social-nav-item ${view === 'friends' ? 'active' : ''}`}
@@ -1367,18 +1368,18 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           }}
         >
           <span className="social-nav-icon"><Users size={16} aria-hidden="true" /></span>
-          <span className="social-nav-item-label">Friends</span>
+          <span className="social-nav-item-label">{t('Friends')}</span>
           {incomingRequests.length > 0 && <span className="notif-dot" />}
         </button>
         <div className="social-sidebar-divider" />
         <div className="social-sidebar-title">
-          <h2>Direct Messages</h2>
+          <h2>{t('Direct Messages')}</h2>
           <button
             ref={newDmButtonRef}
             type="button"
             className="social-new-dm-btn"
-            title="New direct message"
-            aria-label="New direct message"
+            title={t('New direct message')}
+            aria-label={t('New direct message')}
             onClick={() => setNewDmPickerOpen(true)}
           >
             <Plus size={16} aria-hidden="true" />
@@ -1392,21 +1393,21 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           </div>
         ) : dmChannels.length === 0 ? (
           <div className="home-empty-row home-empty-row--sidebar">
-            No DMs yet
+            {t('No DMs yet')}
             <span>
               {friends.length > 0
-                ? 'Pick a friend to start your first conversation.'
-                : 'Add a friend to start your first conversation.'}
+                ? t('Pick a friend to start your first conversation.')
+                : t('Add a friend to start your first conversation.')}
             </span>
           </div>
         ) : (
           dmChannels.map((channel, index) => (
             <Fragment key={channel.id}>
               {channel.is_pinned && (index === 0 || !dmChannels[index - 1]?.is_pinned) && (
-                <h3 className="social-dm-group-label"><Pin size={12} aria-hidden="true" />Pinned</h3>
+                <h3 className="social-dm-group-label"><Pin size={12} aria-hidden="true" />{t('Pinned')}</h3>
               )}
               {!channel.is_pinned && (index === 0 || dmChannels[index - 1]?.is_pinned) && (
-                <h3 className="social-dm-group-label"><Clock3 size={12} aria-hidden="true" />Recent</h3>
+                <h3 className="social-dm-group-label"><Clock3 size={12} aria-hidden="true" />{t('Recent')}</h3>
               )}
             <div
               className={`social-dm-item ${view === 'dm' && activeDmChannelId === channel.id ? 'active' : ''}`}
@@ -1438,7 +1439,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                   if (location.pathname !== ROUTES.dm) navigate(ROUTES.dm)
                   setMobileSidebarPanel('none')
                 }}
-                aria-label={channel.is_group ? `Open group ${channel.peer_username}` : `Open DM with ${channel.peer_username}`}
+                aria-label={channel.is_group ? t('Open group {{peer_username}}', { peer_username: channel.peer_username }) : t('Open DM with {{peer_username}}', { peer_username: channel.peer_username })}
                 aria-current={view === 'dm' && activeDmChannelId === channel.id ? 'page' : undefined}
               >
                 <div className={channel.is_group ? 'home-member-avatar social-dm-group-avatar' : `home-member-avatar avatar-status-${(channel.peer_status ?? 'offline') as StatusValue}`}>
@@ -1453,8 +1454,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                 <div className="home-member-meta">
                   <div title={channel.peer_username}>{channel.peer_username}</div>
                   <span className="social-dm-status">{channel.is_group
-                    ? `${channel.members?.length ?? 0} members`
-                    : channel.peer_status === 'online' ? 'Online' : channel.peer_status === 'dnd' ? 'Do Not Disturb' : 'Offline'}</span>
+                    ? t('{{count}} members', { count: channel.members?.length ?? 0 })
+                    : channel.peer_status === 'online' ? t('Online') : channel.peer_status === 'dnd' ? t('Do Not Disturb') : t('Offline')}</span>
                 </div>
               </button>
               <div className="social-dm-actions">
@@ -1462,8 +1463,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                 <button
                   type="button"
                   className="home-member-action social-dm-close"
-                  title="Hide conversation"
-                  aria-label={channel.is_group ? `Hide group ${channel.peer_username}` : `Hide DM with ${channel.peer_username}`}
+                  title={t('Hide conversation')}
+                  aria-label={channel.is_group ? t('Hide group {{peer_username}}', { peer_username: channel.peer_username }) : t('Hide DM with {{peer_username}}', { peer_username: channel.peer_username })}
                   onClick={() => void handleHideDmChannel(channel.id)}
                 >
                   <X size={14} />
@@ -1479,7 +1480,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         <button
           type="button"
           className="mobile-sidebar-backdrop"
-          aria-label="Close social sidebar"
+          aria-label={t('Close social sidebar')}
           onClick={() => setMobileSidebarPanel('none')}
         />
       )}
@@ -1600,8 +1601,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                 .catch((error: unknown) => {
                   pushToast({
                     level: 'error',
-                    title: 'Add friend failed',
-                    message: error instanceof Error ? error.message : 'Could not send friend request.',
+                    title: t('Add friend failed'),
+                    message: error instanceof Error ? error.message : t('Could not send friend request.'),
                   })
                 })
             },
@@ -1633,7 +1634,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
               excludeIds={members.map((member) => member.id)}
               capacity={Math.max(0, MAX_GROUP_DM_MEMBERS - members.length)}
               busy={groupDmBusy}
-              onSubmit={(selectedIds) => void runGroupDmAction('Add members failed', async () => {
+              onSubmit={(selectedIds) => void runGroupDmAction(t('Add members failed'), async () => {
                 applyDmChannel(await groupDmApi.addMembers(channel.id, selectedIds, token))
                 setGroupDmDialog({ kind: 'settings', channelId: channel.id })
               })}
@@ -1647,10 +1648,10 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
             channel={channel}
             currentUserId={user.id}
             busy={groupDmBusy}
-            onRename={(name) => void runGroupDmAction('Rename failed', async () => {
+            onRename={(name) => void runGroupDmAction(t('Rename failed'), async () => {
               applyDmChannel(await groupDmApi.rename(channel.id, name, token))
             })}
-            onRemoveMember={(memberId) => void runGroupDmAction('Remove failed', async () => {
+            onRemoveMember={(memberId) => void runGroupDmAction(t('Remove failed'), async () => {
               await groupDmApi.removeMember(channel.id, memberId, token)
               applyDmChannel({ ...channel, members: members.filter((member) => member.id !== memberId) })
             })}
@@ -1664,9 +1665,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       {removeFriendTarget && createPortal(
         <div className="modal-overlay" onClick={() => !removingFriend && setRemoveFriendTarget(null)}>
           <ModalSurface name="Remove friend" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => { if (!removingFriend) setRemoveFriendTarget(null) }}>
-            <h2>Remove friend?</h2>
+            <h2>{t('Remove friend?')}</h2>
             <p>
-              {`This will remove ${removeFriendTarget.username} from your friends list.`}
+              {t('This will remove {{username}} from your friends list.', { username: removeFriendTarget.username })}
             </p>
             <div className="modal-actions">
               <button
@@ -1675,7 +1676,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                 onClick={() => setRemoveFriendTarget(null)}
                 disabled={removingFriend}
               >
-                Cancel
+                {t('Cancel')}
               </button>
               <button
                 type="button"
@@ -1683,7 +1684,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                 onClick={confirmRemoveFriend}
                 disabled={removingFriend}
               >
-                {removingFriend ? 'Removing…' : 'Remove'}
+                {removingFriend ? t('Removing…') : t('Remove')}
               </button>
             </div>
           </ModalSurface>
@@ -1697,16 +1698,16 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         createPortal(
           <div className="modal-overlay" onClick={() => setDeleteDmConfirmMessageId(null)}>
             <div className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
-              <h2>Delete message</h2>
+              <h2>{t('Delete message')}</h2>
               <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                Are you sure you want to delete this message?
+                {t('Are you sure you want to delete this message?')}
               </p>
               <div className="modal-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setDeleteDmConfirmMessageId(null)}>
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button type="button" className="btn btn-danger" onClick={() => void removeDmMessage(deleteDmConfirmMessageId)}>
-                  Delete
+                  {t('Delete')}
                 </button>
               </div>
             </div>

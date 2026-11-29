@@ -92,6 +92,28 @@ If your PR changes auth/permissions/channels/database/ws behavior, update docs i
 - `docs/WEBSOCKET_EVENTS.md`
 - `docs/SECURITY.md`
 
+## Translations
+
+The interface is written in English; every text a user can see goes through `t()` from
+`apps/web/src/i18n.ts`, with the English text itself as the key (`t('Send DM')`,
+`t('Changes to {{name}} are saved.', { name })`). Write whole sentences with placeholders instead of
+joining pieces, because word order differs between languages; for a sentence with a bold name or a
+link use `tRich()` from `apps/web/src/i18nRich.ts`. Plurals are two texts
+(`count === 1 ? t('{{count}} member', { count }) : t('{{count}} members', { count })`).
+Error messages the server sends are English sentences too and are translated where they are shown.
+
+- `apps/web/src/locales/en.json` lists every text, including the server's error messages;
+  `node scripts/i18n-extract.mjs` (in `apps/web`) rebuilds it and, with `--list`, names the texts a
+  translation still lacks.
+- A translation is a JSON file from that English text to the translated one, for example
+  `apps/web/src/locales/tr.json`. Keep `{{placeholders}}` unchanged. It is downloaded only by people
+  who choose that language.
+- To add a language: add its file, its loader in `apps/web/src/i18n.ts` and its entry in
+  `apps/web/src/components/LanguageSetting.tsx`, then run the extract script. The unit test
+  `src/i18n.test.ts` fails while a text has no translation or a translation is left over.
+- Emails, the legal pages and the public pages (home, About, Compare) are not part of the interface
+  translation.
+
 ## Git Workflow
 
 1. Create a branch

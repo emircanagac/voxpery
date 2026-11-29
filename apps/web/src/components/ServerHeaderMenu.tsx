@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { ChevronDown, Copy, Settings2, UserPlus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
@@ -75,7 +76,7 @@ export default function ServerHeaderMenu({
                 type="button"
                 className="channel-header-server"
                 onClick={() => setView((current) => (current === 'closed' ? 'menu' : 'closed'))}
-                title={hasActions ? 'Server menu' : undefined}
+                title={hasActions ? t('Server menu') : undefined}
                 aria-haspopup="menu"
                 aria-expanded={view !== 'closed'}
                 disabled={!hasActions}
@@ -93,7 +94,7 @@ export default function ServerHeaderMenu({
                     ref={menuRef}
                     className="server-context-menu server-header-menu"
                     role="menu"
-                    aria-label={`${serverName} menu`}
+                    aria-label={t('{{serverName}} menu', { serverName })}
                     onKeyDown={handleMenuKeyboardNavigation}
                 >
                     {inviteLink && (
@@ -104,7 +105,7 @@ export default function ServerHeaderMenu({
                             onClick={() => setView('invite')}
                         >
                             <UserPlus size={15} aria-hidden="true" />
-                            Invite People
+                            {t('Invite People')}
                         </button>
                     )}
                     {onOpenServerSettings && (
@@ -118,17 +119,17 @@ export default function ServerHeaderMenu({
                             }}
                         >
                             <Settings2 size={15} aria-hidden="true" />
-                            Server Settings
+                            {t('Server Settings')}
                         </button>
                     )}
                 </div>
             )}
 
             {view === 'invite' && inviteLink && (
-                <div className="server-header-menu server-invite-panel" role="dialog" aria-label="Invite people">
+                <div className="server-header-menu server-invite-panel" role="dialog" aria-label={t('Invite people')}>
                     <div className="server-invite-panel-head">
-                        <span>Invite people to {serverName}</span>
-                        <button type="button" className="server-invite-panel-close" onClick={close} aria-label="Close invite panel">
+                        <span>{t('Invite people to {{name}}', { name: serverName })}</span>
+                        <button type="button" className="server-invite-panel-close" onClick={close} aria-label={t('Close invite panel')}>
                             <X size={14} />
                         </button>
                     </div>
@@ -137,17 +138,17 @@ export default function ServerHeaderMenu({
                             className="server-invite-panel-link"
                             value={inviteLink}
                             readOnly
-                            aria-label="Invite link"
+                            aria-label={t('Invite link')}
                             onFocus={(event) => event.currentTarget.select()}
                         />
                         <button ref={copyButtonRef} type="button" className="btn btn-primary server-invite-panel-copy" onClick={copyInvite}>
                             <Copy size={14} aria-hidden="true" />
-                            {copyState === 'copied' ? 'Copied' : 'Copy'}
+                            {copyState === 'copied' ? t('Copied') : t('Copy')}
                         </button>
                     </div>
                     <p className="server-invite-panel-status" role="status">
-                        {copyState === 'copied' && 'Invite link copied to your clipboard.'}
-                        {copyState === 'failed' && 'Could not copy automatically. Select the link and copy it.'}
+                        {copyState === 'copied' && t('Invite link copied to your clipboard.')}
+                        {copyState === 'failed' && t('Could not copy automatically. Select the link and copy it.')}
                     </p>
                 </div>
             )}

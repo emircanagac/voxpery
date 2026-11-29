@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { userNoteApi } from '../api/userNotes'
 import { useAuthStore } from '../stores/auth'
@@ -54,14 +55,14 @@ export default function MemberNoteField({ userId, username, autoFocus }: MemberN
 
   return (
     <div className="member-profile-section">
-      <label className="member-profile-section-title" htmlFor="member-profile-note">Note</label>
+      <label className="member-profile-section-title" htmlFor="member-profile-note">{t('Note')}</label>
       <textarea
         id="member-profile-note"
         ref={inputRef}
         className="member-profile-note-input"
         rows={2}
         maxLength={MAX_NOTE_LENGTH}
-        placeholder={`Add a note about ${username}`}
+        placeholder={t('Add a note about {{username}}', { username })}
         value={note}
         disabled={status === 'loading' || status === 'unavailable'}
         onChange={(event) => {
@@ -76,7 +77,7 @@ export default function MemberNoteField({ userId, username, autoFocus }: MemberN
         }}
       />
       <div className="member-profile-note-hint" role="status">
-        {status === 'unavailable' ? 'Could not load this note. Try again later.' : status === 'failed' ? 'Could not save this note. Try again.' : status === 'saved' ? 'Saved. Only you can see this note.' : 'Only you can see this note.'}
+        {status === 'unavailable' ? t('Could not load this note. Try again later.') : status === 'failed' ? t('Could not save this note. Try again.') : status === 'saved' ? t('Saved. Only you can see this note.') : t('Only you can see this note.')}
       </div>
     </div>
   )

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 export interface VoiceMemberMoveRequest {
   requestId: string
   sourceChannelId: string
@@ -39,14 +40,14 @@ export async function handleVoiceMemberMoveRequested(
   }
 
   if (currentChannelId !== request.sourceChannelId) {
-    const message = 'Your active voice channel changed before the move could complete.'
+    const message = t('Your active voice channel changed before the move could complete.')
     acknowledge(dependencies.send, request.requestId, false, message)
     dependencies.onError?.(message)
     return
   }
 
   if (!dependencies.joinVoice) {
-    const message = 'The voice client is not ready to change channels.'
+    const message = t('The voice client is not ready to change channels.')
     acknowledge(dependencies.send, request.requestId, false, message)
     dependencies.onError?.(message)
     return
@@ -65,7 +66,7 @@ export async function handleVoiceMemberMoveRequested(
   } catch (error) {
     const message = error instanceof Error && error.message
       ? error.message
-      : 'The voice channel move failed.'
+      : t('The voice channel move failed.')
     acknowledge(dependencies.send, request.requestId, false, message)
     dependencies.onError?.(message)
   }

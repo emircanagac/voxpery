@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { isValidEmailAddress } from './accountValidation'
 import type { User } from '../types'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
@@ -86,19 +87,19 @@ export default function AccountDataDialogs({
           <div ref={exportModalRef} className="modal pw-modal data-export-modal" role="dialog" aria-modal="true" aria-labelledby="data-export-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
             <header className="pw-modal-header">
               <Download size={20} className="pw-modal-icon" />
-              <h2 id="data-export-title">Create data export</h2>
+              <h2 id="data-export-title">{t('Create data export')}</h2>
               <p className="pw-modal-subtitle">
-                This ZIP can contain private messages and files. It is not encrypted; store it securely and delete it when no longer needed.
+                {t('This ZIP can contain private messages and files. It is not encrypted; store it securely and delete it when no longer needed.')}
               </p>
             </header>
             <div className="pw-change-form">
               {isGoogleOnlyAccount ? (
                 <p className="user-setting-desc">
-                  A Google sign-in from the last 10 minutes is required. If this request is rejected, re-authenticate and try once more.
+                  {t('A Google sign-in from the last 10 minutes is required. If this request is rejected, re-authenticate and try once more.')}
                 </p>
               ) : (
                 <div className="pw-field-wrap">
-                  <label className="user-setting-title" htmlFor="export-password">Current password</label>
+                  <label className="user-setting-title" htmlFor="export-password">{t('Current password')}</label>
                   <div className="pw-input-wrap">
                     <Lock size={14} className="pw-input-icon" />
                     <input
@@ -113,17 +114,17 @@ export default function AccountDataDialogs({
                 </div>
               )}
               <p className="user-setting-desc">
-                For a complete KVKK/GDPR access request, follow the formal request process in the Privacy Notice.
+                {t('For a complete KVKK/GDPR access request, follow the formal request process in the Privacy Notice.')}
               </p>
-              {exportError && <div className="pw-error" role="alert">{exportError}</div>}
+              {exportError && <div className="pw-error" role="alert">{exportError && t(exportError)}</div>}
             </div>
             <footer className="pw-modal-footer">
               <button type="button" className="btn btn-secondary" onClick={closeExportModal}>
-                Cancel
+                {t('Cancel')}
               </button>
               {isGoogleOnlyAccount && exportError && (
                 <button type="button" className="btn btn-secondary" onClick={() => void reauthenticateGoogleForExport()}>
-                  Sign in with Google
+                  {t('Sign in with Google')}
                 </button>
               )}
               <button
@@ -132,7 +133,7 @@ export default function AccountDataDialogs({
                 disabled={exportingData || (!isGoogleOnlyAccount && !exportPassword.trim())}
                 onClick={() => void exportMyData()}
               >
-                {exportingData ? 'Creating…' : 'Download ZIP'}
+                {exportingData ? t('Creating…') : t('Download ZIP')}
               </button>
             </footer>
           </div>
@@ -143,15 +144,15 @@ export default function AccountDataDialogs({
           <div ref={deleteModalRef} className="modal pw-modal delete-account-modal" role="dialog" aria-modal="true" aria-labelledby="delete-account-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <header className="pw-modal-header">
               <Trash2 size={20} className="pw-modal-icon" />
-              <h2 id="delete-account-title">Delete account</h2>
+              <h2 id="delete-account-title">{t('Delete account')}</h2>
               <p className="pw-modal-subtitle delete-account-danger-note">
-                This action permanently deletes your account. This cannot be undone.
+                {t('This action permanently deletes your account. This cannot be undone.')}
               </p>
             </header>
             <AccountDeletionServers />
             <div className="pw-change-form">
               <div className="pw-field-wrap">
-                <label className="user-setting-title" htmlFor="delete-password">Current password</label>
+                <label className="user-setting-title" htmlFor="delete-password">{t('Current password')}</label>
                 <div className="pw-input-wrap delete-account-input-wrap">
                   <Lock size={14} className="pw-input-icon" />
                   <input
@@ -160,13 +161,13 @@ export default function AccountDataDialogs({
                     className="pw-input"
                     value={deletePassword}
                     onChange={(e) => setDeletePassword(e.target.value)}
-                    placeholder="Required for password-based accounts"
+                    placeholder={t('Required for password-based accounts')}
                     autoComplete="current-password"
                   />
                 </div>
               </div>
               <div className="pw-field-wrap">
-                <label className="user-setting-title" htmlFor="delete-confirm">Type DELETE to confirm</label>
+                <label className="user-setting-title" htmlFor="delete-confirm">{t('Type DELETE to confirm')}</label>
                 <div className="pw-input-wrap delete-account-input-wrap">
                   <Trash2 size={14} className="pw-input-icon" />
                   <input
@@ -180,13 +181,13 @@ export default function AccountDataDialogs({
                   />
                 </div>
                 <div className={`delete-account-confirm-hint ${deleteConfirm.trim() === 'DELETE' ? 'is-valid' : ''}`}>
-                  {deleteConfirm.trim() === 'DELETE' ? 'Confirmation text is valid.' : 'Type DELETE exactly to enable the action.'}
+                  {deleteConfirm.trim() === 'DELETE' ? t('Confirmation text is valid.') : t('Type DELETE exactly to enable the action.')}
                 </div>
               </div>
-              {deleteError && <div className="pw-error" role="alert">{deleteError}</div>}
+              {deleteError && <div className="pw-error" role="alert">{deleteError && t(deleteError)}</div>}
               {deleteNeedsGoogleSignIn && (
                 <button type="button" className="btn btn-secondary" onClick={() => void reauthenticateGoogleForExport()}>
-                  Sign in with Google again
+                  {t('Sign in with Google again')}
                 </button>
               )}
             </div>
@@ -196,7 +197,7 @@ export default function AccountDataDialogs({
                 className="btn btn-secondary"
                 onClick={closeDeleteModal}
               >
-                Cancel
+                {t('Cancel')}
               </button>
               <button
                 type="button"
@@ -204,7 +205,7 @@ export default function AccountDataDialogs({
                 disabled={deleteSubmitting || deleteConfirm.trim() !== 'DELETE'}
                 onClick={() => void submitDeleteAccount()}
               >
-                {deleteSubmitting ? 'Processing…' : 'Delete account'}
+                {deleteSubmitting ? t('Processing…') : t('Delete account')}
               </button>
             </footer>
           </div>
@@ -214,18 +215,18 @@ export default function AccountDataDialogs({
         <div className="modal-overlay" onClick={() => closeEmailModal()}>
           <div ref={emailModalRef} className="modal pw-modal" role="dialog" aria-modal="true" aria-labelledby="change-email-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <header className="pw-modal-header">
-              <h2 id="change-email-title">Change email</h2>
-              <p className="pw-modal-subtitle">Update your sign-in email address and verify the new address.</p>
+              <h2 id="change-email-title">{t('Change email')}</h2>
+              <p className="pw-modal-subtitle">{t('Update your sign-in email address and verify the new address.')}</p>
             </header>
             <div className="pw-change-form">
               <div className="pw-field-wrap">
-                <label className="user-setting-title" htmlFor="email-new">Email address</label>
+                <label className="user-setting-title" htmlFor="email-new">{t('Email address')}</label>
                 <div className="pw-input-wrap">
                   <input
                     id="email-new"
                     type="email"
                     className="pw-input"
-                    placeholder="name@example.com"
+                    placeholder={t('name@example.com')}
                     value={emailEdit}
                     onChange={(e) => {
                       setEmailEdit(e.target.value)
@@ -235,12 +236,12 @@ export default function AccountDataDialogs({
                   />
                 </div>
                 {!isValidEmailAddress(emailEdit) && emailEdit.trim().length > 0 && (
-                  <div className="pw-hint pw-hint-warn">Enter a valid email address</div>
+                  <div className="pw-hint pw-hint-warn">{t('Enter a valid email address')}</div>
                 )}
               </div>
               {!isGoogleOnlyAccount && emailEdit.trim().toLowerCase() !== (user?.email ?? '').toLowerCase() && (
                 <div className="pw-field-wrap">
-                  <label className="user-setting-title" htmlFor="email-current-password">Current password</label>
+                  <label className="user-setting-title" htmlFor="email-current-password">{t('Current password')}</label>
                   <div className="pw-input-wrap">
                     <input
                       id="email-current-password"
@@ -256,10 +257,10 @@ export default function AccountDataDialogs({
                   </div>
                 </div>
               )}
-              {emailError && <div className="pw-error" role="alert">{emailError}</div>}
+              {emailError && <div className="pw-error" role="alert">{emailError && t(emailError)}</div>}
               {emailNeedsGoogleSignIn && (
                 <button type="button" className="btn btn-secondary" onClick={() => void reauthenticateGoogleForExport()}>
-                  Sign in with Google again
+                  {t('Sign in with Google again')}
                 </button>
               )}
             </div>
@@ -269,7 +270,7 @@ export default function AccountDataDialogs({
                 className="btn btn-secondary"
                 onClick={() => closeEmailModal()}
               >
-                Cancel
+                {t('Cancel')}
               </button>
               <button
                 type="button"
@@ -277,7 +278,7 @@ export default function AccountDataDialogs({
                 disabled={emailSaving || !isValidEmailAddress(emailEdit)}
                 onClick={() => void submitEmailChange()}
               >
-                {emailSaving ? 'Saving…' : 'Save'}
+                {emailSaving ? t('Saving…') : t('Save')}
               </button>
             </footer>
           </div>

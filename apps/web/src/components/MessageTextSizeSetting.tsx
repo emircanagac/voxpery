@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useState } from 'react'
 import { getMessageTextSize, MESSAGE_TEXT_SIZE_OPTIONS, setMessageTextSize, type MessageTextSize } from '../messageTextSize'
 
@@ -11,8 +12,8 @@ export default function MessageTextSizeSetting() {
   return (
     <div className="message-text-size-setting">
       <div className="theme-settings-copy">
-        <strong id="message-text-size-title">Message text size</strong>
-        <span>Changes messages only; channel and member lists keep their size. Saved on this device.</span>
+        <strong id="message-text-size-title">{t('Message text size')}</strong>
+        <span>{t('Changes messages only; channel and member lists keep their size. Saved on this device.')}</span>
       </div>
       <div className="theme-mode-control message-text-size-options" role="radiogroup" aria-labelledby="message-text-size-title">
         {MESSAGE_TEXT_SIZE_OPTIONS.map((option) => (
@@ -28,12 +29,12 @@ export default function MessageTextSizeSetting() {
           </button>
         ))}
       </div>
-      <div className="message-text-size-preview" aria-label="Message text preview">
+      <div className="message-text-size-preview" aria-label={t('Message text preview')}>
         <div className="message-header">
-          <span className="message-author">Kai</span>
-          <span className="message-timestamp">Today at 21:04</span>
+          <span className="message-author">{t('Kai')}</span>
+          <span className="message-timestamp">{t('Today at 21:04')}</span>
         </div>
-        <div className="message-text">Is everyone in for the match tonight? I&apos;ll open the voice channel at nine.</div>
+        <div className="message-text">{t("Is everyone in for the match tonight? I'll open the voice channel at nine.")}</div>
       </div>
     </div>
   )

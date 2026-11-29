@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Hash, Mic } from 'lucide-react'
 import type { Channel, ServerOnboardingGuide, UpdateServerOnboardingGuideRequest } from '../api'
@@ -64,15 +65,15 @@ export default function ServerSettingsOnboarding({
 
     return (
         <section className="server-settings-card server-settings-card--stack">
-            <h3 className="server-settings-card__title">Welcome guide</h3>
+            <h3 className="server-settings-card__title">{t('Welcome guide')}</h3>
             <div className="server-settings-panel-copy">
                 <p className="server-settings-note">
-                    Show new members a short guide with starter tasks and useful channels when they enter this server.
+                    {t('Show new members a short guide with starter tasks and useful channels when they enter this server.')}
                 </p>
             </div>
 
-            {error && <div className="auth-error" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
-            {loading && <div className="server-settings-empty-state">Loading welcome guide...</div>}
+            {error && <div className="auth-error" role="alert" style={{ marginBottom: 12 }}>{error && t(error)}</div>}
+            {loading && <div className="server-settings-empty-state">{t('Loading welcome guide...')}</div>}
 
             {!loading && (
                 <div className="onboarding-settings-layout">
@@ -83,40 +84,40 @@ export default function ServerSettingsOnboarding({
                             onChange={(event) => setEnabled(event.target.checked)}
                         />
                         <span>
-                            <strong>Enable welcome guide</strong>
-                            <small>Members can dismiss it after reading.</small>
+                            <strong>{t('Enable welcome guide')}</strong>
+                            <small>{t('Members can dismiss it after reading.')}</small>
                         </span>
                     </label>
 
                     <div className="form-group">
-                        <label htmlFor="server-settings-onboarding-welcome-title">Welcome title</label>
+                        <label htmlFor="server-settings-onboarding-welcome-title">{t('Welcome title')}</label>
                         <input id="server-settings-onboarding-welcome-title"
                             value={title}
                             onChange={(event) => setTitle(event.target.value)}
                             maxLength={80}
-                            placeholder="Welcome to the community"
+                            placeholder={t('Welcome to the community')}
                         />
                     </div>
 
                     <div className="form-group">
-                        <label htmlFor="server-settings-onboarding-intro-text">Intro text</label>
+                        <label htmlFor="server-settings-onboarding-intro-text">{t('Intro text')}</label>
                         <textarea id="server-settings-onboarding-intro-text"
                             value={body}
                             onChange={(event) => setBody(event.target.value)}
                             maxLength={1000}
                             rows={4}
-                            placeholder="Tell new members where to start and what this server is for."
+                            placeholder={t('Tell new members where to start and what this server is for.')}
                         />
                     </div>
 
                     <div className="onboarding-settings-section">
                         <div className="onboarding-settings-section__head">
-                            <strong>Recommended channels</strong>
+                            <strong>{t('Recommended channels')}</strong>
                             <span>{selectedChannelIds.length}/{MAX_RECOMMENDED_CHANNELS}</span>
                         </div>
                         <div className="onboarding-channel-picker">
                             {selectableChannels.length === 0 && (
-                                <div className="server-settings-empty-state">Create a text or voice channel before recommending one.</div>
+                                <div className="server-settings-empty-state">{t('Create a text or voice channel before recommending one.')}</div>
                             )}
                             {selectableChannels.map((channel) => {
                                 const selected = selectedChannelIds.includes(channel.id)
@@ -124,7 +125,7 @@ export default function ServerSettingsOnboarding({
                                     <button
                                         key={channel.id}
                                         type="button"
-                                        aria-label={`${channel.channel_type === 'voice' ? 'Voice' : 'Text'} channel ${channel.name}`}
+                                        aria-label={channel.channel_type === 'voice' ? t('Voice channel {{name}}', { name: channel.name }) : t('Text channel {{name}}', { name: channel.name })}
                                         aria-pressed={selected}
                                         className={`onboarding-channel-option ${selected ? 'onboarding-channel-option--selected' : ''}`}
                                         onClick={() => toggleChannel(channel.id)}
@@ -140,7 +141,7 @@ export default function ServerSettingsOnboarding({
 
                     <div className="onboarding-settings-section">
                         <div className="onboarding-settings-section__head">
-                            <strong>Starter tasks</strong>
+                            <strong>{t('Starter tasks')}</strong>
                             <span>{trimmedTasks.length}/{MAX_STARTER_TASKS}</span>
                         </div>
                         <div className="onboarding-task-editor">
@@ -150,15 +151,15 @@ export default function ServerSettingsOnboarding({
                                         value={task}
                                         onChange={(event) => updateTask(index, event.target.value)}
                                         maxLength={120}
-                                        placeholder="Introduce yourself"
-                                        aria-label={`Starter task ${index + 1}`}
+                                        placeholder={t('Introduce yourself')}
+                                        aria-label={t('Starter task {{value}}', { value: index + 1 })}
                                     />
                                     <button
                                         type="button"
                                         className="btn btn-secondary btn-sm"
                                         onClick={() => removeTask(index)}
                                     >
-                                        Remove
+                                        {t('Remove')}
                                     </button>
                                 </div>
                             ))}
@@ -168,7 +169,7 @@ export default function ServerSettingsOnboarding({
                                 disabled={starterTasks.length >= MAX_STARTER_TASKS}
                                 onClick={() => setStarterTasks((current) => [...current, ''])}
                             >
-                                Add task
+                                {t('Add task')}
                             </button>
                         </div>
                     </div>
@@ -186,7 +187,7 @@ export default function ServerSettingsOnboarding({
                                 starter_tasks: trimmedTasks,
                             })}
                         >
-                            {saving ? 'Saving...' : 'Save guide'}
+                            {saving ? t('Saving...') : t('Save guide')}
                         </button>
                     </div>
                 </div>

@@ -1,7 +1,8 @@
-// The interface is English, so dates and times use one English format everywhere instead of the
-// browser's locale ("Aug 8, 2026 06:09 PM", like message timestamps in chat).
-const DATE_FORMAT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-const TIME_FORMAT = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit' })
+import { getLocaleTag } from './i18n'
+// Dates and times follow the interface language, not the browser's locale, so they read the same
+// everywhere ("Aug 8, 2026 06:09 PM" in English, like message timestamps in chat).
+const DATE_FORMAT = new Intl.DateTimeFormat(getLocaleTag(), { month: 'short', day: 'numeric', year: 'numeric' })
+const TIME_FORMAT = new Intl.DateTimeFormat(getLocaleTag(), { hour: '2-digit', minute: '2-digit' })
 
 function toValidDate(value: Date | string | number): Date | null {
   const date = value instanceof Date ? value : new Date(value)

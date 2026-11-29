@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { Circle, Hash, Mic, X } from 'lucide-react'
 import type { Channel, ServerOnboardingGuide } from '../api'
 
@@ -31,7 +32,7 @@ export default function ServerWelcomeGuide({
     const recommendedChannels = guide.recommended_channel_ids
         .map((channelId) => channels.find((channel) => channel.id === channelId))
         .filter((channel): channel is Channel => !!channel)
-    const title = guide.title.trim() || `Welcome to ${serverName}`
+    const title = guide.title.trim() || t('Welcome to {{name}}', { name: serverName })
     const body = guide.body.trim()
     const channelTasks = new Map(recommendedChannels.map((channel) => [channel.id, channelTask(channel, guide.starter_tasks)]))
     const actionTasks = new Set([...channelTasks.values()].filter((task): task is string => !!task))
@@ -42,7 +43,7 @@ export default function ServerWelcomeGuide({
             <button
                 type="button"
                 className="server-welcome-guide__dismiss"
-                aria-label="Dismiss welcome guide"
+                aria-label={t('Dismiss welcome guide')}
                 onClick={onDismiss}
             >
                 <X size={16} />
@@ -62,17 +63,17 @@ export default function ServerWelcomeGuide({
                             key={channel.id}
                             type="button"
                             className="server-welcome-guide__channel"
-                            aria-label={`${channel.channel_type === 'voice' ? 'Join voice channel' : 'Open channel'} ${channel.name}`}
+                            aria-label={channel.channel_type === 'voice' ? t('Join voice channel {{name}}', { name: channel.name }) : t('Open channel {{name}}', { name: channel.name })}
                             disabled={!canJoinVoice}
-                            title={!canJoinVoice ? "You don't have permission to connect to this voice channel." : undefined}
+                            title={!canJoinVoice ? t('You don\'t have permission to connect to this voice channel.') : undefined}
                             onClick={() => channel.channel_type === 'voice' ? onJoinVoice(channel.id) : onSelectChannel(channel.id)}
                         >
                             {channel.channel_type === 'voice' ? <Mic size={14} /> : <Hash size={14} />}
                             <span>{channelTasks.get(channel.id)?.trim().toLowerCase() === 'introduce yourself'
-                                ? `Introduce yourself in ${channel.name}`
+                                ? t('Introduce yourself in {{name}}', { name: channel.name })
                                 : channel.channel_type === 'voice'
-                                    ? `Join ${channel.name}`
-                                    : channelTasks.get(channel.id) ? `Message ${channel.name}` : `Open ${channel.name}`}</span>
+                                    ? t('Join {{name}}', { name: channel.name })
+                                    : channelTasks.get(channel.id) ? t('Message {{name}}', { name: channel.name }) : t('Open {{name}}', { name: channel.name })}</span>
                         </button>
                         )
                     })}

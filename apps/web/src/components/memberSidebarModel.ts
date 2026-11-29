@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { MemberInfo } from '../api'
 
 /**
@@ -69,14 +70,14 @@ export function groupMembersForSidebar<T extends GroupableMember>(members: T[], 
         }
     }
     const groups: MemberGroup<T>[] = []
-    if (owner.length > 0) groups.push({ key: 'owner', label: 'OWNER', members: owner })
+    if (owner.length > 0) groups.push({ key: 'owner', label: t('OWNER'), members: owner })
     for (const [role, entry] of [...byRole.entries()].sort((a, b) => a[1].position - b[1].position || a[0].localeCompare(b[0]))) {
         groups.push({ key: `role:${role}`, label: role.toUpperCase(), members: entry.members.sort(byName) })
     }
-    if (withoutRole.length > 0) groups.push({ key: 'online', label: 'ONLINE', members: withoutRole.sort(byName) })
+    if (withoutRole.length > 0) groups.push({ key: 'online', label: t('ONLINE'), members: withoutRole.sort(byName) })
     if (offline.length > 0) {
         offline.sort((a, b) => Number(b.user_id === ownerId) - Number(a.user_id === ownerId) || byName(a, b))
-        groups.push({ key: 'offline', label: 'OFFLINE', members: offline })
+        groups.push({ key: 'offline', label: t('OFFLINE'), members: offline })
     }
     return groups
 }

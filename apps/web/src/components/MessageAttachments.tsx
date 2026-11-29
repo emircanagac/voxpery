@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useRef, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useDialogFocus } from '../hooks/useDialogFocus'
@@ -50,7 +51,7 @@ export function AttachmentImagePreviewModal({
                         type="button"
                         className="chat-image-preview-close"
                         onClick={onClose}
-                        aria-label="Close image preview"
+                        aria-label={t('Close image preview')}
                     >
                         <X size={18} />
                     </button>
@@ -210,7 +211,7 @@ export function AttachmentLink({ attachment, index }: { attachment: Attachment; 
     }, [currentResolution.loadFailed, currentResolution.resolved, currentResolution.resolvedUrl, imageSizeKey, isImage])
 
     if (isImage) {
-        const alt = attachment.name || `Attachment ${index + 1}`
+        const alt = attachment.name || t('Attachment {{number}}', { number: index + 1 })
         const handleImageLoadError = () => {
             const shouldTryAuthenticatedFallback =
                 !currentResolution.triedDirectFallback &&
@@ -279,8 +280,8 @@ export function AttachmentLink({ attachment, index }: { attachment: Attachment; 
         }
         if (currentResolution.loadFailed) {
             return (
-                <span className="dm-attachment-link chat-image-unavailable" title="Image preview could not be loaded">
-                    {attachment.name || `Image attachment ${index + 1}`}
+                <span className="dm-attachment-link chat-image-unavailable" title={t('Image preview could not be loaded')}>
+                    {attachment.name || t('Image attachment {{value}}', { value: index + 1 })}
                 </span>
             )
         }
@@ -291,7 +292,7 @@ export function AttachmentLink({ attachment, index }: { attachment: Attachment; 
                         type="button"
                         className="chat-image-link chat-image-preview-trigger"
                         onClick={() => setPreviewOpen(true)}
-                        aria-label={`Preview ${alt}`}
+                        aria-label={t('Preview {{alt}}', { alt })}
                     >
                         <img
                             src={currentResolution.resolvedUrl}
@@ -344,12 +345,12 @@ export function AttachmentLink({ attachment, index }: { attachment: Attachment; 
                     void startDownload()
                 }}
             >
-                {attachment.name || `Attachment ${index + 1}`}
+                {attachment.name || t('Attachment {{value}}', { value: index + 1 })}
             </a>
             <span className="chat-file-download-status" role="status">
-                {downloadState === 'loading' && 'Preparing download...'}
-                {downloadState === 'started' && 'Download started'}
-                {downloadState === 'error' && 'Download failed. Click to retry.'}
+                {downloadState === 'loading' && t('Preparing download...')}
+                {downloadState === 'started' && t('Download started')}
+                {downloadState === 'error' && t('Download failed. Click to retry.')}
             </span>
         </span>
     )

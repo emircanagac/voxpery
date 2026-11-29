@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, Minus, Square, X } from 'lucide-react'
 import type { Window as DesktopWindow } from '@tauri-apps/api/window'
@@ -70,8 +71,8 @@ export default function WindowControls() {
             <button
                 type="button"
                 className="window-control"
-                aria-label="Minimize"
-                title="Minimize"
+                aria-label={t('Minimize')}
+                title={t('Minimize')}
                 onClick={() => runWindowAction((desktopWindow) => desktopWindow.minimize())}
             >
                 <Minus size={16} />
@@ -79,8 +80,8 @@ export default function WindowControls() {
             <button
                 type="button"
                 className="window-control"
-                aria-label={maximized ? 'Restore' : 'Maximize'}
-                title={maximized ? 'Restore' : 'Maximize'}
+                aria-label={maximized ? t('Restore') : t('Maximize')}
+                title={maximized ? t('Restore') : t('Maximize')}
                 onClick={() => {
                     void runWindowAction((desktopWindow) => (IS_LINUX_DESKTOP
                         // Only Linux needs the restore fix-up; elsewhere the native toggle runs at once.
@@ -94,8 +95,8 @@ export default function WindowControls() {
             <button
                 type="button"
                 className="window-control window-control--close"
-                aria-label="Close"
-                title="Close"
+                aria-label={t('Close')}
+                title={t('Close')}
                 // Closing goes through the same close request as the system button, so
                 // "Keep running in tray on close" still applies.
                 onClick={() => runWindowAction((desktopWindow) => desktopWindow.close())}

@@ -1,9 +1,10 @@
+import { t } from '../i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { serverApi, type AuthToken, type ServerVoiceRestrictionEntry } from '../api'
 
 function restrictionLabel(entry: ServerVoiceRestrictionEntry): string {
-    if (entry.voice_server_muted && entry.voice_server_deafened) return 'Server muted and deafened'
-    return entry.voice_server_muted ? 'Server muted' : 'Server deafened'
+    if (entry.voice_server_muted && entry.voice_server_deafened) return t('Server muted and deafened')
+    return entry.voice_server_muted ? t('Server muted') : t('Server deafened')
 }
 
 /**
@@ -36,7 +37,7 @@ export default function ServerSettingsVoiceRestrictions({ serverId, token }: { s
             }, token)
             setEntries((current) => current?.filter((row) => row.user_id !== entry.user_id) ?? null)
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Could not remove the voice restriction.')
+            setError(err instanceof Error ? err.message : t('Could not remove the voice restriction.'))
         } finally {
             setClearingUserId(null)
         }
@@ -46,10 +47,10 @@ export default function ServerSettingsVoiceRestrictions({ serverId, token }: { s
 
     return (
         <>
-            <h3 className="server-settings-card__title" style={{ marginTop: 18 }}>Voice Restrictions</h3>
-            {error && <div className="auth-error" role="alert">{error}</div>}
+            <h3 className="server-settings-card__title" style={{ marginTop: 18 }}>{t('Voice Restrictions')}</h3>
+            {error && <div className="auth-error" role="alert">{error && t(error)}</div>}
             {entries.length === 0 ? (
-                <div className="server-settings-empty-state">No server-muted or deafened members.</div>
+                <div className="server-settings-empty-state">{t('No server-muted or deafened members.')}</div>
             ) : (
                 <div className="server-report-list">
                     {entries.map((entry) => (
@@ -65,10 +66,10 @@ export default function ServerSettingsVoiceRestrictions({ serverId, token }: { s
                                     type="button"
                                     className="btn btn-secondary btn-sm"
                                     disabled={clearingUserId === entry.user_id}
-                                    aria-label={`Remove voice restriction for ${entry.username}`}
+                                    aria-label={t('Remove voice restriction for {{username}}', { username: entry.username })}
                                     onClick={() => void clear(entry)}
                                 >
-                                    {clearingUserId === entry.user_id ? 'Removing...' : 'Remove'}
+                                    {clearingUserId === entry.user_id ? t('Removing...') : t('Remove')}
                                 </button>
                             </div>
                         </div>

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useState, type KeyboardEvent } from 'react'
 import { submitDesktopSignInCode } from '../desktopOAuth'
 
@@ -15,9 +16,9 @@ export default function DesktopSignInCode() {
         try {
             const result = await submitDesktopSignInCode(code)
             if (result === 'invalid') {
-                setError('This is not a valid sign-in code. Copy the code shown on the browser page.')
+                setError(t('This is not a valid sign-in code. Copy the code shown on the browser page.'))
             } else if (result === 'unavailable') {
-                setError('Sign-in codes are not available right now. Restart Voxpery and try again.')
+                setError(t('Sign-in codes are not available right now. Restart Voxpery and try again.'))
             }
         } finally {
             setSubmitting(false)
@@ -34,14 +35,14 @@ export default function DesktopSignInCode() {
     if (!open) {
         return (
             <button type="button" className="auth-sign-in-code-toggle" onClick={() => setOpen(true)}>
-                Use a sign-in code
+                {t('Use a sign-in code')}
             </button>
         )
     }
 
     return (
         <div className="auth-sign-in-code">
-            <label htmlFor="desktop-sign-in-code">Sign-in code from the browser</label>
+            <label htmlFor="desktop-sign-in-code">{t('Sign-in code from the browser')}</label>
             <div className="auth-sign-in-code-row">
                 <input
                     id="desktop-sign-in-code"
@@ -49,19 +50,19 @@ export default function DesktopSignInCode() {
                     value={code}
                     onChange={(event) => setCode(event.target.value)}
                     onKeyDown={onKeyDown}
-                    placeholder="Paste the code"
+                    placeholder={t('Paste the code')}
                     autoComplete="off"
                     spellCheck={false}
                     autoFocus
                 />
                 <button type="button" className="auth-btn" onClick={() => void submit()} disabled={submitting || !code.trim()}>
-                    {submitting ? 'Signing in...' : 'Continue'}
+                    {submitting ? t('Signing in...') : t('Continue')}
                 </button>
             </div>
             <p className="auth-sign-in-code-hint">
-                If Voxpery did not open after you signed in or registered in the browser, copy the code from that page.
+                {t('If Voxpery did not open after you signed in or registered in the browser, copy the code from that page.')}
             </p>
-            {error && <div className="auth-error" role="alert">{error}</div>}
+            {error && <div className="auth-error" role="alert">{error && t(error)}</div>}
         </div>
     )
 }

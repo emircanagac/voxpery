@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { formatGlobalMuteShortcut } from './globalMuteShortcut'
 
 type Shortcut = { keys: string[]; action: string }
@@ -10,30 +11,30 @@ export function keyboardShortcutSections(mac: boolean, muteShortcut: string | nu
   const alt = mac ? 'Option' : 'Alt'
   return [
     {
-      title: 'Navigation',
+      title: t('Navigation'),
       shortcuts: [
-        { keys: [ctrl, 'K'], action: 'Search servers, channels and direct messages' },
-        { keys: [alt, '↑ / ↓'], action: 'Previous or next channel' },
-        { keys: [alt, 'Shift', '↑ / ↓'], action: 'Previous or next unread channel' },
-        { keys: ['Shift', 'Esc'], action: 'Mark the open channel read' },
-        { keys: [ctrl, '/'], action: 'Show keyboard shortcuts' },
+        { keys: [ctrl, 'K'], action: t('Search servers, channels and direct messages') },
+        { keys: [alt, '↑ / ↓'], action: t('Previous or next channel') },
+        { keys: [alt, 'Shift', '↑ / ↓'], action: t('Previous or next unread channel') },
+        { keys: ['Shift', 'Esc'], action: t('Mark the open channel read') },
+        { keys: [ctrl, '/'], action: t('Show keyboard shortcuts') },
       ],
     },
     {
-      title: 'Messages',
+      title: t('Messages'),
       shortcuts: [
-        { keys: ['Enter'], action: 'Send the message' },
-        { keys: ['Shift', 'Enter'], action: 'New line' },
-        { keys: ['↑'], action: 'Edit your last message (in an empty message box)' },
-        { keys: ['Esc'], action: 'Cancel a reply or an edit' },
+        { keys: ['Enter'], action: t('Send the message') },
+        { keys: ['Shift', 'Enter'], action: t('New line') },
+        { keys: ['↑'], action: t('Edit your last message (in an empty message box)') },
+        { keys: ['Esc'], action: t('Cancel a reply or an edit') },
       ],
     },
     {
-      title: 'Voice',
+      title: t('Voice'),
       shortcuts: [
         {
-          keys: muteShortcut ? formatGlobalMuteShortcut(muteShortcut).split('+') : ['Not assigned'],
-          action: 'Mute or unmute the microphone (set in Settings > Voice & Audio)',
+          keys: muteShortcut ? formatGlobalMuteShortcut(muteShortcut).split('+') : [t('Not assigned')],
+          action: t('Mute or unmute the microphone (set in Settings > Voice & Audio)'),
         },
       ],
     },

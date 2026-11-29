@@ -2,6 +2,7 @@
  * Desktop (Tauri) update check. Only runs when running inside Tauri (v1 or v2).
  * In browser, checkForUpdates is a no-op.
  */
+import { t } from './i18n'
 import type { DownloadEvent } from '@tauri-apps/plugin-updater'
 import { isTauri } from './secureStorage'
 import { getDesktopUpdateChannel, prepareDesktopForUpdateInstall } from './desktopSettings'
@@ -106,9 +107,9 @@ export async function checkForUpdatesWithRuntime(runtime: DesktopUpdaterRuntime)
 }
 
 export function updateProgressLabel(progress: UpdateProgress | null): string {
-  if (progress?.phase === 'installing') return 'Installing…'
-  if (progress?.percent != null) return `Downloading ${progress.percent}%`
-  return 'Downloading…'
+  if (progress?.phase === 'installing') return t('Installing…')
+  if (progress?.percent != null) return t('Downloading {{percent}}%', { percent: progress.percent })
+  return t('Downloading…')
 }
 
 function downloadProgressReporter(onProgress?: (progress: UpdateProgress) => void) {

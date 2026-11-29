@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState } from 'react'
 import { WifiOff } from 'lucide-react'
 import { useSocketStore } from '../stores/socket'
@@ -27,9 +28,9 @@ export default function ConnectionBanner() {
   return (
     <div className="connection-banner" role="status" aria-live="polite">
       <WifiOff size={14} aria-hidden />
-      <span>Connection lost. Reconnecting…</span>
+      <span>{t('Connection lost. Reconnecting…')}</span>
       <button type="button" className="connection-banner-retry" onClick={resumeConnection}>
-        Try now
+        {t('Try now')}
       </button>
     </div>
   )

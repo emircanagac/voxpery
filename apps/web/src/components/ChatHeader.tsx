@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { Message } from '../api'
 import type { ReactNode } from 'react'
 import type { Channel } from '../types'
@@ -13,7 +14,7 @@ interface ChatHeaderProps {
   headerActions: ReactNode
   isDm: boolean
   isGroupDm: boolean
-  memberButtonLabel: "View members" | "Hide member list" | "Show member list"
+  memberButtonLabel: string
   memberPanelOpen: boolean | undefined
   onGoToPinnedMessage: ((messageId: string) => void) | undefined
   onOpenChannelList: (() => void) | undefined
@@ -51,7 +52,7 @@ export default function ChatHeader({
   memberPanelOpen,
   onGoToPinnedMessage,
   onOpenChannelList,
-  channelListLabel = 'Open channel list',
+  channelListLabel = t('Open channel list'),
   onOpenMemberSheet,
   onPinMessage,
   onSearchChange,
@@ -115,8 +116,8 @@ export default function ChatHeader({
                                   setSearchOpen(true)
                                   setTimeout(() => searchInputRef.current?.focus(), 0)
                               }}
-                              title="Search in conversation"
-                              aria-label="Search in conversation"
+                              title={t('Search in conversation')}
+                              aria-label={t('Search in conversation')}
                           >
                               <Search size={18} aria-hidden />
                           </button>
@@ -127,28 +128,28 @@ export default function ChatHeader({
                                   ref={searchInputRef}
                                   type="text"
                                   className="chat-header-search-input"
-                                  placeholder="Search messages"
+                                  placeholder={t('Search messages')}
                                   value={searchQuery}
                                   onChange={(e) => onSearchChange(e.target.value)}
-                                  title="Search text. Filters: from:username, has:attachment"
-                                  aria-label="Search messages"
+                                  title={t('Search text. Filters: from:username, has:attachment')}
+                                  aria-label={t('Search messages')}
                               />
                               <details ref={searchHelpRef} className="chat-header-search-help">
-                                  <summary>Filters</summary>
+                                  <summary>{t('Filters')}</summary>
                                   <div className="chat-header-search-help-panel" role="note">
                                       <button
                                           type="button"
                                           onClick={() => applySearchFilter('from:')}
-                                          title="Add author filter"
-                                          aria-label="Filter messages by author"
+                                          title={t('Add author filter')}
+                                          aria-label={t('Filter messages by author')}
                                       >
                                           from:
                                       </button>
                                       <button
                                           type="button"
                                           onClick={() => applySearchFilter('has:attachment')}
-                                          title="Only show messages with attachments"
-                                          aria-label="Filter messages with attachments"
+                                          title={t('Only show messages with attachments')}
+                                          aria-label={t('Filter messages with attachments')}
                                       >
                                           has:attachment
                                       </button>
@@ -161,8 +162,8 @@ export default function ChatHeader({
                                       e.stopPropagation()
                                       closeSearch()
                                   }}
-                                  title="Close search"
-                                  aria-label="Close search"
+                                  title={t('Close search')}
+                                  aria-label={t('Close search')}
                               >
                                   <X size={14} aria-hidden />
                               </button>
@@ -182,8 +183,8 @@ export default function ChatHeader({
                           }
                           setPinnedOpen((o) => !o)
                       }}
-                      title="Pinned messages"
-                      aria-label="Pinned messages"
+                      title={t('Pinned messages')}
+                      aria-label={t('Pinned messages')}
                       aria-expanded={pinnedOpen}
                   >
                       <Pin size={18} />
@@ -193,14 +194,14 @@ export default function ChatHeader({
                           <div className="chat-header-pinned-title">
                               <span className="chat-header-pinned-title-main">
                                   <Pin size={14} aria-hidden />
-                                  Pinned messages
+                                  {t('Pinned messages')}
                               </span>
                               <span className="chat-header-pinned-title-count">
                                   {pinnedMessages.length}
                               </span>
                           </div>
                           {pinnedMessages.length === 0 ? (
-                              <div className="chat-header-pinned-empty">No pinned messages yet</div>
+                              <div className="chat-header-pinned-empty">{t('No pinned messages yet')}</div>
                           ) : (
                               <ul className="chat-header-pinned-list">
                                   {pinnedMessages.map((m) => (
@@ -208,7 +209,7 @@ export default function ChatHeader({
                                           <div className="chat-header-pinned-item-meta">
                                               <div className="chat-header-pinned-item-head">
                                                   <span className="chat-header-pinned-item-author-group">
-                                                      <span className="chat-header-pinned-item-author-label">From</span>
+                                                      <span className="chat-header-pinned-item-author-label">{t('From')}</span>
                                                       <span className="chat-header-pinned-item-author">{m.author?.username}</span>
                                                   </span>
                                                   {m.created_at && (
@@ -216,7 +217,7 @@ export default function ChatHeader({
                                                   )}
                                               </div>
                                               <div className="chat-header-pinned-item-content-wrap">
-                                                  <span className="chat-header-pinned-item-content-label">Message</span>
+                                                  <span className="chat-header-pinned-item-content-label">{t('Message')}</span>
                                                   <span className="chat-header-pinned-item-content">{messagePreviewText(m.content, 200)}</span>
                                               </div>
                                           </div>
@@ -224,8 +225,8 @@ export default function ChatHeader({
                                               <button
                                                   type="button"
                                                   className="chat-header-pinned-goto"
-                                                  title="Go to message"
-                                                  aria-label="Go to message"
+                                                  title={t('Go to message')}
+                                                  aria-label={t('Go to message')}
                                                   disabled={pinnedJumpLoadingId !== null}
                                                   aria-busy={pinnedJumpLoadingId === m.id}
                                                   onClick={() => {
@@ -240,7 +241,7 @@ export default function ChatHeader({
                                                   <button
                                                       type="button"
                                                       className="chat-header-pinned-unpin"
-                                                      title="Unpin"
+                                                      title={t('Unpin')}
                                                       onClick={() => onUnpinMessage(m.id)}
                                                   >
                                                       <PinOff size={14} />

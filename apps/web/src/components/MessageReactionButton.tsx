@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useRef, useState, useCallback, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import type { MessageReaction } from '../types'
@@ -17,8 +18,8 @@ export function ReactionButton({
     const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
     const usernames = reaction.users?.map((user) => user.username).filter(Boolean) ?? []
     const reactionLabel = usernames.length > 0
-        ? `${reaction.emoji} reaction from ${usernames.join(', ')}`
-        : `${reaction.emoji} reaction, ${reaction.count} total`
+        ? t('{{emoji}} reaction from {{names}}', { emoji: reaction.emoji, names: usernames.join(', ') })
+        : t('{{emoji}} reaction, {{count}} total', { emoji: reaction.emoji, count: reaction.count })
 
     const syncPosition = useCallback(() => {
         const rect = triggerRef.current?.getBoundingClientRect()

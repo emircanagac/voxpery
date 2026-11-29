@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { ToastItem } from '../stores/toast'
 import type { Server } from '../types'
 import { Profiler, type ComponentProps, type Dispatch, type RefObject, type SetStateAction } from 'react'
@@ -243,16 +244,16 @@ export default function ServerSettingsModal({
                                     </div>
                                 )}
                                 <div className="server-settings-header__text">
-                                    <h2>{canViewReports ? 'Server Settings' : 'Server information'}</h2>
+                                    <h2>{canViewReports ? t('Server Settings') : t('Server information')}</h2>
                                     <p className="server-settings-header__server-name" title={settingsServer.name}>{settingsServer.name}</p>
-                                    <p className="server-settings-header__hint">{canViewReports ? 'Manage the server settings available to your role.' : 'View this server and its community settings.'}</p>
+                                    <p className="server-settings-header__hint">{canViewReports ? t('Manage the server settings available to your role.') : t('View this server and its community settings.')}</p>
                                 </div>
                             </div>
                             <button
                                 type="button"
                                 className="server-settings-close-btn"
                                 onClick={handleCloseServerSettings}
-                                aria-label="Close"
+                                aria-label={t('Close')}
                             >
                                 ×
                             </button>
@@ -260,13 +261,13 @@ export default function ServerSettingsModal({
 
                         <div className="server-settings-body server-settings-body--with-tabs">
                             {serverSettingsError && (
-                                <div className="auth-error server-settings-error" role="alert">{serverSettingsError}</div>
+                                <div className="auth-error server-settings-error" role="alert">{serverSettingsError && t(serverSettingsError)}</div>
                             )}
 
                             <div className="server-settings-layout">
                                 <nav className="server-settings-nav">
                                     <div className="server-settings-nav__meta">
-                                        <span className="server-settings-nav__eyebrow">Server settings</span>
+                                        <span className="server-settings-nav__eyebrow">{t('Server settings')}</span>
                                         <strong className="server-settings-nav__title" title={settingsServer.name}>{settingsServer.name}</strong>
                                     </div>
                                     <button
@@ -278,7 +279,7 @@ export default function ServerSettingsModal({
                                     >
                                         <span className="server-settings-nav__icon"><LayoutDashboard size={16} /></span>
                                         <span className="server-settings-nav__copy">
-                                            <span className="server-settings-nav__label">Overview</span>
+                                            <span className="server-settings-nav__label">{t('Overview')}</span>
                                         </span>
                                     </button>
                                     {isOwner && (
@@ -291,7 +292,7 @@ export default function ServerSettingsModal({
                                         >
                                             <span className="server-settings-nav__icon"><ShieldCheck size={16} /></span>
                                             <span className="server-settings-nav__copy">
-                                                <span className="server-settings-nav__label">Roles</span>
+                                                <span className="server-settings-nav__label">{t('Roles')}</span>
                                             </span>
                                         </button>
                                     )}
@@ -305,7 +306,7 @@ export default function ServerSettingsModal({
                                         >
                                             <span className="server-settings-nav__icon"><ListChecks size={16} /></span>
                                             <span className="server-settings-nav__copy">
-                                                <span className="server-settings-nav__label">Community</span>
+                                                <span className="server-settings-nav__label">{t('Community')}</span>
                                             </span>
                                         </button>
                                     )}
@@ -321,7 +322,7 @@ export default function ServerSettingsModal({
                                         >
                                             <span className="server-settings-nav__icon"><ScrollText size={16} /></span>
                                             <span className="server-settings-nav__copy">
-                                                <span className="server-settings-nav__label">Audit Log</span>
+                                                <span className="server-settings-nav__label">{t('Audit Log')}</span>
                                             </span>
                                         </button>
                                     )}
@@ -337,7 +338,7 @@ export default function ServerSettingsModal({
                                         >
                                             <span className="server-settings-nav__icon"><ShieldAlert size={16} /></span>
                                             <span className="server-settings-nav__copy">
-                                                <span className="server-settings-nav__label">Safety</span>
+                                                <span className="server-settings-nav__label">{t('Safety')}</span>
                                             </span>
                                         </button>
                                     )}
@@ -351,7 +352,7 @@ export default function ServerSettingsModal({
                                         >
                                             <span className="server-settings-nav__icon"><AlertTriangle size={16} /></span>
                                             <span className="server-settings-nav__copy">
-                                                <span className="server-settings-nav__label">Danger Zone</span>
+                                                <span className="server-settings-nav__label">{t('Danger Zone')}</span>
                                             </span>
                                         </button>
                                     )}
@@ -403,10 +404,10 @@ export default function ServerSettingsModal({
                                                             )}
                                                         </div>
                                                         <div className="server-overview-profile__copy">
-                                                            <span className="server-overview-profile__eyebrow">Server profile</span>
+                                                            <span className="server-overview-profile__eyebrow">{t('Server profile')}</span>
                                                             <strong className="server-overview-profile__title">{settingsServer.name}</strong>
                                                             <span className="server-overview-profile__meta">
-                                                                {isOwner ? 'Manage roles in the Roles tab' : 'Server roles are managed by the owner'}
+                                                                {isOwner ? t('Manage roles in the Roles tab') : t('Server roles are managed by the owner')}
                                                             </span>
                                                         </div>
                                                         {isOwner && (
@@ -418,7 +419,7 @@ export default function ServerSettingsModal({
                                                                             className="btn btn-secondary btn-sm"
                                                                             onClick={() => serverIconInputRef.current?.click()}
                                                                         >
-                                                                            Upload image
+                                                                            {t('Upload image')}
                                                                         </button>
                                                                         {(effectiveServerIcon ?? null) && (
                                                                             <button
@@ -426,7 +427,7 @@ export default function ServerSettingsModal({
                                                                                 className="btn btn-secondary btn-sm"
                                                                                 onClick={handleClearServerIcon}
                                                                             >
-                                                                                Remove
+                                                                                {t('Remove')}
                                                                             </button>
                                                                         )}
                                                                         <button
@@ -435,7 +436,7 @@ export default function ServerSettingsModal({
                                                                             disabled={!canSaveServerSettings}
                                                                             onClick={() => void handleUpdateServerSettings()}
                                                                         >
-                                                                            Save changes
+                                                                            {t('Save changes')}
                                                                         </button>
                                                                     </>
                                                                 )}
@@ -466,12 +467,12 @@ export default function ServerSettingsModal({
                                                     {isOwner ? (
                                                         <div className="server-overview-profile__form">
                                                             <div className="form-group">
-                                                                <label htmlFor="server-settings-modal-server-name">Server name</label>
+                                                                <label htmlFor="server-settings-modal-server-name">{t('Server name')}</label>
                                                                 <input id="server-settings-modal-server-name"
                                                                     type="text"
                                                                     value={serverSettingsName}
                                                                     onChange={(e) => setServerSettingsName(e.target.value)}
-                                                                    placeholder="Server name"
+                                                                    placeholder={t('Server name')}
                                                                     maxLength={SERVER_NAME_MAX}
                                                                     aria-describedby="server-settings-modal-server-name-count"
                                                                 />
@@ -480,12 +481,12 @@ export default function ServerSettingsModal({
                                                                 </div>
                                                             </div>
                                                             <div className="form-group">
-                                                                <label htmlFor="server-settings-modal-description">Description</label>
+                                                                <label htmlFor="server-settings-modal-description">{t('Description')}</label>
                                                                 <input id="server-settings-modal-description"
                                                                     type="text"
                                                                     value={serverSettingsDescription}
                                                                     onChange={(e) => setServerSettingsDescription(e.target.value)}
-                                                                    placeholder="What's this server about?"
+                                                                    placeholder={t('What\'s this server about?')}
                                                                     maxLength={500}
                                                                 />
                                                             </div>
@@ -494,13 +495,13 @@ export default function ServerSettingsModal({
                                                         // Members who can only view settings see plain text instead of disabled inputs that look editable.
                                                         <dl className="server-overview-profile__form server-overview-profile__details">
                                                             <div className="form-group">
-                                                                <dt className="form-label">Server name</dt>
+                                                                <dt className="form-label">{t('Server name')}</dt>
                                                                 <dd className="server-overview-profile__value">{serverSettingsName}</dd>
                                                             </div>
                                                             <div className="form-group">
-                                                                <dt className="form-label">Description</dt>
+                                                                <dt className="form-label">{t('Description')}</dt>
                                                                 <dd className={`server-overview-profile__value${serverSettingsDescription.trim() ? '' : ' is-empty'}`}>
-                                                                    {serverSettingsDescription.trim() || 'No description yet.'}
+                                                                    {serverSettingsDescription.trim() || t('No description yet.')}
                                                                 </dd>
                                                             </div>
                                                         </dl>
@@ -509,9 +510,9 @@ export default function ServerSettingsModal({
 
                                                 <aside className="server-overview-invite">
                                                     <div className="server-overview-invite__head">
-                                                        <span className="server-overview-invite__eyebrow">Invite</span>
+                                                        <span className="server-overview-invite__eyebrow">{t('Invite')}</span>
                                                         <p className="server-overview-invite__hint">
-                                                            Share the invite link below. Short codes still work if someone needs one.
+                                                            {t('Share the invite link below. Short codes still work if someone needs one.')}
                                                         </p>
                                                     </div>
                                                     <div className="server-overview-invite__body">
@@ -529,13 +530,13 @@ export default function ServerSettingsModal({
                                                                     }).catch(() => {
                                                                         pushToast({
                                                                             level: 'error',
-                                                                            title: 'Copy failed',
-                                                                            message: 'Could not copy the invite link to your clipboard.',
+                                                                            title: t('Copy failed'),
+                                                                            message: t('Could not copy the invite link to your clipboard.'),
                                                                         })
                                                                     })
                                                                 }}
                                                             >
-                                                                {copiedInvite === 'link' ? 'Copied' : 'Copy link'}
+                                                                {copiedInvite === 'link' ? t('Copied') : t('Copy link')}
                                                             </button>
                                                             <button
                                                                 type="button"
@@ -547,13 +548,13 @@ export default function ServerSettingsModal({
                                                                     }).catch(() => {
                                                                         pushToast({
                                                                             level: 'error',
-                                                                            title: 'Copy failed',
-                                                                            message: 'Could not copy the invite code to your clipboard.',
+                                                                            title: t('Copy failed'),
+                                                                            message: t('Could not copy the invite code to your clipboard.'),
                                                                         })
                                                                     })
                                                                 }}
                                                             >
-                                                                {copiedInvite === 'code' ? 'Copied' : 'Copy short code'}
+                                                                {copiedInvite === 'code' ? t('Copied') : t('Copy short code')}
                                                             </button>
                                                         </div>
                                                         {canRotateInvite && <InviteRotateControl serverId={settingsServer.id} />}
@@ -565,11 +566,10 @@ export default function ServerSettingsModal({
 
                                     {serverSettingsTab === 'danger' && isOwner && (
                                         <section className="server-settings-card server-settings-card--danger">
-                                            <h3 className="server-settings-card__title server-settings-card__title--danger">Delete server</h3>
+                                            <h3 className="server-settings-card__title server-settings-card__title--danger">{t('Delete server')}</h3>
                                             <div className="server-settings-panel-copy">
                                                 <p className="server-settings-danger-text">
-                                                    Deleting this server will permanently remove all channels, invites, and messages.
-                                                    This action cannot be undone.
+                                                    {t('Deleting this server will permanently remove all channels, invites, and messages. This action cannot be undone.')}
                                                 </p>
                                                 <div className="server-settings-danger-actions">
                                                     <button
@@ -581,7 +581,7 @@ export default function ServerSettingsModal({
                                                             setShowDeleteServerConfirm(true)
                                                         }}
                                                     >
-                                                        Delete server
+                                                        {t('Delete server')}
                                                     </button>
                                                 </div>
                                             </div>
@@ -592,12 +592,12 @@ export default function ServerSettingsModal({
                                         <section className="server-settings-card server-settings-card--audit server-settings-card--stack server-settings-card--list-section">
                                             {auditLogError && (
                                                 <div className="auth-error" role="alert" style={{ marginBottom: 12 }}>
-                                                    {auditLogError}
+                                                    {auditLogError && t(auditLogError)}
                                                 </div>
                                             )}
                                             {auditLogLoading && (
                                                 <div className="server-settings-empty-state">
-                                                    Loading audit log…
+                                                    {t('Loading audit log…')}
                                                 </div>
                                             )}
                                             {!auditLogLoading && auditLogEntries && (
@@ -644,17 +644,17 @@ export default function ServerSettingsModal({
                                         <section className="server-settings-card server-settings-card--roles">
                                             {rolesError && (
                                                 <div className="auth-error" role="alert" style={{ marginBottom: 12 }}>
-                                                    {rolesError}
+                                                    {rolesError && t(rolesError)}
                                                 </div>
                                             )}
                                             <div className="server-roles-layout">
                                                 <aside className="server-roles-sidebar-shell">
                                                     <div className="server-roles-toolbar">
                                                         <div className="server-roles-toolbar__copy">
-                                                            <span className="server-roles-toolbar__eyebrow">Roles</span>
+                                                            <span className="server-roles-toolbar__eyebrow">{t('Roles')}</span>
                                                             <strong className="server-roles-toolbar__title">{serverRoles.length} {serverRoles.length === 1 ? 'role' : 'roles'}</strong>
                                                             <span className="server-roles-toolbar__hint">
-                                                                Create, reorder, and fine-tune access without leaving the editor.
+                                                                {t('Create, reorder, and fine-tune access without leaving the editor.')}
                                                             </span>
                                                         </div>
                                                         <button
@@ -663,7 +663,7 @@ export default function ServerSettingsModal({
                                                             disabled={rolesLoading}
                                                             onClick={handleCreateRoleDraft}
                                                         >
-                                                            Create role
+                                                            {t('Create role')}
                                                         </button>
                                                     </div>
                                                     <ServerRolesSidebar
@@ -713,7 +713,7 @@ export default function ServerSettingsModal({
                                                                         setDeleteRoleConfirmId(selectedRoleId)
                                                                     }}
                                                                 >
-                                                                    Delete role
+                                                                    {t('Delete role')}
                                                                 </button>
                                                                 )}
                                                                 <div className="server-role-editor-actions-right">
@@ -722,7 +722,7 @@ export default function ServerSettingsModal({
                                                                         className="btn btn-secondary btn-sm server-role-btn-cancel server-role-editor-action-btn"
                                                                         onClick={handleCancelRoleEdit}
                                                                     >
-                                                                        Cancel
+                                                                        {t('Cancel')}
                                                                     </button>
                                                                     <button
                                                                         type="button"
@@ -730,7 +730,7 @@ export default function ServerSettingsModal({
                                                                         disabled={!roleEditName.trim() || rolesLoading || !settingsServer}
                                                                         onClick={() => void handleSaveRole()}
                                                                     >
-                                                                        {serverRoles.find((r) => r.id === selectedRoleId) ? 'Save role' : 'Create role'}
+                                                                        {serverRoles.find((r) => r.id === selectedRoleId) ? t('Save role') : t('Create role')}
                                                                     </button>
                                                                 </div>
                                                             </div>

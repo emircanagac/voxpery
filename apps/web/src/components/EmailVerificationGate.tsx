@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { LogOut, MailCheck } from 'lucide-react'
 import { Outlet, useLocation } from 'react-router'
@@ -37,9 +38,9 @@ export default function EmailVerificationGate() {
     setNotice(null)
     try {
       await authApi.requestEmailVerification(token ?? null)
-      setNotice('A new verification link is on its way. Check your inbox and spam folder.')
+      setNotice(t('A new verification link is on its way. Check your inbox and spam folder.'))
     } catch (requestError) {
-      setError(getAuthErrorMessage(requestError).message || 'Could not send the verification email.')
+      setError(getAuthErrorMessage(requestError).message || t('Could not send the verification email.'))
     } finally {
       setBusy(null)
     }
@@ -52,9 +53,9 @@ export default function EmailVerificationGate() {
     try {
       const freshUser = await authApi.getMe(token ?? null)
       setUser(freshUser)
-      if (!freshUser.email_verified) setNotice('Your email address is not verified yet.')
+      if (!freshUser.email_verified) setNotice(t('Your email address is not verified yet.'))
     } catch (requestError) {
-      setError(getAuthErrorMessage(requestError).message || 'Could not check your account.')
+      setError(getAuthErrorMessage(requestError).message || t('Could not check your account.'))
     } finally {
       setBusy(null)
     }
@@ -72,25 +73,27 @@ export default function EmailVerificationGate() {
         <div className="legal-consent-heading-icon" aria-hidden="true">
           <MailCheck size={24} />
         </div>
-        <p className="legal-consent-eyebrow">Action required</p>
-        <h1 id="email-verification-title" ref={headingRef} tabIndex={-1}>Verify your email address</h1>
+        <p className="legal-consent-eyebrow">{t('Action required')}</p>
+        <h1 id="email-verification-title" ref={headingRef} tabIndex={-1}>{t('Verify your email address')}</h1>
         <p id="email-verification-description">
-          This server requires a verified email address. Open the link we sent to {user?.email || 'your email address'} to continue.
+          {user?.email
+            ? t('This server requires a verified email address. Open the link we sent to {{email}} to continue.', { email: user.email })
+            : t('This server requires a verified email address. Open the link we sent to your email address to continue.')}
         </p>
 
-        {notice && <div className="pw-hint" role="status">{notice}</div>}
-        {error && <div className="pw-hint pw-hint-warn" role="alert">{error}</div>}
+        {notice && <div className="pw-hint" role="status">{notice && t(notice)}</div>}
+        {error && <div className="pw-hint pw-hint-warn" role="alert">{error && t(error)}</div>}
 
         <div className="legal-consent-actions">
           <button type="button" className="pw-button pw-button-primary" onClick={() => void checkAgain()} disabled={busy !== null}>
-            {busy === 'check' ? 'Checking...' : "I've verified it"}
+            {busy === 'check' ? t('Checking...') : t('I\'ve verified it')}
           </button>
           <button type="button" className="pw-button pw-button-ghost" onClick={() => void resend()} disabled={busy !== null}>
-            {busy === 'resend' ? 'Sending...' : 'Send a new link'}
+            {busy === 'resend' ? t('Sending...') : t('Send a new link')}
           </button>
           <button type="button" className="pw-button pw-button-ghost" onClick={logout} disabled={busy !== null}>
             <LogOut aria-hidden="true" size={16} />
-            Log out
+            {t('Log out')}
           </button>
         </div>
       </section>

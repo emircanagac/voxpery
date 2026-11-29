@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { lazy, Suspense, useEffect, useState, type FormEvent, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { authApi, getAuthErrorMessage, getDesktopGoogleAuthUrl, getGoogleAuthUrl } from '../api'
@@ -40,7 +41,7 @@ function GoogleLogoIcon() {
 }
 
 export default function LoginPage() {
-    useDocumentTitle('Sign in | Voxpery')
+    useDocumentTitle(t('Sign in | Voxpery'))
     const location = useLocation()
     const [searchParams] = useSearchParams()
     const [expiredSession] = useState(() => takeExpiredSession())
@@ -62,7 +63,7 @@ export default function LoginPage() {
     const handleGoogleLogin = async (e: MouseEvent<HTMLAnchorElement>) => {
         if (!googleOAuthEnabled) {
             e.preventDefault()
-            setError('Google sign-in is disabled on this server.')
+            setError(t('Google sign-in is disabled on this server.'))
             return
         }
         if (isTauri()) {
@@ -72,7 +73,7 @@ export default function LoginPage() {
                 const url = await getDesktopGoogleAuthUrl(redirectTo)
                 await openExternalUrl(url)
             } catch {
-                setError('Could not open Google sign-in in your browser. Try again or use email/password.')
+                setError(t('Could not open Google sign-in in your browser. Try again or use email/password.'))
             }
         }
     }
@@ -90,7 +91,7 @@ export default function LoginPage() {
             navigate(resolvePostAuthRoute(redirectTo))
         } catch (err: unknown) {
             const { message, code } = getAuthErrorMessage(err)
-            setError(code ? `${message} (Error code: ${code})` : message || 'Login failed')
+            setError(code ? t('{{message}} (Error code: {{code}})', { message, code }) : message || t('Login failed'))
         } finally {
             setLoading(false)
         }
@@ -102,13 +103,13 @@ export default function LoginPage() {
                 <Link
                     to={ROUTES.landing}
                     className="auth-landing-link"
-                    aria-label="Back to Voxpery"
-                    title="Back to Voxpery"
+                    aria-label={t('Back to Voxpery')}
+                    title={t('Back to Voxpery')}
                 >
                     <img src="/fox-animated.svg" alt="" className="auth-logo" width={80} height={80} />
                 </Link>
-                <h1>Voxpery</h1>
-                <p>Sign in to get back to your group</p>
+                <h1>{t('Voxpery')}</h1>
+                <p>{t('Sign in to get back to your group')}</p>
 
                 {isTauri() && (
                     <Suspense fallback={null}>
@@ -118,18 +119,18 @@ export default function LoginPage() {
 
                 {expiredSession && !error && (
                     <div className="auth-notice" role="status">
-                        Your session ended. Sign in again to continue where you left off.
+                        {t('Your session ended. Sign in again to continue where you left off.')}
                     </div>
                 )}
 
                 {error && (
                     <div className="auth-error" role="alert">
-                        {error}
+                        {error && t(error)}
                     </div>
                 )}
 
                 <div className="form-group">
-                    <label htmlFor="login-identifier">Email or Username</label>
+                    <label htmlFor="login-identifier">{t('Email or Username')}</label>
                     <input
                         id="login-identifier"
                         name="username"
@@ -137,20 +138,20 @@ export default function LoginPage() {
                         type="text"
                         value={identifier}
                         onChange={(e) => setIdentifier(e.target.value)}
-                        placeholder="you@example.com or your_username"
+                        placeholder={t('you@example.com or your_username')}
                         required
                     />
                 </div>
 
                 <div className="form-group">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <label htmlFor="login-password">Password</label>
+                        <label htmlFor="login-password">{t('Password')}</label>
                         {passwordResetEnabled && (
                             <Link
                                 to={ROUTES.forgotPassword}
                                 style={{ fontSize: '0.8em', cursor: 'pointer', color: 'var(--text-link)' }}
                             >
-                                Forgot password?
+                                {t('Forgot password?')}
                             </Link>
                         )}
                     </div>
@@ -166,7 +167,7 @@ export default function LoginPage() {
                 </div>
 
                 <button className="auth-btn" type="submit" disabled={loading}>
-                    {loading ? 'Signing in...' : 'Sign In'}
+                    {loading ? t('Signing in...') : t('Sign In')}
                 </button>
 
                 <AuthIntegrationStatus />
@@ -174,7 +175,7 @@ export default function LoginPage() {
                 {googleOAuthEnabled && (
                     <>
                         <div className="auth-divider">
-                            <span>or</span>
+                            <span>{t('or')}</span>
                         </div>
 
                         <a
@@ -183,7 +184,7 @@ export default function LoginPage() {
                             onClick={handleGoogleLogin}
                         >
                             <GoogleLogoIcon />
-                            <span>Continue with Google</span>
+                            <span>{t('Continue with Google')}</span>
                         </a>
                         {isTauri() && <DesktopSignInCode />}
                     </>
@@ -192,11 +193,11 @@ export default function LoginPage() {
                 {isTauri() && <CustomServerPanel variant="login" />}
 
                 <div className="auth-footer">
-                    Don't have an account?{' '}
+                    {t('Don\'t have an account?')}{' '}
                     <Link
                         to={redirectTo ? `${ROUTES.register}?redirect=${encodeURIComponent(redirectTo)}` : ROUTES.register}
                     >
-                        Sign Up
+                        {t('Sign Up')}
                     </Link>
                 </div>
             </form>

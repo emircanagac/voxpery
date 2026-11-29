@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LogOut, ShieldCheck } from 'lucide-react'
 import {
@@ -76,7 +77,7 @@ function LegalConsentGate() {
   }, [status?.required])
 
   if (loading) {
-    return <GlobalLoading label="Checking legal documents..." description="Please wait." />
+    return <GlobalLoading label={t('Checking legal documents...')} description={t('Please wait.')} />
   }
 
   if (error || !status) {
@@ -84,15 +85,15 @@ function LegalConsentGate() {
       <main className="legal-consent-page">
         <section className="legal-consent-panel" aria-labelledby="legal-consent-error-title">
           <ShieldCheck aria-hidden="true" size={28} />
-          <h1 id="legal-consent-error-title">Legal documents could not be checked</h1>
-          <p>{error || 'The server did not return a legal-document status.'}</p>
+          <h1 id="legal-consent-error-title">{t('Legal documents could not be checked')}</h1>
+          <p>{error || t('The server did not return a legal-document status.')}</p>
           <div className="legal-consent-actions">
             <button type="button" className="pw-button pw-button-primary" onClick={() => void loadStatus()}>
-              Try again
+              {t('Try again')}
             </button>
             <button type="button" className="pw-button pw-button-ghost" onClick={logout}>
               <LogOut aria-hidden="true" size={16} />
-              Log out
+              {t('Log out')}
             </button>
           </div>
         </section>
@@ -139,16 +140,16 @@ function LegalConsentGate() {
         <div className="legal-consent-heading-icon" aria-hidden="true">
           <ShieldCheck size={24} />
         </div>
-        <p className="legal-consent-eyebrow">Action required</p>
-        <h1 id="legal-consent-title" ref={headingRef} tabIndex={-1}>Review Voxpery's legal documents</h1>
+        <p className="legal-consent-eyebrow">{t('Action required')}</p>
+        <h1 id="legal-consent-title" ref={headingRef} tabIndex={-1}>{t('Review Voxpery\'s legal documents')}</h1>
         <p id="legal-consent-description">
-          Please review the current documents before continuing to your account.
+          {t('Please review the current documents before continuing to your account.')}
         </p>
 
         <LegalAcknowledgements documents={status} terms={termsAccepted} privacy={privacyAcknowledged} kvkk={kvkkAcknowledged}
           onTerms={setTermsAccepted} onPrivacy={setPrivacyAcknowledged} onKvkk={setKvkkAcknowledged} disabled={submitting} />
 
-        {submitError && <div className="pw-hint pw-hint-warn" role="alert">{submitError}</div>}
+        {submitError && <div className="pw-hint pw-hint-warn" role="alert">{submitError && t(submitError)}</div>}
 
         <div className="legal-consent-actions">
           <button
@@ -157,11 +158,11 @@ function LegalConsentGate() {
             disabled={!termsAccepted || !privacyAcknowledged || !kvkkAcknowledged || submitting}
             onClick={() => void submit()}
           >
-            {submitting ? 'Saving...' : 'Accept and continue'}
+            {submitting ? t('Saving...') : t('Accept and continue')}
           </button>
           <button type="button" className="pw-button pw-button-ghost" onClick={logout} disabled={submitting}>
             <LogOut aria-hidden="true" size={16} />
-            Log out
+            {t('Log out')}
           </button>
         </div>
       </section>

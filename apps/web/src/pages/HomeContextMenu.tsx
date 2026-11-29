@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { SocialContextMenu } from './homeSocialModel'
 import type { DmChannel, Friend } from '../api/contracts'
 import type { CSSProperties, Dispatch, RefObject, SetStateAction } from 'react'
@@ -57,7 +58,7 @@ export default function HomeContextMenu({
           <div
             className={`server-context-menu social-dm-context-menu${socialContextMenu.kind === 'friend' ? ' social-dm-context-menu--friend' : ''}`}
             role="menu"
-            aria-label={`Actions for ${socialContextMenu.username}`}
+            aria-label={t('Actions for {{username}}', { username: socialContextMenu.username })}
             ref={socialMenuRef}
             style={socialMenuStyle}
             onKeyDown={handleMenuKeyboardNavigation}
@@ -75,7 +76,7 @@ export default function HomeContextMenu({
                 }}
               >
                 <Settings size={14} />
-                Group settings
+                {t('Group settings')}
               </button>
             ) : (
               <button
@@ -89,7 +90,7 @@ export default function HomeContextMenu({
                 }}
               >
                 <UserRound size={14} />
-                <span className="social-context-action-label">View profile (@{socialContextMenu.username})</span>
+                <span className="social-context-action-label">{t('View profile (@{{username}})', { username: socialContextMenu.username })}</span>
               </button>
             )}
             {socialContextMenu.kind === 'friend' && (
@@ -104,7 +105,7 @@ export default function HomeContextMenu({
                 }}
               >
                 <MessageCircle size={14} />
-                Send message
+                {t('Send message')}
               </button>
             )}
             {channel && (
@@ -119,7 +120,7 @@ export default function HomeContextMenu({
                 }}
               >
                 <Pin size={14} />
-                {channel.is_pinned ? 'Unpin Conversation' : 'Pin Conversation'}
+                {channel.is_pinned ? t('Unpin Conversation') : t('Pin Conversation')}
               </button>
             )}
             {socialContextMenu.kind === 'friend' && friend && (
@@ -133,7 +134,7 @@ export default function HomeContextMenu({
                 }}
               >
                 <UserMinus size={14} />
-                Remove friend
+                {t('Remove friend')}
               </button>
             )}
             {channel && (
@@ -147,7 +148,7 @@ export default function HomeContextMenu({
                 }}
               >
                 <X size={14} />
-                Close DM
+                {t('Close DM')}
               </button>
             )}
           </div>,

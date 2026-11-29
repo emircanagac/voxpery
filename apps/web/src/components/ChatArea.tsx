@@ -1,3 +1,4 @@
+import { getLocaleTag, t } from '../i18n'
 import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { COMPACT_LAYOUT_MAX_WIDTH } from '../layout'
@@ -34,12 +35,12 @@ import { useTypingIndicator } from '../typingIndicator'
 
 /** What a connecting voice join is waiting for, in the user's words. */
 const VOICE_JOIN_STAGE_TEXT: Record<VoiceJoinStage, string> = {
-    microphoneMs: 'Waiting for your microphone.',
-    processingMs: 'Preparing your microphone.',
-    tokenMs: 'Getting voice access.',
-    turnMs: 'Preparing the connection.',
-    connectionMs: 'Connecting to the voice server.',
-    publicationMs: 'Starting your microphone.',
+    microphoneMs: t('Waiting for your microphone.'),
+    processingMs: t('Preparing your microphone.'),
+    tokenMs: t('Getting voice access.'),
+    turnMs: t('Preparing the connection.'),
+    connectionMs: t('Connecting to the voice server.'),
+    publicationMs: t('Starting your microphone.'),
 }
 import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatComposer'
 import ChatHeader from './ChatHeader'
@@ -78,7 +79,7 @@ function mentionPresenceRank(status?: string | null): number {
 function savedGifOption(url: string): GifOption {
     return {
         id: url,
-        label: 'Saved GIF',
+        label: t('Saved GIF'),
         url,
         previewUrl: url,
         keywords: [],
@@ -203,7 +204,7 @@ export default function ChatArea({
     onScrollRefReady,
     searchQuery = '',
     searchResults,
-    searchScopeLabel = 'this conversation',
+    searchScopeLabel = t('this conversation'),
     onGoToSearchResult,
     searchJumpingMessageId = null,
     onSearchChange,
@@ -434,8 +435,8 @@ export default function ChatArea({
         : 0
     const isCurrentViewActive = isViewActive !== false
     const memberButtonLabel = memberPanelOpen === undefined
-        ? 'View members'
-        : memberPanelOpen ? 'Hide member list' : 'Show member list'
+        ? t('View members')
+        : memberPanelOpen ? t('Hide member list') : t('Show member list')
 
     useLayoutEffect(() => {
         setUnreadDividerSnapshot((previous) => {
@@ -1252,14 +1253,14 @@ export default function ChatArea({
 
     const formatTime = (dateStr: string) => {
         const d = new Date(dateStr)
-        return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+        return d.toLocaleTimeString(getLocaleTag(), { hour: '2-digit', minute: '2-digit' })
     }
 
     const formatDate = (dateStr: string) => {
         const d = new Date(dateStr)
         const today = new Date()
-        if (d.toDateString() === today.toDateString()) return `Today at ${formatTime(dateStr)}`
-        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ' ' + formatTime(dateStr)
+        if (d.toDateString() === today.toDateString()) return t('Today at {{time}}', { time: formatTime(dateStr) })
+        return d.toLocaleDateString(getLocaleTag(), { month: 'short', day: 'numeric', year: 'numeric' }) + ' ' + formatTime(dateStr)
     }
 
     const formatPinnedDate = (dateStr: string) => {
@@ -1268,9 +1269,9 @@ export default function ChatArea({
         const yesterday = new Date(today)
         yesterday.setDate(yesterday.getDate() - 1)
         const time = formatTime(dateStr)
-        if (d.toDateString() === today.toDateString()) return `Today, ${time}`
-        if (d.toDateString() === yesterday.toDateString()) return `Yesterday, ${time}`
-        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + time
+        if (d.toDateString() === today.toDateString()) return t('Today, {{time}}', { time })
+        if (d.toDateString() === yesterday.toDateString()) return t('Yesterday, {{time}}', { time })
+        return d.toLocaleDateString(getLocaleTag(), { month: 'short', day: 'numeric' }) + ', ' + time
     }
 
     const formatMessageTimestamp = (dateStr: string) => {
@@ -1283,9 +1284,9 @@ export default function ChatArea({
         const today = new Date()
         const yesterday = new Date(today)
         yesterday.setDate(yesterday.getDate() - 1)
-        if (d.toDateString() === today.toDateString()) return 'Today'
-        if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
-        return d.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })
+        if (d.toDateString() === today.toDateString()) return t('Today')
+        if (d.toDateString() === yesterday.toDateString()) return t('Yesterday')
+        return d.toLocaleDateString(getLocaleTag(), { day: 'numeric', month: 'long', year: 'numeric' })
     }
 
     const isSeenMessage = (messageId: string) => {
@@ -1451,7 +1452,7 @@ export default function ChatArea({
         const write = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('Clipboard unavailable'))
         void write.then(
             () => pushToast({ level: 'info', title, message: '' }),
-            () => pushToast({ level: 'error', title: 'Could not copy', message: 'The clipboard is not available here.' }),
+            () => pushToast({ level: 'error', title: t('Could not copy'), message: t('The clipboard is not available here.') }),
         )
     }
     // The divider starts at the first message of someone else from the chosen one on, like the
@@ -1466,7 +1467,7 @@ export default function ChatArea({
         void onMarkUnread(messageId).then(() => {
             if (firstUnread) setLiveUnreadDivider({ channelId, messageId: firstUnread.id })
         }).catch(() => {
-            pushToast({ level: 'error', title: 'Could not mark unread', message: 'Try again.' })
+            pushToast({ level: 'error', title: t('Could not mark unread'), message: t('Try again.') })
         })
     }
 
@@ -1927,7 +1928,7 @@ export default function ChatArea({
                                         event.stopPropagation()
                                     }}
                                 >
-                                    <InlineMediaImage src={url} alt="Sticker preview" className="chat-inline-sticker" />
+                                    <InlineMediaImage src={url} alt={t('Sticker preview')} className="chat-inline-sticker" />
                                 </div>
                             )
                         })}
@@ -1941,12 +1942,12 @@ export default function ChatArea({
                                     key={`${url}-${index}`}
                                     className="chat-inline-gif-link"
                                 >
-                                    <InlineMediaImage src={url} alt="GIF preview" className="chat-inline-gif" />
+                                    <InlineMediaImage src={url} alt={t('GIF preview')} className="chat-inline-gif" />
                                     <button
                                         type="button"
                                         className={`chat-inline-gif-favorite${favoriteGifUrls.has(url) ? ' is-favorited' : ''}`}
-                                        title={favoriteGifUrls.has(url) ? 'Remove GIF from favorites' : 'Add GIF to favorites'}
-                                        aria-label={favoriteGifUrls.has(url) ? 'Remove GIF from favorites' : 'Add GIF to favorites'}
+                                        title={favoriteGifUrls.has(url) ? t('Remove GIF from favorites') : t('Add GIF to favorites')}
+                                        aria-label={favoriteGifUrls.has(url) ? t('Remove GIF from favorites') : t('Add GIF to favorites')}
                                         onClick={(event) => {
                                             event.preventDefault()
                                             event.stopPropagation()
@@ -1970,7 +1971,7 @@ export default function ChatArea({
             return (
                 <div className="message-reply-block">
                     <div className="message-reply-quote">
-                        <span className="message-reply-quote-label">Reply to @{parsed.replyUsername}</span>
+                        <span className="message-reply-quote-label">{t('Reply to @')}{parsed.replyUsername}</span>
                         <span className="message-reply-quote-text">{parsed.replyQuote}</span>
                     </div>
                     {parsed.replyBody ? <div className="message-reply-body">{renderMessageWithMentions(parsed.replyBody)}</div> : null}
@@ -1996,20 +1997,20 @@ export default function ChatArea({
                     </div>
                 ) : (
                     <div className="core-landing">
-                        <h2>Welcome to Voxpery</h2>
-                        <p>Simple communication focused on what matters most.</p>
+                        <h2>{t('Welcome to Voxpery')}</h2>
+                        <p>{t('Simple communication focused on what matters most.')}</p>
                         <div className="core-pillars">
                             <div className="core-pillar">
-                                <div className="core-pillar-title">Messaging</div>
-                                <div className="core-pillar-desc">Fast channel chat and direct conversation flow.</div>
+                                <div className="core-pillar-title">{t('Messaging')}</div>
+                                <div className="core-pillar-desc">{t('Fast channel chat and direct conversation flow.')}</div>
                             </div>
                             <div className="core-pillar">
-                                <div className="core-pillar-title">Voice Chat</div>
-                                <div className="core-pillar-desc">Low-latency voice with clean controls.</div>
+                                <div className="core-pillar-title">{t('Voice Chat')}</div>
+                                <div className="core-pillar-desc">{t('Low-latency voice with clean controls.')}</div>
                             </div>
                             <div className="core-pillar">
-                                <div className="core-pillar-title">Screen Sharing</div>
-                                <div className="core-pillar-desc">Share your screen in voice rooms when needed.</div>
+                                <div className="core-pillar-title">{t('Screen Sharing')}</div>
+                                <div className="core-pillar-desc">{t('Share your screen in voice rooms when needed.')}</div>
                             </div>
                         </div>
                     </div>
@@ -2027,8 +2028,8 @@ export default function ChatArea({
                             type="button"
                             className="chat-header-member-btn chat-header-channels-btn"
                             onClick={onOpenChannelList}
-                            title="Channels"
-                            aria-label="Open channel list"
+                            title={t('Channels')}
+                            aria-label={t('Open channel list')}
                         >
                             <ChevronLeft size={20} />
                         </button>
@@ -2064,22 +2065,22 @@ export default function ChatArea({
                     {joinedVoiceChannelId !== activeChannel.id && (
                         <div className="voice-channel-idle">
                             <Volume2 size={36} aria-hidden="true" />
-                            <h2>{voiceParticipantCount === 0 ? 'No one is here yet' : `${voiceParticipantCount} in voice`}</h2>
+                            <h2>{voiceParticipantCount === 0 ? t('No one is here yet') : t('{{voiceParticipantCount}} in voice', { voiceParticipantCount })}</h2>
                             {joiningVoiceChannelId === activeChannel.id ? (
                                 <p role="status">
-                                    Connecting to {activeChannel.name}…
+                                    {t('Connecting to {{name}}…', { name: activeChannel.name })}
                                     {voiceJoinStage && <span className="voice-channel-idle-stage"> {VOICE_JOIN_STAGE_TEXT[voiceJoinStage]}</span>}
                                 </p>
                             ) : voiceJoinFailedChannelId === activeChannel.id ? (
-                                <p role="alert">Could not connect to {activeChannel.name}. Check your connection and try again.</p>
+                                <p role="alert">{t('Could not connect to {{name}}. Check your connection and try again.', { name: activeChannel.name })}</p>
                             ) : (
-                                <p>{voiceParticipantCount === 0 ? `Join ${activeChannel.name} to start a conversation.` : `Join ${activeChannel.name} to talk with them.`}</p>
+                                <p>{voiceParticipantCount === 0 ? t('Join {{name}} to start a conversation.', { name: activeChannel.name }) : t('Join {{name}} to talk with them.', { name: activeChannel.name })}</p>
                             )}
                             {voiceElsewhereChannelId && (
                                 <p className="voice-channel-idle-elsewhere" role="status">
                                     {voiceElsewhereChannelId === activeChannel.id
-                                        ? 'You are in this channel on another device. Join here to move your call to this device.'
-                                        : 'You are in voice on another device. Joining here moves your call to this device.'}
+                                        ? t('You are in this channel on another device. Join here to move your call to this device.')
+                                        : t('You are in voice on another device. Joining here moves your call to this device.')}
                                 </p>
                             )}
                             {joiningVoiceChannelId === activeChannel.id ? (
@@ -2087,10 +2088,10 @@ export default function ChatArea({
                                 <button
                                     type="button"
                                     className="btn btn-secondary"
-                                    aria-label={`Cancel joining ${activeChannel.name}`}
+                                    aria-label={t('Cancel joining {{name}}', { name: activeChannel.name })}
                                     onClick={cancelVoiceJoinFromNavigation}
                                 >
-                                    Cancel
+                                    {t('Cancel')}
                                 </button>
                             ) : (
                                 <button
@@ -2100,8 +2101,8 @@ export default function ChatArea({
                                     onClick={() => { void joinVoiceChannelFromNavigation(activeChannel.id) }}
                                 >
                                     {voiceJoinFailedChannelId === activeChannel.id
-                                        ? 'Try again'
-                                        : voiceElsewhereChannelId ? 'Join here' : 'Join voice'}
+                                        ? t('Try again')
+                                        : voiceElsewhereChannelId ? t('Join here') : t('Join voice')}
                                 </button>
                             )}
                         </div>
@@ -2173,13 +2174,13 @@ export default function ChatArea({
                 onScroll={handleMessagesScroll}
                 onKeyDown={handleScrollKeyIntent}
                 tabIndex={0}
-                aria-label="Conversation messages"
+                aria-label={t('Conversation messages')}
             >
                 {hasMoreOlder && messages.length > 0 && (
                     <div className="chat-load-older" aria-live="polite">
-                        {loadingOlder ? 'Loading older messages…' : (
+                        {loadingOlder ? t('Loading older messages…') : (
                             <button type="button" className="chat-load-older-btn" onClick={startOlderMessagesLoad}>
-                                Load older messages
+                                {t('Load older messages')}
                             </button>
                         )}
                     </div>
@@ -2193,16 +2194,16 @@ export default function ChatArea({
                 ) : messages.length === 0 && isSearching ? (
                     <div className="welcome-screen" role="status">
                         <Search size={32} aria-hidden />
-                        <h2>No messages found</h2>
-                        <p>Try another search or remove a filter.</p>
+                        <h2>{t('No messages found')}</h2>
+                        <p>{t('Try another search or remove a filter.')}</p>
                     </div>
                 ) : messages.length === 0 ? (
                     <div className="welcome-screen">
                         <div className="welcome-icon">
                             {isDm ? (isGroupDm ? <Users size={36} aria-hidden="true" /> : <AtSign size={36} aria-hidden="true" />) : <Hash size={36} />}
                         </div>
-                        <h2>{emptyStateTitle ?? `Welcome to #${activeChannel.name}!`}</h2>
-                        <p>{emptyStateDescription ?? activeChannel.description?.trim() ?? 'This is the beginning of the channel. Start the conversation!'}</p>
+                        <h2>{emptyStateTitle ?? t('Welcome to #{{name}}!', { name: activeChannel.name })}</h2>
+                        <p>{emptyStateDescription ?? activeChannel.description?.trim() ?? t('This is the beginning of the channel. Start the conversation!')}</p>
                         {emptyStateActions && emptyStateActions.length > 0 && (
                             <div className="welcome-screen-actions">
                                 {emptyStateActions.map((action) => (
@@ -2267,15 +2268,15 @@ export default function ChatArea({
                                     onReport={msg.author?.user_id !== currentUserId && onReportMessage ? () => onReportMessage(msg) : undefined}
                                     onEdit={msg.author?.user_id === currentUserId && canStartEditing ? () => startEditing(msg) : undefined}
                                     onDelete={onDeleteMessage ? () => onDeleteMessage(msg.id) : undefined}
-                                    onCopyText={messageCopyText(msg.content) ? () => copyToClipboard(messageCopyText(msg.content), 'Message text copied') : undefined}
+                                    onCopyText={messageCopyText(msg.content) ? () => copyToClipboard(messageCopyText(msg.content), t('Message text copied')) : undefined}
                                     onCopyLink={!isDm && activeChannel.server_id && !msg.clientId
-                                        ? () => copyToClipboard(messageLink({ serverId: activeChannel.server_id, channelId: activeChannel.id, messageId: msg.id }), 'Message link copied')
+                                        ? () => copyToClipboard(messageLink({ serverId: activeChannel.server_id, channelId: activeChannel.id, messageId: msg.id }), t('Message link copied'))
                                         : undefined}
                                     onMarkUnread={onMarkUnread && !msg.clientId ? () => markUnreadFrom(msg.id) : undefined}
                                 />
                             ) : null
                             const failedState = msg.clientStatus === 'failed' ? (
-                                <span className="message-send-state is-failed">Failed</span>
+                                <span className="message-send-state is-failed">{t('Failed')}</span>
                             ) : null
                             return (
                                 <div
@@ -2286,13 +2287,13 @@ export default function ChatArea({
                                     className={`virtual-list-item ${virtualRow.index === 0 ? 'virtual-list-item-first' : ''}`}
                                 >
                                     {showDayDivider && (
-                                        <div className="message-day-divider" aria-label={`Messages from ${formatDayDivider(msg.created_at)}`}>
+                                        <div className="message-day-divider" aria-label={t('Messages from {{value}}', { value: formatDayDivider(msg.created_at) })}>
                                             <span>{formatDayDivider(msg.created_at)}</span>
                                         </div>
                                     )}
                                     {showUnreadDivider && (
-                                        <div className="message-unread-divider" aria-label="New unread messages">
-                                            <span>New messages</span>
+                                        <div className="message-unread-divider" aria-label={t('New unread messages')}>
+                                            <span>{t('New messages')}</span>
                                         </div>
                                     )}
                                     <div className={`message${isGrouped ? ' message-compact' : ''}${highlightedMessageId === msg.id ? ' message-highlight-jump' : ''}`}>
@@ -2301,7 +2302,7 @@ export default function ChatArea({
                                             aria-hidden={isGrouped ? 'true' : undefined}
                                             role={isGrouped ? undefined : 'button'}
                                             tabIndex={isGrouped ? undefined : 0}
-                                            aria-label={isGrouped ? undefined : `View profile for ${msg.author.username}`}
+                                            aria-label={isGrouped ? undefined : t('View profile for {{username}}', { username: msg.author.username })}
                                             onClick={() => { if (!isGrouped) setProfileCard({ ...msg.author, role: '' }) }}
                                             onKeyDown={(event) => {
                                                 if (!isGrouped && (event.key === 'Enter' || event.key === ' ')) {
@@ -2333,7 +2334,7 @@ export default function ChatArea({
                                                     <span className="message-timestamp" title={formatDate(msg.created_at)}>
                                                         {formatMessageTimestamp(msg.created_at)}
                                                     </span>
-                                                    {msg.edited_at && <span className="message-edited" title="Edited">(edited)</span>}
+                                                    {msg.edited_at && <span className="message-edited" title={t('Edited')}>{t('(edited)')}</span>}
                                                     {messageInlineActions}
                                                     {failedState}
                                                 </div>
@@ -2342,7 +2343,7 @@ export default function ChatArea({
                                                 <div className="dm-edit-row">
                                                     <textarea
                                                         className="home-search"
-                                                        aria-label="Edit message"
+                                                        aria-label={t('Edit message')}
                                                         rows={3}
                                                         autoFocus
                                                         value={editingContent}
@@ -2362,15 +2363,15 @@ export default function ChatArea({
                                                     {MESSAGE_MAX_CHARACTERS - countMessageCharacters(editingContent) <= MESSAGE_COUNTER_THRESHOLD && (() => {
                                                         const left = MESSAGE_MAX_CHARACTERS - countMessageCharacters(editingContent)
                                                         return (
-                                                            <span className={`message-character-count${left <= 0 ? ' is-at-limit' : ''}`} aria-label="Characters remaining">{left}</span>
+                                                            <span className={`message-character-count${left <= 0 ? ' is-at-limit' : ''}`} aria-label={t('Characters remaining')}>{left}</span>
                                                         )
                                                     })()}
                                                     <div className="message-edit-actions">
-                                                        <button type="button" className="message-menu-btn dm-msg-btn" onClick={onSaveEdit} title="Save" disabled={!editingContent.trim()}>
-                                                            <Save size={14} /> Save
+                                                        <button type="button" className="message-menu-btn dm-msg-btn" onClick={onSaveEdit} title={t('Save')} disabled={!editingContent.trim()}>
+                                                            <Save size={14} />{' '}{t('Save')}
                                                         </button>
-                                                        <button type="button" className="message-menu-btn dm-msg-btn" onClick={onCancelEdit} title="Cancel">
-                                                            <X size={14} /> Cancel
+                                                        <button type="button" className="message-menu-btn dm-msg-btn" onClick={onCancelEdit} title={t('Cancel')}>
+                                                            <X size={14} />{' '}{t('Cancel')}
                                                         </button>
                                                     </div>
                                                 </div>
@@ -2385,13 +2386,13 @@ export default function ChatArea({
                                                             <button
                                                                 type="button"
                                                                 className="message-retry-btn"
-                                                                aria-label="Retry sending this message"
+                                                                aria-label={t('Retry sending this message')}
                                                                 onClick={() => {
                                                                     if (!msg.clientId) return
                                                                     onRetryMessage(msg.clientId)
                                                                 }}
                                                             >
-                                                                Retry
+                                                                {t('Retry')}
                                                             </button>
                                                         )}
                                                         <span className="message-retry-error">{failure.message}</span>
@@ -2420,7 +2421,7 @@ export default function ChatArea({
                                                 </div>
                                             )}
                                             {isDm && msg.author?.user_id === currentUserId && isSeenMessage(msg.id) && (
-                                                <div className="dm-seen">Seen</div>
+                                                <div className="dm-seen">{t('Seen')}</div>
                                             )}
                                         </div>
                                     </div>
@@ -2509,11 +2510,11 @@ export default function ChatArea({
             {clickedLink && createPortal(
                 <div className="modal-overlay" onClick={() => setClickedLink(null)}>
                     <div ref={clickedLinkDialogRef} className="modal confirm-modal external-link-warning" role="dialog" aria-modal="true" aria-labelledby="external-link-warning-title" onClick={(e) => e.stopPropagation()}>
-                        <h2 id="external-link-warning-title">External Link Warning</h2>
-                        <p>You are about to leave Voxpery. Continue to this address?</p>
+                        <h2 id="external-link-warning-title">{t('External Link Warning')}</h2>
+                        <p>{t('You are about to leave Voxpery. Continue to this address?')}</p>
                         <div className="external-link-warning-url" title={clickedLink}>{clickedLink}</div>
                         <div className="modal-actions">
-                            <button type="button" className="btn btn-secondary" onClick={() => setClickedLink(null)}>Cancel</button>
+                            <button type="button" className="btn btn-secondary" onClick={() => setClickedLink(null)}>{t('Cancel')}</button>
                             <button
                                 type="button"
                                 className="btn btn-primary"
@@ -2522,7 +2523,7 @@ export default function ChatArea({
                                     setClickedLink(null)
                                 }}
                             >
-                                Continue
+                                {t('Continue')}
                             </button>
                         </div>
                     </div>

@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+import { tRich } from '../i18nRich'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { serverApi, type AuthToken, type AutoModRule, type AutoModTriggerType, type Channel, type ServerRole } from '../api'
@@ -20,10 +22,10 @@ type DraftState = {
 }
 
 const TRIGGER_OPTIONS: Array<{ value: AutoModTriggerType; label: string }> = [
-    { value: 'blocked_keyword', label: 'Blocked keyword' },
-    { value: 'invite_filter', label: 'Invite links' },
-    { value: 'link_filter', label: 'Links' },
-    { value: 'mention_spam', label: 'Mention spam' },
+    { value: 'blocked_keyword', label: t('Blocked keyword') },
+    { value: 'invite_filter', label: t('Invite links') },
+    { value: 'link_filter', label: t('Links') },
+    { value: 'mention_spam', label: t('Mention spam') },
 ]
 
 const DEFAULT_DRAFT: DraftState = {
@@ -81,7 +83,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
             setChannels(nextChannels.filter((channel) => channel.channel_type === 'text'))
             setRoles(nextRoles)
         }).catch((err) => {
-            if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load AutoMod rules.')
+            if (!cancelled) setError(err instanceof Error ? err.message : t('Failed to load AutoMod rules.'))
         }).finally(() => {
             if (!cancelled) setLoading(false)
         })
@@ -158,7 +160,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
             setRules((prev) => [...prev, rule])
             setDraft(DEFAULT_DRAFT)
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to create AutoMod rule.')
+            setError(err instanceof Error ? err.message : t('Failed to create AutoMod rule.'))
         } finally {
             setSaving(false)
         }
@@ -192,7 +194,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
             setRules((prev) => prev.map((item) => item.id === updated.id ? updated : item))
             cancelEditingRule()
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to update AutoMod rule.')
+            setError(err instanceof Error ? err.message : t('Failed to update AutoMod rule.'))
         } finally {
             setBusyRuleId(null)
         }
@@ -205,7 +207,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
             const updated = await serverApi.updateAutoModRule(serverId, rule.id, { enabled: !rule.enabled }, token)
             setRules((prev) => prev.map((item) => item.id === updated.id ? updated : item))
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to update AutoMod rule.')
+            setError(err instanceof Error ? err.message : t('Failed to update AutoMod rule.'))
         } finally {
             setBusyRuleId(null)
         }
@@ -220,7 +222,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
             setRules((prev) => prev.filter((item) => item.id !== rule.id))
             if (editingRuleId === rule.id) cancelEditingRule()
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to delete AutoMod rule.')
+            setError(err instanceof Error ? err.message : t('Failed to delete AutoMod rule.'))
         } finally {
             setBusyRuleId(null)
         }
@@ -228,14 +230,14 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
 
     return (
         <section className="server-settings-card server-settings-card--stack server-settings-safety-section">
-            <h3 className="server-settings-card__title">AutoMod</h3>
-            {error && <div className="auth-error" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
+            <h3 className="server-settings-card__title">{t('AutoMod')}</h3>
+            {error && <div className="auth-error" role="alert" style={{ marginBottom: 12 }}>{error && t(error)}</div>}
             {loading ? (
-                <div className="server-settings-empty-state">Loading AutoMod rules...</div>
+                <div className="server-settings-empty-state">{t('Loading AutoMod rules...')}</div>
             ) : (
                 <div className="server-report-list">
                     {rules.length === 0 && (
-                        <div className="server-settings-empty-state">No AutoMod rules yet.</div>
+                        <div className="server-settings-empty-state">{t('No AutoMod rules yet.')}</div>
                     )}
                     {rules.map((rule) => {
                         const isEditing = editingRuleId === rule.id
@@ -245,7 +247,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                     <div className="server-report-head">
                                         <strong>{rule.name}</strong>
                                         <span className={`server-report-status ${rule.enabled ? 'is-open' : 'is-resolved'}`}>
-                                            {rule.enabled ? 'Enabled' : 'Disabled'}
+                                            {rule.enabled ? t('Enabled') : t('Disabled')}
                                         </span>
                                     </div>
                                     <div className="server-report-tags">
@@ -253,19 +255,19 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                             {triggerLabel(rule.trigger_type)}
                                         </span>
                                         {rule.pattern && <span className="server-report-tag">{rule.pattern}</span>}
-                                        {rule.mention_limit && <span className="server-report-tag">{rule.mention_limit} mentions</span>}
+                                        {rule.mention_limit && <span className="server-report-tag">{t('{{count}} mentions', { count: rule.mention_limit })}</span>}
                                         {(rule.exempt_role_ids.length > 0 || rule.exempt_channel_ids.length > 0) && (
                                             <span className="server-report-tag">
-                                                {rule.exempt_role_ids.length + rule.exempt_channel_ids.length} exemptions
+                                                {t('{{count}} exemptions', { count: rule.exempt_role_ids.length + rule.exempt_channel_ids.length })}
                                             </span>
                                         )}
                                     </div>
                                     {isEditing && (
                                         <div className="server-settings-subcard server-settings-automod-edit">
-                                            <h3 className="server-settings-card__title">Edit rule</h3>
+                                            <h3 className="server-settings-card__title">{t('Edit rule')}</h3>
                                             <div className="server-settings-form-stack">
                                                 <div className="form-group">
-                                                    <label htmlFor={`${fieldId}-edit-name`}>Rule name</label>
+                                                    <label htmlFor={`${fieldId}-edit-name`}>{t('Rule name')}</label>
                                                     <input
                                                         id={`${fieldId}-edit-name`}
                                                         value={editingDraft.name}
@@ -274,7 +276,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                                     />
                                                 </div>
                                                 <div className="form-group">
-                                                    <label htmlFor={`${fieldId}-edit-trigger`}>Trigger</label>
+                                                    <label htmlFor={`${fieldId}-edit-trigger`}>{t('Trigger')}</label>
                                                     <select
                                                         id={`${fieldId}-edit-trigger`}
                                                         value={editingDraft.triggerType}
@@ -287,7 +289,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                                 </div>
                                                 {editingDraft.triggerType === 'blocked_keyword' && (
                                                     <div className="form-group">
-                                                        <label htmlFor={`${fieldId}-edit-keyword`}>Keyword</label>
+                                                        <label htmlFor={`${fieldId}-edit-keyword`}>{t('Keyword')}</label>
                                                         <input
                                                             id={`${fieldId}-edit-keyword`}
                                                             value={editingDraft.pattern}
@@ -298,7 +300,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                                 )}
                                                 {editingDraft.triggerType === 'mention_spam' && (
                                                     <div className="form-group">
-                                                        <label htmlFor={`${fieldId}-edit-mentions`}>Mention limit</label>
+                                                        <label htmlFor={`${fieldId}-edit-mentions`}>{t('Mention limit')}</label>
                                                         <input
                                                             id={`${fieldId}-edit-mentions`}
                                                             type="number"
@@ -315,11 +317,11 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                                         checked={editingDraft.enabled}
                                                         onChange={(event) => setEditingDraft((prev) => ({ ...prev, enabled: event.target.checked }))}
                                                     />
-                                                    <span>Enabled</span>
+                                                    <span>{t('Enabled')}</span>
                                                 </label>
                                                 {roles.length > 0 && (
                                                     <div className="server-settings-option-group">
-                                                        <div className="server-settings-option-group__title">Exempt roles</div>
+                                                        <div className="server-settings-option-group__title">{t('Exempt roles')}</div>
                                                         <div className="server-settings-option-group__items">
                                                             {roles.map((role) => (
                                                                 <label key={role.id} className="server-settings-check-item">
@@ -332,7 +334,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                                 )}
                                                 {channels.length > 0 && (
                                                     <div className="server-settings-option-group">
-                                                        <div className="server-settings-option-group__title">Exempt channels</div>
+                                                        <div className="server-settings-option-group__title">{t('Exempt channels')}</div>
                                                         <div className="server-settings-option-group__items">
                                                             {channels.map((channel) => (
                                                                 <label key={channel.id} className="server-settings-check-item">
@@ -356,7 +358,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                                 disabled={busyRuleId === rule.id}
                                                 onClick={cancelEditingRule}
                                             >
-                                                Cancel
+                                                {t('Cancel')}
                                             </button>
                                             <button
                                                 type="button"
@@ -364,7 +366,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                                 disabled={!canUpdate || busyRuleId === rule.id}
                                                 onClick={() => void saveEditingRule(rule.id)}
                                             >
-                                                {busyRuleId === rule.id ? 'Saving...' : 'Save'}
+                                                {busyRuleId === rule.id ? t('Saving...') : t('Save')}
                                             </button>
                                         </>
                                     ) : (
@@ -375,7 +377,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                                 disabled={busyRuleId === rule.id}
                                                 onClick={() => startEditingRule(rule)}
                                             >
-                                                Edit
+                                                {t('Edit')}
                                             </button>
                                             <button
                                                 type="button"
@@ -383,7 +385,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                                 disabled={busyRuleId === rule.id}
                                                 onClick={() => void toggleRule(rule)}
                                             >
-                                                {rule.enabled ? 'Disable' : 'Enable'}
+                                                {rule.enabled ? t('Disable') : t('Enable')}
                                             </button>
                                             <button
                                                 type="button"
@@ -391,7 +393,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                                                 disabled={busyRuleId === rule.id}
                                                 onClick={() => setDeleteConfirmRule(rule)}
                                             >
-                                                Delete
+                                                {t('Delete')}
                                             </button>
                                         </>
                                     )}
@@ -403,14 +405,14 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
             )}
 
             <div className="server-settings-automod-create server-settings-subcard">
-                <h3 className="server-settings-card__title">Create rule</h3>
+                <h3 className="server-settings-card__title">{t('Create rule')}</h3>
                 <div className="server-settings-form-stack">
                     <div className="form-group">
-                        <label htmlFor={`${fieldId}-create-name`}>Rule name</label>
+                        <label htmlFor={`${fieldId}-create-name`}>{t('Rule name')}</label>
                         <input id={`${fieldId}-create-name`} value={draft.name} maxLength={80} onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))} />
                     </div>
                     <div className="form-group">
-                        <label htmlFor={`${fieldId}-create-trigger`}>Trigger</label>
+                        <label htmlFor={`${fieldId}-create-trigger`}>{t('Trigger')}</label>
                         <select id={`${fieldId}-create-trigger`} value={draft.triggerType} onChange={(e) => setDraft((prev) => ({ ...prev, triggerType: e.target.value as AutoModTriggerType }))}>
                             {TRIGGER_OPTIONS.map((option) => (
                                 <option key={option.value} value={option.value}>{option.label}</option>
@@ -419,23 +421,23 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                     </div>
                     {draft.triggerType === 'blocked_keyword' && (
                         <div className="form-group">
-                            <label htmlFor={`${fieldId}-create-keyword`}>Keyword</label>
+                            <label htmlFor={`${fieldId}-create-keyword`}>{t('Keyword')}</label>
                             <input id={`${fieldId}-create-keyword`} value={draft.pattern} maxLength={128} onChange={(e) => setDraft((prev) => ({ ...prev, pattern: e.target.value }))} />
                         </div>
                     )}
                     {draft.triggerType === 'mention_spam' && (
                         <div className="form-group">
-                            <label htmlFor={`${fieldId}-create-mentions`}>Mention limit</label>
+                            <label htmlFor={`${fieldId}-create-mentions`}>{t('Mention limit')}</label>
                             <input id={`${fieldId}-create-mentions`} type="number" min={2} max={50} value={draft.mentionLimit} onChange={(e) => setDraft((prev) => ({ ...prev, mentionLimit: Number(e.target.value) || 5 }))} />
                         </div>
                     )}
                     <label className="server-settings-check-row">
                         <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft((prev) => ({ ...prev, enabled: e.target.checked }))} />
-                        <span>Enabled</span>
+                        <span>{t('Enabled')}</span>
                     </label>
                     {roles.length > 0 && (
                         <div className="server-settings-option-group">
-                            <div className="server-settings-option-group__title">Exempt roles</div>
+                            <div className="server-settings-option-group__title">{t('Exempt roles')}</div>
                             <div className="server-settings-option-group__items">
                                 {roles.map((role) => (
                                     <label key={role.id} className="server-settings-check-item">
@@ -448,7 +450,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                     )}
                     {channels.length > 0 && (
                         <div className="server-settings-option-group">
-                            <div className="server-settings-option-group__title">Exempt channels</div>
+                            <div className="server-settings-option-group__title">{t('Exempt channels')}</div>
                             <div className="server-settings-option-group__items">
                                 {channels.map((channel) => (
                                     <label key={channel.id} className="server-settings-check-item">
@@ -460,16 +462,16 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                         </div>
                     )}
                     <div className="form-group">
-                        <label htmlFor={`${fieldId}-test-text`}>Test text</label>
+                        <label htmlFor={`${fieldId}-test-text`}>{t('Test text')}</label>
                         <input id={`${fieldId}-test-text`} value={testText} onChange={(e) => setTestText(e.target.value)} />
                         {draftTestResult != null && (
                             <div className="server-report-subline">
-                                {draftTestResult ? 'This rule would block the test text.' : 'This rule would allow the test text.'}
+                                {draftTestResult ? t('This rule would block the test text.') : t('This rule would allow the test text.')}
                             </div>
                         )}
                     </div>
                     <button type="button" className="btn btn-primary btn-sm" disabled={!canCreate || saving} onClick={() => void createRule()}>
-                        {saving ? 'Creating...' : 'Create rule'}
+                        {saving ? t('Creating...') : t('Create rule')}
                     </button>
                 </div>
             </div>
@@ -481,16 +483,16 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
                         onClick={(e) => e.stopPropagation()}
                         onEscape={() => setDeleteConfirmRule(null)}
                     >
-                        <h2>Delete AutoMod rule</h2>
+                        <h2>{t('Delete AutoMod rule')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                            Delete <strong>{deleteConfirmRule.name}</strong>? Messages will no longer be checked against this rule. This cannot be undone.
+                            {tRich('Delete {{name}}? Messages will no longer be checked against this rule. This cannot be undone.', { name: <strong>{deleteConfirmRule.name}</strong> })}
                         </p>
                         <div className="modal-actions">
                             <button type="button" className="btn btn-secondary" onClick={() => setDeleteConfirmRule(null)}>
-                                Cancel
+                                {t('Cancel')}
                             </button>
                             <button type="button" className="btn btn-danger" onClick={() => void deleteRule(deleteConfirmRule)}>
-                                Delete rule
+                                {t('Delete rule')}
                             </button>
                         </div>
                     </ModalSurface>

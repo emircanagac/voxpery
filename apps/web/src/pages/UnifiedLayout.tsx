@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useShallow } from 'zustand/react/shallow'
@@ -134,20 +135,20 @@ export default function UnifiedLayout() {
           }
           if (shouldShowPushNotification(userStatus)) {
             showPushNotification({
-              title: 'New friend request',
+              title: t('New friend request'),
               body: req.incoming.length === 1
-                ? 'Someone wants to connect with you on Voxpery.'
-                : `You now have ${req.incoming.length} incoming friend requests.`,
+                ? t('Someone wants to connect with you on Voxpery.')
+                : t('You now have {{count}} incoming friend requests.', { count: req.incoming.length }),
               tag: 'friends:incoming',
             })
           }
           if (baselineReady && userStatus !== 'dnd' && pathnameRef.current !== ROUTES.home) {
             useToastStore.getState().pushToast({
               level: 'info',
-              title: 'New friend request',
+              title: t('New friend request'),
               message: req.incoming.length === 1
-                ? 'Open Friends to accept or decline it.'
-                : `You have ${req.incoming.length} friend requests waiting in Friends.`,
+                ? t('Open Friends to accept or decline it.')
+                : t('You have {{count}} friend requests waiting in Friends.', { count: req.incoming.length }),
             })
           }
         }

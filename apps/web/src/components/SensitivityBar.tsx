@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
     SPEAKING_PRESET_KEY,
@@ -490,17 +491,17 @@ export default function SensitivityBar({
             <div className="sensitivity-bar-top">
                 <div className="sensitivity-bar-copy">
                     <div className="sensitivity-bar-title-row">
-                        <div className="sensitivity-bar-title">Input sensitivity</div>
-                        <span className="sensitivity-bar-db-chip">{thresholdDb}dB</span>
+                        <div className="sensitivity-bar-title">{t('Input sensitivity')}</div>
+                        <span className="sensitivity-bar-db-chip">{thresholdDb}{t('dB')}</span>
                     </div>
-                    <div className="sensitivity-bar-subtitle">Keep the threshold just below your normal speech.</div>
+                    <div className="sensitivity-bar-subtitle">{t('Keep the threshold just below your normal speech.')}</div>
                 </div>
                 <div className="sensitivity-bar-controls">
                     <div className="sensitivity-bar-test-group">
                         <div className="sensitivity-bar-preview-shell sensitivity-bar-preview-shell--control">
                             <div className={`sensitivity-bar-preview-avatar${gatePassing ? ' is-speaking' : ''}`}>
                                 {previewAvatarUrl ? (
-                                    <img src={resolveAvatarUrl(previewAvatarUrl) ?? ''} alt="Mic test preview" className="user-avatar-image" />
+                                    <img src={resolveAvatarUrl(previewAvatarUrl) ?? ''} alt={t('Mic test preview')} className="user-avatar-image" />
                                 ) : (
                                     previewFallback
                                 )}
@@ -523,22 +524,22 @@ export default function SensitivityBar({
                                 disabled={monitorState === 'requesting' || monitorState === 'unavailable'}
                             >
                                 {monitorEnabled
-                                    ? 'Stop mic test'
+                                    ? t('Stop mic test')
                                     : monitorState === 'denied'
-                                        ? 'Retry mic access'
-                                        : 'Start mic test'}
+                                        ? t('Retry mic access')
+                                        : t('Start mic test')}
                             </button>
                         </div>
                     </div>
                     <select
                         className="user-select sensitivity-bar-select"
-                        aria-label="Input sensitivity preset"
+                        aria-label={t('Input sensitivity preset')}
                         value={preset}
                         onChange={(e) => onPresetChange(e.target.value as SpeakingPreset)}
                     >
-                        <option value="normal">Balanced</option>
-                        <option value="noisy">Noisy room</option>
-                        <option value="custom">Custom</option>
+                        <option value="normal">{t('Balanced')}</option>
+                        <option value="noisy">{t('Noisy room')}</option>
+                        <option value="custom">{t('Custom')}</option>
                     </select>
                 </div>
             </div>
@@ -546,11 +547,11 @@ export default function SensitivityBar({
             <div
                 className="sr-only"
                 role="meter"
-                aria-label="Microphone input level"
+                aria-label={t('Microphone input level')}
                 aria-valuemin={-100}
                 aria-valuemax={0}
                 aria-valuenow={Math.round(liveDb)}
-                aria-valuetext={micActive ? `${Math.round(liveDb)} dB` : 'Microphone test is off'}
+                aria-valuetext={micActive ? t('{{round}} dB', { round: Math.round(liveDb) }) : t('Microphone test is off')}
             />
 
             <div
@@ -561,8 +562,8 @@ export default function SensitivityBar({
                 aria-valuenow={threshold}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuetext={`${thresholdDb} dB`}
-                aria-label="Sensitivity threshold"
+                aria-valuetext={t('{{thresholdDb}} dB', { thresholdDb })}
+                aria-label={t('Sensitivity threshold')}
                 tabIndex={0}
             >
                 <div
@@ -611,7 +612,7 @@ export default function SensitivityBar({
                                         : 'translateX(-50%)',
                             }}
                         >
-                            {tick.label}dB
+                            {tick.label}{t('dB')}
                         </span>
                     )
                 })}

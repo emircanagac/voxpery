@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { Copy, Edit3, EyeOff, Flag, Link2, MoreHorizontal, Pin, PinOff, Reply, Smile, Trash2 } from 'lucide-react'
@@ -124,20 +125,20 @@ export default function MessageInlineActions({
   if (compactLayout) {
     if (reactionAvailable) {
       menuActions.push({
-        key: 'react', label: 'Add reaction', icon: <Smile size={15} />,
+        key: 'react', label: t('Add reaction'), icon: <Smile size={15} />,
         run: () => onToggleReactionPicker!(messageId, triggerRef.current!),
       })
     }
-    if (onReply) menuActions.push({ key: 'reply', label: 'Reply', icon: <Reply size={15} />, run: onReply })
-    if (canEdit) menuActions.push({ key: 'edit', label: 'Edit', icon: <Edit3 size={15} />, run: onEdit! })
+    if (onReply) menuActions.push({ key: 'reply', label: t('Reply'), icon: <Reply size={15} />, run: onReply })
+    if (canEdit) menuActions.push({ key: 'edit', label: t('Edit'), icon: <Edit3 size={15} />, run: onEdit! })
   }
-  if (onCopyText) menuActions.push({ key: 'copy-text', label: 'Copy text', icon: <Copy size={15} />, run: onCopyText })
-  if (onCopyLink) menuActions.push({ key: 'copy-link', label: 'Copy message link', icon: <Link2 size={15} />, run: onCopyLink })
-  if (canPin && !isPinned && onPin) menuActions.push({ key: 'pin', label: 'Pin message', icon: <Pin size={15} />, run: () => onPin(messageId) })
-  if (canPin && isPinned && onUnpin) menuActions.push({ key: 'unpin', label: 'Unpin message', icon: <PinOff size={15} />, run: () => onUnpin(messageId) })
-  if (onMarkUnread) menuActions.push({ key: 'unread', label: 'Mark unread', icon: <EyeOff size={15} />, run: onMarkUnread })
-  if (onReport) menuActions.push({ key: 'report', label: 'Report', icon: <Flag size={15} />, run: onReport })
-  if (canDelete) menuActions.push({ key: 'delete', label: 'Delete message', icon: <Trash2 size={15} />, run: onDelete!, danger: true })
+  if (onCopyText) menuActions.push({ key: 'copy-text', label: t('Copy text'), icon: <Copy size={15} />, run: onCopyText })
+  if (onCopyLink) menuActions.push({ key: 'copy-link', label: t('Copy message link'), icon: <Link2 size={15} />, run: onCopyLink })
+  if (canPin && !isPinned && onPin) menuActions.push({ key: 'pin', label: t('Pin message'), icon: <Pin size={15} />, run: () => onPin(messageId) })
+  if (canPin && isPinned && onUnpin) menuActions.push({ key: 'unpin', label: t('Unpin message'), icon: <PinOff size={15} />, run: () => onUnpin(messageId) })
+  if (onMarkUnread) menuActions.push({ key: 'unread', label: t('Mark unread'), icon: <EyeOff size={15} />, run: onMarkUnread })
+  if (onReport) menuActions.push({ key: 'report', label: t('Report'), icon: <Flag size={15} />, run: onReport })
+  if (canDelete) menuActions.push({ key: 'delete', label: t('Delete message'), icon: <Trash2 size={15} />, run: onDelete!, danger: true })
 
   if (!reactionAvailable && !onReply && !canEdit && menuActions.length === 0 && !children) {
     return null
@@ -149,8 +150,8 @@ export default function MessageInlineActions({
         <button
           type="button"
           className={`message-inline-action-btn message-inline-action-btn--reaction${reactionPickerOpen ? ' active' : ''}`}
-          title="Add reaction"
-          aria-label="Add reaction"
+          title={t('Add reaction')}
+          aria-label={t('Add reaction')}
           onClick={(e) => {
             e.stopPropagation()
             onToggleReactionPicker!(messageId, e.currentTarget)
@@ -163,8 +164,8 @@ export default function MessageInlineActions({
         <button
           type="button"
           className="message-inline-action-btn message-inline-action-btn--reply"
-          title="Reply"
-          aria-label="Reply"
+          title={t('Reply')}
+          aria-label={t('Reply')}
           onClick={(e) => {
             e.stopPropagation()
             onReply()
@@ -177,8 +178,8 @@ export default function MessageInlineActions({
         <button
           type="button"
           className="message-inline-action-btn message-inline-action-btn--edit"
-          title="Edit"
-          aria-label="Edit"
+          title={t('Edit')}
+          aria-label={t('Edit')}
           onClick={(e) => {
             e.stopPropagation()
             onEdit!()
@@ -192,8 +193,8 @@ export default function MessageInlineActions({
           ref={triggerRef}
           type="button"
           className="message-inline-actions-mobile-trigger"
-          title="More message actions"
-          aria-label="More message actions"
+          title={t('More message actions')}
+          aria-label={t('More message actions')}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={(event) => {
@@ -212,7 +213,7 @@ export default function MessageInlineActions({
           ref={menuRef}
           className="message-mobile-actions-menu"
           role="menu"
-          aria-label="Message actions"
+          aria-label={t('Message actions')}
           style={menuPosition
             ? { left: menuPosition.left, top: menuPosition.top }
             : { left: 0, top: 0, visibility: 'hidden' }}

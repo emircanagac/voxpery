@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+import { tRich } from '../i18nRich'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import ModalSurface from './ModalSurface'
@@ -14,30 +16,30 @@ const CHANNEL_DESCRIPTION_MAX = 120
 
 function validateChannelNameInput(raw: string): string | null {
     const value = raw.trim()
-    if (!value) return 'Channel name is required.'
+    if (!value) return t('Channel name is required.')
     if (Array.from(value).length > CHANNEL_NAME_MAX) {
-        return `Channel name must be ${CHANNEL_NAME_MAX} characters or fewer.`
+        return t('Channel name must be {{max}} characters or fewer.', { max: CHANNEL_NAME_MAX })
     }
     if (!/^[\p{L}\p{N}_ #-]+$/u.test(value)) {
-        return "Channel name can only include letters, numbers, spaces, '#', '-' and '_'."
+        return t("Channel name can only include letters, numbers, spaces, '#', '-' and '_'.")
     }
     if (value.includes('  ')) {
-        return 'Channel name cannot contain consecutive spaces.'
+        return t('Channel name cannot contain consecutive spaces.')
     }
     return null
 }
 
 function validateCategoryNameInput(raw: string): string | null {
     const value = raw.trim()
-    if (!value) return 'Category name is required.'
+    if (!value) return t('Category name is required.')
     if (Array.from(value).length > CATEGORY_NAME_MAX) {
-        return `Category name must be ${CATEGORY_NAME_MAX} characters or fewer.`
+        return t('Category name must be {{max}} characters or fewer.', { max: CATEGORY_NAME_MAX })
     }
     if (!/^[\p{L}\p{N}_ #-]+$/u.test(value)) {
-        return "Category name can only include letters, numbers, spaces, '#', '-' and '_'."
+        return t("Category name can only include letters, numbers, spaces, '#', '-' and '_'.")
     }
     if (value.includes('  ')) {
-        return 'Category name cannot contain consecutive spaces.'
+        return t('Category name cannot contain consecutive spaces.')
     }
     return null
 }
@@ -46,7 +48,7 @@ function validateChannelDescriptionInput(raw: string): string | null {
     const value = raw.trim()
     if (!value) return null
     if (Array.from(value).length > CHANNEL_DESCRIPTION_MAX) {
-        return `Channel description must be ${CHANNEL_DESCRIPTION_MAX} characters or fewer.`
+        return t('Channel description must be {{max}} characters or fewer.', { max: CHANNEL_DESCRIPTION_MAX })
     }
     return null
 }
@@ -281,14 +283,14 @@ export default function ChannelSettingsModal({
                             {channel.name}
                         </div>
                         <div className="channel-settings-nav-subtitle">
-                            Channel settings
+                            {t('Channel settings')}
                         </div>
                         <button
                             className={`server-settings-nav__item ${tab === 'general' ? 'server-settings-nav__item--active' : ''}`}
                             onClick={() => setTab('general')}
                         >
                             <Settings size={16} />
-                            Overview
+                            {t('Overview')}
                         </button>
                         {canManagePermissions && (
                             <button
@@ -296,7 +298,7 @@ export default function ChannelSettingsModal({
                                 onClick={() => { void openPermissionsTab() }}
                             >
                                 <Shield size={16} />
-                                Permissions
+                                {t('Permissions')}
                             </button>
                         )}
                         <button
@@ -304,7 +306,7 @@ export default function ChannelSettingsModal({
                             onClick={() => setTab('danger')}
                         >
                             <AlertTriangle size={16} />
-                            Danger Zone
+                            {t('Danger Zone')}
                         </button>
                     </div>
 
@@ -312,27 +314,27 @@ export default function ChannelSettingsModal({
                         <div className="server-settings-card channel-settings-card">
                             <div className="server-settings-header channel-settings-header">
                                 <div className="server-settings-header__text">
-                                    <h2>{tab === 'general' ? 'Overview' : tab === 'permissions' ? 'Permissions' : 'Danger Zone'}</h2>
+                                    <h2>{tab === 'general' ? t('Overview') : tab === 'permissions' ? t('Permissions') : t('Danger Zone')}</h2>
                                     <p className="server-settings-header__hint">
                                         {tab === 'general'
-                                            ? 'Name, category and description of this channel.'
+                                            ? t('Name, category and description of this channel.')
                                             : tab === 'permissions'
-                                                ? 'Allow or deny what each role can do in this channel.'
-                                                : 'Delete this channel and everything in it.'}
+                                                ? t('Allow or deny what each role can do in this channel.')
+                                                : t('Delete this channel and everything in it.')}
                                     </p>
                                 </div>
-                                <button className="server-settings-close-btn" onClick={onClose} aria-label="Close">
+                                <button className="server-settings-close-btn" onClick={onClose} aria-label={t('Close')}>
                                     <X size={18} />
                                 </button>
                             </div>
 
                             <div className="server-settings-body server-settings-body--with-tabs">
-                                {error && <div className="modal-error server-settings-error" role="alert">{error}</div>}
+                                {error && <div className="modal-error server-settings-error" role="alert">{error && t(error)}</div>}
 
                                 {tab === 'general' && (
                                     <div className="server-settings-section channel-settings-general">
                                         <div className="form-group">
-                                            <label htmlFor="channel-settings-modal-channel-name">Channel Name</label>
+                                            <label htmlFor="channel-settings-modal-channel-name">{t('Channel Name')}</label>
                                             <input id="channel-settings-modal-channel-name"
                                                 type="text"
                                                 value={name}
@@ -342,21 +344,21 @@ export default function ChannelSettingsModal({
                                             />
                                         </div>
                                         <div className="form-group">
-                                            <label htmlFor="channel-settings-modal-category">Category</label>
+                                            <label htmlFor="channel-settings-modal-category">{t('Category')}</label>
                                             <input id="channel-settings-modal-category"
                                                 type="text"
                                                 value={category}
                                                 onChange={e => setCategory(e.target.value)}
-                                                placeholder="e.g. Squad 1"
+                                                placeholder={t('e.g. Squad 1')}
                                                 maxLength={CATEGORY_NAME_MAX}
                                             />
                                         </div>
                                         <div className="form-group">
-                                            <label htmlFor="channel-settings-modal-description">Description</label>
+                                            <label htmlFor="channel-settings-modal-description">{t('Description')}</label>
                                             <textarea id="channel-settings-modal-description"
                                                 value={description}
                                                 onChange={e => setDescription(e.target.value)}
-                                                placeholder="What is this channel for?"
+                                                placeholder={t('What is this channel for?')}
                                                 rows={3}
                                                 maxLength={CHANNEL_DESCRIPTION_MAX}
                                             />
@@ -374,7 +376,7 @@ export default function ChannelSettingsModal({
                                                 || savingGeneral
                                             }
                                         >
-                                            {savingGeneral ? 'Saving...' : 'Save Changes'}
+                                            {savingGeneral ? t('Saving...') : t('Save Changes')}
                                         </button>
                                     </div>
                                 )}
@@ -382,7 +384,7 @@ export default function ChannelSettingsModal({
                                 {tab === 'permissions' && (
                                     <div className="server-settings-section channel-settings-permissions">
                                         <div className="channel-settings-roles-col">
-                                            <label className="channel-settings-label">Roles</label>
+                                            <label className="channel-settings-label">{t('Roles')}</label>
                                             <div className="channel-settings-roles-list">
                                                 {effectiveRoles.map(role => (
                                                     <button
@@ -396,10 +398,10 @@ export default function ChannelSettingsModal({
                                                     </button>
                                                 ))}
                                                 {loadingRoles && (
-                                                    <div className="channel-settings-roles-empty">Loading roles...</div>
+                                                    <div className="channel-settings-roles-empty">{t('Loading roles...')}</div>
                                                 )}
                                                 {!loadingRoles && effectiveRoles.length === 0 && (
-                                                    <div className="channel-settings-roles-empty">No roles found in this server.</div>
+                                                    <div className="channel-settings-roles-empty">{t('No roles found in this server.')}</div>
                                                 )}
                                             </div>
                                         </div>
@@ -411,27 +413,27 @@ export default function ChannelSettingsModal({
                                                         className={`channel-permission-scope-btn ${permissionScope === 'channel' ? 'is-active' : ''}`}
                                                         onClick={() => setPermissionScope('channel')}
                                                     >
-                                                        This channel
+                                                        {t('This channel')}
                                                     </button>
                                                     <button
                                                         type="button"
                                                         className={`channel-permission-scope-btn ${permissionScope === 'category' ? 'is-active' : ''}`}
                                                         onClick={() => setPermissionScope('category')}
                                                     >
-                                                        Category ({channel.category})
+                                                        {t('Category ({{name}})', { name: channel.category })}
                                                     </button>
                                                 </div>
                                             )}
                                             {!selectedRoleId ? (
                                                 <div className="role-edit-empty channel-settings-empty">
-                                                    Select a role to configure channel permissions
+                                                    {t('Select a role to configure channel permissions')}
                                                 </div>
                                             ) : (permissionScope === 'category' ? loadingCategoryPerms : loadingPerms) ? (
-                                                <div className="role-edit-empty channel-settings-empty">Loading...</div>
+                                                <div className="role-edit-empty channel-settings-empty">{t('Loading...')}</div>
                                             ) : (
                                                 <>
                                                     <label className="channel-settings-label channel-settings-label--spaced">
-                                                        Advanced Permissions
+                                                        {t('Advanced Permissions')}
                                                     </label>
                                                     {permOptions.map(opt => {
                                                         const isAllowed = (currentOverride!.allow & opt.bit) === opt.bit
@@ -443,9 +445,9 @@ export default function ChannelSettingsModal({
                                                                     <button
                                                                         type="button"
                                                                         className={`channel-perm-btn ${isDenied ? 'is-denied' : ''}`}
-                                                                        aria-label={`${opt.label}: Deny`}
+                                                                        aria-label={t('{{label}}: Deny', { label: opt.label })}
                                                                         aria-pressed={isDenied}
-                                                                        title="Deny"
+                                                                        title={t('Deny')}
                                                                         onClick={() => updateOverrideBit(opt.bit, 'deny')}
                                                                     >
                                                                         <X size={14} />
@@ -453,9 +455,9 @@ export default function ChannelSettingsModal({
                                                                     <button
                                                                         type="button"
                                                                         className={`channel-perm-btn ${!isAllowed && !isDenied ? 'is-inherit' : ''}`}
-                                                                        aria-label={`${opt.label}: Inherit`}
+                                                                        aria-label={t('{{label}}: Inherit', { label: opt.label })}
                                                                         aria-pressed={!isAllowed && !isDenied}
-                                                                        title="Inherit"
+                                                                        title={t('Inherit')}
                                                                         onClick={() => updateOverrideBit(opt.bit, 'inherit')}
                                                                     >
                                                                         /
@@ -463,9 +465,9 @@ export default function ChannelSettingsModal({
                                                                     <button
                                                                         type="button"
                                                                         className={`channel-perm-btn ${isAllowed ? 'is-allowed' : ''}`}
-                                                                        aria-label={`${opt.label}: Allow`}
+                                                                        aria-label={t('{{label}}: Allow', { label: opt.label })}
                                                                         aria-pressed={isAllowed}
-                                                                        title="Allow"
+                                                                        title={t('Allow')}
                                                                         onClick={() => updateOverrideBit(opt.bit, 'allow')}
                                                                     >
                                                                         ✓
@@ -483,16 +485,16 @@ export default function ChannelSettingsModal({
                                 {tab === 'danger' && (
                                     <div className="server-settings-section channel-settings-danger">
                                         <div className="server-settings-card server-settings-card--danger channel-settings-danger-card">
-                                            <h3 className="server-settings-card__title server-settings-card__title--danger">Delete Channel</h3>
+                                            <h3 className="server-settings-card__title server-settings-card__title--danger">{t('Delete Channel')}</h3>
                                             <p className="server-settings-danger-text">
-                                                Deleting this channel permanently removes its message history and cannot be undone.
+                                                {t('Deleting this channel permanently removes its message history and cannot be undone.')}
                                             </p>
                                             <button
                                                 type="button"
                                                 className="btn btn-danger"
                                                 onClick={() => setShowDeleteConfirm(true)}
                                             >
-                                                Delete Channel
+                                                {t('Delete Channel')}
                                             </button>
                                         </div>
                                     </div>
@@ -511,9 +513,9 @@ export default function ChannelSettingsModal({
                     }}
                 >
                     <ModalSurface name="Delete channel" className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
-                        <h2>Delete channel</h2>
+                        <h2>{t('Delete channel')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                            Are you sure you want to delete <strong>{channel.name}</strong>? This action cannot be undone.
+                            {tRich('Are you sure you want to delete {{name}}? This action cannot be undone.', { name: <strong>{channel.name}</strong> })}
                         </p>
                         <div className="modal-actions">
                             <button
@@ -522,7 +524,7 @@ export default function ChannelSettingsModal({
                                 onClick={() => setShowDeleteConfirm(false)}
                                 disabled={deletingChannel}
                             >
-                                Cancel
+                                {t('Cancel')}
                             </button>
                             <button
                                 type="button"
@@ -530,7 +532,7 @@ export default function ChannelSettingsModal({
                                 onClick={() => void handleDelete()}
                                 disabled={deletingChannel}
                             >
-                                {deletingChannel ? 'Deleting...' : 'Delete Channel'}
+                                {deletingChannel ? t('Deleting...') : t('Delete Channel')}
                             </button>
                         </div>
                     </ModalSurface>

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useSyncExternalStore } from 'react'
 import {
   clearVoiceBackgroundLog,
@@ -12,11 +13,11 @@ export default function VoiceBackgroundLogSetting() {
   if (entries.length === 0) return null
   return (
     <div className="voice-settings-block" data-testid="voice-background-log">
-      <div className="voice-settings-block__title">Background log</div>
+      <div className="voice-settings-block__title">{t('Background log')}</div>
       <div className="user-setting-row">
         <div>
           <div className="user-setting-desc">
-            What happened to your last call while Voxpery was in the background. It stays in this browser and holds no messages or account data.
+            {t('What happened to your last call while Voxpery was in the background. It stays in this browser and holds no messages or account data.')}
           </div>
           <ol className="voice-background-log">
             {entries.map((entry, index) => (
@@ -26,7 +27,7 @@ export default function VoiceBackgroundLogSetting() {
         </div>
         <div className="user-setting-actions">
           <button type="button" className="user-toggle account-action-btn" onClick={clearVoiceBackgroundLog}>
-            Clear
+            {t('Clear')}
           </button>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useSocketStore } from './stores/socket'
@@ -67,9 +68,9 @@ function retainTypingListener(): () => void {
 /** "Ada is typing…", "Ada and Ben are typing…", or "Several people are typing…". */
 export function typingLabel(names: string[]): string | null {
   if (names.length === 0) return null
-  if (names.length === 1) return `${names[0]} is typing…`
-  if (names.length === 2) return `${names[0]} and ${names[1]} are typing…`
-  return 'Several people are typing…'
+  if (names.length === 1) return t('{{name}} is typing…', { name: names[0] })
+  if (names.length === 2) return t('{{first}} and {{second}} are typing…', { first: names[0], second: names[1] })
+  return t('Several people are typing…')
 }
 
 export function activeTypers(

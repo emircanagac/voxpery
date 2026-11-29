@@ -21,6 +21,12 @@ export default defineConfig({
       ],
     },
   },
+  // src/i18n.test.ts reads the server's error messages to check that each one is translated.
+  server: {
+    fs: {
+      allow: [import.meta.dirname, path.resolve(import.meta.dirname, '../server/src')],
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

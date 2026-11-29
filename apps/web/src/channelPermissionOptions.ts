@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import type { Channel } from './api'
 
 /** A permission a channel or category override can allow or deny (server `CHANNEL_OVERRIDABLE`). */
@@ -11,15 +12,15 @@ export type ChannelPermissionOption = {
 const BOTH: ReadonlyArray<Channel['channel_type']> = ['text', 'voice']
 
 export const CHANNEL_PERMISSION_OPTIONS: ReadonlyArray<ChannelPermissionOption> = [
-    { label: 'View Channel', bit: 1 << 0, appliesTo: BOTH },
-    { label: 'Manage Channel', bit: 1 << 3, appliesTo: BOTH },
-    { label: 'Send Messages', bit: 1 << 7, appliesTo: ['text'] },
-    { label: 'Manage Messages', bit: 1 << 8, appliesTo: ['text'] },
-    { label: 'Manage Pins', bit: 1 << 9, appliesTo: ['text'] },
-    { label: 'Connect to Voice', bit: 1 << 10, appliesTo: ['voice'] },
-    { label: 'Mute Members', bit: 1 << 11, appliesTo: ['voice'] },
-    { label: 'Deafen Members', bit: 1 << 12, appliesTo: ['voice'] },
-    { label: 'Move Members', bit: 1 << 13, appliesTo: ['voice'] },
+    { label: t('View Channel'), bit: 1 << 0, appliesTo: BOTH },
+    { label: t('Manage Channel'), bit: 1 << 3, appliesTo: BOTH },
+    { label: t('Send Messages'), bit: 1 << 7, appliesTo: ['text'] },
+    { label: t('Manage Messages'), bit: 1 << 8, appliesTo: ['text'] },
+    { label: t('Manage Pins'), bit: 1 << 9, appliesTo: ['text'] },
+    { label: t('Connect to Voice'), bit: 1 << 10, appliesTo: ['voice'] },
+    { label: t('Mute Members'), bit: 1 << 11, appliesTo: ['voice'] },
+    { label: t('Deafen Members'), bit: 1 << 12, appliesTo: ['voice'] },
+    { label: t('Move Members'), bit: 1 << 13, appliesTo: ['voice'] },
 ]
 
 /**

@@ -1,3 +1,4 @@
+import { t } from './i18n'
 export type ServerNotificationPreference = 'all' | 'mentions' | 'none'
 
 export const SERVER_NOTIFICATION_PREFERENCE_KEY = 'voxpery-settings-server-notification-mode'
@@ -10,18 +11,18 @@ export const SERVER_NOTIFICATION_PREFERENCE_OPTIONS: Array<{
 }> = [
   {
     value: 'mentions',
-    label: 'Mentions only',
-    description: 'Notify for @mentions and @everyone in server channels.',
+    label: t('Mentions only'),
+    description: t('Notify for @mentions and @everyone in server channels.'),
   },
   {
     value: 'all',
-    label: 'All messages',
-    description: 'Notify for every unread server message unless the server or channel is muted.',
+    label: t('All messages'),
+    description: t('Notify for every unread server message unless the server or channel is muted.'),
   },
   {
     value: 'none',
-    label: 'Nothing',
-    description: 'Never show server message notifications.',
+    label: t('Nothing'),
+    description: t('Never show server message notifications.'),
   },
 ]
 

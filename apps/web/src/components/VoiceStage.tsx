@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { UseLiveKitVoiceState } from '../webrtc/useLiveKitVoice'
 import { attachRemoteVideoElement } from '../webrtc/livekitVideoAttachment'
 import type { User } from '../types'
@@ -63,8 +64,8 @@ function ScreenShareViewerAvatars({
   const remaining = viewers.length - visibleViewers.length
   const names = viewers.map((viewer) => viewer.username).join(', ')
   return (
-    <div className="screen-share-viewers" role="status" aria-label={`Watching: ${names}`} title={`Watching: ${names}`}>
-      <span className="screen-share-viewers-label">Watching</span>
+    <div className="screen-share-viewers" role="status" aria-label={t('Watching: {{names}}', { names })} title={t('Watching: {{names}}', { names })}>
+      <span className="screen-share-viewers-label">{t('Watching')}</span>
       <div className="screen-share-viewers-avatars" aria-hidden="true">
         {visibleViewers.map((viewer) => (
           <span key={viewer.user_id} className="screen-share-viewer-avatar">
@@ -233,7 +234,7 @@ export default function VoiceStage({
               <div className={`voice-stage-avatar${voiceLocalSpeaking && !(muted || deafened || serverMuted || serverDeafened) ? ' is-speaking' : ''}`}>
                 {user?.avatar_url ? <img src={resolveAvatarUrl(user.avatar_url) ?? ''} alt="" /> : localInitial}
               </div>
-              <div className={`voice-stage-name${voiceLocalSpeaking && !(muted || deafened || serverMuted || serverDeafened) ? ' is-speaking' : ''}`} title={user?.username ?? 'You'}>{user?.username ?? 'You'}</div>
+              <div className={`voice-stage-name${voiceLocalSpeaking && !(muted || deafened || serverMuted || serverDeafened) ? ' is-speaking' : ''}`} title={user?.username ?? t('You')}>{user?.username ?? t('You')}</div>
               <VoiceStageStatusLine status={voiceStageStatus({ muted, deafened, serverMuted, serverDeafened })} />
             </div>
           )}
@@ -248,17 +249,17 @@ export default function VoiceStage({
             >
               <video ref={attachCameraPreviewElement} autoPlay muted playsInline style={{ objectFit: 'cover', width: '100%', height: '100%', backgroundColor: '#000' }} />
               {showTheaterStrip && theaterStreamKey !== 'local-camera' && (
-                <button type="button" className="screen-share-strip-focus" aria-label="Focus your camera" onClick={() => toggleTheaterStream('local-camera')} />
+                <button type="button" className="screen-share-strip-focus" aria-label={t('Focus your camera')} onClick={() => toggleTheaterStream('local-camera')} />
               )}
-              <div className="screen-share-info-overlay">{mediaOwnerAvatar(null, true)}<span className="screen-share-info-text">Camera · You</span></div>
+              <div className="screen-share-info-overlay">{mediaOwnerAvatar(null, true)}<span className="screen-share-info-text">{t('Camera · You')}</span></div>
               <div className="screen-share-controls-bar">
                 <div className="screen-share-controls-left" />
                 <div className="screen-share-controls-right">
                   <button
                     type="button"
                     className="screen-share-controls-btn screen-share-focus-btn"
-                    title={fullscreenTileKey ? 'Switch to focus view' : theaterStreamKey === 'local-camera' ? 'Exit focus view' : 'Focus camera'}
-                    aria-label={fullscreenTileKey ? 'Switch to focus view' : theaterStreamKey === 'local-camera' ? 'Exit focus view' : 'Focus camera'}
+                    title={fullscreenTileKey ? t('Switch to focus view') : theaterStreamKey === 'local-camera' ? t('Exit focus view') : t('Focus camera')}
+                    aria-label={fullscreenTileKey ? t('Switch to focus view') : theaterStreamKey === 'local-camera' ? t('Exit focus view') : t('Focus camera')}
                     onClick={() => toggleTheaterStream('local-camera')}
                   >
                     {!fullscreenTileKey && theaterStreamKey === 'local-camera' ? <LayoutGrid size={16} /> : <PanelsTopLeft size={16} />}
@@ -267,8 +268,8 @@ export default function VoiceStage({
                     <button
                       type="button"
                       className="screen-share-controls-btn"
-                      title={state.cameraFacingMode === 'user' ? 'Switch to rear camera' : 'Switch to front camera'}
-                      aria-label={state.cameraFacingMode === 'user' ? 'Switch to rear camera' : 'Switch to front camera'}
+                      title={state.cameraFacingMode === 'user' ? t('Switch to rear camera') : t('Switch to front camera')}
+                      aria-label={state.cameraFacingMode === 'user' ? t('Switch to rear camera') : t('Switch to front camera')}
                       aria-busy={isSwitchingCamera}
                       disabled={isSwitchingCamera}
                       onClick={() => void handleSwitchCamera()}
@@ -276,7 +277,7 @@ export default function VoiceStage({
                       <SwitchCameraIcon size={16} />
                     </button>
                   )}
-                  <button type="button" className="screen-share-controls-btn" title={fullscreenTileKey === 'camera' ? 'Exit fullscreen' : 'Enter fullscreen'} aria-label={fullscreenTileKey === 'camera' ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={(e) => {
+                  <button type="button" className="screen-share-controls-btn" title={fullscreenTileKey === 'camera' ? t('Exit fullscreen') : t('Enter fullscreen')} aria-label={fullscreenTileKey === 'camera' ? t('Exit fullscreen') : t('Enter fullscreen')} onClick={(e) => {
                     const tile = (e.currentTarget as HTMLElement).closest('.screen-share-preview') as HTMLElement | null
                     if (!tile) return
                     if (document.fullscreenElement) void document.exitFullscreen().catch(() => { })
@@ -292,18 +293,18 @@ export default function VoiceStage({
             <VoiceMediaPreview kind="screen" className={`voice-stage-share-tile${theaterStreamKey === 'local-screen' ? ' is-theater-focused' : ''}`} data-fullscreen-key="screen" style={screenTileFrameStyle('screen')} onMouseMove={handleTileMouseMove} onMouseLeave={handleTileMouseLeave} onDoubleClick={theaterStreamKey === 'local-screen' ? toggleTileFullscreen : undefined}>
               {isScreenPreviewPaused ? (
                 <div className="screen-share-preview-paused">
-                  <div className="voice-stage-hidden-media-title">Your stream is still running</div>
-                  <div className="voice-stage-hidden-media-sub">Viewers see it as usual. Only your preview is paused.</div>
+                  <div className="voice-stage-hidden-media-title">{t('Your stream is still running')}</div>
+                  <div className="voice-stage-hidden-media-sub">{t('Viewers see it as usual. Only your preview is paused.')}</div>
                   <button type="button" className="voice-stage-hidden-media-show" onClick={() => setPausedPreviewStream(null)}>
                     <Eye size={14} />
-                    Resume preview
+                    {t('Resume preview')}
                   </button>
                 </div>
               ) : <><video autoPlay muted playsInline ref={attachScreenPreviewElement} /><StreamPictureNotice key={state.screenStream.id} own /></>}
               {showTheaterStrip && theaterStreamKey !== 'local-screen' && (
-                <button type="button" className="screen-share-strip-focus" aria-label="Focus your screen share" onClick={() => toggleTheaterStream('local-screen')} />
+                <button type="button" className="screen-share-strip-focus" aria-label={t('Focus your screen share')} onClick={() => toggleTheaterStream('local-screen')} />
               )}
-              <div className="screen-share-info-overlay">{mediaOwnerAvatar(null, true)}<span className="screen-share-info-text">Screen share · You</span></div>
+              <div className="screen-share-info-overlay">{mediaOwnerAvatar(null, true)}<span className="screen-share-info-text">{t('Screen share · You')}</span></div>
               {user?.id && <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(user.id)} members={members} />}
               <div className="screen-share-controls-bar">
                 <div className="screen-share-controls-left" />
@@ -312,8 +313,8 @@ export default function VoiceStage({
                     <button
                       type="button"
                       className="screen-share-controls-btn"
-                      title="Pause preview"
-                      aria-label="Pause preview"
+                      title={t('Pause preview')}
+                      aria-label={t('Pause preview')}
                       onClick={() => setPausedPreviewStream(state.screenStream)}
                     >
                       <EyeOff size={16} />
@@ -322,13 +323,13 @@ export default function VoiceStage({
                   <button
                     type="button"
                     className="screen-share-controls-btn screen-share-focus-btn"
-                    title={fullscreenTileKey ? 'Switch to focus view' : theaterStreamKey === 'local-screen' ? 'Exit focus view' : 'Focus stream'}
-                    aria-label={fullscreenTileKey ? 'Switch to focus view' : theaterStreamKey === 'local-screen' ? 'Exit focus view' : 'Focus stream'}
+                    title={fullscreenTileKey ? t('Switch to focus view') : theaterStreamKey === 'local-screen' ? t('Exit focus view') : t('Focus stream')}
+                    aria-label={fullscreenTileKey ? t('Switch to focus view') : theaterStreamKey === 'local-screen' ? t('Exit focus view') : t('Focus stream')}
                     onClick={() => toggleTheaterStream('local-screen')}
                   >
                     {!fullscreenTileKey && theaterStreamKey === 'local-screen' ? <LayoutGrid size={16} /> : <PanelsTopLeft size={16} />}
                   </button>
-                  <button type="button" className="screen-share-controls-btn" title={fullscreenTileKey === 'screen' ? 'Exit fullscreen' : 'Enter fullscreen'} aria-label={fullscreenTileKey === 'screen' ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={(e) => {
+                  <button type="button" className="screen-share-controls-btn" title={fullscreenTileKey === 'screen' ? t('Exit fullscreen') : t('Enter fullscreen')} aria-label={fullscreenTileKey === 'screen' ? t('Exit fullscreen') : t('Enter fullscreen')} onClick={(e) => {
                     const tile = (e.currentTarget as HTMLElement).closest('.screen-share-preview') as HTMLElement | null
                     if (!tile) return
                     if (document.fullscreenElement) void document.exitFullscreen().catch(() => { })
@@ -346,7 +347,7 @@ export default function VoiceStage({
               <div key={`screen-available-${peerId}`} className="voice-stage-hidden-media-tile voice-stage-share-tile">
                 {mediaOwnerAvatar(peerId)}
                 <div className="voice-stage-hidden-media-title">
-                  {isConnecting ? 'Connecting to stream' : 'Stream available'}
+                  {isConnecting ? t('Connecting to stream') : t('Stream available')}
                 </div>
                 <div className="voice-stage-hidden-media-sub">{remoteShareOwner(peerId)}</div>
                 <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(peerId)} members={members} />
@@ -357,7 +358,7 @@ export default function VoiceStage({
                     onClick={() => setRemoteMediaSubscribed(peerId, 'screen', true)}
                   >
                     <Eye size={14} />
-                    Watch stream
+                    {t('Watch stream')}
                   </button>
                 )}
               </div>
@@ -367,7 +368,7 @@ export default function VoiceStage({
             <div key={`hidden-${placeholder.key}`} className="voice-stage-hidden-media-tile">
               {mediaOwnerAvatar(placeholder.peerId)}
               <div className="voice-stage-hidden-media-title">
-                {placeholder.label} hidden
+                {t('{{label}} hidden', { label: placeholder.label })}
               </div>
               <div className="voice-stage-hidden-media-sub">{remoteShareOwner(placeholder.peerId)}</div>
               <button
@@ -376,7 +377,7 @@ export default function VoiceStage({
                 onClick={() => setRemoteMediaHidden(placeholder.peerId, placeholder.kind, false)}
               >
                 <Eye size={14} />
-                Show
+                {t('Show')}
               </button>
             </div>
           ))}
@@ -411,7 +412,7 @@ export default function VoiceStage({
                 <RemoteVideoTrack track={track} />
                 {kind === 'screen' && <StreamPictureNotice key={track.id} own={false} />}
                 {showTheaterStrip && theaterStreamKey !== theaterKey && (
-                  <button type="button" className="screen-share-strip-focus" aria-label={`Focus ${owner}'s ${kind === 'screen' ? 'screen share' : 'camera'}`} onClick={() => toggleTheaterStream(theaterKey)} />
+                  <button type="button" className="screen-share-strip-focus" aria-label={kind === 'screen' ? t("Focus {{owner}}'s screen share", { owner }) : t("Focus {{owner}}'s camera", { owner })} onClick={() => toggleTheaterStream(theaterKey)} />
                 )}
                 <div className="screen-share-info-overlay">{mediaOwnerAvatar(peerId, true)}<span className="screen-share-info-text">{label} · {owner}</span></div>
                 {kind === 'screen' && <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(peerId)} members={members} />}
@@ -419,7 +420,7 @@ export default function VoiceStage({
                   <div className="screen-share-controls-left">
                     {kind === 'screen' && (
                       <div className="screen-share-volume-container">
-                        <button type="button" className="screen-share-volume-btn" title={currentVol === 0 ? 'Unmute' : 'Mute'} onClick={() => {
+                        <button type="button" className="screen-share-volume-btn" title={currentVol === 0 ? t('Unmute') : t('Mute')} onClick={() => {
                           const isMuted = currentVol === 0
                           let newVal: number
                           if (isMuted) {
@@ -439,7 +440,7 @@ export default function VoiceStage({
                           {currentVol === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
                         </button>
                         <div className="screen-share-volume-slider-wrap">
-                          <input type="range" min={0} max={100} value={currentVol} className="screen-share-volume-slider" title={`Volume: ${currentVol}%`} onChange={(e) => {
+                          <input type="range" min={0} max={100} value={currentVol} className="screen-share-volume-slider" title={t('Volume: {{currentVol}}%', { currentVol })} onChange={(e) => {
                             const val = normalizeRemoteScreenPlaybackVolume(Number(e.target.value))
                             const next = writeRemotePlaybackVolumes({
                               ...readRemotePlaybackVolumes(),
@@ -457,7 +458,7 @@ export default function VoiceStage({
                     <button
                       type="button"
                       className="screen-share-controls-btn"
-                      title={kind === 'screen' ? 'Stop watching' : 'Hide camera'}
+                      title={kind === 'screen' ? t('Stop watching') : t('Hide camera')}
                       onClick={() => {
                         if (kind === 'screen') setRemoteMediaSubscribed(peerId, 'screen', false)
                         else setRemoteMediaHidden(peerId, kind, true, label)
@@ -468,13 +469,13 @@ export default function VoiceStage({
                     <button
                       type="button"
                       className="screen-share-controls-btn screen-share-focus-btn"
-                      title={fullscreenTileKey ? 'Switch to focus view' : theaterStreamKey === theaterKey ? 'Exit focus view' : kind === 'screen' ? 'Focus stream' : 'Focus camera'}
-                      aria-label={fullscreenTileKey ? 'Switch to focus view' : theaterStreamKey === theaterKey ? 'Exit focus view' : kind === 'screen' ? 'Focus stream' : 'Focus camera'}
+                      title={fullscreenTileKey ? t('Switch to focus view') : theaterStreamKey === theaterKey ? t('Exit focus view') : kind === 'screen' ? t('Focus stream') : t('Focus camera')}
+                      aria-label={fullscreenTileKey ? t('Switch to focus view') : theaterStreamKey === theaterKey ? t('Exit focus view') : kind === 'screen' ? t('Focus stream') : t('Focus camera')}
                       onClick={() => toggleTheaterStream(theaterKey)}
                     >
                       {!fullscreenTileKey && theaterStreamKey === theaterKey ? <LayoutGrid size={16} /> : <PanelsTopLeft size={16} />}
                     </button>
-                    <button type="button" className="screen-share-controls-btn" title={fullscreenTileKey === tileKey ? 'Exit fullscreen' : 'Enter fullscreen'} aria-label={fullscreenTileKey === tileKey ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={(e) => {
+                    <button type="button" className="screen-share-controls-btn" title={fullscreenTileKey === tileKey ? t('Exit fullscreen') : t('Enter fullscreen')} aria-label={fullscreenTileKey === tileKey ? t('Exit fullscreen') : t('Enter fullscreen')} onClick={(e) => {
                       const tile = (e.currentTarget as HTMLElement).closest('.screen-share-preview') as HTMLElement | null
                       if (!tile) return
                       if (document.fullscreenElement) void document.exitFullscreen().catch(() => { })
@@ -491,8 +492,8 @@ export default function VoiceStage({
             <button
               type="button"
               className="screen-share-strip-more"
-              aria-label={`Show everyone (${stripHiddenCount} more)`}
-              title="Show everyone"
+              aria-label={t('Show everyone ({{stripHiddenCount}} more)', { stripHiddenCount })}
+              title={t('Show everyone')}
               onClick={() => setTheaterStreamKey(null)}
             >
               +{stripHiddenCount}
@@ -503,8 +504,8 @@ export default function VoiceStage({
               type="button"
               className="screen-share-strip-toggle"
               aria-pressed={theaterStripVisible}
-              aria-label={theaterStripVisible ? 'Hide participants' : 'Show participants'}
-              title={theaterStripVisible ? 'Hide participants' : 'Show participants'}
+              aria-label={theaterStripVisible ? t('Hide participants') : t('Show participants')}
+              title={theaterStripVisible ? t('Hide participants') : t('Show participants')}
               onClick={() => setTheaterStripVisible((visible) => !visible)}
             >
               {theaterStripVisible ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState, type CSSProperties } from 'react'
 
 export const STAGE_TILE_ASPECT = 16 / 9
@@ -196,7 +197,7 @@ export function voiceStageTileSizes(tileWidth: number, tileHeight: number): { av
   return { avatar, name: Math.round((14 + growth * 4) * 10) / 10 }
 }
 
-export type VoiceStageStatus = { label: 'Server deafened' | 'Server muted' | 'Deafened' | 'Muted'; kind: 'mute' | 'deafen' }
+export type VoiceStageStatus = { label: string; kind: 'mute' | 'deafen' }
 
 /**
  * The status line under a participant's name: what keeps them from talking or hearing, the
@@ -208,9 +209,9 @@ export function voiceStageStatus(control: {
   serverMuted?: boolean
   serverDeafened?: boolean
 } | null | undefined): VoiceStageStatus | null {
-  if (control?.serverDeafened) return { label: 'Server deafened', kind: 'deafen' }
-  if (control?.serverMuted) return { label: 'Server muted', kind: 'mute' }
-  if (control?.deafened) return { label: 'Deafened', kind: 'deafen' }
-  if (control?.muted) return { label: 'Muted', kind: 'mute' }
+  if (control?.serverDeafened) return { label: t('Server deafened'), kind: 'deafen' }
+  if (control?.serverMuted) return { label: t('Server muted'), kind: 'mute' }
+  if (control?.deafened) return { label: t('Deafened'), kind: 'deafen' }
+  if (control?.muted) return { label: t('Muted'), kind: 'mute' }
   return null
 }

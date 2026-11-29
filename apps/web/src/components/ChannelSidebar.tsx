@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { Hash, Volume2, ChevronDown, Plus, MicOff, VolumeX, HeadphoneOff, Radio, Video, Shield, Lock, PhoneOff, MessageCircle, UserRound, MoveRight } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -56,6 +57,9 @@ interface ChannelSidebarProps {
     onOpenDirectMessage?: (userId: string) => void
     loading?: boolean
 }
+
+// Channels without a category are grouped under "Channels" (the stored name); shown translated.
+const categoryLabel = (name: string) => (name === 'Channels' ? t('Channels') : name)
 
 export default function ChannelSidebar({
     onOpenServerSettings,
@@ -269,8 +273,8 @@ export default function ChannelSidebar({
         } catch (error) {
             pushToast({
                 level: 'error',
-                title: 'Add friend failed',
-                message: error instanceof Error ? error.message : 'Could not send friend request.',
+                title: t('Add friend failed'),
+                message: error instanceof Error ? error.message : t('Could not send friend request.'),
             })
         }
     }, [pushToast, setFriends, token, user])
@@ -304,7 +308,7 @@ export default function ChannelSidebar({
     }, [])
 
     return (
-        <nav className="channel-sidebar" ref={sidebarRef} aria-label="Channels">
+        <nav className="channel-sidebar" ref={sidebarRef} aria-label={t('Channels')}>
             <div className="channel-header">
                 {activeServer ? (
                     <ServerHeaderMenu
@@ -314,7 +318,7 @@ export default function ChannelSidebar({
                         onOpenServerSettings={onOpenServerSettings}
                     />
                 ) : (
-                    <span style={{ color: 'var(--text-muted)' }}>{loading ? 'Loading server…' : 'Select a Server'}</span>
+                    <span style={{ color: 'var(--text-muted)' }}>{loading ? t('Loading server…') : t('Select a Server')}</span>
                 )}
             </div>
 
@@ -338,8 +342,8 @@ export default function ChannelSidebar({
                     </div>
                 ) : visibleChannels.length === 0 && (
                     <div className="channel-empty-state">
-                        No channels yet.
-                        {canManageChannels && ' Create your first text or voice channel.'}
+                        {t('No channels yet.')}
+                        {canManageChannels && t(' Create your first text or voice channel.')}
                     </div>
                 )}
                 {!loading && orderedCategories.map(([category, chs]) => (
@@ -467,14 +471,14 @@ export default function ChannelSidebar({
                             }}
                           >
                               <ChevronDown size={10} className={collapsedCategories[category] ? 'is-collapsed' : ''} />
-                              <span>{category}</span>
+                              <span>{categoryLabel(category)}</span>
                           </button>
                           {canManageChannels && onOpenCreateChannel && (
                               <button
                                   type="button"
                                   className="channel-category-add"
-                                  aria-label={`Create channel in ${category}`}
-                                  title={`Create channel in ${category}`}
+                                  aria-label={t('Create channel in {{category}}', { category: categoryLabel(category) })}
+                                  title={t('Create channel in {{category}}', { category: categoryLabel(category) })}
                                   onClick={() => onOpenCreateChannel(category)}
                               >
                                   <Plus size={14} />
@@ -507,14 +511,14 @@ export default function ChannelSidebar({
                                         className={`channel-item ${isActive ? 'active' : ''} ${canManageChannels ? 'is-draggable' : ''} ${isVoiceLocked ? 'channel-item--disabled' : ''} ${isChannelMuted ? 'is-muted' : ''} ${dragOverChannel?.id === ch.id ? `drop-${dragOverChannel.position}` : ''}`}
                                         role="button"
                                         tabIndex={0}
-                                        aria-label={`${ch.channel_type === 'voice' ? 'Voice' : 'Text'} channel ${ch.name}`}
+                                        aria-label={ch.channel_type === 'voice' ? t('Voice channel {{name}}', { name: ch.name }) : t('Text channel {{name}}', { name: ch.name })}
                                         aria-disabled={isVoiceLocked}
                                         onMouseEnter={() => {
                                             if (ch.channel_type !== 'voice' || isVoiceLocked) return
                                             preloadRnnoiseWorklet()
                                             prewarmVoiceConnection()
                                         }}
-                                        title={isVoiceLocked ? "You don't have permission to connect to this voice channel." : undefined}
+                                        title={isVoiceLocked ? t('You don\'t have permission to connect to this voice channel.') : undefined}
                                         onClick={() => {
                                             if (isVoiceLocked) return
                                             if (ch.channel_type === 'voice') {
@@ -615,7 +619,7 @@ export default function ChannelSidebar({
                                             </span>
                                         )}
                                         {ch.channel_type === 'text' && isChannelMuted && (
-                                            <span className="channel-muted-indicator" title="Muted channel" aria-label="Muted channel">
+                                            <span className="channel-muted-indicator" title={t('Muted channel')} aria-label={t('Muted channel')}>
                                                 <VolumeX size={12} />
                                             </span>
                                         )}
@@ -623,8 +627,8 @@ export default function ChannelSidebar({
                                             <span
                                                 className={`channel-unread-badge${hasMention ? ' channel-unread-badge--mention' : ''}`}
                                                 aria-label={hasMention
-                                                    ? `${mentionByChannel[ch.id]} mention${mentionByChannel[ch.id] === 1 ? '' : 's'}`
-                                                    : `${unreadByChannel[ch.id]} unread message${unreadByChannel[ch.id] === 1 ? '' : 's'}`}
+                                                    ? (mentionByChannel[ch.id] === 1 ? t('{{count}} mention', { count: mentionByChannel[ch.id] }) : t('{{count}} mentions', { count: mentionByChannel[ch.id] }))
+                                                    : (unreadByChannel[ch.id] === 1 ? t('{{count}} unread message', { count: unreadByChannel[ch.id] }) : t('{{count}} unread messages', { count: unreadByChannel[ch.id] }))}
                                             >
                                                 {hasMention ? `@${formatBadgeCount(mentionByChannel[ch.id] ?? 0)}` : formatBadgeCount(unreadByChannel[ch.id] ?? 0)}
                                             </span>
@@ -652,8 +656,8 @@ export default function ChannelSidebar({
                                                         className="voice-participant"
                                                         role="button"
                                                         tabIndex={0}
-                                                        aria-label={`${vm.username} in voice`}
-                                                        aria-description="Press Enter for voice actions"
+                                                        aria-label={t('{{username}} in voice', { username: vm.username })}
+                                                        aria-description={t('Press Enter for voice actions')}
                                                         onContextMenu={(e) => {
                                                             e.preventDefault()
                                                             openParticipantMenu(vm.user_id, vm.username, ch.id, e.clientY, e.currentTarget, false)
@@ -674,12 +678,12 @@ export default function ChannelSidebar({
                                                         </div>
                                                         <span title={vm.username} className={`voice-participant-name${isSpeaking ? ' is-speaking' : ''}`}>{vm.username}</span>
                                                         {(isCameraOn || isScreenSharing) && (
-                                                            <span className="voice-participant-media" aria-label={`${vm.username} live media`}>
+                                                            <span className="voice-participant-media" aria-label={t('{{username}} live media', { username: vm.username })}>
                                                                 {isCameraOn && (
                                                                     <span
                                                                         className="voice-participant-camera"
-                                                                        title="Camera on"
-                                                                        aria-label={`${vm.username} camera on`}
+                                                                        title={t('Camera on')}
+                                                                        aria-label={t('{{username}} camera on', { username: vm.username })}
                                                                     >
                                                                         <Video size={14} aria-hidden="true" />
                                                                     </span>
@@ -687,10 +691,10 @@ export default function ChannelSidebar({
                                                                 {isScreenSharing && (
                                                                     <span
                                                                         className="voice-live-badge"
-                                                                        title="Screen sharing"
-                                                                        aria-label={`${vm.username} screen sharing`}
+                                                                        title={t('Screen sharing')}
+                                                                        aria-label={t('{{username}} screen sharing', { username: vm.username })}
                                                                     >
-                                                                        <Radio size={12} aria-hidden="true" /><span>LIVE</span>
+                                                                        <Radio size={12} aria-hidden="true" /><span>{t('LIVE')}</span>
                                                                     </span>
                                                                 )}
                                                             </span>
@@ -700,8 +704,8 @@ export default function ChannelSidebar({
                                                                 <span
                                                                     className={`voice-participant-icon-badge ${isServerMuted || isServerDeafened ? 'is-server-enforced' : ''}`}
                                                                     role="img"
-                                                                    aria-label={`${vm.username}: ${isServerMuted || isServerDeafened ? 'Muted by server' : 'Muted by self'}`}
-                                                                    title={isServerMuted || isServerDeafened ? 'Muted by server' : 'Muted by self'}
+                                                                    aria-label={`${vm.username}: ${isServerMuted || isServerDeafened ? t('Muted by server') : t('Muted by self')}`}
+                                                                    title={isServerMuted || isServerDeafened ? t('Muted by server') : t('Muted by self')}
                                                                 >
                                                                     <MicOff size={14} aria-hidden="true" />
                                                                 </span>
@@ -709,8 +713,8 @@ export default function ChannelSidebar({
                                                                     <span
                                                                         className={`voice-participant-icon-badge ${isServerDeafened ? 'is-server-enforced' : ''}`}
                                                                         role="img"
-                                                                        aria-label={`${vm.username}: ${isServerDeafened ? 'Deafened by server' : 'Deafened by self'}`}
-                                                                        title={isServerDeafened ? 'Deafened by server' : 'Deafened by self'}
+                                                                        aria-label={`${vm.username}: ${isServerDeafened ? t('Deafened by server') : t('Deafened by self')}`}
+                                                                        title={isServerDeafened ? t('Deafened by server') : t('Deafened by self')}
                                                                     >
                                                                         <HeadphoneOff size={14} aria-hidden="true" />
                                                                     </span>
@@ -747,7 +751,7 @@ export default function ChannelSidebar({
                             onOpenCreateChannel()
                         }}
                     >
-                        Create Channel
+                        {t('Create Channel')}
                     </button>
                     {onOpenCreateCategory && (
                         <button
@@ -759,7 +763,7 @@ export default function ChannelSidebar({
                                 onOpenCreateCategory()
                             }}
                         >
-                            Create Category
+                            {t('Create Category')}
                         </button>
                     )}
                 </div>
@@ -776,7 +780,7 @@ export default function ChannelSidebar({
                         ref={menuRef}
                         className="server-context-menu channel-context-menu"
                         role="menu"
-                        aria-label={`Actions for ${channel.name}`}
+                        aria-label={t('Actions for {{name}}', { name: channel.name })}
                         style={{ left: contextMenu.x, top: contextMenu.y }}
                         onKeyDown={handleMenuKeyboardNavigation}
                         onClick={(e) => e.stopPropagation()}
@@ -791,7 +795,7 @@ export default function ChannelSidebar({
                                     setContextMenu(null)
                                 }}
                             >
-                                {isMuted ? 'Unmute Channel' : 'Mute Channel'}
+                                {isMuted ? t('Unmute Channel') : t('Mute Channel')}
                             </button>
                         )}
                         {canManageChannels && (
@@ -805,7 +809,7 @@ export default function ChannelSidebar({
                                         onRenameChannel?.(channel)
                                     }}
                                 >
-                                    Edit Channel
+                                    {t('Edit Channel')}
                                 </button>
                                 {onOpenChannelPermissions && (
                                     <button
@@ -817,7 +821,7 @@ export default function ChannelSidebar({
                                             onOpenChannelPermissions(channel)
                                         }}
                                     >
-                                        Channel Permissions
+                                        {t('Channel Permissions')}
                                     </button>
                                 )}
                                 <button
@@ -829,7 +833,7 @@ export default function ChannelSidebar({
                                         onDeleteChannel?.(channel)
                                     }}
                                 >
-                                    Delete Channel
+                                    {t('Delete Channel')}
                                 </button>
                             </>
                         )}
@@ -842,7 +846,7 @@ export default function ChannelSidebar({
                     ref={menuRef}
                     className="server-context-menu channel-context-menu"
                     role="menu"
-                    aria-label={`Actions for ${categoryMenu.category}`}
+                    aria-label={t('Actions for {{category}}', { category: categoryLabel(categoryMenu.category) })}
                     style={{ left: categoryMenu.x, top: categoryMenu.y }}
                     onKeyDown={handleMenuKeyboardNavigation}
                     onClick={(e) => e.stopPropagation()}
@@ -857,7 +861,7 @@ export default function ChannelSidebar({
                                 setCategoryMenu(null)
                             }}
                         >
-                            Create Channel
+                            {t('Create Channel')}
                         </button>
                     )}
                     <button
@@ -869,7 +873,7 @@ export default function ChannelSidebar({
                             setCategoryMenu(null)
                         }}
                     >
-                        Rename Category
+                        {t('Rename Category')}
                     </button>
                     {onOpenCategoryPermissions && (
                         <button
@@ -881,7 +885,7 @@ export default function ChannelSidebar({
                                 setCategoryMenu(null)
                             }}
                         >
-                            Category Permissions
+                            {t('Category Permissions')}
                         </button>
                     )}
                     <button
@@ -893,7 +897,7 @@ export default function ChannelSidebar({
                             setCategoryMenu(null)
                         }}
                     >
-                        Delete Category
+                        {t('Delete Category')}
                     </button>
                 </div>
             )}
@@ -921,7 +925,7 @@ export default function ChannelSidebar({
                         ref={participantMenuRef}
                         className="server-context-menu member-context-menu member-volume-menu"
                         role="group"
-                        aria-label={`Voice actions for ${participantMenu.username}`}
+                        aria-label={t('Voice actions for {{username}}', { username: participantMenu.username })}
                         style={participantMenuStyle}
                         onKeyDown={handleMenuKeyboardNavigation}
                         onClick={(e) => e.stopPropagation()}
@@ -936,14 +940,14 @@ export default function ChannelSidebar({
                                 }}
                             >
                                 <UserRound size={14} />
-                                View profile (@{participantMenu.username})
+                                {t('View profile (@{{username}})', { username: participantMenu.username })}
                             </button>
                         )}
                         {!isSelf && onOpenDirectMessage && (
                             <>
                                 <div className="member-volume-menu-section-label member-volume-menu-section-label--personal">
                                     <MessageCircle size={12} />
-                                    Member actions
+                                    {t('Member actions')}
                                 </div>
                                 <button
                                     type="button"
@@ -954,7 +958,7 @@ export default function ChannelSidebar({
                                     }}
                                 >
                                     <MessageCircle size={14} />
-                                    Send direct message
+                                    {t('Send direct message')}
                                 </button>
                             </>
                         )}
@@ -963,9 +967,9 @@ export default function ChannelSidebar({
                                 <div className="member-volume-menu-divider" />
                                 <div className="member-volume-menu-section-label member-volume-menu-section-label--moderation">
                                     <Shield size={12} />
-                                    Server moderation
+                                    {t('Server moderation')}
                                 </div>
-                                <div className="member-volume-menu-section-hint">Affects everyone in this server</div>
+                                <div className="member-volume-menu-section-hint">{t('Affects everyone in this server')}</div>
                             </>
                         )}
                         {canMuteMembers && (!isSelf || canReleaseOwnMute) && (
@@ -985,7 +989,7 @@ export default function ChannelSidebar({
                             >
                                 <span className="member-volume-menu-action-with-icon">
                                     <MicOff size={12} />
-                                    {(targetVoice.serverMuted ?? false) ? 'Unmute member (server)' : 'Mute member (server)'}
+                                    {(targetVoice.serverMuted ?? false) ? t('Unmute member (server)') : t('Mute member (server)')}
                                 </span>
                             </button>
                         )}
@@ -1006,7 +1010,7 @@ export default function ChannelSidebar({
                             >
                                 <span className="member-volume-menu-action-with-icon">
                                     <VolumeX size={12} />
-                                    {(targetVoice.serverDeafened ?? false) ? 'Undeafen member (server)' : 'Deafen member (server)'}
+                                    {(targetVoice.serverDeafened ?? false) ? t('Undeafen member (server)') : t('Deafen member (server)')}
                                 </span>
                             </button>
                         )}
@@ -1014,10 +1018,10 @@ export default function ChannelSidebar({
                             <label className="server-context-menu-item member-volume-menu-move">
                                 <span className="member-volume-menu-action-with-icon">
                                     <MoveRight size={12} />
-                                    Move to voice channel
+                                    {t('Move to voice channel')}
                                 </span>
                                 <select
-                                    aria-label={`Move ${participantMenu.username} to voice channel`}
+                                    aria-label={t('Move {{username}} to voice channel', { username: participantMenu.username })}
                                     defaultValue=""
                                     onChange={(event) => {
                                         if (!event.target.value) return
@@ -1029,7 +1033,7 @@ export default function ChannelSidebar({
                                         setParticipantMenu(null)
                                     }}
                                 >
-                                    <option value="" disabled hidden>Select channel</option>
+                                    <option value="" disabled hidden>{t('Select channel')}</option>
                                     {moveDestinationChannels.map((channel) => (
                                         <option key={channel.id} value={channel.id}>{channel.name}</option>
                                     ))}
@@ -1049,7 +1053,7 @@ export default function ChannelSidebar({
                             >
                                 <span className="member-volume-menu-action-with-icon">
                                     <PhoneOff size={12} />
-                                    Disconnect from voice
+                                    {t('Disconnect from voice')}
                                 </span>
                             </button>
                         )}
@@ -1058,11 +1062,11 @@ export default function ChannelSidebar({
                         {!isSelf && <div className="server-context-menu-item member-volume-menu-control">
                             <div className="member-volume-menu-section-label member-volume-menu-section-label--personal">
                                 <Volume2 size={12} />
-                                Your playback
+                                {t('Your playback')}
                             </div>
-                            <div className="member-volume-menu-section-hint">Only affects what you hear</div>
+                            <div className="member-volume-menu-section-hint">{t('Only affects what you hear')}</div>
                             <div className="member-volume-menu-label">
-                                Volume: {currentVolume}%
+                                {t('Volume: {{value}}%', { value: currentVolume })}
                             </div>
                             <input
                                 type="range"
@@ -1072,7 +1076,7 @@ export default function ChannelSidebar({
                                 value={currentVolume}
                                 onChange={(e) => savePeerVolume(participantMenu.userId, Number(e.target.value))}
                                 className="member-volume-menu-slider"
-                                aria-label={`Voice volume for ${participantMenu.username}`}
+                                aria-label={t('Voice volume for {{username}}', { username: participantMenu.username })}
                             />
                         </div>}
                     </div>, document.body,

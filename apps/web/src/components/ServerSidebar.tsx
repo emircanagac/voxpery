@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+import { tRich } from '../i18nRich'
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import { PlusCircle, LogIn, LogOut, Settings, Volume2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
@@ -369,8 +371,8 @@ export default function ServerSidebar({
                     {isVoiceActive && (
                         <span
                             className="server-voice-indicator"
-                            aria-label={`${voiceCount} user${voiceCount === 1 ? '' : 's'} in voice`}
-                            title={voiceCount === 1 ? '1 user in voice' : `${voiceCount} users in voice`}
+                            aria-label={(voiceCount === 1 ? t('{{count}} user in voice', { count: voiceCount }) : t('{{count}} users in voice', { count: voiceCount }))}
+                            title={voiceCount === 1 ? t('1 user in voice') : t('{{voiceCount}} users in voice', { voiceCount })}
                         >
                             <Volume2 size={8} strokeWidth={2.4} aria-hidden />
                             <span className="server-voice-indicator-count">{formatBadgeCount(voiceCount)}</span>
@@ -381,15 +383,15 @@ export default function ServerSidebar({
                 {unreadCount > 0 && (
                     <span
                         className="server-unread-dot"
-                        aria-label={`${unreadCount} unread message${unreadCount === 1 ? '' : 's'}`}
-                        title={unreadCount === 1 ? '1 unread message' : `${unreadCount} unread messages`}
+                        aria-label={(unreadCount === 1 ? t('{{count}} unread message', { count: unreadCount }) : t('{{count}} unread messages', { count: unreadCount }))}
+                        title={unreadCount === 1 ? t('1 unread message') : t('{{unreadCount}} unread messages', { unreadCount })}
                     />
                 )}
                 {mentionCount > 0 && (
                     <span
                         className="server-unread-badge server-mention-badge"
-                        aria-label={`${mentionCount} mention${mentionCount === 1 ? '' : 's'}`}
-                        title={mentionCount === 1 ? '1 mention' : `${mentionCount} mentions`}
+                        aria-label={(mentionCount === 1 ? t('{{count}} mention', { count: mentionCount }) : t('{{count}} mentions', { count: mentionCount }))}
+                        title={mentionCount === 1 ? t('1 mention') : t('{{mentionCount}} mentions', { mentionCount })}
                     >
                         {formatBadgeCount(mentionCount)}
                     </span>
@@ -450,12 +452,12 @@ export default function ServerSidebar({
                         e.stopPropagation()
                         onCreateServer(e.currentTarget)
                     }}
-                    title="Create Server"
-                    aria-label="Create Server"
+                    title={t('Create Server')}
+                    aria-label={t('Create Server')}
                 >
                     <PlusCircle size={20} />
                 </button>
-                <div className="server-action-label">Create</div>
+                <div className="server-action-label">{t('Create')}</div>
 
                 <button
                     type="button"
@@ -465,12 +467,12 @@ export default function ServerSidebar({
                         e.stopPropagation()
                         onJoinServer(e.currentTarget)
                     }}
-                    title="Join Server"
-                    aria-label="Join Server"
+                    title={t('Join Server')}
+                    aria-label={t('Join Server')}
                 >
                     <LogIn size={18} />
                 </button>
-                <div className="server-action-label">Join</div>
+                <div className="server-action-label">{t('Join')}</div>
             </div>
 
             {contextMenu && (() => {
@@ -482,7 +484,7 @@ export default function ServerSidebar({
                         ref={contextMenuRef}
                         className="server-context-menu"
                         role="menu"
-                        aria-label={`Actions for ${server.name}`}
+                        aria-label={t('Actions for {{name}}', { name: server.name })}
                         style={{ left: contextMenu.x, top: contextMenu.y }}
                         onClick={(e) => e.stopPropagation()}
                         onKeyDown={(e) => {
@@ -507,7 +509,7 @@ export default function ServerSidebar({
                                 }}
                             >
                                 <Settings size={14} />
-                                Server Settings
+                                {t('Server Settings')}
                             </button>
                         ) : null}
                         <button
@@ -517,7 +519,7 @@ export default function ServerSidebar({
                             onClick={() => handleToggleMuteServer(contextMenu.id)}
                         >
                             <Volume2 size={14} />
-                            {mutedServerIds.includes(contextMenu.id) ? 'Unmute Server' : 'Mute Server'}
+                            {mutedServerIds.includes(contextMenu.id) ? t('Unmute Server') : t('Mute Server')}
                         </button>
                         {server.invite_code !== 'voxpery' && (
                             <button
@@ -534,7 +536,7 @@ export default function ServerSidebar({
                                 }}
                             >
                                 <LogOut size={14} />
-                                Leave Server
+                                {t('Leave Server')}
                             </button>
                         )}
                     </div>
@@ -544,9 +546,9 @@ export default function ServerSidebar({
             {leaveServerConfirmTarget && (
                 <div className="modal-overlay" onClick={() => setLeaveServerConfirmId(null)}>
                     <ModalSurface name="Leave server" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setLeaveServerConfirmId(null)}>
-                        <h2>Leave server</h2>
+                        <h2>{t('Leave server')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                            Are you sure you want to leave <strong>{leaveServerConfirmTarget.name}</strong>?
+                            {tRich('Are you sure you want to leave {{name}}?', { name: <strong>{leaveServerConfirmTarget.name}</strong> })}
                         </p>
                         <div className="modal-actions">
                             <button
@@ -554,7 +556,7 @@ export default function ServerSidebar({
                                 className="btn btn-secondary"
                                 onClick={() => setLeaveServerConfirmId(null)}
                             >
-                                Cancel
+                                {t('Cancel')}
                             </button>
                             <button
                                 type="button"
@@ -564,7 +566,7 @@ export default function ServerSidebar({
                                     setLeaveServerConfirmId(null)
                                 }}
                             >
-                                Leave Server
+                                {t('Leave Server')}
                             </button>
                         </div>
                     </ModalSurface>
@@ -573,13 +575,12 @@ export default function ServerSidebar({
             {ownerLeaveGuardTarget && (
                 <div className="modal-overlay" onClick={() => setOwnerLeaveGuardServerId(null)}>
                     <ModalSurface name="Server owner action required" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setOwnerLeaveGuardServerId(null)}>
-                        <h2>Server owner action required</h2>
+                        <h2>{t('Server owner action required')}</h2>
                         <p style={{ marginBottom: 10, color: 'var(--text-secondary)' }}>
-                            You are the owner of <strong>{ownerLeaveGuardTarget.name}</strong>. You cannot leave while you
-                            are the owner.
+                            {tRich('You are the owner of {{name}}. You cannot leave while you are the owner.', { name: <strong>{ownerLeaveGuardTarget.name}</strong> })}
                         </p>
                         <p style={{ marginBottom: 16, color: 'var(--text-muted)', fontSize: 13 }}>
-                            Instead of leaving, open Server Settings and delete the server from Danger Zone.
+                            {t('Instead of leaving, open Server Settings and delete the server from Danger Zone.')}
                         </p>
                         <div className="modal-actions">
                             <button
@@ -587,7 +588,7 @@ export default function ServerSidebar({
                                 className="btn btn-secondary"
                                 onClick={() => setOwnerLeaveGuardServerId(null)}
                             >
-                                Cancel
+                                {t('Cancel')}
                             </button>
                             <button
                                 type="button"
@@ -600,7 +601,7 @@ export default function ServerSidebar({
                                     onOpenServerSettings?.(id, 'danger')
                                 }}
                             >
-                                {onOpenServerSettings ? 'Open Server Settings' : 'Settings unavailable'}
+                                {onOpenServerSettings ? t('Open Server Settings') : t('Settings unavailable')}
                             </button>
                         </div>
                     </ModalSurface>

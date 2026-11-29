@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import type { TurnstileInstance } from '@marsidev/react-turnstile'
@@ -32,7 +33,7 @@ function GoogleLogoIcon() {
 }
 
 export default function RegisterPage() {
-    useDocumentTitle('Create an account | Voxpery')
+    useDocumentTitle(t('Create an account | Voxpery'))
     const [searchParams] = useSearchParams()
     const redirectTo = safeRedirectPath(searchParams.get('redirect'))
     const [username, setUsername] = useState('')
@@ -56,7 +57,7 @@ export default function RegisterPage() {
         authApi.getLegalDocuments().then((status) => {
             if (!cancelled) { setDocuments(status); setDocumentError('') }
         }).catch(() => {
-            if (!cancelled) setDocumentError('Legal documents could not be loaded. Please try again.')
+            if (!cancelled) setDocumentError(t('Legal documents could not be loaded. Please try again.'))
         })
         return () => { cancelled = true }
     }, [documentAttempt])
@@ -71,7 +72,7 @@ export default function RegisterPage() {
     const redirectInvite = inviteCodeFromRedirect(redirectTo)
     const inviteCode = redirectInvite ?? inviteCodeFromInput(inviteInput)
     const inviteRequired = registrationMode === 'invite'
-    const missingInviteMessage = 'Enter the invite link or code you were given.'
+    const missingInviteMessage = t('Enter the invite link or code you were given.')
 
     const turnstileSiteKey = runtimeConfig().turnstileSiteKey || import.meta.env.VITE_TURNSTILE_SITE_KEY
     const desktopApp = isTauri()
@@ -97,7 +98,7 @@ export default function RegisterPage() {
                 window.location.assign(getGoogleAuthUrl(googleRedirect, { intent: 'register', legal: currentLegalAcceptance(documents) }))
             }
         } catch {
-            setError('Could not open Google sign-in in your browser. Try again or use email/password.')
+            setError(t('Could not open Google sign-in in your browser. Try again or use email/password.'))
         } finally {
             setOpeningGoogle(false)
         }
@@ -108,19 +109,19 @@ export default function RegisterPage() {
         setError('')
 
         if (!legalReady || !documents || loading || openingGoogle) {
-            setError('Accept the Terms of Service and acknowledge the Privacy Notice before continuing.')
+            setError(t('Accept the Terms of Service and acknowledge the Privacy Notice before continuing.'))
             return
         }
         if (username.length < 3) {
-            setError('Username must be at least 3 characters')
+            setError(t('Username must be at least 3 characters'))
             return
         }
         if (password.length < 8) {
-            setError('Password must be at least 8 characters')
+            setError(t('Password must be at least 8 characters'))
             return
         }
         if (password !== confirmPassword) {
-            setError('Passwords do not match')
+            setError(t('Passwords do not match'))
             return
         }
         if (inviteRequired && !inviteCode) {
@@ -128,7 +129,7 @@ export default function RegisterPage() {
             return
         }
         if (turnstileSiteKey && !captchaToken) {
-            setError('Please complete the CAPTCHA verification')
+            setError(t('Please complete the CAPTCHA verification'))
             return
         }
         setLoading(true)
@@ -151,7 +152,7 @@ export default function RegisterPage() {
             captchaRef.current?.reset()
             setDesktopCaptchaReset((count) => count + 1)
             const { message, code } = getAuthErrorMessage(err)
-            setError(code ? `${message} (Error code: ${code})` : message || 'Registration failed')
+            setError(code ? t('{{message}} (Error code: {{code}})', { message, code }) : message || t('Registration failed'))
         } finally {
             setLoading(false)
         }
@@ -161,14 +162,14 @@ export default function RegisterPage() {
         return (
             <main className="auth-page">
                 <div className="auth-card">
-                    <Link to={ROUTES.landing} className="auth-landing-link" aria-label="Back to Voxpery" title="Back to Voxpery">
+                    <Link to={ROUTES.landing} className="auth-landing-link" aria-label={t('Back to Voxpery')} title={t('Back to Voxpery')}>
                         <img src="/fox-animated.svg" alt="" className="auth-logo" width={80} height={80} />
                     </Link>
-                    <h1>Voxpery</h1>
-                    <p>This server is not accepting new accounts.</p>
+                    <h1>{t('Voxpery')}</h1>
+                    <p>{t('This server is not accepting new accounts.')}</p>
                     <p className="auth-footer">
-                        Already have an account?{' '}
-                        <Link to={redirectTo ? `${ROUTES.login}?redirect=${encodeURIComponent(redirectTo)}` : ROUTES.login}>Sign In</Link>
+                        {t('Already have an account?')}{' '}
+                        <Link to={redirectTo ? `${ROUTES.login}?redirect=${encodeURIComponent(redirectTo)}` : ROUTES.login}>{t('Sign In')}</Link>
                     </p>
                 </div>
             </main>
@@ -181,37 +182,37 @@ export default function RegisterPage() {
                 <Link
                     to={ROUTES.landing}
                     className="auth-landing-link"
-                    aria-label="Back to Voxpery"
-                    title="Back to Voxpery"
+                    aria-label={t('Back to Voxpery')}
+                    title={t('Back to Voxpery')}
                 >
                     <img src="/fox-animated.svg" alt="" className="auth-logo" width={80} height={80} />
                 </Link>
-                <h1>Voxpery</h1>
-                <p>Create an account and join your group</p>
+                <h1>{t('Voxpery')}</h1>
+                <p>{t('Create an account and join your group')}</p>
 
                 {error && (
                     <div className="auth-error" role="alert">
-                        {error}
+                        {error && t(error)}
                     </div>
                 )}
 
                 <div className="auth-register-fields">
                 {inviteRequired && !redirectInvite && (
                 <div className="form-group">
-                    <label htmlFor="register-invite">Invite link or code</label>
+                    <label htmlFor="register-invite">{t('Invite link or code')}</label>
                     <input
                         id="register-invite"
                         type="text"
                         value={inviteInput}
                         onChange={(e) => setInviteInput(e.target.value)}
-                        placeholder="Paste the invite you were given"
+                        placeholder={t('Paste the invite you were given')}
                         autoComplete="off"
                         required
                     />
                 </div>
                 )}
                 <div className="form-group">
-                    <label htmlFor="register-username">Username</label>
+                    <label htmlFor="register-username">{t('Username')}</label>
                     <input
                         id="register-username"
                         name="username"
@@ -225,21 +226,21 @@ export default function RegisterPage() {
                         maxLength={32}
                     />
                     {username.length > 0 && username.length < 3 && (
-                        <div className="form-hint form-hint--error">At least 3 characters</div>
+                        <div className="form-hint form-hint--error">{t('At least 3 characters')}</div>
                     )}
                     {username.length >= 3 && !/^[a-z0-9_.]+$/i.test(username) && (
-                        <div className="form-hint form-hint--error">Only letters, numbers, underscores, and periods</div>
+                        <div className="form-hint form-hint--error">{t('Only letters, numbers, underscores, and periods')}</div>
                     )}
                     {username.length >= 3 && /^[a-z0-9_.]+$/i.test(username) && (username.startsWith('_') || username.startsWith('.') || username.endsWith('_') || username.endsWith('.')) && (
-                        <div className="form-hint form-hint--error">Cannot start or end with '_' or '.'</div>
+                        <div className="form-hint form-hint--error">{t('Cannot start or end with \'_\' or \'.\'')}</div>
                     )}
                     {username.length >= 3 && /^[a-z0-9_.]+$/i.test(username) && (username.includes('..') || username.includes('__') || username.includes('._') || username.includes('_.')) && (
-                        <div className="form-hint form-hint--error">Cannot contain consecutive '_' or '.'</div>
+                        <div className="form-hint form-hint--error">{t('Cannot contain consecutive \'_\' or \'.\'')}</div>
                     )}
                 </div>
 
                 <div className="form-group">
-                    <label htmlFor="register-email">Email</label>
+                    <label htmlFor="register-email">{t('Email')}</label>
                     <input
                         id="register-email"
                         name="email"
@@ -247,13 +248,13 @@ export default function RegisterPage() {
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
+                        placeholder={t('you@example.com')}
                         required
                     />
                 </div>
 
                 <div className="form-group">
-                    <label htmlFor="register-password">Password</label>
+                    <label htmlFor="register-password">{t('Password')}</label>
                     <input
                         id="register-password"
                         name="password"
@@ -267,7 +268,7 @@ export default function RegisterPage() {
                 </div>
 
                 <div className="form-group">
-                    <label htmlFor="register-confirm-password">Confirm password</label>
+                    <label htmlFor="register-confirm-password">{t('Confirm password')}</label>
                     <input
                         id="register-confirm-password"
                         name="confirmPassword"
@@ -288,13 +289,13 @@ export default function RegisterPage() {
                     <DesktopRegistrationCaptcha onToken={setCaptchaToken} resetSignal={desktopCaptchaReset} />
                 )}
 
-                {documentError && <div className="auth-error" role="alert">{documentError}
-                    <button type="button" className="btn btn-secondary" onClick={() => setDocumentAttempt((attempt) => attempt + 1)}>Try again</button>
+                {documentError && <div className="auth-error" role="alert">{documentError && t(documentError)}
+                    <button type="button" className="btn btn-secondary" onClick={() => setDocumentAttempt((attempt) => attempt + 1)}>{t('Try again')}</button>
                 </div>}
                 <LegalAcknowledgements documents={documents} terms={termsAccepted} privacy={privacyAcknowledged} onTerms={setTermsAccepted} onPrivacy={setPrivacyAcknowledged} disabled={!documents || loading || openingGoogle} />
 
                 <button className="auth-btn" type="submit" disabled={loading || openingGoogle || !legalReady || (!!turnstileSiteKey && !captchaToken)}>
-                    {loading ? 'Creating account...' : 'Sign Up'}
+                    {loading ? t('Creating account...') : t('Sign Up')}
                 </button>
 
                 <AuthIntegrationStatus />
@@ -302,7 +303,7 @@ export default function RegisterPage() {
                 {googleOAuthEnabled && (
                     <>
                         <div className="auth-divider">
-                            <span>or</span>
+                            <span>{t('or')}</span>
                         </div>
 
                         <button
@@ -312,18 +313,18 @@ export default function RegisterPage() {
                             onClick={() => void handleGoogleLogin()}
                         >
                             <GoogleLogoIcon />
-                            <span>Continue with Google</span>
+                            <span>{t('Continue with Google')}</span>
                         </button>
                         {desktopApp && <DesktopSignInCode />}
                     </>
                 )}
 
                 <div className="auth-footer">
-                    Already have an account?{' '}
+                    {t('Already have an account?')}{' '}
                     <Link
                         to={redirectTo ? `${ROUTES.login}?redirect=${encodeURIComponent(redirectTo)}` : ROUTES.login}
                     >
-                        Sign In
+                        {t('Sign In')}
                     </Link>
                 </div>
             </form>

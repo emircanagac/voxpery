@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { streamFrameAspect, streamPictureMissing } from './voiceStageLayout'
 
@@ -36,13 +37,13 @@ export default function StreamPictureNotice({ own }: { own: boolean }) {
     <div ref={ref} className="voice-stage-picture-notice" role="status" hidden={!missing}>
       {missing && (own ? (
         <>
-          <strong>Viewers see no picture</strong>
-          <span>The shared window is minimized or not visible. Bring it back, or share your entire screen, which works best for games.</span>
+          <strong>{t('Viewers see no picture')}</strong>
+          <span>{t('The shared window is minimized or not visible. Bring it back, or share your entire screen, which works best for games.')}</span>
         </>
       ) : (
         <>
-          <strong>No picture</strong>
-          <span>The shared window is minimized or not visible.</span>
+          <strong>{t('No picture')}</strong>
+          <span>{t('The shared window is minimized or not visible.')}</span>
         </>
       ))}
     </div>

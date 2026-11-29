@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { ServerRole } from '../api'
 
 type ServerRolesSidebarProps = {
@@ -26,12 +27,12 @@ export default function ServerRolesSidebar({
     return (
         <div className="server-roles-sidebar">
             <div className="server-roles-sidebar-header">
-                <span className="server-roles-sidebar-header__eyebrow">Available roles</span>
-                <strong className="server-roles-sidebar-header__title">{serverRoles.length} total</strong>
+                <span className="server-roles-sidebar-header__eyebrow">{t('Available roles')}</span>
+                <strong className="server-roles-sidebar-header__title">{t('{{count}} total', { count: serverRoles.length })}</strong>
             </div>
             <div className="server-roles-sidebar-list">
                 {rolesLoading && (
-                    <div className="server-roles-sidebar-state">Loading roles…</div>
+                    <div className="server-roles-sidebar-state">{t('Loading roles…')}</div>
                 )}
                 {!rolesLoading &&
                     visibleServerRoles.map((role) => (
@@ -64,13 +65,13 @@ export default function ServerRolesSidebar({
                             className="btn btn-secondary btn-xs"
                             onClick={onLoadMoreRoles}
                         >
-                            Load more roles
+                            {t('Load more roles')}
                         </button>
                     </div>
                 )}
                 {!rolesLoading && serverRoles.length === 0 && (
                     <div className="server-roles-sidebar-state">
-                        No roles yet. Create one to get started.
+                        {t('No roles yet. Create one to get started.')}
                     </div>
                 )}
             </div>

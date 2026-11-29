@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useMemo, useState, type FormEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, Search } from 'lucide-react'
@@ -49,12 +50,12 @@ export default function DmFriendPicker({
 
   const isGroup = mode === 'add' || selected.length > 1
   const full = selected.length >= capacity
-  const title = mode === 'add' ? 'Add members' : 'New message'
+  const title = mode === 'add' ? t('Add members') : t('New message')
   const submitLabel = mode === 'add'
-    ? (busy ? 'Adding…' : 'Add')
+    ? (busy ? t('Adding…') : t('Add'))
     : isGroup
-      ? (busy ? 'Creating…' : 'Create group')
-      : (busy ? 'Opening…' : 'Open DM')
+      ? (busy ? t('Creating…') : t('Create group'))
+      : (busy ? t('Opening…') : t('Open DM'))
 
   const toggle = (id: string) => {
     setSelected((current) => {
@@ -70,10 +71,10 @@ export default function DmFriendPicker({
   }
 
   const emptyMessage = friends.length === 0
-    ? 'You have no friends yet. Add a friend to start a conversation.'
+    ? t('You have no friends yet. Add a friend to start a conversation.')
     : candidates.length === 0
-      ? 'All your friends are already in this group.'
-      : 'No friends match your search.'
+      ? t('All your friends are already in this group.')
+      : t('No friends match your search.')
 
   return createPortal(
     <div className="modal-overlay" onClick={() => !busy && onClose()}>
@@ -94,8 +95,8 @@ export default function DmFriendPicker({
         <h2>{title}</h2>
         <p className="dm-picker-hint">
           {mode === 'add'
-            ? `Pick friends to add. ${capacity} more ${capacity === 1 ? 'person fits' : 'people fit'} in this group.`
-            : `Pick one friend for a direct message, or up to ${capacity} for a group.`}
+            ? (capacity === 1 ? t('Pick friends to add. {{capacity}} more person fits in this group.', { capacity }) : t('Pick friends to add. {{capacity}} more people fit in this group.', { capacity }))
+            : t('Pick one friend for a direct message, or up to {{capacity}} for a group.', { capacity })}
         </p>
         {candidates.length > 0 && (
           <label className="dm-picker-search">
@@ -104,8 +105,8 @@ export default function DmFriendPicker({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search friends"
-              aria-label="Search friends"
+              placeholder={t('Search friends')}
+              aria-label={t('Search friends')}
               autoComplete="off"
             />
           </label>
@@ -113,7 +114,7 @@ export default function DmFriendPicker({
         {visible.length === 0 ? (
           <div className="dm-picker-empty" role="status">{emptyMessage}</div>
         ) : (
-          <ul className="dm-picker-list" aria-label="Friends">
+          <ul className="dm-picker-list" aria-label={t('Friends')}>
             {visible.map((friend) => {
               const checked = selected.includes(friend.id)
               return (
@@ -140,23 +141,23 @@ export default function DmFriendPicker({
         )}
         {mode === 'new' && isGroup && (
           <div className="form-group dm-picker-name-field">
-            <label htmlFor="dm-picker-group-name">Group name (optional)</label>
+            <label htmlFor="dm-picker-group-name">{t('Group name (optional)')}</label>
             <input
               id="dm-picker-group-name"
               type="text"
               value={groupName}
               onChange={(event) => setGroupName(event.target.value)}
               maxLength={MAX_GROUP_DM_NAME_CHARS}
-              placeholder="Members' names are shown when empty"
+              placeholder={t('Members\' names are shown when empty')}
             />
           </div>
         )}
         <div className="modal-actions">
           <span className="dm-picker-count" aria-live="polite">
-            {selected.length > 0 ? `${selected.length} selected` : ''}
+            {selected.length > 0 ? t('{{count}} selected', { count: selected.length }) : ''}
           </span>
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy || selected.length === 0}>
             {submitLabel}

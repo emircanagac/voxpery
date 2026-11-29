@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { Outlet, useNavigate, useLocation } from 'react-router'
 import { markStartup } from '../startupTiming'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -231,8 +232,8 @@ export default function AppShell() {
         lastDesktopUpdateToastVersionRef.current = result.version
         pushToast({
           level: 'info',
-          title: 'Update available',
-          message: `Voxpery ${result.version} can be installed when you are ready.`,
+          title: t('Update available'),
+          message: t('Voxpery {{version}} can be installed when you are ready.', { version: result.version }),
         })
       }
     }
@@ -639,7 +640,7 @@ export default function AppShell() {
               if (shouldShowPushNotification(myStatus)) {
                 showPushNotification({
                   title: incomingMessage?.author?.username ?? channel.peer_username,
-                  body: 'sent you a direct message',
+                  body: t('sent you a direct message'),
                   tag: `dm:${channel.id}`,
                   target: { kind: 'dm', channelId: channel.id, messageId: incomingMessage?.id ?? null },
                 })
@@ -679,7 +680,7 @@ export default function AppShell() {
       id: `server:${server.id}`,
       kind: 'server',
       label: server.name,
-      subtitle: 'Jump to server',
+      subtitle: t('Jump to server'),
       searchText: `${server.name} ${server.invite_code ?? ''}`,
     }))
 
@@ -687,14 +688,14 @@ export default function AppShell() {
       .flatMap((serverChannels) => serverChannels)
       .map((channel) => channelSwitcherItem(
         channel,
-        servers.find((server) => server.id === channel.server_id)?.name ?? 'Server',
+        servers.find((server) => server.id === channel.server_id)?.name ?? t('Server'),
       ))
 
     const dmItems: QuickSwitcherItem[] = dmChannels.map((channel) => ({
       id: `dm:${channel.id}`,
       kind: 'dm',
       label: channel.peer_username,
-      subtitle: 'Direct message',
+      subtitle: t('Direct message'),
       searchText: `${channel.peer_username} direct message dm`,
     }))
 
@@ -753,7 +754,7 @@ export default function AppShell() {
 
   return (
     <div className={`shell-layout${isFriendsOrDm ? ' shell-layout-social' : ''}`}>
-      <a className="skip-link" href="#app-content">Skip to content</a>
+      <a className="skip-link" href="#app-content">{t('Skip to content')}</a>
       <header
         className={`shell-topbar${IS_DESKTOP_WINDOW ? ' shell-topbar--desktop' : ''}`}
         data-tauri-drag-region={IS_DESKTOP_WINDOW ? 'deep' : undefined}
@@ -761,9 +762,9 @@ export default function AppShell() {
         <div className="shell-left">
           <button type="button" className="shell-brand" onClick={() => navigate(ROUTES.home)}>
             <img src="/voxpery-logo.svg" alt="" className="shell-brand-logo" width={32} height={32} />
-            <span>Voxpery</span>
+            <span>{t('Voxpery')}</span>
             {appVersionBadge && (
-              <span className="shell-brand-release" title={`Running build ${appVersionBadge}`}>
+              <span className="shell-brand-release" title={t('Running build {{appVersionBadge}}', { appVersionBadge })}>
                 {appVersionBadge}
               </span>
             )}
@@ -774,11 +775,11 @@ export default function AppShell() {
             type="button"
             className="shell-quick-switch-btn"
             onClick={() => setShowQuickSwitcher(true)}
-            title="Search servers, channels, and direct messages"
+            title={t('Search servers, channels, and direct messages')}
           >
             <Search size={14} />
-            <span className="shell-quick-switch-label">Quick Search</span>
-            <span className="shell-quick-switch-mobile-label">Search</span>
+            <span className="shell-quick-switch-label">{t('Quick Search')}</span>
+            <span className="shell-quick-switch-mobile-label">{t('Search')}</span>
             <span className="shell-quick-switch-shortcut">{QUICK_SEARCH_SHORTCUT}</span>
           </button>
         </div>
@@ -798,7 +799,7 @@ export default function AppShell() {
           activeChannelId={showVoiceStage ? activeChannelId : null}
         />
       </div>
-      <footer className="support-dock" aria-label="Voxpery support">
+      <footer className="support-dock" aria-label={t('Voxpery support')}>
         <ProjectSupportLink />
       </footer>
       {/* User profile bar — stays in left sidebar */}
@@ -810,11 +811,11 @@ export default function AppShell() {
               className="shell-update-btn shell-update-btn--dock"
               onClick={() => void installDesktopUpdateNow()}
               disabled={installingDesktopUpdate}
-              title={`Install Voxpery ${desktopUpdate.version}`}
+              title={t('Install Voxpery {{version}}', { version: desktopUpdate.version })}
             >
               <span className="shell-update-dock-copy">
                 <span className="shell-update-dock-title">
-                  {installingDesktopUpdate ? desktopUpdateStatus : `Install ${desktopUpdate.version}`}
+                  {installingDesktopUpdate ? desktopUpdateStatus : t('Install {{version}}', { version: desktopUpdate.version })}
                 </span>
               </span>
               <ArrowDownToLine size={14} aria-hidden />

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useShallow } from 'zustand/react/shallow'
@@ -75,8 +76,8 @@ export default function MessageAuthorProfileDialog({
         } catch (e) {
             pushToast({
                 level: 'error',
-                title: 'DM unavailable',
-                message: e instanceof Error ? e.message : `Could not start a DM with ${member.username}.`,
+                title: t('DM unavailable'),
+                message: e instanceof Error ? e.message : t('Could not start a DM with {{username}}.', { username: member.username }),
             })
         }
     }
@@ -89,8 +90,8 @@ export default function MessageAuthorProfileDialog({
         } catch (e) {
             pushToast({
                 level: 'error',
-                title: 'Add friend failed',
-                message: e instanceof Error ? e.message : 'Could not send friend request.',
+                title: t('Add friend failed'),
+                message: e instanceof Error ? e.message : t('Could not send friend request.'),
             })
         }
     }

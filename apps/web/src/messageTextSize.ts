@@ -1,12 +1,13 @@
+import { t } from './i18n'
 /** Size of message text in conversations; channel and member lists keep their own size. */
 export type MessageTextSize = 'small' | 'default' | 'large'
 
 export const MESSAGE_TEXT_SIZE_STORAGE_KEY = 'voxpery-settings-message-text-size'
 
 export const MESSAGE_TEXT_SIZE_OPTIONS: ReadonlyArray<{ id: MessageTextSize; label: string; px: number }> = [
-    { id: 'small', label: 'Small', px: 14 },
-    { id: 'default', label: 'Default', px: 16 },
-    { id: 'large', label: 'Large', px: 18 },
+    { id: 'small', label: t('Small'), px: 14 },
+    { id: 'default', label: t('Default'), px: 16 },
+    { id: 'large', label: t('Large'), px: 18 },
 ]
 
 /** Line height of message text at each size; mirrors --message-line-height in tokens.css. */

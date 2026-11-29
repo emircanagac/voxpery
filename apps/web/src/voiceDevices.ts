@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { rememberMicrophoneCaptureTiming } from './webrtc/voiceJoinTiming'
 
 export const VOICE_SETTINGS_CHANGED_EVENT = 'voxpery-voice-settings-changed'
@@ -5,10 +6,10 @@ export const VOICE_DEVICE_PREFERENCES_CHANGED_EVENT = 'voxpery-voice-device-pref
 export const VOICE_INPUT_DEVICE_KEY = 'voxpery-settings-input-device-id'
 export const VOICE_OUTPUT_DEVICE_KEY = 'voxpery-settings-output-device-id'
 // The system default device, whatever the OS calls it (Windows, macOS, Linux and browsers alike).
-export const DEFAULT_INPUT_DEVICE_LABEL = 'Default'
-export const DEFAULT_OUTPUT_DEVICE_LABEL = 'Default'
-export const DEFAULT_INPUT_DEVICE_FULL_LABEL = 'Default microphone'
-export const DEFAULT_OUTPUT_DEVICE_FULL_LABEL = 'Default speaker'
+export const DEFAULT_INPUT_DEVICE_LABEL = t('Default')
+export const DEFAULT_OUTPUT_DEVICE_LABEL = t('Default')
+export const DEFAULT_INPUT_DEVICE_FULL_LABEL = t('Default microphone')
+export const DEFAULT_OUTPUT_DEVICE_FULL_LABEL = t('Default speaker')
 const NOISE_SUPPRESSION_KEY = 'voxpery-settings-noise-suppression'
 
 export type VoiceDeviceOption = {
@@ -151,7 +152,7 @@ export function supportsAudioOutputSelection(): boolean {
 }
 
 function fallbackDeviceLabel(kind: 'audioinput' | 'audiooutput', index: number): string {
-  return kind === 'audioinput' ? `Microphone ${index}` : `Speaker ${index}`
+  return kind === 'audioinput' ? t('Microphone {{number}}', { number: index }) : t('Speaker {{number}}', { number: index })
 }
 
 function createVoiceDeviceOptions(
