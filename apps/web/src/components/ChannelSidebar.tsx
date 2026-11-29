@@ -24,6 +24,7 @@ import {
     writeRemotePlaybackVolumes,
 } from '../webrtc/remotePlaybackVolume'
 import MemberProfileDialog, { type MemberProfileMember } from './MemberProfileDialog'
+import { orderChannelsForSidebar } from '../channelNavigation'
 import { joinVoiceChannelFromNavigation } from './voiceChannelNavigation'
 
 const PERM_CONNECT_VOICE = 1 << 10
@@ -82,7 +83,6 @@ export default function ChannelSidebar({
     onOpenDirectMessage,
     loading = false,
 }: ChannelSidebarProps) {
-    const channelTypeOrder = (type: Channel['channel_type']) => (type === 'text' ? 0 : 1)
     const { user, token } = useAuthStore()
     const { servers, activeServerId, activeChannelId, channels, members, membersByServerId, friends, voiceStates, voiceStateServerIds, voiceChannelActiveSince, voiceSpeakingUserIds, voiceLocalSpeaking, mutedChannelIds, setActiveChannel, toggleMutedChannel, closeMobileSidebar, setFriends } = useAppStore(
         useShallow((s) => ({
@@ -172,39 +172,8 @@ export default function ChannelSidebar({
     const draggedChannel = draggedChannelId ? visibleChannels.find((c) => c.id === draggedChannelId) : null
     const memberPool = activeServerId ? (membersByServerId[activeServerId] ?? members) : members
 
-    // Group channels by category
-    const channelsByCategory: Record<string, Channel[]> = {}
-    for (const category of channelCategories) {
-        const trimmed = category.trim()
-        if (!trimmed) continue
-        channelsByCategory[trimmed] = channelsByCategory[trimmed] ?? []
-    }
-    visibleChannels.forEach((ch) => {
-        const cat = ch.category || 'Channels'
-        if (!channelsByCategory[cat]) channelsByCategory[cat] = []
-        channelsByCategory[cat].push(ch)
-    })
-    Object.values(channelsByCategory).forEach((chs) =>
-        chs.sort((a, b) => {
-            const typeDiff = channelTypeOrder(a.channel_type) - channelTypeOrder(b.channel_type)
-            if (typeDiff !== 0) return typeDiff
-            return a.position - b.position
-        }),
-    )
-    const knownOrder = new Map(channelCategories.map((name, idx) => [name, idx]))
-    const orderedCategories = Object.entries(channelsByCategory).sort(([aName, aChannels], [bName, bChannels]) => {
-        const aKnown = knownOrder.get(aName)
-        const bKnown = knownOrder.get(bName)
-        if (aKnown !== undefined || bKnown !== undefined) {
-            if (aKnown === undefined) return 1
-            if (bKnown === undefined) return -1
-            if (aKnown !== bKnown) return aKnown - bKnown
-        }
-        const aMinPos = aChannels[0]?.position ?? 0
-        const bMinPos = bChannels[0]?.position ?? 0
-        if (aMinPos !== bMinPos) return aMinPos - bMinPos
-        return aName.localeCompare(bName)
-    })
+    // Channels by category, in the order the list shows them (shared with keyboard navigation).
+    const orderedCategories = orderChannelsForSidebar(visibleChannels, channelCategories)
 
     const getInitial = (name: string) => name.charAt(0).toUpperCase()
     const closeAllContextMenus = () => {
@@ -326,7 +295,7 @@ export default function ChannelSidebar({
             .catch(() => {
                 // Keep the cached member data when a background refresh is unavailable.
             })
-    }, [activeServer?.owner_id, activeServerId, token])
+    }, [activeServer?.owner_id, activeServerId, setProfileCard, token])
 
     useEffect(() => {
         const syncPeerVolumes = () => setPeerVolumeByUserId(readRemotePlaybackVolumes())

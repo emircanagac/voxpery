@@ -10,6 +10,7 @@ import { useAppStore } from '../stores/app'
 import ActiveCallBar from '../components/ActiveCallBar'
 import QuickSwitcher, { type QuickSwitcherItem } from '../components/QuickSwitcher'
 import { channelSwitcherItem } from '../components/quickSwitcherItems'
+import KeyboardShortcutsDialog from '../components/KeyboardShortcutsDialog'
 import UserBar from '../components/UserBar'
 import { ProjectSupportLink } from '../components/SocialInfoPanel'
 import WindowControls from '../components/WindowControls'
@@ -158,6 +159,7 @@ export default function AppShell() {
   const previousUnreadCountRef = useRef(0)
   const desktopUnreadInitializedRef = useRef(false)
   const [showQuickSwitcher, setShowQuickSwitcher] = useState(false)
+  const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false)
   const [unreadTotal, setUnreadTotal] = useState(0)
   const [compactSettingsTarget, setCompactSettingsTarget] = useState<HTMLDivElement | null>(null)
   const [desktopAppVersion, setDesktopAppVersion] = useState<string | null>(null)
@@ -202,6 +204,10 @@ export default function AppShell() {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setShowQuickSwitcher(true)
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key === '/') {
+        event.preventDefault()
+        setShowKeyboardShortcuts((open) => !open)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -817,6 +823,7 @@ export default function AppShell() {
         )}
         <UserBar compactSettingsTarget={compactSettingsTarget} />
       </div>
+      {showKeyboardShortcuts && <KeyboardShortcutsDialog onClose={() => setShowKeyboardShortcuts(false)} />}
       {showQuickSwitcher && (
         <QuickSwitcher
           items={quickSwitcherItems}

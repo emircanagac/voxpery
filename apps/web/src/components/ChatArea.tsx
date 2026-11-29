@@ -99,6 +99,8 @@ interface ChatAreaProps {
     onReportMessage?: (msg: { id: string; author?: { user_id?: string; username?: string }; content: string }) => void
     /** "Mark unread" on a message of a server channel; resolves once the read mark moved. */
     onMarkUnread?: (messageId: string) => Promise<void>
+    /** Changes when the open channel is marked read (Shift+Esc): its unread divider goes away. */
+    unreadDividerResetKey?: number
     onReplyToMessage?: (msg: { id: string; author?: { username?: string }; content: string }) => void
     replyingTo?: { id: string; username: string; contentSnippet: string } | null
     onCancelReply?: () => void
@@ -179,6 +181,7 @@ export default function ChatArea({
     onDeleteMessage,
     onReportMessage,
     onMarkUnread,
+    unreadDividerResetKey = 0,
     onReplyToMessage,
     replyingTo,
     onCancelReply,
@@ -519,6 +522,9 @@ export default function ChatArea({
     const isHistoricalView = !!onReturnToLatest
     const [liveUnreadDivider, setLiveUnreadDivider] = useState<{ channelId: string; messageId: string } | null>(null)
     const [newWhileReadingCount, setNewWhileReadingCount] = useState(0)
+    useEffect(() => {
+        if (unreadDividerResetKey > 0) setLiveUnreadDivider(null)
+    }, [unreadDividerResetKey])
     const conversationTailRef = useRef<{ channelId: string | null; lastId: string | null; mode: string } | null>(null)
     useEffect(() => {
         const last = messages[messages.length - 1]

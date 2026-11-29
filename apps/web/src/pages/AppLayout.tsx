@@ -40,6 +40,8 @@ import {
 } from '../messageDrafts'
 import { isAppBackgrounded } from '../pushNotifications'
 import { loadNotificationState, scheduleChannelRead, startMuteSync } from '../notificationSync'
+import { adjacentId, sidebarTextChannelIds } from '../channelNavigation'
+import { isEditableShortcutTarget } from '../globalMuteShortcut'
 import { getMemberPanelOpen, setMemberPanelOpen } from '../memberPanelPreference'
 import { createReplyContentSnippet } from '../replyPreview'
 import { countMessageCharacters, MESSAGE_MAX_CHARACTERS } from '../messageLength'
@@ -905,6 +907,74 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [activeChannelId, isLoggedIn, pushToast, returningToLatest, token])
 
     const handlePinnedJumpVisible = useCallback(() => setPinnedJumpTargetId(null), [])
+
+    // Keyboard: Alt+Up/Down for the previous/next text channel of the server (voice channels are
+    // skipped, nothing is joined), Alt+Shift+Up/Down for the previous/next unread channel in any
+    // server, Shift+Esc marks the open channel read. Nothing runs while a dialog is open, and on
+    // macOS Option+arrows keep moving the caret in a text field.
+    const [unreadDividerResetKey, setUnreadDividerResetKey] = useState(0)
+    const channelCategoriesByServerIdRef = useRef(channelCategoriesByServerId)
+    useEffect(() => { channelCategoriesByServerIdRef.current = channelCategoriesByServerId }, [channelCategoriesByServerId])
+    useEffect(() => {
+        if (!isViewActive) return
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.defaultPrevented || event.ctrlKey || event.metaKey) return
+            if (document.querySelector('[aria-modal="true"]')) return
+            const store = useAppStore.getState()
+            const serverId = store.activeServerId
+            const channelId = store.activeChannelId
+            if (!serverId) return
+            if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+                if (isEditableShortcutTarget(event.target) && /Mac|iPhone|iPad/.test(navigator.platform)) return
+                const step = event.key === 'ArrowDown' ? 1 : -1
+                event.preventDefault()
+                if (!event.shiftKey) {
+                    const ids = sidebarTextChannelIds(
+                        store.channels.filter((channel) => channel.server_id === serverId),
+                        channelCategoriesByServerIdRef.current[serverId] ?? [],
+                    )
+                    const next = adjacentId(ids, channelId, step)
+                    if (next) setActiveChannel(next)
+                    return
+                }
+                const serverOf = new Map<string, string>()
+                const ids = store.servers.flatMap((server) => {
+                    const channels = server.id === serverId
+                        ? store.channels.filter((channel) => channel.server_id === serverId)
+                        : store.channelsByServerId[server.id] ?? []
+                    const ordered = sidebarTextChannelIds(channels, channelCategoriesByServerIdRef.current[server.id] ?? [])
+                    for (const id of ordered) serverOf.set(id, server.id)
+                    return ordered
+                })
+                const muted = new Set(store.mutedChannelIds)
+                const mutedServers = new Set(store.mutedServerIds)
+                const isUnread = (id: string) => {
+                    const owner = serverOf.get(id)
+                    if (!owner || muted.has(id) || mutedServers.has(owner)) return false
+                    return (store.serverUnreadByChannel[id] ?? 0) > 0 || (store.serverMentionsByChannel[id] ?? 0) > 0
+                }
+                const next = adjacentId(ids, channelId, step, isUnread)
+                const nextServer = next ? serverOf.get(next) : undefined
+                if (!next || !nextServer) return
+                if (nextServer !== serverId) {
+                    setStoredChannelId(nextServer, next)
+                    setActiveServer(nextServer)
+                }
+                setActiveChannel(next)
+                return
+            }
+            if (event.key === 'Escape' && event.shiftKey && !event.altKey && channelId) {
+                event.preventDefault()
+                clearServerUnread(channelId)
+                clearServerMention(channelId)
+                setChannelUnreadDividerCount(0)
+                setUnreadDividerResetKey((key) => key + 1)
+                scheduleChannelRead(channelId, tokenRef.current ?? null)
+            }
+        }
+        window.addEventListener('keydown', onKeyDown)
+        return () => window.removeEventListener('keydown', onKeyDown)
+    }, [clearServerMention, clearServerUnread, isViewActive, setActiveChannel, setActiveServer])
 
     // "Mark unread": the server moves the read mark back; the badge shows what is unread again and
     // the conversation draws its divider at the chosen message (ChatArea) instead of the old one.
@@ -2945,6 +3015,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onDeleteMessage={(messageId) => setDeleteMessageConfirmId(messageId)}
                 onReportMessage={openMessageReport}
                 onMarkUnread={handleMarkUnread}
+                unreadDividerResetKey={unreadDividerResetKey}
                 onReplyToMessage={handleReplyToMessage}
                 replyingTo={replyingTo}
                 onCancelReply={() => setReplyingTo(null)}

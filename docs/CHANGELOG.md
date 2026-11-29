@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Security updates.
 
 ### Added
+- Keyboard shortcuts: Alt+Up/Down for the previous or next text channel, Alt+Shift+Up/Down for the previous or next unread channel (in any server), Shift+Esc to mark the open channel read, and Ctrl+/ (Cmd+/ on a Mac) for the list of shortcuts, including the microphone shortcut set in Voice & Audio. They do nothing while a dialog is open.
 - Message menu ("More message actions"): Copy text, Copy message link, Pin message, Mark unread, Report and Delete message (red, last). "Mark unread" makes the channel unread again from that message, with the divider above it.
 - Up arrow in an empty message box opens your last message in the conversation for editing.
 - A new text channel opens right after you create it.
