@@ -477,7 +477,8 @@ test.describe('mocked mobile web smoke', () => {
     expect(reactionBounds[0]!.y + reactionBounds[0]!.height).toBeLessThanOrEqual(reactionBounds[1]!.y + 1)
     expect(reactionBounds[1]!.y + reactionBounds[1]!.height).toBeLessThanOrEqual(reactionBounds[2]!.y + 1)
 
-    const content = `Mobile smoke message ${Date.now()}`
+    // Short enough for one line with any system font, so the row height is the same everywhere.
+    const content = `Smoke ${Date.now()}`
     const messageInput = page.getByPlaceholder('Message', { exact: true })
     await messageInput.fill(content)
     await messageInput.press('Enter')

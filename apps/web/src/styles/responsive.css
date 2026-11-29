@@ -1952,6 +1952,12 @@ textarea {
 
   .chat-header .channel-hash {
     width: 18px;
+    min-width: 18px;
+  }
+
+  /* The description is hidden on phones, so the title needs no gap after it. */
+  .chat-header .channel-header-copy {
+    gap: 0;
   }
 
   .callbar-control-btn:not(.audio-control),
