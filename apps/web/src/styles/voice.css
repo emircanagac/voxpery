@@ -890,9 +890,11 @@
   pointer-events: auto;
 }
 
+/* The stage sets --voice-stage-avatar-size and --voice-stage-name-size from the measured tile
+   (voiceStageTileSizes): ~30% of the short side, 56-128 px. */
 .voice-stage-avatar {
-  width: 56px;
-  height: 56px;
+  width: var(--voice-stage-avatar-size, 56px);
+  height: var(--voice-stage-avatar-size, 56px);
   border-radius: 999px;
   background: var(--accent-gradient);
   display: inline-flex;
@@ -900,7 +902,7 @@
   justify-content: center;
   color: var(--accent-gradient-text);
   font-weight: 700;
-  font-size: 24px;
+  font-size: calc(var(--voice-stage-avatar-size, 56px) * 0.43);
   overflow: hidden;
   transition: box-shadow 220ms ease, transform 220ms ease, filter 220ms ease;
 }
@@ -920,6 +922,13 @@
   transform: translateY(-1px);
 }
 
+/* Whoever speaks gets a green tile edge, on avatar tiles as on camera tiles. */
+.voice-stage-tile.is-speaking {
+  border-color: rgba(45, 212, 191, 0.92);
+  /* Inside the tile, so the stage edge never clips it. */
+  box-shadow: inset 0 0 0 1px rgba(45, 212, 191, 0.92), inset 0 0 18px rgba(45, 212, 191, 0.16);
+}
+
 /* Camera tiles of whoever is speaking get the same ring as the avatar tiles. */
 .voice-stage-share-tile.is-speaking {
   box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.92), 0 0 16px rgba(45, 212, 191, 0.2);
@@ -931,7 +940,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: var(--voice-stage-name-size, 14px);
   font-weight: 600;
   transition: color var(--transition-fast), text-shadow var(--transition-fast);
 }
@@ -947,6 +956,14 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  /* An empty status line keeps its height, so names stay level across tiles. */
+  min-height: 16px;
+}
+
+.voice-stage-sub.voice-stage-status {
+  color: #f87171;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .voice-stage-share-tile {
@@ -999,12 +1016,6 @@
 .voice-stage-hidden-media-show:hover {
   background: color-mix(in srgb, var(--accent-primary) 22%, transparent);
   border-color: rgba(147, 197, 253, 0.48);
-}
-
-.screen-share-stage[data-stage-density="crowded"] .voice-stage-avatar {
-  width: 48px;
-  height: 48px;
-  font-size: 20px;
 }
 
 .screen-share-stage[data-stage-density="crowded"] .voice-stage-tile {

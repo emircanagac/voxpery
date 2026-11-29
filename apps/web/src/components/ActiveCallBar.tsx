@@ -42,7 +42,7 @@ import {
 import { isTauri } from '../secureStorage'
 import { syncDesktopWindowFullscreen } from '../desktopFullscreen'
 import ModalSurface from './ModalSurface'
-import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitMediaFrame, fitStageGrid, stageGridStyle, stripVisibleCount, useStageBox, useStageMediaAspects } from './voiceStageLayout'
+import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitMediaFrame, fitStageGrid, stageGridStyle, stripVisibleCount, useStageBox, useStageMediaAspects, voiceStageTileSizes } from './voiceStageLayout'
 import {
   getStoredGlobalMuteShortcut,
   GLOBAL_MUTE_SHORTCUT_EVENT,
@@ -1617,7 +1617,15 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       } as CSSProperties
       : undefined
     : stageFit
-      ? stageGridStyle(stageFit, isMobileViewport)
+      ? (() => {
+        // Avatar and name of participant tiles grow with the tile (see voiceStageTileSizes).
+        const sizes = voiceStageTileSizes(stageFit.tileWidth, stageFit.tileHeight)
+        return {
+          ...stageGridStyle(stageFit, isMobileViewport),
+          '--voice-stage-avatar-size': `${sizes.avatar}px`,
+          '--voice-stage-name-size': `${sizes.name}px`,
+        } as CSSProperties
+      })()
       : { gridTemplateColumns: `repeat(${stageColumns}, minmax(0, 1fr))` }
   const stageDensity = totalStageTiles > 9 ? 'dense' : totalStageTiles > 6 ? 'crowded' : 'standard'
   // Strip tiles come from several lists, so the ones past the strip's line are marked in the DOM.

@@ -4,7 +4,8 @@ import type { User } from '../types'
 import type { MemberInfo } from '../api/contracts'
 import type { RemoteMediaKind } from '../webrtc/remoteMediaControls'
 import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type MouseEvent as ReactMouseEvent, type SetStateAction } from 'react'
-import { ChevronDown, ChevronUp, Eye, EyeOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, SwitchCamera as SwitchCameraIcon, Users } from 'lucide-react'
+import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
+import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
 import VoiceMediaPreview from './VoiceMediaPreview'
 import { resolveAvatarUrl } from '../api'
 import StreamPictureNotice from './StreamPictureNotice'
@@ -22,6 +23,16 @@ function toggleTileFullscreen(event: ReactMouseEvent<HTMLElement>) {
   if ((event.target as HTMLElement).closest('button, input')) return
   if (document.fullscreenElement) void document.exitFullscreen().catch(() => { })
   else void event.currentTarget.requestFullscreen?.().catch(() => { })
+}
+
+/** Under a participant's name: muted, deafened or restricted by a moderator; empty otherwise. */
+function VoiceStageStatusLine({ status }: { status: VoiceStageStatus | null }) {
+  return (
+    <div className={`voice-stage-sub${status ? ' voice-stage-status' : ''}`} aria-hidden={status ? undefined : true}>
+      {status && (status.kind === 'deafen' ? <HeadphoneOff size={13} aria-hidden /> : <MicOff size={13} aria-hidden />)}
+      {status?.label}
+    </div>
+  )
 }
 
 export function RemoteVideoTrack({ track }: { track: MediaStreamTrack }) {
@@ -206,23 +217,24 @@ export default function VoiceStage({
             const pSpeaking = (
               isLocal ? voiceLocalSpeaking : voiceSpeakingUserIds.includes(p.user_id)
             ) && !participantSilenced && (isLocal || !effectiveDeafened)
+            const status = voiceStageStatus(isLocal ? { muted, deafened, serverMuted, serverDeafened } : participantControl)
             return (
-              <div key={`participant-${p.user_id}`} className="voice-stage-tile">
+              <div key={`participant-${p.user_id}`} className={`voice-stage-tile${pSpeaking ? ' is-speaking' : ''}`}>
                 <div className={`voice-stage-avatar${pSpeaking ? ' is-speaking' : ''}`}>
                   {p.avatar_url ? <img src={resolveAvatarUrl(p.avatar_url) ?? ''} alt="" /> : (p.username.charAt(0) || '?').toUpperCase()}
                 </div>
                 <div className={`voice-stage-name${pSpeaking ? ' is-speaking' : ''}`} title={p.username}>{p.username}</div>
-                <div className="voice-stage-sub"><Users size={12} />In voice</div>
+                <VoiceStageStatusLine status={status} />
               </div>
             )
           })}
           {showLocalFallbackTile && (
-            <div key="participant-local-fallback" className="voice-stage-tile">
+            <div key="participant-local-fallback" className={`voice-stage-tile${voiceLocalSpeaking && !(muted || deafened || serverMuted || serverDeafened) ? ' is-speaking' : ''}`}>
               <div className={`voice-stage-avatar${voiceLocalSpeaking && !(muted || deafened || serverMuted || serverDeafened) ? ' is-speaking' : ''}`}>
                 {user?.avatar_url ? <img src={resolveAvatarUrl(user.avatar_url) ?? ''} alt="" /> : localInitial}
               </div>
               <div className={`voice-stage-name${voiceLocalSpeaking && !(muted || deafened || serverMuted || serverDeafened) ? ' is-speaking' : ''}`} title={user?.username ?? 'You'}>{user?.username ?? 'You'}</div>
-              <div className="voice-stage-sub"><Users size={12} />In voice</div>
+              <VoiceStageStatusLine status={voiceStageStatus({ muted, deafened, serverMuted, serverDeafened })} />
             </div>
           )}
           {state.cameraStream && (

@@ -183,3 +183,34 @@ export function useStageBox(element: HTMLElement | null): StageBox | null {
   }, [element])
   return box
 }
+
+/** Avatar on a participant tile: ~30% of the tile's short side, at least 56 and at most 128 px. */
+export const VOICE_STAGE_AVATAR_MIN_PX = 56
+export const VOICE_STAGE_AVATAR_MAX_PX = 128
+
+export function voiceStageTileSizes(tileWidth: number, tileHeight: number): { avatar: number; name: number } {
+  const shortSide = Math.min(tileWidth, tileHeight)
+  const avatar = Math.round(Math.min(VOICE_STAGE_AVATAR_MAX_PX, Math.max(VOICE_STAGE_AVATAR_MIN_PX, shortSide * 0.3)))
+  // The name grows with the avatar, from 14 px next to the smallest one to 18 px next to the largest.
+  const growth = (avatar - VOICE_STAGE_AVATAR_MIN_PX) / (VOICE_STAGE_AVATAR_MAX_PX - VOICE_STAGE_AVATAR_MIN_PX)
+  return { avatar, name: Math.round((14 + growth * 4) * 10) / 10 }
+}
+
+export type VoiceStageStatus = { label: 'Server deafened' | 'Server muted' | 'Deafened' | 'Muted'; kind: 'mute' | 'deafen' }
+
+/**
+ * The status line under a participant's name: what keeps them from talking or hearing, the
+ * moderator's restriction first. Nothing for someone who can talk and hear.
+ */
+export function voiceStageStatus(control: {
+  muted?: boolean
+  deafened?: boolean
+  serverMuted?: boolean
+  serverDeafened?: boolean
+} | null | undefined): VoiceStageStatus | null {
+  if (control?.serverDeafened) return { label: 'Server deafened', kind: 'deafen' }
+  if (control?.serverMuted) return { label: 'Server muted', kind: 'mute' }
+  if (control?.deafened) return { label: 'Deafened', kind: 'deafen' }
+  if (control?.muted) return { label: 'Muted', kind: 'mute' }
+  return null
+}

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The delete-account dialog names each server you own and who takes it over (its highest-ranked member), or says that it has no other members.
 
 ### Changed
+- Voice channel tiles: instead of "In voice" under every name, a red status line says "Muted", "Deafened", "Server muted" or "Server deafened" (empty when nothing applies). Avatars and names grow with the tile (avatars 56 to 128 px), and the tile of whoever speaks gets a green edge like camera tiles.
 - The emoji picker has the full Unicode emoji list in its nine categories (animals included), loaded when a picker first opens. Search looks through every emoji, puts whole-word matches first ("cat" finds the cat, not the palm tree) and understands common Turkish words ("kalp", "gülmek") with or without Turkish letters.
 - Audit log: a channel edit says what changed (renamed, description changed, moved to a category) instead of always "Renamed channel", and the action filter lists every recorded action, including bans, kicks, timeouts, channel and message changes, reports, AutoMod and server settings.
 - Channel permissions show the permissions of the channel type, now including Manage Pins for text channels; voice permissions appear only on voice channels, and a category shows all of them.
