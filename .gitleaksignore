@@ -1,3 +1,8 @@
 # A public VAPID example key in a unit test (not a secret), removed from the test in a later
 # commit. gitleaks scans the whole history, so this one past finding is listed by fingerprint.
 52def0de63b5bcb1ce5ac80991777faa903ca9af:apps/web/src/webPush.test.ts:generic-api-key:8
+# The server's error text "ATTACHMENTS_S3_ACCESS_KEY and ATTACHMENTS_S3_SECRET_KEY are required"
+# (object_storage.rs) is listed for translation in the locale files; it names settings and holds
+# no key. gitleaks scans the whole history, so the commit that added it is listed by fingerprint.
+9d33b3cfe8354cc643e139c6aee10a10fff352fe:apps/web/src/locales/en.json:generic-api-key:186
+9d33b3cfe8354cc643e139c6aee10a10fff352fe:apps/web/src/locales/tr.json:generic-api-key:186
