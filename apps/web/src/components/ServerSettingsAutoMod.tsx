@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { serverApi, type AuthToken, type AutoModRule, type AutoModTriggerType, type Channel, type ServerRole } from '../api'
+import { autoModRuleMatches } from '../autoModRules'
 import ModalSurface from './ModalSurface'
 
 type ServerSettingsAutoModProps = {
@@ -51,30 +52,6 @@ function triggerLabel(value: AutoModTriggerType) {
     return TRIGGER_OPTIONS.find((option) => option.value === value)?.label ?? value
 }
 
-function testRule(rule: Pick<AutoModRule, 'trigger_type' | 'pattern' | 'mention_limit'>, text: string) {
-    const lower = text.toLowerCase()
-    if (rule.trigger_type === 'blocked_keyword') {
-        const pattern = rule.pattern?.trim().toLowerCase()
-        return !!pattern && lower.includes(pattern)
-    }
-    if (rule.trigger_type === 'invite_filter') {
-        return lower.includes('discord.gg/')
-            || lower.includes('discord.com/invite/')
-            || lower.includes('discordapp.com/invite/')
-            || lower.includes('/invite/')
-    }
-    if (rule.trigger_type === 'link_filter') {
-        return lower.includes('http://')
-            || lower.includes('https://')
-            || lower.includes('www.')
-            || lower.includes('.com')
-            || lower.includes('.net')
-            || lower.includes('.org')
-    }
-    const mentionCount = text.match(/(^|[^A-Za-z0-9_.])@[A-Za-z0-9_]+/g)?.length ?? 0
-    return mentionCount >= (rule.mention_limit ?? 5)
-}
-
 export default function ServerSettingsAutoMod({ serverId, token }: ServerSettingsAutoModProps) {
     const fieldId = useId()
     const [rules, setRules] = useState<AutoModRule[]>([])
@@ -115,7 +92,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
 
     const draftTestResult = useMemo(() => {
         if (!testText.trim()) return null
-        return testRule({
+        return autoModRuleMatches({
             trigger_type: draft.triggerType,
             pattern: draft.pattern || null,
             mention_limit: draft.mentionLimit,

@@ -322,7 +322,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
 - `PATCH /api/messages/item/:message_id` (author only; requires `SEND_MESSAGES`, and shares the message rate limit and raid protection)
 - Server-channel and direct messages are limited to 4000 Unicode code points, including any reply quote prepended by the client. Send and edit requests exceeding this limit are rejected by the API.
 - `DELETE /api/messages/item/:message_id` (author or `MANAGE_MESSAGES`)
-- Enabled AutoMod rules are evaluated before server-channel sends/edits are stored or broadcast. Keyword, link, invite, and mention-spam checks normalize invisible Unicode format/control characters before matching.
+- Enabled AutoMod rules are evaluated before server-channel sends/edits are stored or broadcast. Keyword, link, invite, and mention-spam checks normalize invisible Unicode format/control characters before matching, and compare text case-insensitively with Turkish letters folded onto their base letter (`I`/`İ`/`ı`/`i` all match, as do `ş`/`s`, `ğ`/`g`, `ü`/`u`, `ö`/`o`, `ç`/`c` and `â`/`a`). The rule tester in Server Settings > Safety > AutoMod applies the same rules.
 - Active member timeouts block server-channel sends/edits and new reactions before persistence or broadcast.
 - Server-level raid protection records join bursts, new-account join bursts, message bursts, and invite spikes in moderation activity/audit logs; message and invite bursts can return `429`.
 - User and message reports are rate limited per reporter/server, deduplicated while an open report for the same target exists, and moderation report listing returns the most recent 200 entries.
