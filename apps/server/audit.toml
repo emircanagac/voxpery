@@ -4,9 +4,9 @@ ignore = [
   # Current transitive dependency chain (sqlx/jsonwebtoken) still resolves rand 0.8.x.
   # Keep ignored temporarily and remove as soon as upstream moves to a patched rand line.
   "RUSTSEC-2026-0097",
-  # RUSTSEC-2026-0387 (crypto-bigint 0.5 via jsonwebtoken rust_crypto -> p256/p384).
-  # Only HS256 is used, so the ECDSA path is unreachable. Remove once jsonwebtoken
-  # depends on elliptic-curve 0.14.
+  # RUSTSEC-2026-0387 (crypto-bigint 0.5) now comes only from p256 0.13, used by
+  # web-push-native 0.5 and the VAPID key handling; jsonwebtoken 12 is on elliptic-curve 0.14.
+  # Remove once web-push-native moves to p256 0.14.
   "RUSTSEC-2026-0387",
   # RUSTSEC-2026-0459 (libsqlite3-sys 0.30) is only in Cargo.lock through sqlx's weak optional
   # sqlite features; it is never built (`cargo tree --target all -e all -i libsqlite3-sys` is

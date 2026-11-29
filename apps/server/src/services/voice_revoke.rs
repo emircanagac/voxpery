@@ -208,6 +208,8 @@ fn sign_livekit_admin_token(
         .duration_since(UNIX_EPOCH)
         .unwrap_or(Duration::from_secs(0))
         .as_secs() as usize;
+    let key = EncodingKey::from_secret(api_secret.as_bytes())
+        .map_err(|e| AppError::Internal(format!("Failed to sign LiveKit admin token: {e}")))?;
     let token = encode(
         &Header::default(),
         &LivekitAdminClaims {
@@ -221,7 +223,7 @@ fn sign_livekit_admin_token(
                 room_create,
             },
         },
-        &EncodingKey::from_secret(api_secret.as_bytes()),
+        &key,
     )
     .map_err(|e| AppError::Internal(format!("Failed to sign LiveKit admin token: {e}")))?;
     Ok(token)

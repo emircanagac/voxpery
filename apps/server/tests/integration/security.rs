@@ -329,7 +329,8 @@ async fn a_first_password_needs_a_recent_google_sign_in() {
                 "exp": now + 3600,
                 "ver": 0
             }),
-            &jsonwebtoken::EncodingKey::from_secret(state.jwt_secret.as_bytes()),
+            &jsonwebtoken::EncodingKey::from_secret(state.jwt_secret.as_bytes())
+                .expect("test secret is not empty"),
         )
         .unwrap()
     };

@@ -218,13 +218,11 @@ fn verify_livekit_webhook(
     validation.set_issuer(&[api_key]);
     validation.set_required_spec_claims(&["exp", "iss", "sha256"]);
     validation.validate_nbf = true;
-    let claims = decode::<LivekitWebhookClaims>(
-        token,
-        &DecodingKey::from_secret(api_secret.as_bytes()),
-        &validation,
-    )
-    .map_err(|_| AppError::Unauthorized)?
-    .claims;
+    let key =
+        DecodingKey::from_secret(api_secret.as_bytes()).map_err(|_| AppError::Unauthorized)?;
+    let claims = decode::<LivekitWebhookClaims>(token, &key, &validation)
+        .map_err(|_| AppError::Unauthorized)?
+        .claims;
 
     let signed_hash = base64::engine::general_purpose::STANDARD
         .decode(claims.sha256)
@@ -408,6 +406,8 @@ async fn livekit_token(
         .ok_or_else(|| AppError::Forbidden("Voice access denied".into()))?;
     let can_publish = moderation.can_publish();
 
+    let key = EncodingKey::from_secret(api_secret.as_bytes())
+        .map_err(|e| AppError::Internal(format!("Failed to sign LiveKit token: {e}")))?;
     let token = encode(
         &Header::default(),
         &LivekitClaims {
@@ -423,7 +423,7 @@ async fn livekit_token(
                 can_subscribe: moderation.can_subscribe(),
             },
         },
-        &EncodingKey::from_secret(api_secret.as_bytes()),
+        &key,
     )
     .map_err(|e| AppError::Internal(format!("Failed to sign LiveKit token: {e}")))?;
 
@@ -469,7 +469,7 @@ mod tests {
                 nbf: now.saturating_sub(1),
                 exp: now + 60,
             },
-            &EncodingKey::from_secret(api_secret.as_bytes()),
+            &EncodingKey::from_secret(api_secret.as_bytes()).expect("test secret is not empty"),
         )
         .expect("test webhook token should encode")
     }

@@ -585,7 +585,8 @@ fn signed_livekit_webhook(state: &Arc<AppState>, body: &[u8]) -> String {
         }),
         &jsonwebtoken::EncodingKey::from_secret(
             state.livekit_api_secret.as_deref().unwrap().as_bytes(),
-        ),
+        )
+        .expect("test secret is not empty"),
     )
     .unwrap()
 }

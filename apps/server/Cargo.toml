@@ -20,7 +20,7 @@ serde_json = "1"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "uuid", "time", "migrate", "macros"] }
 
 # Auth
-jsonwebtoken = { version = "10.4.0", features = ["rust_crypto"] }
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 # Web Push: payload encryption only (RFC 8291); the request is sent with reqwest and the VAPID
 # token is signed with jsonwebtoken. Pinned: reviewed release.
 web-push-native = { version = "=0.5.0", default-features = false }
