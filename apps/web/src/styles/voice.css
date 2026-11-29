@@ -493,6 +493,36 @@
   background: #000;
 }
 
+/* Over a black screen share tile: why no picture arrives (a minimized or hidden window). */
+.voice-stage-picture-notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.voice-stage-picture-notice[hidden] {
+  display: none;
+}
+
+.voice-stage-picture-notice strong {
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.screen-share-stage--strip .voice-stage-picture-notice span {
+  display: none;
+}
+
 .screen-share-preview-paused {
   width: 100%;
   height: 100%;

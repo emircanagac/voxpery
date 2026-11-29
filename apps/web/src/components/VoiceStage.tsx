@@ -7,6 +7,7 @@ import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type Mo
 import { ChevronDown, ChevronUp, Eye, EyeOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, SwitchCamera as SwitchCameraIcon, Users } from 'lucide-react'
 import VoiceMediaPreview from './VoiceMediaPreview'
 import { resolveAvatarUrl } from '../api'
+import StreamPictureNotice from './StreamPictureNotice'
 import { DEFAULT_REMOTE_PLAYBACK_VOLUME, getRemotePlaybackVolume, normalizeRemoteScreenPlaybackVolume, readRemotePlaybackVolumes, readPreviousScreenPlaybackVolume, remotePlaybackVolumeKey, REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT, writePreviousScreenPlaybackVolume, writeRemotePlaybackVolumes } from '../webrtc/remotePlaybackVolume'
 
 export type RemoteMediaPlaceholder = {
@@ -286,7 +287,7 @@ export default function VoiceStage({
                     Resume preview
                   </button>
                 </div>
-              ) : <video autoPlay muted playsInline ref={attachScreenPreviewElement} />}
+              ) : <><video autoPlay muted playsInline ref={attachScreenPreviewElement} /><StreamPictureNotice key={state.screenStream.id} own /></>}
               {showTheaterStrip && theaterStreamKey !== 'local-screen' && (
                 <button type="button" className="screen-share-strip-focus" aria-label="Focus your screen share" onClick={() => toggleTheaterStream('local-screen')} />
               )}
@@ -396,6 +397,7 @@ export default function VoiceStage({
                 onDoubleClick={theaterStreamKey === theaterKey ? toggleTileFullscreen : undefined}
               >
                 <RemoteVideoTrack track={track} />
+                {kind === 'screen' && <StreamPictureNotice key={track.id} own={false} />}
                 {showTheaterStrip && theaterStreamKey !== theaterKey && (
                   <button type="button" className="screen-share-strip-focus" aria-label={`Focus ${owner}'s ${kind === 'screen' ? 'screen share' : 'camera'}`} onClick={() => toggleTheaterStream(theaterKey)} />
                 )}

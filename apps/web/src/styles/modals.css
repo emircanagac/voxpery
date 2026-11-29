@@ -70,6 +70,12 @@
   margin-top: 20px;
 }
 
+.screen-share-confirm-modal .screen-share-confirm-hint {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .screen-share-confirm-modal .screen-share-quality-picker {
   margin-top: 12px;
   margin-bottom: 12px;

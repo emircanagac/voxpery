@@ -1722,6 +1722,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       <ModalSurface name="Share your screen" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setShowScreenShareConfirm(false)}>
         <h3>Share your screen</h3>
         <p>Only share content you&apos;re comfortable with. Everyone in this channel will see your screen.</p>
+        <p className="screen-share-confirm-hint">Sharing a game? Choose <strong>Entire Screen</strong> in the next window: a game or other window that is minimized or behind another one may reach viewers as a black picture.</p>
         <div className="screen-share-quality-picker">
           <label htmlFor="screen-share-quality-select">Screen share quality</label>
           <select id="screen-share-quality-select" className="user-select" value={screenShareQuality} onChange={(e) => setScreenShareQuality(e.target.value as ScreenShareQuality)}>

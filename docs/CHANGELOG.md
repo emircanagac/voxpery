@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Conversation search results, pinned messages, the report dialog and report cards show messages without markdown markers or code fences.
 - The quick switcher shows text channels with a single "#".
 - Phones: the direct message and Friends screens have a back button to the direct message list.
+- Screen share of a minimized or hidden window (for example a game) on Windows: the tile keeps its last shape (16:9 before the first picture) instead of turning into a small black square, and the sharer and viewers are told that the window is minimized or not visible. The share dialog suggests Entire Screen for games.
 - A conversation that ends with a GIF no longer jumps by the GIF's height each time you switch back to it: a GIF seen before is drawn at its size from the first frame, like uploaded photos.
 
 ## [0.7.0] - 2026-11-28

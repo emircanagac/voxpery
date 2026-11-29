@@ -96,6 +96,38 @@ export function fitMediaFrame(aspect: number, width: number, height: number): { 
 }
 
 /**
+ * A frame smaller than this on either side carries no picture: Windows hands out such placeholder
+ * frames (1x1 and the like) for a shared window that is minimized or not drawn.
+ */
+export const MIN_PICTURE_FRAME_PX = 16
+/** How long a new stream may take for its first real picture before viewers are told why. */
+export const FIRST_PICTURE_TIMEOUT_MS = 3000
+
+/** The stream's aspect from a frame, or null for a placeholder frame without a picture. */
+export function streamFrameAspect(width: number, height: number): number | null {
+  if (!(width >= MIN_PICTURE_FRAME_PX) || !(height >= MIN_PICTURE_FRAME_PX)) return null
+  return Math.round((width / height) * 1000) / 1000
+}
+
+/**
+ * Whether a stream shows no picture: its current frame is a placeholder, or no real frame has
+ * arrived since it started. A stream that showed a picture and then stays still is not reported:
+ * a window whose content does not change sends no new frames either.
+ */
+export function streamPictureMissing(stream: {
+  startedAt: number
+  now: number
+  frameWidth: number
+  frameHeight: number
+  sawPicture: boolean
+}): boolean {
+  if (stream.frameWidth > 0 && stream.frameHeight > 0 && streamFrameAspect(stream.frameWidth, stream.frameHeight) === null) {
+    return true
+  }
+  return !stream.sawPicture && stream.now - stream.startedAt >= FIRST_PICTURE_TIMEOUT_MS
+}
+
+/**
  * Aspect ratios of the videos inside the stage, keyed by their tile's `data-fullscreen-key`.
  * `loadedmetadata` and `resize` do not bubble, so they are captured on the stage instead of
  * wiring every video element.
@@ -106,10 +138,12 @@ export function useStageMediaAspects(element: HTMLElement | null): Record<string
     if (!element) return
     const update = (event: Event) => {
       const video = event.target
-      if (!(video instanceof HTMLVideoElement) || !video.videoWidth || !video.videoHeight) return
+      if (!(video instanceof HTMLVideoElement)) return
+      // Placeholder frames keep the last known shape (16:9 before the first picture).
+      const aspect = streamFrameAspect(video.videoWidth, video.videoHeight)
+      if (aspect === null) return
       const key = video.closest<HTMLElement>('[data-fullscreen-key]')?.dataset.fullscreenKey
       if (!key) return
-      const aspect = Math.round((video.videoWidth / video.videoHeight) * 1000) / 1000
       setAspects((current) => (current[key] === aspect ? current : { ...current, [key]: aspect }))
     }
     element.addEventListener('loadedmetadata', update, true)
