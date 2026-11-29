@@ -721,7 +721,7 @@ test.describe('mocked core UI smoke', () => {
     await messageInput.press('Enter')
 
     await expect(page.getByText(content)).toBeVisible()
-    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: content }), 53)
+    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: content }), 55)
     expect(state.messagesByChannelId[general.id]?.some((message) => message.content === content)).toBe(true)
 
     const continuation = `Server smoke continuation ${Date.now()}`
@@ -729,7 +729,7 @@ test.describe('mocked core UI smoke', () => {
     await messageInput.press('Enter')
 
     await expect(page.getByText(continuation)).toBeVisible()
-    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: continuation }), 23)
+    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: continuation }), 25)
     expect(state.messagesByChannelId[general.id]?.some((message) => message.content === continuation)).toBe(true)
 
     await page.locator('.channel-item', { hasText: 'announcements' }).click()

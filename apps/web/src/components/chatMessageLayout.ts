@@ -2,6 +2,7 @@ import type { Attachment } from '../types'
 import { type MessageWithAuthor } from '../api'
 import { cleanReplyQuotePreview } from '../replyPreview'
 import { isImageAttachment } from './chatAttachmentCache'
+import { MESSAGE_LINE_HEIGHT_PX, type MessageTextSize } from '../messageTextSize'
 
 /** Message list layout: grouping, row height estimates and embedded media parsing. */
 export type UiMessage = MessageWithAuthor & {
@@ -33,6 +34,17 @@ export const MESSAGE_ROW_METRICS = {
         typing: 27,
     },
 } as const
+
+/**
+ * Measured heights of a message with its author line ("group") and of a following message by the
+ * same author ("grouped"), per message text size (Settings > Appearance). They replace the
+ * `group` and `grouped` values of the table above.
+ */
+export const MESSAGE_ROW_SIZE_METRICS: Record<MessageTextSize, { desktop: { group: number; grouped: number }; mobile: { group: number; grouped: number } }> = {
+    small: { desktop: { group: 53, grouped: 23 }, mobile: { group: 44, grouped: 23 } },
+    default: { desktop: { group: 55, grouped: 25 }, mobile: { group: 46, grouped: 23 } },
+    large: { desktop: { group: 61, grouped: 28 }, mobile: { group: 49, grouped: 23 } },
+}
 
 export const ESTIMATED_ATTACHMENT_ROW_PX = 36
 
@@ -106,7 +118,7 @@ export function isMessageGroupedAt(messages: UiMessage[], index: number, firstUn
     return Number.isFinite(diff) && diff >= 0 && diff <= MESSAGE_GROUP_WINDOW_MS
 }
 
-export function estimateTextExtraHeight(content: string) {
+export function estimateTextExtraHeight(content: string, lineHeight = MESSAGE_LINE_HEIGHT_PX.default) {
     const parsed = parseReplyContent(content)
     const text = parsed ? parsed.replyBody : content
     const { text: visibleText } = extractEmbeddedMediaMarkdown(text)
@@ -115,7 +127,7 @@ export function estimateTextExtraHeight(content: string) {
     const explicitLines = normalized.split('\n').length
     const wrappedLines = Math.ceil(normalized.length / ESTIMATED_TEXT_CHARS_PER_LINE)
     const estimatedLines = Math.max(explicitLines, wrappedLines, 1)
-    return Math.max(0, estimatedLines - 1) * 20
+    return Math.max(0, estimatedLines - 1) * lineHeight
 }
 
 export function estimateEmbeddedMediaHeight(content: string) {
@@ -151,8 +163,12 @@ export function estimateMessageRowHeight(
     firstUnreadIndex: number,
     hasTypingRow: boolean,
     mobileLayout: boolean = false,
+    textSize: MessageTextSize = 'default',
 ) {
-    const metrics = mobileLayout ? MESSAGE_ROW_METRICS.mobile : MESSAGE_ROW_METRICS.desktop
+    const metrics = {
+        ...(mobileLayout ? MESSAGE_ROW_METRICS.mobile : MESSAGE_ROW_METRICS.desktop),
+        ...MESSAGE_ROW_SIZE_METRICS[textSize][mobileLayout ? 'mobile' : 'desktop'],
+    }
     if (hasTypingRow && index === messages.length) return metrics.typing
     const message = messages[index]
     if (!message) return metrics.group
@@ -164,7 +180,7 @@ export function estimateMessageRowHeight(
     }
     if (firstUnreadIndex >= 0 && index === firstUnreadIndex) estimate += metrics.unreadDivider
     if (message.edited_at || message.clientStatus === 'failed') estimate += 8
-    estimate += estimateTextExtraHeight(message.content ?? '')
+    estimate += estimateTextExtraHeight(message.content ?? '', MESSAGE_LINE_HEIGHT_PX[textSize])
     estimate += estimateEmbeddedMediaHeight(message.content ?? '')
     estimate += estimateAttachmentHeight(message.attachments)
     const reactionCount = Array.isArray(message.reactions) ? message.reactions.length : 0

@@ -2,6 +2,27 @@
    Voxpery — Communication Platform Design System
    ============================================ */
 
+/* Message text size (Settings > Appearance), set on the root by messageTextSize.ts. Only
+   messages grow; channel and member lists keep their size. */
+:root,
+:root[data-message-text-size="default"] {
+  --message-text-size: 16px;
+  --message-line-height: 22px;
+  --message-time-size: 12px;
+}
+
+:root[data-message-text-size="small"] {
+  --message-text-size: 14px;
+  --message-line-height: 20px;
+  --message-time-size: 11px;
+}
+
+:root[data-message-text-size="large"] {
+  --message-text-size: 18px;
+  --message-line-height: 25px;
+  --message-time-size: 13px;
+}
+
 :root {
   /* Color Palette — Dark Theme (Discord-inspired) */
   --bg-primary: #1a1a2e;

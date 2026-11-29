@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Security updates.
 
 ### Added
+- Settings > Appearance > Message text size: Small (14 px), Default (16 px) or Large (18 px), with a live preview and kept on this device. Messages are larger by default (16 px text, 12 px times); channel and member lists keep their size, and message lines run to the end of the column.
 - Server Settings > Safety > Reports: a report card can open the reported message (the channel opens with the message highlighted), delete it, or time out the reported member.
 - Kick and ban dialogs take an optional reason, shown in the audit log like a timeout reason.
 - The delete-account dialog names each server you own and who takes it over (its highest-ranked member), or says that it has no other members.

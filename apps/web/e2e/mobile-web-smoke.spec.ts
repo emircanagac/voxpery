@@ -482,7 +482,7 @@ test.describe('mocked mobile web smoke', () => {
     await messageInput.fill(content)
     await messageInput.press('Enter')
     await expect(page.getByText(content)).toBeVisible()
-    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: content }), 44)
+    await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: content }), 46)
     expect(state.messagesByChannelId[general.id]?.some((message) => message.content === content)).toBe(true)
 
     const continuation = `Mobile smoke continuation ${Date.now()}`

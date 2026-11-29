@@ -1550,7 +1550,7 @@ textarea {
   }
 
   .message-author {
-    font-size: 13px;
+    font-size: calc(var(--message-text-size) - 1px);
     line-height: 18px;
     flex: 0 1 auto;
     min-width: 0;
@@ -1561,7 +1561,7 @@ textarea {
   }
 
   .message-timestamp {
-    font-size: 10px;
+    font-size: calc(var(--message-time-size) - 1px);
     line-height: 18px;
     margin-left: 0;
     flex-shrink: 0;

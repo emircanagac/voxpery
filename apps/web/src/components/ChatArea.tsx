@@ -44,6 +44,7 @@ const VOICE_JOIN_STAGE_TEXT: Record<VoiceJoinStage, string> = {
 import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatComposer'
 import ChatHeader from './ChatHeader'
 import { focusMessageComposerSoon } from '../messageComposerFocus'
+import { currentMessageTextSize } from '../messageTextSize'
 
 type UnreadDividerSnapshot = {
     channelId: string | null
@@ -643,6 +644,7 @@ export default function ChatArea({
             firstUnreadIndex,
             !!typingIndicatorLabel,
             useMobileMessageLayout,
+            currentMessageTextSize(),
         ),
         measureElement: (el) => el?.getBoundingClientRect().height ?? 64,
         overscan: 8,

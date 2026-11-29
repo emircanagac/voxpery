@@ -936,16 +936,16 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 20px;
+  min-height: var(--message-line-height);
   margin-bottom: 2px;
-  line-height: 20px;
+  line-height: var(--message-line-height);
 }
 
 .message-author {
   font-weight: 600;
   color: var(--text-primary);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--message-text-size);
+  line-height: var(--message-line-height);
 }
 
 .message-author.owner {
@@ -958,8 +958,8 @@
 }
 
 .message-timestamp {
-  font-size: 11px;
-  line-height: 20px;
+  font-size: var(--message-time-size);
+  line-height: var(--message-line-height);
   color: var(--text-muted);
 }
 
@@ -1260,11 +1260,11 @@
   color: var(--text-danger);
 }
 
+/* Lines run to the end of the column at every text size (no width limit). */
 .message-text {
   color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 20px;
-  max-width: 960px; /* readable line length on wide screens */
+  font-size: var(--message-text-size);
+  line-height: var(--message-line-height);
   word-break: break-word;
   white-space: pre-wrap;
 }
@@ -1272,7 +1272,7 @@
 .message-inline-code,
 .message-code-block {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: calc(var(--message-text-size) - 1px);
   background: rgba(var(--ui-contrast-rgb), 0.07);
   border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
   border-radius: var(--border-radius-sm);

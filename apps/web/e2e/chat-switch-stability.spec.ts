@@ -176,109 +176,118 @@ async function expectSwitchHolds(page: Page, open: () => Promise<void>, lastId: 
   expectSettledFromFirstFrame(await recordFrames(page, lastId, open), lastId, options)
 }
 
-test('keeps the last message in place when switching channels and servers @core', async ({ page }) => {
-  const first = buildCoreServer()
-  const second = buildCoreServer({ id: 'server-b', name: 'Second Guild' })
-  const firstChannels = buildCoreChannels(first.id)
-  const secondChannels = buildCoreChannels(second.id)
-  const [general, announcements] = firstChannels
-  const state = createMockCoreState({
-    servers: [first, second],
-    channelsByServerId: { [first.id]: firstChannels, [second.id]: secondChannels },
-    membersByServerId: { [first.id]: buildCoreMembers(), [second.id]: buildCoreMembers() },
-    messagesByChannelId: {
-      [general.id]: channelRows(general.id, 'General'),
-      [announcements.id]: channelRows(announcements.id, 'Announce'),
-      [secondChannels[0].id]: channelRows(secondChannels[0].id, 'Second'),
-    },
+// Every message text size (Settings > Appearance) keeps these layouts.
+for (const textSize of ['small', 'default', 'large'] as const) {
+  test.describe(`message text ${textSize}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((size) => localStorage.setItem('voxpery-settings-message-text-size', size), textSize)
+    })
+
+    test('keeps the last message in place when switching channels and servers @core', async ({ page }) => {
+      const first = buildCoreServer()
+      const second = buildCoreServer({ id: 'server-b', name: 'Second Guild' })
+      const firstChannels = buildCoreChannels(first.id)
+      const secondChannels = buildCoreChannels(second.id)
+      const [general, announcements] = firstChannels
+      const state = createMockCoreState({
+        servers: [first, second],
+        channelsByServerId: { [first.id]: firstChannels, [second.id]: secondChannels },
+        membersByServerId: { [first.id]: buildCoreMembers(), [second.id]: buildCoreMembers() },
+        messagesByChannelId: {
+          [general.id]: channelRows(general.id, 'General'),
+          [announcements.id]: channelRows(announcements.id, 'Announce'),
+          [secondChannels[0].id]: channelRows(secondChannels[0].id, 'Second'),
+        },
+      })
+      await installMockCoreApi(page, state)
+      await serveLikeProduction(page, state)
+      await page.goto('/servers')
+      await expect(page.getByRole('button', { name: 'Preview photo-2.png' })).toBeVisible()
+
+      const lastOf = (channelId: string) => `${channelId}-photo-2`
+      const openGeneral = () => page.getByRole('button', { name: 'Text channel general', exact: true }).click()
+      const openAnnouncements = () => page.getByRole('button', { name: 'Text channel announcements', exact: true }).click()
+      const openSecond = () => page.getByRole('button', { name: 'Second Guild' }).click()
+      const openFirst = () => page.getByRole('button', { name: 'Core Guild' }).click()
+
+      // First visits: the photos' size is not known yet, so they may grow, but the bottom holds.
+      await expectSwitchHolds(page, openAnnouncements, lastOf(announcements.id), { stableTop: false })
+      await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: false })
+      // Later visits draw every row at its final place from the first frame.
+      for (let repeat = 0; repeat < 3; repeat += 1) {
+        // The first server opens on the channel it was left on.
+        await expectSwitchHolds(page, openFirst, lastOf(announcements.id), { stableTop: true })
+        await expectSwitchHolds(page, openGeneral, lastOf(general.id), { stableTop: true })
+        await expectSwitchHolds(page, openAnnouncements, lastOf(announcements.id), { stableTop: true })
+        await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: true })
+      }
+
+      // After a reload the photos are fetched again; their remembered size holds their place.
+      await page.reload()
+      await expect(page.getByRole('button', { name: 'Preview photo-2.png' })).toBeVisible()
+      await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: true })
+    })
+
+    const CLIP = noisePng(480, 270)
+
+    /** Text, then a GIF from a GIF service as the newest message, as people often end a chat. */
+    function gifRows(channelId: string, label: string) {
+      const rows = Array.from({ length: 25 }, (_, index) => buildServerMessage(channelId, `${label} line ${index}`, {
+        id: `${channelId}-${index}`,
+        created_at: new Date(Date.UTC(2026, 8, 24, 10, index)).toISOString(),
+      }))
+      rows.push(buildServerMessage(channelId, `![gif](https://media.example.test/${channelId}.gif)`, {
+        id: `${channelId}-gif`,
+        created_at: new Date(Date.UTC(2026, 8, 25, 11, 20)).toISOString(),
+      }))
+      return rows
+    }
+
+    test('keeps a last GIF message in place when switching channels and servers @core', async ({ page }) => {
+      const first = buildCoreServer()
+      const second = buildCoreServer({ id: 'server-b', name: 'Second Guild' })
+      const firstChannels = buildCoreChannels(first.id)
+      const secondChannels = buildCoreChannels(second.id)
+      const [general, announcements] = firstChannels
+      const state = createMockCoreState({
+        servers: [first, second],
+        channelsByServerId: { [first.id]: firstChannels, [second.id]: secondChannels },
+        membersByServerId: { [first.id]: buildCoreMembers(), [second.id]: buildCoreMembers() },
+        messagesByChannelId: {
+          [general.id]: gifRows(general.id, 'General'),
+          [announcements.id]: gifRows(announcements.id, 'Announce'),
+          [secondChannels[0].id]: gifRows(secondChannels[0].id, 'Second'),
+        },
+      })
+      await installMockCoreApi(page, state)
+      await serveLikeProduction(page, state)
+      // The GIF proxy answers after a moment, like a remote GIF service.
+      await page.route('**/api/images/remote**', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 150))
+        await route.fulfill({ contentType: 'image/png', body: CLIP })
+      })
+      await page.goto('/servers')
+      await expect(page.locator(`[data-message-id="${general.id}-gif"] img.chat-inline-gif`)).toBeVisible()
+
+      const lastOf = (channelId: string) => `${channelId}-gif`
+      const openGeneral = () => page.getByRole('button', { name: 'Text channel general', exact: true }).click()
+      const openAnnouncements = () => page.getByRole('button', { name: 'Text channel announcements', exact: true }).click()
+      const openSecond = () => page.getByRole('button', { name: 'Second Guild' }).click()
+      const openFirst = () => page.getByRole('button', { name: 'Core Guild' }).click()
+
+      await expectSwitchHolds(page, openAnnouncements, lastOf(announcements.id), { stableTop: false })
+      await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: false })
+      for (let repeat = 0; repeat < 3; repeat += 1) {
+        await expectSwitchHolds(page, openFirst, lastOf(announcements.id), { stableTop: true })
+        await expectSwitchHolds(page, openGeneral, lastOf(general.id), { stableTop: true })
+        await expectSwitchHolds(page, openAnnouncements, lastOf(announcements.id), { stableTop: true })
+        await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: true })
+      }
+
+      // After a reload the GIFs are fetched again; their remembered size holds their place.
+      await page.reload()
+      await expect(page.locator('img.chat-inline-gif').first()).toBeVisible()
+      await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: true })
+    })
   })
-  await installMockCoreApi(page, state)
-  await serveLikeProduction(page, state)
-  await page.goto('/servers')
-  await expect(page.getByRole('button', { name: 'Preview photo-2.png' })).toBeVisible()
-
-  const lastOf = (channelId: string) => `${channelId}-photo-2`
-  const openGeneral = () => page.getByRole('button', { name: 'Text channel general', exact: true }).click()
-  const openAnnouncements = () => page.getByRole('button', { name: 'Text channel announcements', exact: true }).click()
-  const openSecond = () => page.getByRole('button', { name: 'Second Guild' }).click()
-  const openFirst = () => page.getByRole('button', { name: 'Core Guild' }).click()
-
-  // First visits: the photos' size is not known yet, so they may grow, but the bottom holds.
-  await expectSwitchHolds(page, openAnnouncements, lastOf(announcements.id), { stableTop: false })
-  await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: false })
-  // Later visits draw every row at its final place from the first frame.
-  for (let repeat = 0; repeat < 3; repeat += 1) {
-    // The first server opens on the channel it was left on.
-    await expectSwitchHolds(page, openFirst, lastOf(announcements.id), { stableTop: true })
-    await expectSwitchHolds(page, openGeneral, lastOf(general.id), { stableTop: true })
-    await expectSwitchHolds(page, openAnnouncements, lastOf(announcements.id), { stableTop: true })
-    await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: true })
-  }
-
-  // After a reload the photos are fetched again; their remembered size holds their place.
-  await page.reload()
-  await expect(page.getByRole('button', { name: 'Preview photo-2.png' })).toBeVisible()
-  await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: true })
-})
-
-const CLIP = noisePng(480, 270)
-
-/** Text, then a GIF from a GIF service as the newest message, as people often end a chat. */
-function gifRows(channelId: string, label: string) {
-  const rows = Array.from({ length: 25 }, (_, index) => buildServerMessage(channelId, `${label} line ${index}`, {
-    id: `${channelId}-${index}`,
-    created_at: new Date(Date.UTC(2026, 8, 24, 10, index)).toISOString(),
-  }))
-  rows.push(buildServerMessage(channelId, `![gif](https://media.example.test/${channelId}.gif)`, {
-    id: `${channelId}-gif`,
-    created_at: new Date(Date.UTC(2026, 8, 25, 11, 20)).toISOString(),
-  }))
-  return rows
 }
-
-test('keeps a last GIF message in place when switching channels and servers @core', async ({ page }) => {
-  const first = buildCoreServer()
-  const second = buildCoreServer({ id: 'server-b', name: 'Second Guild' })
-  const firstChannels = buildCoreChannels(first.id)
-  const secondChannels = buildCoreChannels(second.id)
-  const [general, announcements] = firstChannels
-  const state = createMockCoreState({
-    servers: [first, second],
-    channelsByServerId: { [first.id]: firstChannels, [second.id]: secondChannels },
-    membersByServerId: { [first.id]: buildCoreMembers(), [second.id]: buildCoreMembers() },
-    messagesByChannelId: {
-      [general.id]: gifRows(general.id, 'General'),
-      [announcements.id]: gifRows(announcements.id, 'Announce'),
-      [secondChannels[0].id]: gifRows(secondChannels[0].id, 'Second'),
-    },
-  })
-  await installMockCoreApi(page, state)
-  await serveLikeProduction(page, state)
-  // The GIF proxy answers after a moment, like a remote GIF service.
-  await page.route('**/api/images/remote**', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 150))
-    await route.fulfill({ contentType: 'image/png', body: CLIP })
-  })
-  await page.goto('/servers')
-  await expect(page.locator(`[data-message-id="${general.id}-gif"] img.chat-inline-gif`)).toBeVisible()
-
-  const lastOf = (channelId: string) => `${channelId}-gif`
-  const openGeneral = () => page.getByRole('button', { name: 'Text channel general', exact: true }).click()
-  const openAnnouncements = () => page.getByRole('button', { name: 'Text channel announcements', exact: true }).click()
-  const openSecond = () => page.getByRole('button', { name: 'Second Guild' }).click()
-  const openFirst = () => page.getByRole('button', { name: 'Core Guild' }).click()
-
-  await expectSwitchHolds(page, openAnnouncements, lastOf(announcements.id), { stableTop: false })
-  await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: false })
-  for (let repeat = 0; repeat < 3; repeat += 1) {
-    await expectSwitchHolds(page, openFirst, lastOf(announcements.id), { stableTop: true })
-    await expectSwitchHolds(page, openGeneral, lastOf(general.id), { stableTop: true })
-    await expectSwitchHolds(page, openAnnouncements, lastOf(announcements.id), { stableTop: true })
-    await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: true })
-  }
-
-  // After a reload the GIFs are fetched again; their remembered size holds their place.
-  await page.reload()
-  await expect(page.locator('img.chat-inline-gif').first()).toBeVisible()
-  await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: true })
-})

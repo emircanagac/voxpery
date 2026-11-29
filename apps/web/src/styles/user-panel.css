@@ -502,6 +502,24 @@
   line-height: 1.4;
 }
 
+.message-text-size-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.message-text-size-options {
+  align-self: flex-start;
+}
+
+.message-text-size-preview {
+  padding: 10px 12px;
+  border: var(--border-subtle);
+  border-radius: var(--border-radius-sm);
+  background: var(--bg-surface);
+}
+
 .theme-settings-heading {
   display: flex;
   align-items: flex-start;

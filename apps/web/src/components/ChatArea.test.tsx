@@ -389,8 +389,25 @@ describe('ChatArea regressions', () => {
 
     renderChatArea({ messages: rows })
 
-    expect(estimateVirtualRow?.(1)).toBe(53)
-    expect(estimateVirtualRow?.(2)).toBe(23)
+    // The default message text is 16 px on a 22 px line (Settings > Appearance).
+    expect(estimateVirtualRow?.(1)).toBe(55)
+    expect(estimateVirtualRow?.(2)).toBe(25)
+  })
+
+  it('follows the chosen message text size in its row estimates', () => {
+    const rows = [
+      message('message-1', 'first author', 0),
+      { ...message('message-2', 'new author', 1), author: { user_id: 'user-2', username: 'friend' } },
+      { ...message('message-3', 'compact continuation', 2), author: { user_id: 'user-2', username: 'friend' } },
+    ]
+    for (const [size, group, grouped] of [['small', 53, 23], ['default', 55, 25], ['large', 61, 28]] as const) {
+      document.documentElement.dataset.messageTextSize = size
+      const view = renderChatArea({ messages: rows })
+      expect(estimateVirtualRow?.(1), size).toBe(group)
+      expect(estimateVirtualRow?.(2), size).toBe(grouped)
+      view.unmount()
+    }
+    delete document.documentElement.dataset.messageTextSize
   })
 
   it('matches mobile CSS heights before the first virtualizer measurement', () => {
@@ -409,7 +426,7 @@ describe('ChatArea regressions', () => {
 
     renderChatArea({ messages: rows })
 
-    expect(estimateVirtualRow?.(1)).toBe(44)
+    expect(estimateVirtualRow?.(1)).toBe(46)
     expect(estimateVirtualRow?.(2)).toBe(23)
   })
 
