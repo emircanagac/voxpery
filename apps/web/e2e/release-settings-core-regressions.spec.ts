@@ -1244,12 +1244,14 @@ test.describe('mocked release and settings regressions', () => {
     await expect(page.locator('html')).toHaveAttribute('data-custom-theme-mode', 'dark')
     await expect(modal.getByText('Custom theme color', { exact: true })).toBeVisible()
     await expect(modal.getByText('Background style', { exact: true })).toHaveCount(0)
-    const appearanceScrolls = await modal.locator('.user-settings-scroll').evaluate((element) => (
-      element.scrollHeight > element.clientHeight + 1
-    ))
-    expect(appearanceScrolls).toBe(false)
     const customAccentInput = modal.getByRole('textbox', { name: 'Custom accent hex color' })
     await expect(customAccentInput).toBeVisible()
+    // The theme and accent controls fit without scrolling; Message text size and Language below
+    // them may need it at this height.
+    const accentBottom = (await customAccentInput.boundingBox())!
+    const scrollArea = (await modal.locator('.user-settings-scroll').boundingBox())!
+    expect(accentBottom.y + accentBottom.height).toBeLessThanOrEqual(scrollArea.y + scrollArea.height)
+    expect(await modal.locator('.user-settings-scroll').evaluate((element) => element.scrollTop)).toBe(0)
     await expect(customAccentInput).toHaveAttribute('maxlength', '7')
     await customAccentInput.fill('#2f9b78')
     await customAccentInput.press('Enter')
@@ -1384,10 +1386,12 @@ test.describe('mocked release and settings regressions', () => {
       await expect(support).toHaveCSS('outline-style', 'solid')
       await expectCompactSupportDock(page)
       await page.screenshot({ path: `test-results/support-footer-${path.slice(1)}.png` })
+      // The server view's address names the open channel (/servers/<server>/<channel>).
+      const addressBefore = page.url()
       await support.click({ position: { x: 4, y: 4 } })
       expect(await page.evaluate(() => Reflect.get(window, '__supportOpenedUrl')))
         .toBe('https://github.com/sponsors/emircanagac')
-      await expect(page).toHaveURL(new RegExp(`${path}$`))
+      await expect(page).toHaveURL(addressBefore)
     }
   })
 
