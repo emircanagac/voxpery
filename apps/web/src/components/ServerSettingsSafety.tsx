@@ -1,4 +1,7 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Ban, Flag, ShieldAlert } from 'lucide-react'
+import ModalSurface from './ModalSurface'
 import ServerSettingsAutoMod from './ServerSettingsAutoMod'
 import ServerSettingsVoiceRestrictions from './ServerSettingsVoiceRestrictions'
 import type { AuthToken, RaidEventEntry, ServerBanEntry, ServerReportEntry, ServerTimeoutEntry } from '../api'
@@ -39,7 +42,15 @@ type ServerSettingsSafetyProps = {
     onResolveReport: (reportId: string) => void
     onClearTimeout: (userId: string) => void
     onUnban: (userId: string) => void
+    /** Quick actions on a report card; each is shown only when the caller may use it. */
+    onOpenReportedMessage?: (entry: ServerReportEntry) => void
+    onDeleteReportedMessage?: (entry: ServerReportEntry) => Promise<void>
+    onTimeoutReportedMember?: (entry: ServerReportEntry, durationMinutes: number, reason: string) => Promise<void>
 }
+
+type ReportAction =
+    | { kind: 'delete'; entry: ServerReportEntry }
+    | { kind: 'timeout'; entry: ServerReportEntry; durationMinutes: number; reason: string }
 
 export default function ServerSettingsSafety({
     activeTab,
@@ -63,7 +74,23 @@ export default function ServerSettingsSafety({
     onResolveReport,
     onClearTimeout,
     onUnban,
+    onOpenReportedMessage,
+    onDeleteReportedMessage,
+    onTimeoutReportedMember,
 }: ServerSettingsSafetyProps) {
+    const [reportAction, setReportAction] = useState<ReportAction | null>(null)
+    const [reportActionBusy, setReportActionBusy] = useState(false)
+    const runReportAction = async () => {
+        if (!reportAction) return
+        setReportActionBusy(true)
+        try {
+            if (reportAction.kind === 'delete') await onDeleteReportedMessage?.(reportAction.entry)
+            else await onTimeoutReportedMember?.(reportAction.entry, reportAction.durationMinutes, reportAction.reason)
+            setReportAction(null)
+        } finally {
+            setReportActionBusy(false)
+        }
+    }
     return (
         <>
             <div className="server-settings-subnav" role="tablist" aria-label="Safety sections">
@@ -166,6 +193,33 @@ export default function ServerSettingsSafety({
                                     </div>
                                     {entry.status === 'open' && (
                                         <div className="server-report-actions">
+                                            {entry.message_id && entry.channel_id && onOpenReportedMessage && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-secondary btn-sm"
+                                                    onClick={() => onOpenReportedMessage(entry)}
+                                                >
+                                                    Open message
+                                                </button>
+                                            )}
+                                            {entry.message_id && onDeleteReportedMessage && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-danger-outline btn-sm"
+                                                    onClick={() => setReportAction({ kind: 'delete', entry })}
+                                                >
+                                                    Delete message
+                                                </button>
+                                            )}
+                                            {onTimeoutReportedMember && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-danger-outline btn-sm"
+                                                    onClick={() => setReportAction({ kind: 'timeout', entry, durationMinutes: 60, reason: '' })}
+                                                >
+                                                    Timeout {entry.reported_username}
+                                                </button>
+                                            )}
                                             <button
                                                 type="button"
                                                 className="btn btn-secondary btn-sm"
@@ -326,6 +380,62 @@ export default function ServerSettingsSafety({
                     )}
                 </section>
             )}
+            {reportAction && typeof document !== 'undefined' && createPortal((
+                <div className="modal-overlay" onClick={() => setReportAction(null)}>
+                    <ModalSurface
+                        name={reportAction.kind === 'delete' ? 'Delete reported message' : 'Timeout member'}
+                        className="modal confirm-modal"
+                        onClick={(e) => e.stopPropagation()}
+                        onEscape={() => setReportAction(null)}
+                    >
+                        <h2>{reportAction.kind === 'delete' ? 'Delete reported message' : 'Timeout member'}</h2>
+                        {reportAction.kind === 'delete' ? (
+                            <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
+                                Delete the message from <strong>{reportAction.entry.reported_username}</strong>
+                                {reportAction.entry.channel_name ? <> in #{reportAction.entry.channel_name}</> : null}? This cannot be undone.
+                            </p>
+                        ) : (
+                            <>
+                                <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
+                                    Timeout <strong>{reportAction.entry.reported_username}</strong> from sending messages and talking in voice.
+                                </p>
+                                <div className="form-group">
+                                    <label htmlFor="report-timeout-duration">Duration</label>
+                                    <select
+                                        id="report-timeout-duration"
+                                        value={reportAction.durationMinutes}
+                                        onChange={(e) => setReportAction((prev) => prev?.kind === 'timeout' ? { ...prev, durationMinutes: Number(e.target.value) } : prev)}
+                                    >
+                                        <option value={5}>5 minutes</option>
+                                        <option value={60}>1 hour</option>
+                                        <option value={1440}>24 hours</option>
+                                        <option value={10080}>7 days</option>
+                                    </select>
+                                </div>
+                                <div className="form-group">
+                                    <label htmlFor="report-timeout-reason">Reason</label>
+                                    <textarea
+                                        id="report-timeout-reason"
+                                        value={reportAction.reason}
+                                        maxLength={500}
+                                        rows={3}
+                                        onChange={(e) => setReportAction((prev) => prev?.kind === 'timeout' ? { ...prev, reason: e.target.value } : prev)}
+                                        placeholder="Optional moderation note"
+                                    />
+                                </div>
+                            </>
+                        )}
+                        <div className="modal-actions">
+                            <button type="button" className="btn btn-secondary" onClick={() => setReportAction(null)}>
+                                Cancel
+                            </button>
+                            <button type="button" className="btn btn-danger" disabled={reportActionBusy} onClick={() => void runReportAction()}>
+                                {reportAction.kind === 'delete' ? 'Delete message' : 'Timeout user'}
+                            </button>
+                        </div>
+                    </ModalSurface>
+                </div>
+            ), document.body)}
         </>
     )
 }

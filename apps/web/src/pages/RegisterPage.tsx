@@ -187,7 +187,7 @@ export default function RegisterPage() {
                     <img src="/fox-animated.svg" alt="" className="auth-logo" width={80} height={80} />
                 </Link>
                 <h1>Voxpery</h1>
-                <p>Create an account and jump into the community</p>
+                <p>Create an account and join your group</p>
 
                 {error && (
                     <div className="auth-error" role="alert">

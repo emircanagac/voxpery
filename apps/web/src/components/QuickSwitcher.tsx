@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Hash, MessageCircleMore, Search, Server, Volume2, X } from 'lucide-react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { foldSearchText } from '../textSearch'
 
 export type QuickSwitcherItem = {
   id: string
@@ -49,11 +50,11 @@ export default function QuickSwitcher({
   useDialogFocus(dialogRef, true)
 
   const filteredItems = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase()
+    const normalizedQuery = foldSearchText(query.trim())
     const matches = !normalizedQuery ? items : items
       .map((item) => {
-        const haystack = item.searchText.toLowerCase()
-        const starts = item.label.toLowerCase().startsWith(normalizedQuery)
+        const haystack = foldSearchText(item.searchText)
+        const starts = foldSearchText(item.label).startsWith(normalizedQuery)
         const includes = haystack.includes(normalizedQuery)
         return { item, starts, includes }
       })

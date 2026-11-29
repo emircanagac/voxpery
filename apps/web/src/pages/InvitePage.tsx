@@ -10,6 +10,7 @@ import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
 import { useFeatureStore } from '../stores/features'
 import type { Server, ServerInvitePreview } from '../types'
+import { useDocumentTitle } from './publicPageMetadata'
 
 function getServerInitial(name: string) {
     return name.charAt(0).toUpperCase()
@@ -36,19 +37,21 @@ export default function InvitePage() {
     const trimmedCode = code?.trim() ?? ''
     const [preview, setPreview] = useState<ServerInvitePreview | null>(null)
     const [previewLoading, setPreviewLoading] = useState(true)
-    const [previewError, setPreviewError] = useState<string | null>(null)
+    // 'invalid': the server does not know the code; 'unreachable': the preview could not be loaded.
+    const [previewError, setPreviewError] = useState<'invalid' | 'unreachable' | null>(null)
     const [rules, setRules] = useState<ServerRule[]>([])
     const [rulesLoading, setRulesLoading] = useState(true)
     const [acceptedRules, setAcceptedRules] = useState(false)
     const [joining, setJoining] = useState(false)
     const [joinError, setJoinError] = useState<string | null>(null)
     const [memberServers, setMemberServers] = useState<Server[] | null>(null)
+    useDocumentTitle(preview ? `Join ${preview.name} | Voxpery` : 'Invite | Voxpery')
 
     useEffect(() => {
         if (!user && isDesktopApp) return
         if (!trimmedCode) {
             setPreview(null)
-            setPreviewError('Invalid invite code.')
+            setPreviewError('invalid')
             setPreviewLoading(false)
             setRules([])
             setRulesLoading(false)
@@ -63,7 +66,8 @@ export default function InvitePage() {
             })
             .catch((err: unknown) => {
                 setPreview(null)
-                setPreviewError(err instanceof Error ? err.message : 'Could not load invite preview.')
+                const message = err instanceof Error ? err.message : ''
+                setPreviewError(message.startsWith('CONNECTION_ERROR:') ? 'unreachable' : 'invalid')
             })
             .finally(() => setPreviewLoading(false))
     }, [trimmedCode, user, isDesktopApp])
@@ -131,24 +135,28 @@ export default function InvitePage() {
 
     const heading = previewLoading
         ? 'Checking invite…'
-        : previewError
-            ? 'Invite unavailable'
-            : signedOut
-                ? 'You’re invited'
-                : alreadyMember
-                    ? 'You’re already a member'
-                    : 'Join server'
+        : previewError === 'unreachable'
+            ? 'Could not load invite'
+            : previewError
+                ? 'Invite unavailable'
+                : signedOut
+                    ? 'You’re invited'
+                    : alreadyMember
+                        ? 'You’re already a member'
+                        : 'Join server'
     const subheading = previewLoading
         ? 'Loading server details.'
-        : previewError
-            ? 'This invite may have expired or been removed. Ask for a new link.'
-            : signedOut
-                ? registrationClosed
-                    ? 'Sign in to join this server.'
-                    : 'Create a Voxpery account or sign in to join this server.'
-                : alreadyMember
-                    ? 'You are already in this server.'
-                    : 'Preview the server before you join.'
+        : previewError === 'unreachable'
+            ? 'Could not reach the server. Check your connection and try again.'
+            : previewError
+                ? 'This invite may have expired or been removed. Ask for a new link.'
+                : signedOut
+                    ? registrationClosed
+                        ? 'Sign in to join this server.'
+                        : 'Create a Voxpery account or sign in to join this server.'
+                    : alreadyMember
+                        ? 'You are already in this server.'
+                        : 'Preview the server before you join.'
 
     return (
         <main className="auth-page">
@@ -159,9 +167,6 @@ export default function InvitePage() {
 
                 {previewError ? (
                     <>
-                        <div className="auth-error" role="alert">
-                            {previewError}
-                        </div>
                         <div className="invite-preview-actions">
                             {signedOut && (
                                 <button type="button" className="auth-btn" onClick={() => navigate(ROUTES.login)}>

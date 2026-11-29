@@ -80,7 +80,7 @@ test.describe('mocked channel permission regressions', () => {
       await expect(modal).toBeHidden()
       expect(state.channelsByServerId[server.id].find(channel => channel.name === name)?.channel_type).toBe(type.toLowerCase())
       await page.locator('.channel-item', { hasText: name }).click({ button: 'right' })
-      await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Edit Channel', exact: true }).click()
       const rename = page.locator('.modal', { has: page.getByRole('heading', { name: 'Edit Channel', exact: true }) })
       await rename.getByPlaceholder('new-channel-name').fill(`${name} #2`)
       await rename.getByRole('button', { name: 'Save', exact: true }).click()
@@ -401,7 +401,7 @@ test.describe('mocked channel permission regressions', () => {
     state.serverPermissionsByServerId[server.id] = PERM_VIEW_CHANNEL | PERM_MANAGE_CHANNELS
     await page.reload()
     await page.locator('.channel-item', { hasText: 'general' }).click({ button: 'right' })
-    await expect(page.getByRole('menuitem', { name: 'Rename', exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Edit Channel', exact: true })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Channel Permissions', exact: true })).toHaveCount(0)
   })
 })

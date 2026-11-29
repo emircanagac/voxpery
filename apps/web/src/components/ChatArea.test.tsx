@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api'
 import type { Channel } from '../api'
 import { useAppStore } from '../stores/app'
+import { MemoryRouter } from 'react-router'
 import ChatArea from './ChatArea'
 
 const scrollToIndex = vi.fn()
@@ -84,7 +85,8 @@ function renderChatArea(overrides?: Partial<React.ComponentProps<typeof ChatArea
       onRetryMessage={vi.fn()}
       onScrollRefReady={setScrollableMetrics}
       {...overrides}
-    />
+    />,
+    { wrapper: MemoryRouter },
   )
 }
 
@@ -108,6 +110,8 @@ function mockDecodedImages() {
   vi.stubGlobal('Image', MockImage)
 }
 
+const initialAppState = useAppStore.getState()
+
 describe('ChatArea regressions', () => {
   beforeEach(() => {
     vi.useRealTimers()
@@ -123,6 +127,7 @@ describe('ChatArea regressions', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    useAppStore.setState(initialAppState, true)
   })
 
   it('toggles the desktop member panel from the header and keeps the draft', () => {
@@ -1222,6 +1227,35 @@ describe('ChatArea regressions', () => {
     expect(screen.getByRole('dialog', { name: 'admin' })).toBeVisible()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('fills the author profile from the live server member, with DM and friend actions', async () => {
+    vi.spyOn(api.serverApi, 'get').mockRejectedValue(new Error('offline'))
+    const { author } = message('message-1', 'hello', 0)
+    useAppStore.setState({
+      activeServerId: 'server-1',
+      servers: [{ id: 'server-1', name: 'Guild', owner_id: author.user_id } as never],
+      members: [{
+        user_id: author.user_id, username: author.username, avatar_url: null, role: 'member', status: 'dnd',
+        about_me: 'Plays on Fridays', account_created_at: '2025-01-02T00:00:00Z', server_joined_at: '2025-03-04T00:00:00Z',
+        role_color: null,
+      }],
+      friends: [],
+    })
+    renderChatArea()
+    fireEvent.click(screen.getByRole('button', { name: `View profile for ${author.username}` }))
+    const dialog = screen.getByRole('dialog', { name: author.username })
+    expect(dialog).toHaveTextContent('DND')
+    expect(dialog).toHaveTextContent('Plays on Fridays')
+    expect(dialog).toHaveTextContent('Member since')
+    expect(dialog).toHaveTextContent('Joined server')
+    expect(screen.getByRole('button', { name: /Send DM/ })).toBeVisible()
+    act(() => {
+      useAppStore.setState({ members: useAppStore.getState().members.map((member) => ({ ...member, status: 'online' })) })
+    })
+    expect(dialog).toHaveTextContent('ONLINE')
+    await waitFor(() => expect(api.serverApi.get).toHaveBeenCalled())
+    expect(vi.mocked(api.serverApi.get).mock.calls[0]?.[0]).toBe('server-1')
   })
 
   it('lets a shared GIF be saved to the same favorites store as the picker', () => {

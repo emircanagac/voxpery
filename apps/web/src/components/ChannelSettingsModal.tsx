@@ -6,6 +6,7 @@ import type { Channel, ServerRole } from '../api'
 import { channelApi, serverApi } from '../api'
 import type { ChannelOverride } from '../api'
 import { useAuthStore } from '../stores/auth'
+import { channelPermissionOptions } from '../channelPermissionOptions'
 
 const CHANNEL_NAME_MAX = 32
 const CATEGORY_NAME_MAX = 32
@@ -269,16 +270,7 @@ export default function ChannelSettingsModal({
         }
     }
 
-    const permOptions = [
-        { label: 'View Channel', bit: 1 << 0 }, // PERM_VIEW_SERVER conceptually reused for view channel
-        { label: 'Manage Channel', bit: 1 << 3 }, // PERM_MANAGE_CHANNELS
-        { label: 'Send Messages', bit: 1 << 7 }, // PERM_SEND_MESSAGES
-        { label: 'Manage Messages', bit: 1 << 8 }, // PERM_MANAGE_MESSAGES
-        { label: 'Connect to Voice', bit: 1 << 10 }, // PERM_CONNECT_VOICE
-        { label: 'Mute Members', bit: 1 << 11 }, // PERM_MUTE_MEMBERS
-        { label: 'Deafen Members', bit: 1 << 12 }, // PERM_DEAFEN_MEMBERS
-        { label: 'Move Members', bit: 1 << 13 }, // PERM_MOVE_MEMBERS
-    ]
+    const permOptions = channelPermissionOptions(channel.channel_type, permissionScope)
 
     return (
         <div className="modal-overlay" onClick={onClose}>
@@ -322,7 +314,11 @@ export default function ChannelSettingsModal({
                                 <div className="server-settings-header__text">
                                     <h2>{tab === 'general' ? 'Overview' : tab === 'permissions' ? 'Permissions' : 'Danger Zone'}</h2>
                                     <p className="server-settings-header__hint">
-                                        Configure this channel without leaving server settings.
+                                        {tab === 'general'
+                                            ? 'Name, category and description of this channel.'
+                                            : tab === 'permissions'
+                                                ? 'Allow or deny what each role can do in this channel.'
+                                                : 'Delete this channel and everything in it.'}
                                     </p>
                                 </div>
                                 <button className="server-settings-close-btn" onClick={onClose} aria-label="Close">

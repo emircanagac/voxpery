@@ -41,7 +41,6 @@ import CustomServerPanel from './CustomServerPanel'
 import BrowserPushSetting from './BrowserPushSetting'
 import VoiceBackgroundLogSetting from './VoiceBackgroundLogSetting'
 import {
-  footerStatusLabel,
   getInitial,
   INPUT_VOL_KEY,
   NOISE_SUPPRESSION_KEY,
@@ -966,7 +965,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                           aria-pressed={isActive}
                         >
                           <span className={`profile-status-btn-dot ${status}`} aria-hidden />
-                          {footerStatusLabel(status)}
+                          {statusLabel(status)}
                         </button>
                       )
                     })}

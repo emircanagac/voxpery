@@ -1,6 +1,6 @@
 import type { ToastItem } from '../stores/toast'
 import type { Server } from '../types'
-import { Profiler, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { Profiler, type ComponentProps, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { type Channel, type ServerRole, type ServerRule, type AuditLogEntry, type ServerBanEntry, type ServerReportEntry, type ServerTimeoutEntry, type RaidEventEntry, type ServerOnboardingGuide, type UpdateServerOnboardingGuideRequest } from '../api'
 import ModalSurface from '../components/ModalSurface'
 import { SERVER_NAME_MAX } from './appLayoutModel'
@@ -45,6 +45,7 @@ export interface ServerSettingsModalProps {
     handleCreateRoleDraft: () => void
     handleDropRole: (targetRoleId: string) => Promise<void>
     handleResolveSafetyReport: (reportId: string) => void
+    reportQuickActions: Pick<ComponentProps<typeof ServerSettingsSafety>, 'onOpenReportedMessage' | 'onDeleteReportedMessage' | 'onTimeoutReportedMember'>
     handleSaveOnboardingGuide: (payload: UpdateServerOnboardingGuideRequest) => Promise<void>
     handleSaveRole: () => Promise<void>
     handleSelectRole: (role: ServerRole) => void
@@ -150,6 +151,7 @@ export default function ServerSettingsModal({
     handleCreateRoleDraft,
     handleDropRole,
     handleResolveSafetyReport,
+    reportQuickActions,
     handleSaveOnboardingGuide,
     handleSaveRole,
     handleSelectRole,
@@ -633,6 +635,7 @@ export default function ServerSettingsModal({
                                             banEntriesError={banEntriesError}
                                             unbanInFlightUserId={unbanInFlightUserId}
                                             onResolveReport={handleResolveSafetyReport}
+                                            {...reportQuickActions}
                                             onClearTimeout={handleClearSafetyTimeout}
                                             onUnban={handleUnbanSafetyMember}
                                         />

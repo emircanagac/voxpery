@@ -91,7 +91,6 @@ import {
   setGlobalPushToTalkCaptureActive,
 } from '../globalPushToTalk'
 import {
-  footerStatusLabel,
   getInitial,
   INPUT_VOL_KEY,
   NOISE_SUPPRESSION_KEY,
@@ -1605,7 +1604,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
           </span>
           <span className="user-status-row">
             <span className="user-status" title={statusLabel(user?.status)}>
-              {footerStatusLabel(user?.status)}
+              {statusLabel(user?.status)}
             </span>
             <span className="user-status-cue" aria-hidden>
               <span className="user-status-cue-label">Status</span>

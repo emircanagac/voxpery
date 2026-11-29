@@ -1634,6 +1634,15 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     : (serverMuted || serverDeafened)
       ? 'Muted by server'
       : 'Mute microphone'
+  // In voice without a microphone track the button is disabled; its tooltip says why.
+  const micListenOnly = !!state.joinedChannelId && !state.localStream
+  const micControlTitle = micListenOnly
+    ? state.microphoneUnavailable
+      ? 'Microphone unavailable: you joined as a listener. Allow microphone access, then use Turn on microphone.'
+      : 'Microphone is starting.'
+    : showActiveCallBar
+      ? micControlLabel
+      : `${deafened ? 'Undeafen to unmute microphone' : micControlLabel}. Applies when you join voice.`
   const deafenControlLabel = deafened
     ? 'Undeafen'
     : serverDeafened
@@ -1651,7 +1660,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         className={`callbar-control-btn audio-control ${muted ? 'is-off' : (serverMuted || serverDeafened) ? 'is-server-off' : ''}`}
         aria-label={micControlLabel}
         aria-pressed={muted}
-        title={showActiveCallBar ? micControlLabel : `${deafened ? 'Undeafen to unmute microphone' : micControlLabel}. Applies when you join voice.`}
+        title={micControlTitle}
       >
         {(muted || serverMuted || serverDeafened) ? <MicOff size={16} /> : <Mic size={16} />}
       </button>

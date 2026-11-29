@@ -5,6 +5,7 @@ import ChannelSettingsModal from '../components/ChannelSettingsModal'
 import ModalSurface from '../components/ModalSurface'
 import CategoryPermissionsModal from '../components/CategoryPermissionsModal'
 import { CATEGORY_NAME_MAX, REPORT_REASONS } from './appLayoutModel'
+import { useComposerFocusAfterClose } from '../messageComposerFocus'
 
 export interface ServerConfirmDialogsProps {
     activeServerId: string | null
@@ -134,6 +135,7 @@ export default function ServerConfirmDialogs({
     showUnsavedServerSettingsConfirm,
     token,
 }: ServerConfirmDialogsProps) {
+    useComposerFocusAfterClose(!!deleteMessageConfirmId)
     return (
         <>
             {showUnsavedServerSettingsConfirm && (

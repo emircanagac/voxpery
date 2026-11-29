@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import ModalSurface from './ModalSurface'
 import ServerSettingsOnboarding from './ServerSettingsOnboarding'
 import { serverApi, type AuthToken, type Channel, type ServerOnboardingGuide, type ServerRule, type UpdateServerOnboardingGuideRequest } from '../api'
 
@@ -44,6 +47,7 @@ export default function ServerSettingsCommunity({
     onEditingRuleIdChange,
     onEditingRuleTextChange,
 }: ServerSettingsCommunityProps) {
+    const [deleteConfirmRule, setDeleteConfirmRule] = useState<{ id: string; number: number } | null>(null)
     const refreshRules = async () => {
         if (!serverId) return
         const nextRules = await serverApi.listRules(serverId, token)
@@ -63,6 +67,7 @@ export default function ServerSettingsCommunity({
     }
 
     const deleteRule = async (ruleId: string) => {
+        setDeleteConfirmRule(null)
         if (!serverId) return
         try {
             await serverApi.deleteRule(serverId, ruleId, token)
@@ -103,7 +108,7 @@ export default function ServerSettingsCommunity({
                     <div className="server-rules-toolbar">
                         <div className="server-rules-toolbar__copy">
                             <span className="server-rules-toolbar__eyebrow">Rules</span>
-                            <strong className="server-rules-toolbar__title">{rules.length} rules</strong>
+                            <strong className="server-rules-toolbar__title">{rules.length} {rules.length === 1 ? 'rule' : 'rules'}</strong>
                             <span className="server-rules-toolbar__hint">
                                 Set clear expectations for your community. Rules are shown to users before they join.
                             </span>
@@ -169,7 +174,7 @@ export default function ServerSettingsCommunity({
                                                 type="button"
                                                 className="btn btn-danger-outline btn-sm"
                                                 disabled={!serverId}
-                                                onClick={() => void deleteRule(rule.id)}
+                                                onClick={() => setDeleteConfirmRule({ id: rule.id, number: index + 1 })}
                                             >
                                                 Delete
                                             </button>
@@ -200,6 +205,29 @@ export default function ServerSettingsCommunity({
                     </div>
                 </div>
             </section>
+            {deleteConfirmRule && typeof document !== 'undefined' && createPortal((
+                <div className="modal-overlay" onClick={() => setDeleteConfirmRule(null)}>
+                    <ModalSurface
+                        name="Delete rule"
+                        className="modal confirm-modal"
+                        onClick={(e) => e.stopPropagation()}
+                        onEscape={() => setDeleteConfirmRule(null)}
+                    >
+                        <h2>Delete rule</h2>
+                        <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
+                            Delete rule {deleteConfirmRule.number}? New members will no longer see it before they join. This cannot be undone.
+                        </p>
+                        <div className="modal-actions">
+                            <button type="button" className="btn btn-secondary" onClick={() => setDeleteConfirmRule(null)}>
+                                Cancel
+                            </button>
+                            <button type="button" className="btn btn-danger" onClick={() => void deleteRule(deleteConfirmRule.id)}>
+                                Delete rule
+                            </button>
+                        </div>
+                    </ModalSurface>
+                </div>
+            ), document.body)}
         </>
     )
 }

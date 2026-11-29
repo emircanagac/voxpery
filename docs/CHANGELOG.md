@@ -10,6 +10,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - Security updates.
 
+### Added
+- Server Settings > Safety > Reports: a report card can open the reported message (the channel opens with the message highlighted), delete it, or time out the reported member.
+- Kick and ban dialogs take an optional reason, shown in the audit log like a timeout reason.
+- The delete-account dialog names each server you own and who takes it over (its highest-ranked member), or says that it has no other members.
+
+### Changed
+- Audit log: a channel edit says what changed (renamed, description changed, moved to a category) instead of always "Renamed channel", and the action filter lists every recorded action, including bans, kicks, timeouts, channel and message changes, reports, AutoMod and server settings.
+- Channel permissions show the permissions of the channel type, now including Manage Pins for text channels; voice permissions appear only on voice channels, and a category shows all of them.
+- A role you create stays open in the role editor, so its permissions can be set right away.
+- Deleting a server rule asks for confirmation; the rules header says "1 rule".
+- Server Settings > Overview confirms a successful save.
+- The same wording everywhere: "Do Not Disturb" as status name, "Edit Channel" in the channel menu, and the compare, sign-in and sign-up pages describe Voxpery as your group's own voice and chat server.
+- Invite pages are titled "Join <server> | Voxpery"; an invite that does not exist no longer shows the server's raw error text.
+- The disabled microphone button of a listener says why it is disabled.
+
+### Fixed
+- Quick switcher (Ctrl+K) ignores Turkish letters and case: "sofrasi" or "SOFRASI" finds "kurtlar-sofrası".
+- Escape cancels a reply.
+- After saving or cancelling a message edit, and after closing the delete-message dialog, the caret returns to the message box.
+- The profile card opened from a message shows the member's live status, about me, dates and "Send DM", like the card opened from the member list.
+- Clearing a server description is saved, and "Save changes" no longer stays enabled afterwards.
+- In a text channel, a member who is timed out shows the timeout badge and "Remove timeout" in the member menu right away, without a reload.
+
 ## [0.7.0] - 2026-11-28
 
 Server migration `068` runs on the first start. Self-hosted servers can now run on arm64 as well as x86-64.

@@ -3,6 +3,7 @@ import { Shield, X } from 'lucide-react'
 import { channelApi, serverApi, type ChannelOverride, type ServerRole } from '../api'
 import { useAuthStore } from '../stores/auth'
 import ModalSurface from './ModalSurface'
+import { channelPermissionOptions } from '../channelPermissionOptions'
 
 interface CategoryPermissionsModalProps {
     serverId: string
@@ -11,11 +12,8 @@ interface CategoryPermissionsModalProps {
     onClose: () => void
 }
 
-const PERM_OPTIONS = [
-    { label: 'View Channel', bit: 1 << 0 },
-    { label: 'Send Messages', bit: 1 << 7 },
-    { label: 'Connect to Voice', bit: 1 << 10 },
-]
+// A category holds text and voice channels, so its override offers every channel permission.
+const PERM_OPTIONS = channelPermissionOptions('text', 'category')
 
 function isEveryoneRole(role: ServerRole): boolean {
     return role.name.trim().toLowerCase() === 'everyone'

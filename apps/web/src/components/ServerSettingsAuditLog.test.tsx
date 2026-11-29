@@ -100,6 +100,50 @@ describe('ServerSettingsAuditLog', () => {
         expect(screen.getByRole('option', { name: 'Roles: edit' })).toBeInTheDocument()
     })
 
+    it('says what a channel edit changed, also for entries written before v0.8.0', () => {
+        const base = { ...moveEntry, resource_type: 'channel', resource_username: null, channel_name: null, reason: null }
+        render(<ServerSettingsAuditLog
+            entries={[
+                { ...base, id: 'desc', action: 'channel_update', details: { changes: ['description'], old_name: 'general', new_name: 'general', old_description: null, new_description: 'Hi' } },
+                { ...base, id: 'move', action: 'channel_update', details: { changes: ['category'], old_name: 'clips', new_name: 'clips', old_category: null, new_category: 'Media' } },
+                { ...base, id: 'both', action: 'channel_update', details: { changes: ['name', 'description'], old_name: 'chat', new_name: 'lobby', old_description: null, new_description: 'Hi' } },
+                { ...base, id: 'rename', action: 'channel_update', details: { changes: ['name'], old_name: 'old', new_name: 'new' } },
+                { ...base, id: 'legacy', action: 'channel_rename', details: { old_name: 'rules', new_name: 'rules', old_description: 'a', new_description: 'b', old_category: 'Info', new_category: 'Info' } },
+            ]}
+            memberUsernameById={new Map()} actionFilter="" onActionFilterChange={vi.fn()}
+            hasMore={false} loadingMore={false} onLoadMore={vi.fn()}
+        />)
+        expect(screen.getByText('#general')).toBeVisible()
+        expect(screen.getAllByText('description changed')).toHaveLength(2)
+        expect(screen.getByText('Moved channel')).toBeVisible()
+        expect(screen.getByText('to Media')).toBeVisible()
+        expect(screen.getByText('#lobby')).toBeVisible()
+        expect(screen.getByText('renamed from #chat · description changed')).toBeVisible()
+        expect(screen.getByText('Renamed channel')).toBeVisible()
+        expect(screen.getByText('#old to #new')).toBeVisible()
+        expect(screen.getByText('#rules')).toBeVisible()
+        expect(screen.queryByText('#rules to #rules')).not.toBeInTheDocument()
+        expect(screen.queryByText('#general to #general')).not.toBeInTheDocument()
+    })
+
+    it('offers every action the server writes in the filter', () => {
+        render(<ServerSettingsAuditLog
+            entries={[]} memberUsernameById={new Map()} actionFilter="" onActionFilterChange={vi.fn()}
+            hasMore={false} loadingMore={false} onLoadMore={vi.fn()}
+        />)
+        for (const name of [
+            'Members: ban', 'Members: unban', 'Members: kick', 'Members: timeout', 'Channels: create',
+            'Channels: edit', 'Channels: delete', 'Messages: edit', 'Messages: pin', 'Reports: resolve',
+            'Server: settings', 'Server: reset invite link', 'AutoMod: create rule', 'Server: add rule',
+        ]) {
+            expect(screen.getByRole('option', { name })).toBeInTheDocument()
+        }
+        const values = screen.getAllByRole('option').map((option) => (option as HTMLOptionElement).value)
+        expect(new Set(values).size).toBe(values.length)
+        expect(values).toContain('channel_update')
+        expect(values).not.toContain('channel_rename')
+    })
+
     it('reports filter changes and requests the next server page', () => {
         const onActionFilterChange = vi.fn()
         const onLoadMore = vi.fn()

@@ -72,6 +72,7 @@ import ModalSurface from '../components/ModalSurface'
 import HomeContextMenu from './HomeContextMenu'
 import HomeSocialContent from './HomeSocialContent'
 import { applyMessageUpdate } from '../messageUpdates'
+import { useComposerFocusAfterClose } from '../messageComposerFocus'
 
 function isDmAccessForbidden(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err)
@@ -320,6 +321,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const [editingDmMessageId, setEditingDmMessageId] = useState<string | null>(null)
   const [editingDmContent, setEditingDmContent] = useState('')
   const [deleteDmConfirmMessageId, setDeleteDmConfirmMessageId] = useState<string | null>(null)
+  useComposerFocusAfterClose(!!deleteDmConfirmMessageId)
   const [replyingToDm, setReplyingToDm] = useState<{ id: string; username: string; contentSnippet: string } | null>(null)
   const [dmDraftAttachments, setDmDraftAttachments] = useState<DraftAttachmentItem[]>([])
   const dmMessagesByChannelRef = useRef<Record<string, UiDmMessage[]>>({})
@@ -1452,7 +1454,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                   <div title={channel.peer_username}>{channel.peer_username}</div>
                   <span className="social-dm-status">{channel.is_group
                     ? `${channel.members?.length ?? 0} members`
-                    : channel.peer_status === 'online' ? 'Online' : channel.peer_status === 'dnd' ? 'Do not disturb' : 'Offline'}</span>
+                    : channel.peer_status === 'online' ? 'Online' : channel.peer_status === 'dnd' ? 'Do Not Disturb' : 'Offline'}</span>
                 </div>
               </button>
               <div className="social-dm-actions">

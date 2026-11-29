@@ -14,7 +14,8 @@ import { parseInviteLinkCode } from '../inviteLinks'
 import EmojiPicker from './EmojiPicker'
 import InlineMediaImage from './InlineMediaImage'
 import MessageInlineActions from './MessageInlineActions'
-import MemberProfileDialog, { type MemberProfileMember } from './MemberProfileDialog'
+import { type MemberProfileMember } from './MemberProfileDialog'
+import MessageAuthorProfileDialog from './MessageAuthorProfileDialog'
 import { getFavoriteGifs, toggleFavoriteGif, getLastExpressionMode } from '../expressionPreferences'
 import { countMessageCharacters, messageBodyLimit, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
 import { AttachmentLink } from './MessageAttachments'
@@ -42,6 +43,7 @@ const VOICE_JOIN_STAGE_TEXT: Record<VoiceJoinStage, string> = {
 }
 import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatComposer'
 import ChatHeader from './ChatHeader'
+import { focusMessageComposerSoon } from '../messageComposerFocus'
 
 type UnreadDividerSnapshot = {
     channelId: string | null
@@ -287,6 +289,13 @@ export default function ChatArea({
     // Bumped when a reading position must be restored without a channel or message change.
     const [readingRestoreRequest, setReadingRestoreRequest] = useState(0)
     const textareaRef = useRef<HTMLTextAreaElement>(null)
+    const previousEditingIdRef = useRef(editingMessageId)
+    useEffect(() => {
+        // Saving or cancelling an edit puts the caret back in the message box.
+        const finishedEditing = !!previousEditingIdRef.current && !editingMessageId
+        previousEditingIdRef.current = editingMessageId
+        if (finishedEditing) focusMessageComposerSoon()
+    }, [editingMessageId])
     const attachmentInputRef = useRef<HTMLInputElement>(null)
     const [pinnedOpen, setPinnedOpen] = useState(false)
     // Who else is typing here; the composer reports this user's own typing (not shown to them).
@@ -1456,6 +1465,12 @@ export default function ChatArea({
                 return
             }
         }
+        if (e.key === 'Escape' && replyingTo && onCancelReply && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            e.stopPropagation()
+            onCancelReply()
+            return
+        }
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()
             submitMessage()
@@ -2419,7 +2434,7 @@ export default function ChatArea({
                 document.body
             )}
             {profileCard && createPortal(
-                <MemberProfileDialog member={profileCard} isServerOwner={false} onClose={() => setProfileCard(null)} />,
+                <MessageAuthorProfileDialog author={profileCard} isDm={isDm} onClose={() => setProfileCard(null)} />,
                 document.body,
             )}
             {clickedLink && createPortal(

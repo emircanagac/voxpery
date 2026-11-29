@@ -107,6 +107,8 @@ Important behavior:
   - Export format: `voxpery-user-data-v3`; an archive larger than 256 MB is refused with `409`.
   - Export is intentionally user-readable and data-minimized: internal database IDs, tokens, sessions, password hashes, raw avatar URLs, signed attachment URLs, and storage identifiers are omitted.
   - Payload sections include export metadata, account, profile summary, servers, personal notes, relationships, and authored messages.
+- `GET /api/auth/account/deletion-preview`
+  - Lists the servers the account owns as `owned_servers: [{ id, name, successor: { id, username } | null }]`: who takes each one over if the account is deleted now, chosen like the deletion below. `successor` is `null` when nobody else is a member. The delete-account dialog shows it.
 - `DELETE /api/auth/account`
   - Body: `{ "confirm": "DELETE", "password"?: "..." }`
   - Permanently deletes account and authored content, including the files the account uploaded (removed from storage after the database commit).
@@ -205,7 +207,9 @@ Notes:
 ### Moderation
 
 - `DELETE /api/servers/:server_id/members/:user_id` (kick, requires `KICK_MEMBERS`)
+  - Optional body `{ "reason": "..." }` (at most 500 characters), recorded in the `member_kick` audit entry.
 - `POST /api/servers/:server_id/members/:user_id/ban` (requires `BAN_MEMBERS`)
+  - Body `{ "reason"?: "..." }` (at most 500 characters), stored with the ban and in the `member_ban` audit entry.
 - `POST /api/servers/:server_id/members/:user_id/timeout` (requires `MANAGE_MESSAGES`)
   - Body: `{ "duration_minutes": 60, "reason": "optional note" }`
   - Duration must be 1 minute to 7 days. Active timeouts block server-channel sends, edits, new reactions and voice: the member cannot join a voice channel of the server (`GET /api/webrtc/livekit-token` returns `403` naming the timeout), and a member already in voice there is removed from the room at once. Clearing the timeout, or its end, lets them join again; nothing rejoins them automatically.
@@ -224,7 +228,8 @@ Notes:
   - See the report rules under Message Endpoints.
 - `GET /api/servers/:server_id/audit-log` (requires `VIEW_AUDIT_LOG`)
   - Message text quoted in entries (`before_preview`, `after_preview`, `content_preview`) is omitted, with `content_hidden: true`, for channels the caller cannot view.
-  - Optional exact filters: `action`, `actor_id`, `target_id`, and `channel_id`.
+  - Optional exact filters: `action`, `actor_id`, `target_id`, and `channel_id`. The `channel_update` filter also returns `channel_rename` entries written before v0.8.0.
+  - Channel edits are recorded as `channel_update` with `changes` (any of `name`, `description`, `category`) and the old and new values; a save that changes nothing writes no entry.
   - Cursor pagination uses `before=<audit-entry-id>` and `limit` from 1 to 100 (default 50).
   - Returns `{ entries, next_before }`, newest first. Pass `next_before` as the next request's `before` value.
   - Voice moderation entries identify the actor, target member, channel, action, and optional reason.

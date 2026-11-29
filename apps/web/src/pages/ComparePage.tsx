@@ -50,7 +50,7 @@ export default function ComparePage() {
           <p className="about-kicker">COMPARE</p>
           <h1>Voxpery</h1>
           <p>
-            Open-source community chat. Your conversations, your infrastructure.
+            Voice, chat and screen sharing for your friend group, on a server you own.
           </p>
           <Link to={isAuthenticated ? ROUTES.home : ROUTES.register} className="about-cta about-cta--primary comparison-cta">
             <Globe2 size={18} aria-hidden />

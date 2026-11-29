@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom'
 import useViewportMenu from '../useViewportMenu'
 import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 import ModalSurface from './ModalSurface'
+import { withLiveMemberState } from './memberSidebarModel'
 import { Clock } from 'lucide-react'
 import { activeTimeoutUntil, timeoutLabel, useTimeoutExpiryRerender } from '../timeouts'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
@@ -57,7 +58,7 @@ const MemberItem = memo(function MemberItem({
 }: MemberItemProps) {
     const status = (m: { status?: string | null }) => (m.status || 'offline').toLowerCase()
     const isOnline = status(member) === 'online' || status(member) === 'dnd'
-    const statusLabel = (s: string) => ({ online: 'Online', dnd: 'Do not disturb', offline: 'Offline' })[s] ?? s
+    const statusLabel = (s: string) => ({ online: 'Online', dnd: 'Do Not Disturb', offline: 'Offline' })[s] ?? s
     const getInitial = (name: string) => name.charAt(0).toUpperCase()
     const readableTextColor = useReadableTextColor()
     // The row is memoized, so it redraws itself when the timeout ends instead of keeping the badge.
@@ -236,8 +237,8 @@ export default function MemberSidebar({
         roles: ServerRole[]
         selectedRoleIds: string[]
     } | null>(null)
-    const [kickConfirm, setKickConfirm] = useState<{ userId: string; username: string } | null>(null)
-    const [banConfirm, setBanConfirm] = useState<{ userId: string; username: string } | null>(null)
+    const [kickConfirm, setKickConfirm] = useState<{ userId: string; username: string; reason: string } | null>(null)
+    const [banConfirm, setBanConfirm] = useState<{ userId: string; username: string; reason: string } | null>(null)
     const [timeoutConfirm, setTimeoutConfirm] = useState<{ userId: string; username: string; durationMinutes: number; reason: string } | null>(null)
     const [profileCard, setProfileCard] = useState<{
         member: MemberItemProps['member']
@@ -506,11 +507,11 @@ export default function MemberSidebar({
     )
 
     const handleKick = useCallback(
-        async (memberUserId: string) => {
+        async (memberUserId: string, reason: string) => {
             if (!activeServerId) return
             setKickConfirm(null)
             try {
-                await serverApi.kickMember(activeServerId, memberUserId, token)
+                await serverApi.kickMember(activeServerId, memberUserId, token, reason.trim() || undefined)
                 const detail = await serverApi.get(activeServerId, token)
                 setMembers(detail.members)
             } catch (e) {
@@ -525,11 +526,11 @@ export default function MemberSidebar({
     )
 
     const handleBan = useCallback(
-        async (memberUserId: string) => {
+        async (memberUserId: string, reason: string) => {
             if (!activeServerId) return
             setBanConfirm(null)
             try {
-                await serverApi.banMember(activeServerId, memberUserId, token)
+                await serverApi.banMember(activeServerId, memberUserId, token, reason.trim() || undefined)
                 const detail = await serverApi.get(activeServerId, token)
                 setMembers(detail.members)
             } catch (e) {
@@ -654,7 +655,7 @@ export default function MemberSidebar({
         status(m) === 'online' || status(m) === 'dnd'
     const membersForSidebar =
         activeChannel && activeChannel.channel_type === 'text' && activeChannelId
-            ? (channelMembersById[activeChannelId] ?? members)
+            ? withLiveMemberState(channelMembersById[activeChannelId] ?? members, members)
             : members
     const byRoleThenName = (a: (typeof membersForSidebar)[0], b: (typeof membersForSidebar)[0]) =>
         Number(b.user_id === activeServer.owner_id) - Number(a.user_id === activeServer.owner_id)
@@ -862,7 +863,7 @@ export default function MemberSidebar({
                             className="server-context-menu-item danger"
                             role="menuitem"
                             onClick={() => {
-                                setKickConfirm({ userId: contextMenu.userId, username: contextMenu.username })
+                                setKickConfirm({ userId: contextMenu.userId, username: contextMenu.username, reason: '' })
                                 setContextMenu(null)
                             }}
                         >
@@ -875,7 +876,7 @@ export default function MemberSidebar({
                             className="server-context-menu-item danger"
                             role="menuitem"
                             onClick={() => {
-                                setBanConfirm({ userId: contextMenu.userId, username: contextMenu.username })
+                                setBanConfirm({ userId: contextMenu.userId, username: contextMenu.username, reason: '' })
                                 setContextMenu(null)
                             }}
                         >
@@ -1018,6 +1019,17 @@ export default function MemberSidebar({
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             Kick <strong>{kickConfirm.username}</strong>? They will be removed from the server.
                         </p>
+                        <div className="form-group">
+                            <label htmlFor="member-kick-reason">Reason</label>
+                            <textarea
+                                id="member-kick-reason"
+                                value={kickConfirm.reason}
+                                maxLength={500}
+                                rows={3}
+                                onChange={(e) => setKickConfirm((prev) => prev ? { ...prev, reason: e.target.value } : prev)}
+                                placeholder="Optional moderation note"
+                            />
+                        </div>
                         <div className="modal-actions">
                             <button type="button" className="btn btn-secondary" onClick={() => setKickConfirm(null)}>
                                 Cancel
@@ -1025,7 +1037,7 @@ export default function MemberSidebar({
                             <button
                                 type="button"
                                 className="btn btn-danger"
-                                onClick={() => void handleKick(kickConfirm.userId)}
+                                onClick={() => void handleKick(kickConfirm.userId, kickConfirm.reason)}
                             >
                                 Kick user
                             </button>
@@ -1040,6 +1052,17 @@ export default function MemberSidebar({
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             Ban <strong>{banConfirm.username}</strong>? They will be removed and blocked from rejoining.
                         </p>
+                        <div className="form-group">
+                            <label htmlFor="member-ban-reason">Reason</label>
+                            <textarea
+                                id="member-ban-reason"
+                                value={banConfirm.reason}
+                                maxLength={500}
+                                rows={3}
+                                onChange={(e) => setBanConfirm((prev) => prev ? { ...prev, reason: e.target.value } : prev)}
+                                placeholder="Optional moderation note"
+                            />
+                        </div>
                         <div className="modal-actions">
                             <button type="button" className="btn btn-secondary" onClick={() => setBanConfirm(null)}>
                                 Cancel
@@ -1047,7 +1070,7 @@ export default function MemberSidebar({
                             <button
                                 type="button"
                                 className="btn btn-danger"
-                                onClick={() => void handleBan(banConfirm.userId)}
+                                onClick={() => void handleBan(banConfirm.userId, banConfirm.reason)}
                             >
                                 Ban user
                             </button>

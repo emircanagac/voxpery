@@ -50,6 +50,7 @@ import { handleAppLayoutEvent } from './appLayoutEvents'
 import type { UiMessage, ServerSettingsLocalTab, ServerSettingsOpenTab } from './appLayoutModel'
 import { isSafetySettingsTab, normalizeServerSettingsTab, MESSAGE_PAGE_SIZE, REPORT_REASONS, PERM_VIEW_SERVER, PERM_MANAGE_SERVER, PERM_MANAGE_ROLES, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_VIEW_AUDIT_LOG, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_CONNECT_VOICE, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
 import ServerSettingsModal from './ServerSettingsModal'
+import { serverSettingsUpdate } from './serverSettingsDraft'
 import ServerCreationDialogs from './ServerCreationDialogs'
 import ServerConfirmDialogs from './ServerConfirmDialogs'
 
@@ -904,6 +905,14 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     const handlePinnedJumpVisible = useCallback(() => setPinnedJumpTargetId(null), [])
 
+    // A message opened from elsewhere (a report card) once its channel is the open one.
+    const [pendingMessageJump, setPendingMessageJump] = useState<{ channelId: string; messageId: string } | null>(null)
+    useEffect(() => {
+        if (!pendingMessageJump || activeChannelId !== pendingMessageJump.channelId || !olderMessagesReady) return
+        setPendingMessageJump(null)
+        void handleJumpToPinnedMessage(pendingMessageJump.messageId, 'search')
+    }, [activeChannelId, handleJumpToPinnedMessage, olderMessagesReady, pendingMessageJump])
+
     useEffect(() => {
         if (!activeChannelId || !isViewActive) {
             setChannelUnreadDividerCount(0)
@@ -1480,6 +1489,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const canBanMembers = (activePerms & PERM_BAN_MEMBERS) === PERM_BAN_MEMBERS
     const canManageBans = canBanMembers
     const canViewAuditLog = (activePerms & PERM_VIEW_AUDIT_LOG) === PERM_VIEW_AUDIT_LOG
+    // Timeouts and deleting others' messages both need Manage Messages (the server checks it).
+    const canManageMessagesInServer = hasManageServer || (activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES
     const settingsServer = servers.find((s) => s.id === serverSettingsServerId) ?? activeServer
     const settingsServerId = settingsServer?.id ?? null
     const settingsServerInviteLink = settingsServer ? `${inviteBaseUrl}/invite/${settingsServer.invite_code}` : ''
@@ -1494,29 +1505,17 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         return tabs
     }, [canManageAutoMod, canManageBans, canViewReports, isOwner])
     const canViewSafety = availableSafetyTabs.length > 0
-    const trimmedServerSettingsName = serverSettingsName.trim()
-    const hasNameChanges = !!(
-        isOwner &&
-        settingsServer &&
-        trimmedServerSettingsName.length > 0 &&
-        trimmedServerSettingsName !== settingsServer.name
-    )
     const effectiveServerIcon = serverSettingsIconDraft !== undefined
         ? serverSettingsIconDraft
         : (settingsServer?.icon_url ?? null)
     const effectiveServerIconSrc = resolveServerIconUrl(effectiveServerIcon)
-    const hasIconChanges = !!(
-        isOwner &&
-        settingsServer &&
-        serverSettingsIconDraft !== undefined &&
-        serverSettingsIconDraft !== (settingsServer.icon_url ?? null)
-    )
-    const hasDescriptionChanges = !!(
-        isOwner &&
-        settingsServer &&
-        serverSettingsDescription !== (settingsServer.description ?? '')
-    )
-    const canSaveServerSettings = hasNameChanges || hasIconChanges || hasDescriptionChanges
+    const serverSettingsChanges = isOwner && settingsServer
+        ? serverSettingsUpdate(
+            { name: serverSettingsName, description: serverSettingsDescription, icon: serverSettingsIconDraft },
+            settingsServer,
+        )
+        : {}
+    const canSaveServerSettings = Object.keys(serverSettingsChanges).length > 0
 
     useEffect(() => {
         setServerSettingsName(settingsServer?.name ?? '')
@@ -1865,6 +1864,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setRoleEditPreAdminPermissions(null)
             return
         }
+        openRoleForEdit(role)
+    }
+
+    const openRoleForEdit = (role: ServerRole) => {
         setSelectedRoleId(role.id)
         setRoleEditName(role.name)
         setRoleEditPermissions(role.permissions)
@@ -1954,9 +1957,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             ? serverRoles.find((r) => r.id === selectedRoleId)
             : undefined
         setRolesError(null)
+        let created: ServerRole | null = null
         try {
             if (!existing) {
-                await serverApi.createRole(
+                created = await serverApi.createRole(
                     settingsServer.id,
                     roleEditName.trim(),
                     roleEditPermissions,
@@ -1984,8 +1988,14 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             return
         }
 
-        // Prevent duplicate submissions if the follow-up refresh fails.
+        // Prevent duplicate submissions if the follow-up refresh fails. A new role stays open in
+        // the editor, so its permissions can be set right away.
         handleCancelRoleEdit()
+        if (created) {
+            const role = created
+            setServerRoles((prev) => (prev.some((entry) => entry.id === role.id) ? prev : [...prev, role]))
+            openRoleForEdit(role)
+        }
 
         try {
             const roles = await serverApi.listRoles(
@@ -2064,16 +2074,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (!canSaveServerSettings) return
         setServerSettingsError(null)
         try {
-            const payload: { name?: string; icon_url?: string; description?: string; clear_icon?: boolean } = {}
-            if (hasNameChanges) payload.name = trimmedServerSettingsName
-            if (hasDescriptionChanges) payload.description = serverSettingsDescription.trim() || undefined
-            if (hasIconChanges) {
-                if (serverSettingsIconDraft == null) payload.clear_icon = true
-                else payload.icon_url = serverSettingsIconDraft
-            }
-            await serverApi.update(settingsServer.id, payload, token)
+            await serverApi.update(settingsServer.id, serverSettingsChanges, token)
             await refreshServerList()
             setServerSettingsIconDraft(undefined)
+            pushToast({ level: 'info', title: 'Server settings saved', message: `Changes to ${settingsServer.name} are saved.` })
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : 'Failed to update server settings.'
             setServerSettingsError(message)
@@ -2119,6 +2123,31 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             }
         })()
     }, [settingsServerId, token])
+
+    const handleDeleteReportedMessage = useCallback(async (report: ServerReportEntry) => {
+        if (!report.message_id || !settingsServerId) return
+        try {
+            await messageApi.delete(report.message_id, token)
+            pushToast({ level: 'info', title: 'Message deleted', message: `The reported message from ${report.reported_username} is deleted.` })
+            setReportEntries(await serverApi.listReports(settingsServerId, token))
+        } catch (err) {
+            setReportEntriesError(err instanceof Error ? err.message : 'Failed to delete the message.')
+        }
+    }, [pushToast, settingsServerId, token])
+
+    const handleTimeoutReportedMember = useCallback(async (report: ServerReportEntry, durationMinutes: number, reason: string) => {
+        if (!settingsServerId) return
+        try {
+            await serverApi.timeoutMember(settingsServerId, report.reported_user_id, token, {
+                duration_minutes: durationMinutes,
+                reason: reason.trim() || null,
+            })
+            pushToast({ level: 'info', title: 'Member timed out', message: `${report.reported_username} cannot send messages or join voice until the timeout ends.` })
+            setTimeoutEntries(await serverApi.listTimeouts(settingsServerId, token))
+        } catch (err) {
+            setReportEntriesError(err instanceof Error ? err.message : 'Failed to timeout the member.')
+        }
+    }, [pushToast, settingsServerId, token])
 
     const handleClearSafetyTimeout = useCallback((userId: string) => {
         if (!settingsServerId) return
@@ -2176,6 +2205,19 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
         actuallyCloseServerSettings()
     }, [canSaveServerSettings, serverIconEditor, actuallyCloseServerSettings])
+
+    const handleOpenReportedMessage = useCallback((report: ServerReportEntry) => {
+        if (!report.channel_id || !report.message_id) return
+        if (canSaveServerSettings || serverIconEditor) {
+            handleCloseServerSettings()
+            return
+        }
+        actuallyCloseServerSettings()
+        setStoredChannelId(report.server_id, report.channel_id)
+        if (activeServerId !== report.server_id) setActiveServer(report.server_id)
+        setActiveChannel(report.channel_id)
+        setPendingMessageJump({ channelId: report.channel_id, messageId: report.message_id })
+    }, [activeServerId, actuallyCloseServerSettings, canSaveServerSettings, handleCloseServerSettings, serverIconEditor, setActiveChannel, setActiveServer])
 
     const handleServerIconPick = (files: FileList | null) => {
         if (!files || files.length === 0 || !settingsServer) return
@@ -3088,6 +3130,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       handleCreateRoleDraft={handleCreateRoleDraft}
                       handleDropRole={handleDropRole}
                       handleResolveSafetyReport={handleResolveSafetyReport}
+                      reportQuickActions={{
+                          onOpenReportedMessage: handleOpenReportedMessage,
+                          onDeleteReportedMessage: isOwner || canManageMessagesInServer ? handleDeleteReportedMessage : undefined,
+                          onTimeoutReportedMember: isOwner || canManageMessagesInServer ? handleTimeoutReportedMember : undefined,
+                      }}
                       handleSaveOnboardingGuide={handleSaveOnboardingGuide}
                       handleSaveRole={handleSaveRole}
                       handleSelectRole={handleSelectRole}

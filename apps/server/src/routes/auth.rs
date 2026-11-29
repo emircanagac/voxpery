@@ -381,6 +381,7 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         )
         .route("/data-export", post(export_my_data))
         .route("/account", delete(delete_my_account))
+        .route("/account/deletion-preview", get(account_deletion_preview))
         .layer(DefaultBodyLimit::max(PUBLIC_AUTH_BODY_LIMIT));
 
     let protected = small_requests

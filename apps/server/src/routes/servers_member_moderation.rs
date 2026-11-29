@@ -43,6 +43,11 @@ pub(super) struct BanMemberRequest {
 }
 
 #[derive(Debug, serde::Deserialize)]
+pub(super) struct KickMemberRequest {
+    pub(super) reason: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
 pub(super) struct TimeoutMemberRequest {
     pub(super) duration_minutes: Option<i64>,
     pub(super) reason: Option<String>,
@@ -135,17 +140,30 @@ pub(super) async fn ensure_member_timeout_target(
     Ok(server)
 }
 
-pub(super) fn normalize_timeout_reason(reason: Option<&str>) -> Result<Option<String>, AppError> {
+/// Trims a moderation reason (`action` names it in the error: "Timeout", "Kick", "Ban").
+pub(super) fn normalize_moderation_reason(
+    reason: Option<&str>,
+    action: &str,
+) -> Result<Option<String>, AppError> {
     let trimmed = reason.map(str::trim).filter(|value| !value.is_empty());
     if let Some(value) = trimmed {
         if value.len() > 500 {
-            return Err(AppError::Validation(
-                "Timeout reason must be at most 500 characters".into(),
-            ));
+            return Err(AppError::Validation(format!(
+                "{action} reason must be at most 500 characters"
+            )));
         }
         return Ok(Some(value.to_string()));
     }
     Ok(None)
+}
+
+/// Stored action names an audit filter value covers. Channel edits were written as
+/// `channel_rename` before v0.8.0, so the `channel_update` filter still finds them.
+fn audit_action_aliases(action: &str) -> Vec<String> {
+    match action {
+        "channel_update" => vec!["channel_update".into(), "channel_rename".into()],
+        other => vec![other.to_string()],
+    }
 }
 
 /// GET /api/servers/:server_id/audit-log — list audit log for server (owner/admin only).
@@ -194,7 +212,10 @@ pub(super) async fn get_audit_log(
     builder.push_bind(server_id);
 
     if let Some(action) = action {
-        builder.push(" AND a.action = ").push_bind(action);
+        builder
+            .push(" AND a.action = ANY(")
+            .push_bind(audit_action_aliases(action))
+            .push(")");
     }
     if let Some(actor_id) = query.actor_id {
         builder.push(" AND a.actor_id = ").push_bind(actor_id);
@@ -316,18 +337,7 @@ pub(super) async fn ban_member(
         }
     }
 
-    let reason = body
-        .reason
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty());
-    if let Some(r) = reason {
-        if r.len() > 500 {
-            return Err(AppError::Validation(
-                "Ban reason must be at most 500 characters".into(),
-            ));
-        }
-    }
+    let reason = normalize_moderation_reason(body.reason.as_deref(), "Ban")?;
 
     let mut tx = state.db.begin().await?;
     server_membership::lock_membership(&mut tx, server_id, user_id).await?;
@@ -344,7 +354,7 @@ pub(super) async fn ban_member(
     .bind(server_id)
     .bind(user_id)
     .bind(claims.sub)
-    .bind(reason)
+    .bind(&reason)
     .execute(&mut *tx)
     .await?;
 
@@ -415,7 +425,7 @@ pub(super) async fn timeout_member(
             "Timeout duration must be between 1 minute and 7 days".into(),
         ));
     }
-    let reason = normalize_timeout_reason(body.reason.as_deref())?;
+    let reason = normalize_moderation_reason(body.reason.as_deref(), "Timeout")?;
     let until = Timestamp::now() + time::Duration::minutes(duration_minutes);
 
     // The target may have left, or become the owner, since the checks above.
@@ -729,10 +739,15 @@ pub(super) async fn kick_member(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
     Path((server_id, user_id)): Path<(Uuid, Uuid)>,
+    body: Option<Json<KickMemberRequest>>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     if claims.sub == user_id {
         return Err(AppError::Validation("Cannot kick yourself".into()));
     }
+    let reason = normalize_moderation_reason(
+        body.as_ref().and_then(|Json(body)| body.reason.as_deref()),
+        "Kick",
+    )?;
 
     let server = sqlx::query_as::<_, Server>("SELECT * FROM servers WHERE id = $1")
         .bind(server_id)
@@ -795,7 +810,7 @@ pub(super) async fn kick_member(
         "member_kick",
         "member",
         Some(user_id),
-        None,
+        Some(serde_json::json!({ "reason": reason })),
     )
     .await?;
 

@@ -25,8 +25,3 @@ export function statusLabel(status?: string) {
   return 'Online'
 }
 
-export function footerStatusLabel(status?: string) {
-  if (status === 'dnd') return 'DND'
-  if (status === 'invisible' || status === 'offline') return 'Invisible'
-  return 'Online'
-}

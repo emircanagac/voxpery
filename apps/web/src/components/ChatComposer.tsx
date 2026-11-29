@@ -284,6 +284,7 @@ export default function ChatComposer({
                   disabled={!canSendMessages}
                   onChange={(e) => handleInputChange(e.target.value, e.target.selectionStart)}
                   onKeyDown={handleKeyDown}
+                  data-message-composer=""
                   onClick={(e) => syncMentionMenu(messageInput, e.currentTarget.selectionStart)}
                   onKeyUp={(e) => {
                       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') return

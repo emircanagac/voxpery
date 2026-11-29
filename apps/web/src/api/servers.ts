@@ -226,8 +226,12 @@ export const serverApi = {
             token,
         }),
 
-    kickMember: (serverId: string, userId: string, token: AuthToken) =>
-        apiFetch<void>(`/api/servers/${serverId}/members/${userId}`, { method: 'DELETE', token }),
+    kickMember: (serverId: string, userId: string, token: AuthToken, reason?: string) =>
+        apiFetch<void>(`/api/servers/${serverId}/members/${userId}`, {
+            method: 'DELETE',
+            body: reason ? { reason } : undefined,
+            token,
+        }),
 
     banMember: (serverId: string, userId: string, token: AuthToken, reason?: string) =>
         apiFetch<void>(`/api/servers/${serverId}/members/${userId}/ban`, {

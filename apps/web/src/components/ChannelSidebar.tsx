@@ -836,7 +836,7 @@ export default function ChannelSidebar({
                                         onRenameChannel?.(channel)
                                     }}
                                 >
-                                    Rename
+                                    Edit Channel
                                 </button>
                                 {onOpenChannelPermissions && (
                                     <button

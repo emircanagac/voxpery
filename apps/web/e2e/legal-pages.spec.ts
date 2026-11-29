@@ -81,7 +81,7 @@ test.describe('public landing and comparison', () => {
     await expect(page).toHaveURL(/\/compare$/)
     await expect(page.getByRole('heading', { name: 'Voxpery', exact: true, level: 1 })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Voxpery advantages' })).toBeVisible()
-    await expect(page.getByText(/Open-source community chat/)).toBeVisible()
+    await expect(page.getByText(/Voice, chat and screen sharing for your friend group/)).toBeVisible()
     await expect(page.getByRole('table')).toBeVisible()
     await expect(page.getByRole('columnheader', { name: 'Element' })).toBeVisible()
     await expect(page.getByRole('columnheader', { name: 'Zulip' })).toBeVisible()

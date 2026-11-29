@@ -2,6 +2,7 @@ import { isTauri } from '../secureStorage'
 import { resolvePostAuthRoute } from '../authRedirect'
 import { apiDownload, apiFetch, effectiveApiBase } from './client'
 import type {
+    AccountDeletionPreview,
     AuthResponse,
     DeleteAccountPayload,
     EmailVerificationConfirmResponse,
@@ -252,6 +253,9 @@ export const authApi = {
             body: { password },
             token: token ?? undefined,
         }),
+
+    accountDeletionPreview: (token: string | null) =>
+        apiFetch<AccountDeletionPreview>('/api/auth/account/deletion-preview', { token: token ?? undefined }),
 
     deleteAccount: (payload: DeleteAccountPayload, token: string | null) =>
         apiFetch<{ message: string }>('/api/auth/account', {

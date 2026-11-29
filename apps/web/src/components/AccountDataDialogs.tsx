@@ -3,6 +3,7 @@ import type { User } from '../types'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { Lock, Download, Trash2 } from 'lucide-react'
 import { createPortal } from 'react-dom'
+import AccountDeletionServers from './AccountDeletionServers'
 
 export interface AccountDataDialogsProps {
   closeDeleteModal: () => void
@@ -147,6 +148,7 @@ export default function AccountDataDialogs({
                 This action permanently deletes your account. This cannot be undone.
               </p>
             </header>
+            <AccountDeletionServers />
             <div className="pw-change-form">
               <div className="pw-field-wrap">
                 <label className="user-setting-title" htmlFor="delete-password">Current password</label>

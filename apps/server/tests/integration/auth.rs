@@ -2625,6 +2625,40 @@ async fn deleting_an_account_removes_its_files_and_hands_its_servers_on() {
     let (solo_server_id, _, _) =
         create_server_with_default_text_channel(&mut app, &state, &owner_auth, "Solo").await;
 
+    // The deletion dialog names each owned server and who takes it over, as the deletion does.
+    let (status, preview) = api_json(
+        &mut app,
+        "GET",
+        "/api/auth/account/deletion-preview",
+        &owner_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "preview failed: {preview}");
+    let owned = preview["owned_servers"].as_array().unwrap();
+    assert_eq!(owned.len(), 2, "{preview}");
+    let inherited = owned
+        .iter()
+        .find(|entry| entry["id"] == json!(server_id))
+        .unwrap();
+    assert_eq!(inherited["name"], "Inherited");
+    assert_eq!(inherited["successor"]["id"], json!(senior_id));
+    let solo = owned
+        .iter()
+        .find(|entry| entry["id"] == json!(solo_server_id))
+        .unwrap();
+    assert!(solo["successor"].is_null(), "{preview}");
+    let (status, other_preview) = api_json(
+        &mut app,
+        "GET",
+        "/api/auth/account/deletion-preview",
+        &senior_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(other_preview["owned_servers"], json!([]), "{other_preview}");
+
     // An uploaded file that must leave the disk with the account.
     let boundary = format!("----voxperydelete{uid}");
     let upload_body = [
