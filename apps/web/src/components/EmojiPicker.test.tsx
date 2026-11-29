@@ -22,10 +22,10 @@ describe('EmojiPicker', () => {
     expect(screen.getByRole('button', { name: 'Send Celebration' })).toBeVisible()
   })
 
-  it('records selected emoji and exposes it through recently used', () => {
+  it('records selected emoji and exposes it through recently used', async () => {
     const onSelect = vi.fn()
     const { unmount } = render(<EmojiPicker onSelect={onSelect} />)
-    fireEvent.click(screen.getByRole('button', { name: 'grinning face' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'grinning face' }))
     expect(onSelect).toHaveBeenCalledWith('\u{1f600}')
     unmount()
     render(<EmojiPicker onSelect={onSelect} />)
@@ -41,6 +41,18 @@ describe('EmojiPicker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Party to favorites' }))
     fireEvent.click(screen.getByRole('button', { name: 'Favorites' }))
     expect(screen.getByRole('button', { name: 'Send Party' })).toBeVisible()
+  })
+
+  it('loads the full emoji list with animals and finds them by English and Turkish words', async () => {
+    render(<EmojiPicker onSelect={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Animals & nature' }))
+    expect(screen.getByRole('button', { name: 'cat face' })).toBeVisible()
+    const input = screen.getByRole('textbox', { name: 'Search emoji' })
+    fireEvent.change(input, { target: { value: 'cat' } })
+    const results = screen.getAllByRole('button').filter((button) => button.classList.contains('chat-emoji-item'))
+    expect(results.slice(0, 5).map((button) => button.textContent)).toContain('🐱')
+    fireEvent.change(input, { target: { value: 'kalp' } })
+    expect(screen.getByRole('button', { name: 'red heart' })).toBeVisible()
   })
 
   it('keeps reaction mode compact and free of media tabs', () => {
@@ -70,8 +82,9 @@ describe('EmojiPicker', () => {
     expect(emoji).toHaveFocus()
   })
 
-  it('clears an empty search result without losing input focus', () => {
+  it('clears an empty search result without losing input focus', async () => {
     render(<EmojiPicker onSelect={vi.fn()} />)
+    await screen.findByRole('button', { name: 'grinning face' })
     const input = screen.getByRole('textbox', { name: 'Search emoji' })
     fireEvent.change(input, { target: { value: 'doesnotexist987' } })
     expect(screen.getByText('No emoji found.')).toBeVisible()
@@ -81,12 +94,12 @@ describe('EmojiPicker', () => {
     expect(screen.getByRole('button', { name: 'grinning face' })).toBeVisible()
   })
 
-  it('reports category and collection selection and leaves reactions emoji-only', () => {
+  it('reports category and collection selection and leaves reactions emoji-only', async () => {
     const onSelect = vi.fn()
     const view = render(<EmojiPicker onSelect={onSelect} reactionMode compact />)
     expect(screen.queryByRole('tablist', { name: 'Expression types' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Smileys' }))
-    expect(screen.getByRole('button', { name: 'Smileys' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(await screen.findByRole('button', { name: 'Smileys & emotion' }))
+    expect(screen.getByRole('button', { name: 'Smileys & emotion' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'grinning face' }))
     expect(onSelect).toHaveBeenCalledOnce()
     view.unmount()

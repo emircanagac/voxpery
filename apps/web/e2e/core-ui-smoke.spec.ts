@@ -797,14 +797,20 @@ test.describe('mocked core UI smoke', () => {
     await expect(sentGif).toBeVisible()
     await expect.poll(async () => sentGif.evaluate((element) => {
       const style = window.getComputedStyle(element)
-      return { fit: style.objectFit, usesNaturalRatio: style.aspectRatio.startsWith('auto') }
+      const image = element as HTMLImageElement
+      // A GIF seen before reserves its box with its own ratio (v0.8.0); otherwise the ratio is auto.
+      const [w, h] = style.aspectRatio.split('/').map((part) => Number.parseFloat(part))
+      const explicitNatural = image.naturalWidth > 0 && Number.isFinite(w) && Number.isFinite(h)
+        && Math.abs(w / h - image.naturalWidth / image.naturalHeight) < 0.01
+      return { fit: style.objectFit, usesNaturalRatio: style.aspectRatio.startsWith('auto') || explicitNatural }
     })).toEqual({ fit: 'contain', usesNaturalRatio: true })
     expect(state.messagesByChannelId[general.id]?.some((message) => message.content.startsWith('![gif]('))).toBe(true)
 
     await page.getByRole('button', { name: 'Emoji, GIFs and stickers' }).click()
     await expect(page.getByRole('tab', { name: 'GIF', exact: true })).toHaveAttribute('aria-selected', 'true')
     await page.getByRole('tab', { name: 'Emoji', exact: true }).click()
-    await expect(page.getByRole('group', { name: 'Emoji categories' }).getByRole('button')).toHaveCount(10)
+    // Recently used, All and the nine Unicode groups of the full emoji list.
+    await expect(page.getByRole('group', { name: 'Emoji categories' }).getByRole('button')).toHaveCount(11)
     await expect.poll(async () => page.locator('.chat-emoji-grid').evaluate((element) => (
       getComputedStyle(element).gridTemplateColumns.split(' ').length
     ))).toBe(10)

@@ -436,7 +436,8 @@ test.describe('mocked mobile web smoke', () => {
       element.scrollWidth <= element.clientWidth + 1
     ))).toBe(true)
     await expressionPicker.getByRole('tab', { name: 'Emoji' }).click()
-    await expect(page.getByRole('group', { name: 'Emoji categories' }).getByRole('button')).toHaveCount(10)
+    // Recently used, All and the nine Unicode groups of the full emoji list.
+    await expect(page.getByRole('group', { name: 'Emoji categories' }).getByRole('button')).toHaveCount(11)
     await expect.poll(async () => page.locator('.chat-emoji-grid').evaluate((element) => (
       getComputedStyle(element).gridTemplateColumns.split(' ').every(width => parseFloat(width) >= 34)
     ))).toBe(true)

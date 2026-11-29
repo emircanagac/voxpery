@@ -1,16 +1,15 @@
 import { Clock3, Images, LoaderCircle, Search, Smile, Star, Sticker, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  EMOJI_CATEGORIES,
+  dedupeEmojiOptions,
+  EMOJI_REACTION_OPTIONS,
   filterGifOptions,
-  filterEmojiOptions,
   filterStickerOptions,
-  getAllEmojiOptions,
-  getReactionModeEmojiOptions,
   type EmojiOption,
   type GifOption,
   type StickerOption,
 } from '../emoji'
+import { searchEmojiOptions, useEmojiCatalog } from '../emojiCatalog'
 import {
   getFavoriteGifs,
   getFavoriteStickers,
@@ -27,6 +26,8 @@ import { fetchGiphyGifs, isGiphyConfigured } from '../giphy'
 import InlineMediaImage from './InlineMediaImage'
 
 type PickerMode = 'emoji' | 'gif' | 'sticker'
+
+const EMOJI_RENDER_STEP = 240
 type GifView = 'browse' | 'recent' | 'favorites'
 type StickerView = 'browse' | 'recent' | 'favorites'
 
@@ -124,17 +125,37 @@ export default function EmojiPicker({
     }
   }, [gifView, giphyConfigured, mode, query, reactionMode])
 
+  // The full list loads when a picker first opens; until then the quick reactions are shown.
+  const catalog = useEmojiCatalog()
+  const categories = useMemo(() => catalog?.categories ?? [], [catalog])
+  const allEmojiOptions = useMemo(() => catalog?.all ?? EMOJI_REACTION_OPTIONS, [catalog])
+
   const recentEmojiOptions = useMemo(() => {
-    const byEmoji = new Map(getAllEmojiOptions().map((entry) => [entry.emoji, entry]))
-    return recentEmojis.map((emoji) => byEmoji.get(emoji)).filter((entry): entry is EmojiOption => !!entry)
-  }, [recentEmojis])
+    const byEmoji = new Map([...EMOJI_REACTION_OPTIONS, ...allEmojiOptions].map((entry) => [entry.emoji, entry]))
+    return recentEmojis.map((emoji) => byEmoji.get(emoji) ?? { emoji, label: emoji, keywords: [] })
+  }, [allEmojiOptions, recentEmojis])
 
   const visibleOptions = useMemo(() => {
     if (!reactionMode && mode !== 'emoji') return []
     if (activeCategory === 'recent' && !query.trim()) return recentEmojiOptions
-    if (reactionMode && !query.trim() && activeCategory === 'all') return getReactionModeEmojiOptions()
-    return filterEmojiOptions(query, activeCategory === 'all' || activeCategory === 'recent' ? undefined : activeCategory)
-  }, [activeCategory, mode, query, reactionMode, recentEmojiOptions])
+    if (reactionMode && !query.trim() && activeCategory === 'all') return dedupeEmojiOptions([...EMOJI_REACTION_OPTIONS, ...allEmojiOptions])
+    // A search looks through every emoji, whichever tab is open.
+    const source = query.trim() || activeCategory === 'all' || activeCategory === 'recent'
+      ? allEmojiOptions
+      : categories.find((category) => category.id === activeCategory)?.emojis ?? []
+    return searchEmojiOptions(source, query)
+  }, [activeCategory, allEmojiOptions, categories, mode, query, reactionMode, recentEmojiOptions])
+
+  // The full list is long: the grid draws a first screenful and more as it is scrolled.
+  const [emojiRenderLimit, setEmojiRenderLimit] = useState(EMOJI_RENDER_STEP)
+  useEffect(() => { setEmojiRenderLimit(EMOJI_RENDER_STEP) }, [visibleOptions])
+  const renderedOptions = visibleOptions.length > emojiRenderLimit ? visibleOptions.slice(0, emojiRenderLimit) : visibleOptions
+  const showMoreEmojiOnScroll = (element: HTMLElement) => {
+    if (emojiRenderLimit >= visibleOptions.length) return
+    if (element.scrollTop + element.clientHeight >= element.scrollHeight - 160) {
+      setEmojiRenderLimit((limit) => limit + EMOJI_RENDER_STEP)
+    }
+  }
 
   const visibleGifs = useMemo(() => {
     if (reactionMode || mode !== 'gif') return []
@@ -285,7 +306,7 @@ export default function EmojiPicker({
               >
                 <span aria-hidden="true">#</span>
               </button>
-              {EMOJI_CATEGORIES.map((category) => (
+              {categories.map((category) => (
                 <button
                   key={category.id}
                   type="button"
@@ -299,9 +320,9 @@ export default function EmojiPicker({
                 </button>
               ))}
             </div>
-            <div className="chat-expression-section-label">{query.trim() ? 'Search results' : activeCategory === 'recent' ? 'Recently used' : EMOJI_CATEGORIES.find(category => category.id === activeCategory)?.label ?? 'All emoji'}</div>
-            <div className="chat-emoji-grid">
-              {visibleOptions.map((entry) => (
+            <div className="chat-expression-section-label">{query.trim() ? 'Search results' : activeCategory === 'recent' ? 'Recently used' : categories.find(category => category.id === activeCategory)?.label ?? 'All emoji'}</div>
+            <div className="chat-emoji-grid" onScroll={(event) => showMoreEmojiOnScroll(event.currentTarget)}>
+              {renderedOptions.map((entry) => (
                 <button
                   key={`${entry.emoji}-${entry.label}`}
                   type="button"
