@@ -1688,7 +1688,7 @@ textarea {
   }
 
   .chat-inline-gif {
-    max-height: 176px;
+    --inline-gif-max-height: 176px;
   }
 
   .chat-inline-sticker-link {

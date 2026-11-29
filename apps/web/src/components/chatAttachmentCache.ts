@@ -98,6 +98,11 @@ export function getAttachmentImageSizeKey(attachment: Attachment) {
     return attachment.sha256 ? `sha256:${attachment.sha256}` : getAttachmentIdentity(attachment)
 }
 
+/** GIFs in messages share this size cache under the address written in the message. */
+export function inlineMediaSizeKey(src: string) {
+    return `inline-media:${src}`
+}
+
 export function getAttachmentImageSize(key: string): AttachmentImageSize | null {
     return attachmentImageSizeCache().get(key) ?? null
 }

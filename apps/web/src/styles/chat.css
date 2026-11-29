@@ -2178,12 +2178,21 @@
 }
 
 .chat-inline-gif {
+  --inline-gif-max-height: 320px;
   width: auto;
   max-width: 100%;
-  max-height: 320px;
+  max-height: var(--inline-gif-max-height);
   height: auto;
   object-fit: contain;
   display: block;
+}
+
+/* A GIF of known size reserves its final box before it loads: as wide as it is and its height
+   limit allows, with its own shape; max-width keeps it inside the row. The width holds no
+   percentage, so the fit-content link around it gets its width before the image arrives. */
+.chat-inline-gif[data-known-size] {
+  width: min(var(--inline-media-width), calc(var(--inline-gif-max-height) * var(--inline-media-ratio-value)));
+  aspect-ratio: var(--inline-media-ratio);
 }
 
 .chat-inline-sticker-link {

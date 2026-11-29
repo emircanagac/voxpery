@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Conversation search results, pinned messages, the report dialog and report cards show messages without markdown markers or code fences.
 - The quick switcher shows text channels with a single "#".
 - Phones: the direct message and Friends screens have a back button to the direct message list.
+- A conversation that ends with a GIF no longer jumps by the GIF's height each time you switch back to it: a GIF seen before is drawn at its size from the first frame, like uploaded photos.
 
 ## [0.7.0] - 2026-11-28
 
