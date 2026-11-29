@@ -1018,7 +1018,8 @@ test.describe('mocked core UI smoke', () => {
     await expect(friendRow.locator('.message-reaction-btn')).toContainText('1')
 
     await friendRow.hover()
-    await friendRow.getByRole('button', { name: 'Pin' }).click()
+    await friendRow.getByRole('button', { name: 'More message actions' }).click()
+    await page.getByRole('menuitem', { name: 'Pin message' }).click()
     await page.getByRole('button', { name: 'Pinned messages' }).click()
     await expect(page.locator('.chat-header-pinned-dropdown')).toContainText('Remote searchable topic')
 
@@ -1043,7 +1044,8 @@ test.describe('mocked core UI smoke', () => {
     await page.getByRole('button', { name: 'Close search' }).click()
 
     await ownRow.hover()
-    await ownRow.getByRole('button', { name: 'Delete' }).click()
+    await ownRow.getByRole('button', { name: 'More message actions' }).click()
+    await page.getByRole('menuitem', { name: 'Delete message' }).click()
     const confirmModal = page.locator('.confirm-modal', { hasText: 'Delete message' })
     await confirmModal.getByRole('button', { name: 'Delete' }).click()
     await expect(page.getByText('Edited local note')).toBeHidden()

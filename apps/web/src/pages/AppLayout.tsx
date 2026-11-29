@@ -50,6 +50,7 @@ import { handleAppLayoutEvent } from './appLayoutEvents'
 import type { UiMessage, ServerSettingsLocalTab, ServerSettingsOpenTab } from './appLayoutModel'
 import { isSafetySettingsTab, normalizeServerSettingsTab, MESSAGE_PAGE_SIZE, REPORT_REASONS, PERM_VIEW_SERVER, PERM_MANAGE_SERVER, PERM_MANAGE_ROLES, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_VIEW_AUDIT_LOG, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_CONNECT_VOICE, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
 import ServerSettingsModal from './ServerSettingsModal'
+import { notificationApi } from '../api/notifications'
 import { serverSettingsUpdate } from './serverSettingsDraft'
 import ServerCreationDialogs from './ServerCreationDialogs'
 import ServerConfirmDialogs from './ServerConfirmDialogs'
@@ -904,6 +905,18 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [activeChannelId, isLoggedIn, pushToast, returningToLatest, token])
 
     const handlePinnedJumpVisible = useCallback(() => setPinnedJumpTargetId(null), [])
+
+    // "Mark unread": the server moves the read mark back; the badge shows what is unread again and
+    // the conversation draws its divider at the chosen message (ChatArea) instead of the old one.
+    const handleMarkUnread = useCallback(async (messageId: string) => {
+        if (!activeChannelId) return
+        const channelId = activeChannelId
+        const result = await notificationApi.markChannelUnread(channelId, messageId, tokenRef.current ?? null)
+        useAppStore.setState((state) => ({
+            serverUnreadByChannel: { ...state.serverUnreadByChannel, [channelId]: result.unread_count },
+        }))
+        setChannelUnreadDividerCount(0)
+    }, [activeChannelId])
 
     // A message opened from elsewhere (a report card) once its channel is the open one.
     const [pendingMessageJump, setPendingMessageJump] = useState<{ channelId: string; messageId: string } | null>(null)
@@ -2500,7 +2513,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
         setCreateChannelError(null)
         try {
-            await channelApi.create(
+            const created = await channelApi.create(
                 activeServerId,
                 createChannelName.trim(),
                 createChannelType,
@@ -2519,6 +2532,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 return next
             })
             setShowCreateChannel(false)
+            // A new text channel opens right away; a voice channel is not joined or opened.
+            if (created.channel_type === 'text') setActiveChannel(created.id)
             setCreateChannelName('')
             setCreateChannelType('text')
             setCreateChannelCategory('')
@@ -2929,6 +2944,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onRetryMessage={handleRetryMessage}
                 onDeleteMessage={(messageId) => setDeleteMessageConfirmId(messageId)}
                 onReportMessage={openMessageReport}
+                onMarkUnread={handleMarkUnread}
                 onReplyToMessage={handleReplyToMessage}
                 replyingTo={replyingTo}
                 onCancelReply={() => setReplyingTo(null)}

@@ -1086,9 +1086,69 @@
   opacity: 1;
 }
 
-.message-inline-actions-mobile-trigger,
+/* "More message actions": on desktop a bar button like the others, on phones the only button
+   (responsive.css). Its menu holds Copy text, Copy message link, Pin, Mark unread, Report, Delete. */
+.message-inline-actions-mobile-trigger {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  padding: 3px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: var(--border-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.message-inline-actions-mobile-trigger:hover,
+.message-inline-actions-mobile-trigger[aria-expanded='true'] {
+  color: var(--text-primary);
+  background: rgba(var(--ui-contrast-rgb), 0.06);
+}
+
 .message-mobile-actions-menu {
-  display: none;
+  position: fixed;
+  z-index: 3200;
+  display: flex;
+  flex-direction: column;
+  width: 184px;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  border: var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-popover);
+  box-shadow: var(--shadow-high);
+}
+
+.message-mobile-actions-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.message-mobile-actions-menu button:hover,
+.message-mobile-actions-menu button:focus-visible {
+  background: rgba(var(--ui-contrast-rgb), 0.08);
+  color: var(--text-primary);
+}
+
+.message-mobile-actions-menu button.danger {
+  color: var(--text-danger);
 }
 
 .message-inline-action-btn {
@@ -1531,11 +1591,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.message-character-count.is-over-limit {
+.message-character-count.is-over-limit,
+.message-character-count.is-at-limit {
   color: var(--text-danger);
 }
 
-.message-character-count.is-at-limit,
 .message-truncation-note {
   color: var(--text-warning);
 }

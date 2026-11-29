@@ -1634,7 +1634,7 @@ textarea {
     z-index: 3200;
     display: flex;
     flex-direction: column;
-    width: 154px;
+    width: 176px;
     max-width: calc(100vw - 16px);
     padding: 4px;
     border: var(--border-subtle);

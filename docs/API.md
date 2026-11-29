@@ -358,6 +358,9 @@ Unread counts, mention counts and mutes of server channels are kept per account,
 - `POST /api/notifications/channels/:channel_id/read`
   - Body `{ "message_id": "..." }` (optional): moves the caller's read mark to that message, or to the newest message of the channel when it is absent or no longer exists. The mark is the creation time of the message, never the time of the request, and it only moves forward; a late request for an older message changes nothing.
   - Requires that the caller can see the channel (`403` otherwise). When the mark moves, the caller's other sessions receive `ChannelRead`. Limited to 120 requests per minute, shared with `POST /api/dm/channels/:channel_id/read`.
+- `POST /api/notifications/channels/:channel_id/unread` ("Mark unread")
+  - Body `{ "message_id": "..." }`: moves the caller's read mark back to just before that message, so the channel is unread from it on. Returns `{ channel_id, last_read_at, unread_count }`; `unread_count` leaves out the caller's own messages, like the badge.
+  - Requires that the caller can see the channel (`403`); an unknown message or one of another channel returns `404`. Other sessions of the caller see the change with their next `GET /api/notifications/state`. Shares the read-mark rate limit.
 - `PUT /api/notifications/mutes`
   - Body `{ "server_ids": [...], "channel_ids": [...], "muted": true|false }`, at most 200 ids of each kind. Servers and channels the caller is not a member of are ignored. Returns the caller's full mute lists. Limited to 60 requests per minute.
   - Other open sessions pick up mute changes the next time they load the notification state (sign-in or reconnect); no event is sent.

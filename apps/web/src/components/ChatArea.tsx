@@ -17,7 +17,7 @@ import MessageInlineActions from './MessageInlineActions'
 import { type MemberProfileMember } from './MemberProfileDialog'
 import MessageAuthorProfileDialog from './MessageAuthorProfileDialog'
 import { getFavoriteGifs, toggleFavoriteGif, getLastExpressionMode } from '../expressionPreferences'
-import { countMessageCharacters, messageBodyLimit, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
+import { countMessageCharacters, messageBodyLimit, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
 import { AttachmentLink } from './MessageAttachments'
 import { getAttachmentIdentity } from './chatAttachmentCache'
 import type { UiMessage } from './chatMessageLayout'
@@ -44,6 +44,8 @@ const VOICE_JOIN_STAGE_TEXT: Record<VoiceJoinStage, string> = {
 import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatComposer'
 import ChatHeader from './ChatHeader'
 import { focusMessageComposerSoon } from '../messageComposerFocus'
+import { messageLink } from '../conversationPaths'
+import { useToastStore } from '../stores/toast'
 import { currentMessageTextSize } from '../messageTextSize'
 
 type UnreadDividerSnapshot = {
@@ -60,6 +62,11 @@ const USER_SCROLL_INTENT_WINDOW_MS = 1200
 type ReadingPosition = { messageId: string; offsetTop: number }
 /** Where the user left each conversation while reading history (cleared at the latest message). */
 const readingPositions = new Map<string, ReadingPosition>()
+
+/** The text "Copy text" puts on the clipboard: a reply without its quote. */
+function messageCopyText(content: string): string {
+    return (parseReplyContent(content)?.replyBody ?? content).trim()
+}
 
 function mentionPresenceRank(status?: string | null): number {
     const normalized = (status ?? 'offline').toLowerCase()
@@ -90,6 +97,8 @@ interface ChatAreaProps {
     onRetryMessage: (clientId: string) => void
     onDeleteMessage?: (messageId: string) => void
     onReportMessage?: (msg: { id: string; author?: { user_id?: string; username?: string }; content: string }) => void
+    /** "Mark unread" on a message of a server channel; resolves once the read mark moved. */
+    onMarkUnread?: (messageId: string) => Promise<void>
     onReplyToMessage?: (msg: { id: string; author?: { username?: string }; content: string }) => void
     replyingTo?: { id: string; username: string; contentSnippet: string } | null
     onCancelReply?: () => void
@@ -169,6 +178,7 @@ export default function ChatArea({
     onRetryMessage,
     onDeleteMessage,
     onReportMessage,
+    onMarkUnread,
     onReplyToMessage,
     replyingTo,
     onCancelReply,
@@ -1419,6 +1429,41 @@ export default function ChatArea({
         })
     }, [draftAttachments.length, messageInput, onSendMessage, snapToBottom, typingSent])
 
+    const canStartEditing = !!(onEditMessage && onSaveEdit && onCancelEdit)
+    const startEditing = (msg: { id: string; content: string }) => {
+        if (!onEditMessage) return
+        const parsed = parseReplyContent(msg.content)
+        if (parsed) {
+            const quotePart = msg.content.slice(0, msg.content.indexOf('\n\n'))
+            onEditMessage({ id: msg.id, content: msg.content, contentToEdit: parsed.replyBody, replyQuotePart: quotePart })
+        } else {
+            onEditMessage({ id: msg.id, content: msg.content })
+        }
+    }
+    const pushToast = useToastStore((state) => state.pushToast)
+    const copyToClipboard = (text: string, title: string) => {
+        const write = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('Clipboard unavailable'))
+        void write.then(
+            () => pushToast({ level: 'info', title, message: '' }),
+            () => pushToast({ level: 'error', title: 'Could not copy', message: 'The clipboard is not available here.' }),
+        )
+    }
+    // The divider starts at the first message of someone else from the chosen one on, like the
+    // unread count of the channel.
+    const markUnreadFrom = (messageId: string) => {
+        if (!onMarkUnread || !currentChatChannelId) return
+        const channelId = currentChatChannelId
+        const index = messages.findIndex((message) => message.id === messageId)
+        const firstUnread = index < 0 ? undefined : messages.slice(index).find((message) => (
+            !message.clientId && (!currentUserId || message.author?.user_id !== currentUserId)
+        ))
+        void onMarkUnread(messageId).then(() => {
+            if (firstUnread) setLiveUnreadDivider({ channelId, messageId: firstUnread.id })
+        }).catch(() => {
+            pushToast({ level: 'error', title: 'Could not mark unread', message: 'Try again.' })
+        })
+    }
+
     const insertEmoji = (emoji: string) => {
         if (!canSendMessages) return
         const isInstantMedia = /^!\[(gif|sticker)\]\(https?:\/\/[^\s)]+\)$/i.test(emoji.trim())
@@ -1466,6 +1511,17 @@ export default function ChatArea({
             if (e.key === 'Escape') {
                 e.preventDefault()
                 closeMentionMenu()
+                return
+            }
+        }
+        // Up in an empty box edits the user's last message in this conversation.
+        if (e.key === 'ArrowUp' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !messageInput && canStartEditing) {
+            const own = [...messages].reverse().find((message) => (
+                !message.clientId && !!currentUserId && message.author?.user_id === currentUserId
+            ))
+            if (own) {
+                e.preventDefault()
+                startEditing(own)
                 return
             }
         }
@@ -2203,16 +2259,13 @@ export default function ChatArea({
                                         setTimeout(() => textareaRef.current?.focus(), 0)
                                     } : undefined}
                                     onReport={msg.author?.user_id !== currentUserId && onReportMessage ? () => onReportMessage(msg) : undefined}
-                                    onEdit={msg.author?.user_id === currentUserId && onEditMessage && onSaveEdit && onCancelEdit ? () => {
-                                        const parsed = parseReplyContent(msg.content)
-                                        if (parsed) {
-                                            const quotePart = msg.content.slice(0, msg.content.indexOf('\n\n'))
-                                            onEditMessage({ id: msg.id, content: msg.content, contentToEdit: parsed.replyBody, replyQuotePart: quotePart })
-                                        } else {
-                                            onEditMessage({ id: msg.id, content: msg.content })
-                                        }
-                                    } : undefined}
+                                    onEdit={msg.author?.user_id === currentUserId && canStartEditing ? () => startEditing(msg) : undefined}
                                     onDelete={onDeleteMessage ? () => onDeleteMessage(msg.id) : undefined}
+                                    onCopyText={messageCopyText(msg.content) ? () => copyToClipboard(messageCopyText(msg.content), 'Message text copied') : undefined}
+                                    onCopyLink={!isDm && activeChannel.server_id && !msg.clientId
+                                        ? () => copyToClipboard(messageLink({ serverId: activeChannel.server_id, channelId: activeChannel.id, messageId: msg.id }), 'Message link copied')
+                                        : undefined}
+                                    onMarkUnread={onMarkUnread && !msg.clientId ? () => markUnreadFrom(msg.id) : undefined}
                                 />
                             ) : null
                             const failedState = msg.clientStatus === 'failed' ? (
@@ -2300,6 +2353,12 @@ export default function ChatArea({
                                                             }
                                                         }}
                                                     />
+                                                    {MESSAGE_MAX_CHARACTERS - countMessageCharacters(editingContent) <= MESSAGE_COUNTER_THRESHOLD && (() => {
+                                                        const left = MESSAGE_MAX_CHARACTERS - countMessageCharacters(editingContent)
+                                                        return (
+                                                            <span className={`message-character-count${left <= 0 ? ' is-at-limit' : ''}`} aria-label="Characters remaining">{left}</span>
+                                                        )
+                                                    })()}
                                                     <div className="message-edit-actions">
                                                         <button type="button" className="message-menu-btn dm-msg-btn" onClick={onSaveEdit} title="Save" disabled={!editingContent.trim()}>
                                                             <Save size={14} /> Save
@@ -2412,7 +2471,6 @@ export default function ChatArea({
               textareaRef={textareaRef}
               toggleMessagePicker={toggleMessagePicker}
               useCompactMobileTimestamp={useCompactMobileTimestamp}
-              useMobileMessageLayout={useMobileMessageLayout}
               userReadingHistoryRef={userReadingHistoryRef}
               userScrollIntentUntilRef={userScrollIntentUntilRef}
             />

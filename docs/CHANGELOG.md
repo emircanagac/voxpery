@@ -11,12 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Security updates.
 
 ### Added
+- Message menu ("More message actions"): Copy text, Copy message link, Pin message, Mark unread, Report and Delete message (red, last). "Mark unread" makes the channel unread again from that message, with the divider above it.
+- Up arrow in an empty message box opens your last message in the conversation for editing.
+- A new text channel opens right after you create it.
 - Settings > Appearance > Message text size: Small (14 px), Default (16 px) or Large (18 px), with a live preview and kept on this device. Messages are larger by default (16 px text, 12 px times); channel and member lists keep their size, and message lines run to the end of the column.
 - Server Settings > Safety > Reports: a report card can open the reported message (the channel opens with the message highlighted), delete it, or time out the reported member.
 - Kick and ban dialogs take an optional reason, shown in the audit log like a timeout reason.
 - The delete-account dialog names each server you own and who takes it over (its highest-ranked member), or says that it has no other members.
 
 ### Changed
+- The bar that appears over a message has four buttons: reaction, reply, edit (your own messages) and more; pin, report and delete moved into the message menu.
+- The characters-left counter appears only for the last 200 characters and turns red at 0, in the message box and while editing.
 - Voice channel tiles: instead of "In voice" under every name, a red status line says "Muted", "Deafened", "Server muted" or "Server deafened" (empty when nothing applies). Avatars and names grow with the tile (avatars 56 to 128 px), and the tile of whoever speaks gets a green edge like camera tiles.
 - The emoji picker has the full Unicode emoji list in its nine categories (animals included), loaded when a picker first opens. Search looks through every emoji, puts whole-word matches first ("cat" finds the cat, not the palm tree) and understands common Turkish words ("kalp", "gülmek") with or without Turkish letters.
 - Audit log: a channel edit says what changed (renamed, description changed, moved to a category) instead of always "Renamed channel", and the action filter lists every recorded action, including bans, kicks, timeouts, channel and message changes, reports, AutoMod and server settings.

@@ -140,8 +140,11 @@ test.describe('mocked channel permission regressions', () => {
     await expect(remoteRow).toBeVisible()
     await remoteRow.hover()
     await expect(remoteRow.getByRole('button', { name: 'Add reaction' })).toHaveCount(0)
-    await expect(remoteRow.getByRole('button', { name: 'Pin' })).toHaveCount(0)
-    await expect(remoteRow.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+    await remoteRow.getByRole('button', { name: 'More message actions' }).click()
+    const remoteMenu = page.getByRole('menu', { name: 'Message actions' })
+    await expect(remoteMenu.getByRole('menuitem', { name: 'Pin message' })).toHaveCount(0)
+    await expect(remoteMenu.getByRole('menuitem', { name: 'Delete message' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
 
     const voiceRow = page.locator('.channel-item', { hasText: voice.name })
     await expect(voiceRow).toHaveClass(/channel-item--disabled/)
@@ -193,8 +196,11 @@ test.describe('mocked channel permission regressions', () => {
     const remoteRow = page.locator('[data-message-id="limited-remote-message"]')
     await remoteRow.hover()
     await expect(remoteRow.getByRole('button', { name: 'Add reaction' })).toBeVisible()
-    await expect(remoteRow.getByRole('button', { name: 'Pin' })).toHaveCount(0)
-    await expect(remoteRow.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+    await remoteRow.getByRole('button', { name: 'More message actions' }).click()
+    const limitedMenu = page.getByRole('menu', { name: 'Message actions' })
+    await expect(limitedMenu.getByRole('menuitem', { name: 'Pin message' })).toHaveCount(0)
+    await expect(limitedMenu.getByRole('menuitem', { name: 'Delete message' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
 
     await remoteRow.getByRole('button', { name: 'Add reaction' }).click()
     await page.getByRole('button', { name: 'thumbs up' }).click()
@@ -203,8 +209,11 @@ test.describe('mocked channel permission regressions', () => {
     const ownRow = page.locator('[data-message-id="limited-own-message"]')
     await ownRow.hover()
     await expect(ownRow.getByRole('button', { name: 'Edit' })).toBeVisible()
-    await expect(ownRow.getByRole('button', { name: 'Delete' })).toBeVisible()
-    await expect(ownRow.getByRole('button', { name: 'Pin' })).toHaveCount(0)
+    await ownRow.getByRole('button', { name: 'More message actions' }).click()
+    const ownMenu = page.getByRole('menu', { name: 'Message actions' })
+    await expect(ownMenu.getByRole('menuitem', { name: 'Delete message' })).toBeVisible()
+    await expect(ownMenu.getByRole('menuitem', { name: 'Pin message' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
 
     const content = `Limited permission send ${Date.now()}`
     const input = page.getByPlaceholder('Message #general')
@@ -356,16 +365,19 @@ test.describe('mocked channel permission regressions', () => {
 
     const row = page.locator('[data-message-id="moderated-message"]')
     await row.hover()
-    await expect(row.getByRole('button', { name: 'Pin' })).toBeVisible()
-    await expect(row.getByRole('button', { name: 'Delete' })).toBeVisible()
-
-    await row.getByRole('button', { name: 'Pin' }).click()
+    // Pin and Delete live in the message menu, not on the hover bar.
+    await expect(row.getByRole('button', { name: 'Pin' })).toHaveCount(0)
+    await expect(row.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+    await row.getByRole('button', { name: 'More message actions' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Delete message' })).toBeVisible()
+    await page.getByRole('menuitem', { name: 'Pin message' }).click()
     await page.getByRole('button', { name: 'Pinned messages' }).click()
     await expect(page.locator('.chat-header-pinned-dropdown')).toContainText('Moderator managed message')
 
     await page.getByRole('button', { name: 'Pinned messages' }).click()
     await row.hover()
-    await row.getByRole('button', { name: 'Delete' }).click()
+    await row.getByRole('button', { name: 'More message actions' }).click()
+    await page.getByRole('menuitem', { name: 'Delete message' }).click()
     await page.locator('.confirm-modal', { hasText: 'Delete message' }).getByRole('button', { name: 'Delete' }).click()
 
     await expect(page.getByText('Moderator managed message')).toBeHidden()

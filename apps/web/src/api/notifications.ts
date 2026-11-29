@@ -31,6 +31,13 @@ export const notificationApi = {
             { method: 'POST', body: messageId ? { message_id: messageId } : {}, token },
         ),
 
+    /** "Mark unread": the channel is unread again from `messageId` on. */
+    markChannelUnread: (channelId: string, messageId: string, token: AuthToken) =>
+        apiFetch<{ channel_id: string; last_read_at: string; unread_count: number }>(
+            `/api/notifications/channels/${encodeURIComponent(channelId)}/unread`,
+            { method: 'POST', body: { message_id: messageId }, token },
+        ),
+
     setMutes: (
         targets: { server_ids?: string[]; channel_ids?: string[] },
         muted: boolean,

@@ -148,7 +148,8 @@ for (const width of [320, 390, 844]) {
     await input.fill('')
     await page.setViewportSize({ width: 1920, height: 1080 })
     await expect(channels).toHaveCSS('visibility', 'visible')
-    await expect(page.getByLabel('Characters remaining')).toHaveText('4000')
+    // The counter shows only for the last 200 characters, on desktop too.
+    await expect(page.getByLabel('Characters remaining')).toHaveCount(0)
   })
 }
 

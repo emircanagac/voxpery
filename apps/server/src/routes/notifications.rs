@@ -56,6 +56,20 @@ struct MuteState {
 }
 
 #[derive(Debug, serde::Deserialize)]
+struct MarkChannelUnreadRequest {
+    /// The first message to show as unread again.
+    message_id: Uuid,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct ChannelUnreadState {
+    channel_id: Uuid,
+    last_read_at: Timestamp,
+    /// Messages of others from `message_id` on, as the badge counts them.
+    unread_count: i64,
+}
+
+#[derive(Debug, serde::Deserialize)]
 struct MarkChannelReadRequest {
     /// The newest message the client has shown; the latest message of the channel when absent.
     #[serde(default)]
@@ -81,6 +95,7 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
     Router::new()
         .route("/state", get(get_notification_state))
         .route("/channels/{channel_id}/read", post(mark_channel_read))
+        .route("/channels/{channel_id}/unread", post(mark_channel_unread))
         .route("/mutes", put(update_mutes))
         .route_layer(middleware::from_fn_with_state(
             state,
@@ -272,6 +287,84 @@ async fn mark_channel_read(
     Ok(Json(ChannelReadState {
         channel_id,
         last_read_at: Some(last_read_at),
+    }))
+}
+
+/// POST /api/notifications/channels/:channel_id/unread — "Mark unread": move the caller's read
+/// mark back to just before a message, so the channel is unread from that message on. Only the
+/// caller's own mark changes; other sessions pick it up with their next notification state.
+async fn mark_channel_unread(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path(channel_id): Path<Uuid>,
+    Json(body): Json<MarkChannelUnreadRequest>,
+) -> Result<Json<ChannelUnreadState>, AppError> {
+    crate::services::rate_limit::enforce_read_mark_rate_limit(&state.redis, claims.sub).await?;
+
+    let channel_perms =
+        permissions::get_user_channel_permissions(&state.db, channel_id, claims.sub).await?;
+    if !channel_perms.contains(Permissions::VIEW_SERVER) {
+        return Err(AppError::Forbidden("No access to this channel".into()));
+    }
+    let target_at: Timestamp =
+        sqlx::query_scalar("SELECT created_at FROM messages WHERE id = $1 AND channel_id = $2")
+            .bind(body.message_id)
+            .bind(channel_id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(AppError::NotFound("Message not found".into()))?;
+
+    // The mark lands on the message before the chosen one; for the first message of the
+    // channel, just before it.
+    let previous = sqlx::query_as::<_, (Uuid, Timestamp)>(
+        r#"SELECT id, created_at FROM messages
+           WHERE channel_id = $1 AND (created_at, id) < ($2, $3)
+           ORDER BY created_at DESC, id DESC
+           LIMIT 1"#,
+    )
+    .bind(channel_id)
+    .bind(target_at)
+    .bind(body.message_id)
+    .fetch_optional(&state.db)
+    .await?;
+    let last_read_at: Timestamp = match &previous {
+        Some((_, at)) => *at,
+        None => {
+            sqlx::query_scalar("SELECT $1::timestamptz - interval '1 microsecond'")
+                .bind(target_at)
+                .fetch_one(&state.db)
+                .await?
+        }
+    };
+    sqlx::query(
+        r#"INSERT INTO channel_reads (user_id, channel_id, last_read_message_id, last_read_at)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (user_id, channel_id) DO UPDATE
+               SET last_read_message_id = EXCLUDED.last_read_message_id,
+                   last_read_at = EXCLUDED.last_read_at,
+                   updated_at = NOW()"#,
+    )
+    .bind(claims.sub)
+    .bind(channel_id)
+    .bind(previous.map(|(id, _)| id))
+    .bind(last_read_at)
+    .execute(&state.db)
+    .await?;
+
+    let unread_count: i64 = sqlx::query_scalar(
+        r#"SELECT COUNT(*) FROM messages
+           WHERE channel_id = $1 AND created_at > $2 AND user_id <> $3"#,
+    )
+    .bind(channel_id)
+    .bind(last_read_at)
+    .bind(claims.sub)
+    .fetch_one(&state.db)
+    .await?;
+
+    Ok(Json(ChannelUnreadState {
+        channel_id,
+        last_read_at,
+        unread_count,
     }))
 }
 

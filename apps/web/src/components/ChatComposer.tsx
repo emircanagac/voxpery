@@ -8,7 +8,7 @@ import { hasPendingDraftAttachments } from '../draftAttachments'
 import EmojiPicker from './EmojiPicker'
 import DraftAttachmentCard from './DraftAttachmentCard'
 import { setLastExpressionMode } from '../expressionPreferences'
-import { messageBodyLimit } from '../messageLength'
+import { messageBodyLimit, MESSAGE_COUNTER_THRESHOLD } from '../messageLength'
 
 export type MentionUser = {
     user_id: string
@@ -72,7 +72,6 @@ interface ChatComposerProps {
   textareaRef: RefObject<HTMLTextAreaElement | null>
   toggleMessagePicker: (anchor: HTMLButtonElement) => void
   useCompactMobileTimestamp: boolean
-  useMobileMessageLayout: boolean
   userReadingHistoryRef: RefObject<boolean>
   userScrollIntentUntilRef: RefObject<number>
 }
@@ -123,7 +122,6 @@ export default function ChatComposer({
   textareaRef,
   toggleMessagePicker,
   useCompactMobileTimestamp,
-  useMobileMessageLayout,
   userReadingHistoryRef,
   userScrollIntentUntilRef,
 }: ChatComposerProps) {
@@ -301,7 +299,8 @@ export default function ChatComposer({
                       : (composerBlockedMessage ?? (useCompactMobileTimestamp ? 'Read only' : `You don't have permission to send messages in #${activeChannel.name}`))}
                   rows={1}
               />
-              {canSendMessages && (!useMobileMessageLayout || remainingCharacters <= 200) && (
+              {/* The counter appears for the last 200 characters only; at 0 it turns red. */}
+              {canSendMessages && remainingCharacters <= MESSAGE_COUNTER_THRESHOLD && (
                   <span className={`message-character-count${remainingCharacters < 0 ? ' is-over-limit' : remainingCharacters === 0 ? ' is-at-limit' : ''}`} aria-label="Characters remaining">
                       {remainingCharacters < 0 ? `${-remainingCharacters} over limit` : remainingCharacters}
                   </span>

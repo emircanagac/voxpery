@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
-import { Edit3, Flag, MoreHorizontal, Pin, PinOff, Reply, Smile, Trash2 } from 'lucide-react'
+import { Copy, Edit3, EyeOff, Flag, Link2, MoreHorizontal, Pin, PinOff, Reply, Smile, Trash2 } from 'lucide-react'
+import { useCompactLayout } from '../hooks/useCompactLayout'
 
 type MessageInlineActionsProps = {
   messageId: string
@@ -18,10 +19,23 @@ type MessageInlineActionsProps = {
   onReport?: () => void
   onEdit?: () => void
   onDelete?: () => void
+  /** "Copy text" in the menu; left out for messages without text. */
+  onCopyText?: () => void
+  /** "Copy message link" in the menu; server channel messages only. */
+  onCopyLink?: () => void
+  /** "Mark unread" in the menu: the channel is unread from this message on. */
+  onMarkUnread?: () => void
   children?: ReactNode
   containerRef?: Ref<HTMLDivElement>
 }
 
+type MenuAction = { key: string; label: string; icon: ReactNode; run: () => void; danger?: boolean }
+
+/**
+ * Hover bar of a message: react, reply, edit (own messages) and "More message actions". The menu
+ * holds, in this order, Copy text, Copy message link, Pin, Mark unread, Report and Delete (red,
+ * last). Phones show no bar, so their menu starts with react, reply and edit.
+ */
 export default function MessageInlineActions({
   messageId,
   currentUserId,
@@ -38,36 +52,36 @@ export default function MessageInlineActions({
   onReport,
   onEdit,
   onDelete,
-      children,
-      containerRef,
+  onCopyText,
+  onCopyLink,
+  onMarkUnread,
+  children,
+  containerRef,
 }: MessageInlineActionsProps) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [mobileMenuPosition, setMobileMenuPosition] = useState<{ left: number; top: number } | null>(null)
-  const mobileTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const mobileMenuRef = useRef<HTMLDivElement | null>(null)
+  const compactLayout = useCompactLayout()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuPosition, setMenuPosition] = useState<{ left: number; top: number } | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
   const isOwnMessage = !!authorUserId && authorUserId === currentUserId
   const canDelete = !!onDelete && (isOwnMessage || canModerate)
   const canEdit = !!onEdit && isOwnMessage
+  const reactionAvailable = canReact && !!onToggleReactionPicker
 
-  const runMobileAction = (action: () => void) => {
-    setMobileMenuOpen(false)
-    setMobileMenuPosition(null)
-    action()
+  const closeMenu = () => {
+    setMenuOpen(false)
+    setMenuPosition(null)
   }
 
   useEffect(() => {
-    if (!mobileMenuOpen) return
+    if (!menuOpen) return
     const closeOnPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null
-      if (target && (mobileTriggerRef.current?.contains(target) || mobileMenuRef.current?.contains(target))) return
-      setMobileMenuOpen(false)
-      setMobileMenuPosition(null)
+      if (target && (triggerRef.current?.contains(target) || menuRef.current?.contains(target))) return
+      closeMenu()
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMobileMenuOpen(false)
-        setMobileMenuPosition(null)
-      }
+      if (event.key === 'Escape') closeMenu()
     }
     document.addEventListener('pointerdown', closeOnPointerDown)
     document.addEventListener('keydown', closeOnEscape)
@@ -75,12 +89,12 @@ export default function MessageInlineActions({
       document.removeEventListener('pointerdown', closeOnPointerDown)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [mobileMenuOpen])
+  }, [menuOpen])
 
   useLayoutEffect(() => {
-    if (!mobileMenuOpen) return
-    const trigger = mobileTriggerRef.current
-    const menu = mobileMenuRef.current
+    if (!menuOpen) return
+    const trigger = triggerRef.current
+    const menu = menuRef.current
     if (!trigger || !menu) return
 
     const triggerRect = trigger.getBoundingClientRect()
@@ -96,35 +110,42 @@ export default function MessageInlineActions({
           window.innerHeight - menuRect.height - viewportPadding,
           triggerRect.bottom + gap,
         )
-    setMobileMenuPosition({ left, top: Math.max(viewportPadding, top) })
+    setMenuPosition({ left, top: Math.max(viewportPadding, top) })
 
-    const closeForViewportChange = () => {
-      setMobileMenuOpen(false)
-      setMobileMenuPosition(null)
-    }
-    window.addEventListener('resize', closeForViewportChange)
-    window.addEventListener('scroll', closeForViewportChange, true)
+    window.addEventListener('resize', closeMenu)
+    window.addEventListener('scroll', closeMenu, true)
     return () => {
-      window.removeEventListener('resize', closeForViewportChange)
-      window.removeEventListener('scroll', closeForViewportChange, true)
+      window.removeEventListener('resize', closeMenu)
+      window.removeEventListener('scroll', closeMenu, true)
     }
-  }, [mobileMenuOpen])
+  }, [menuOpen])
 
-  if (
-    !canReact &&
-    !canPin &&
-    !onReply &&
-    !onReport &&
-    !canEdit &&
-    !canDelete &&
-    !children
-  ) {
+  const menuActions: MenuAction[] = []
+  if (compactLayout) {
+    if (reactionAvailable) {
+      menuActions.push({
+        key: 'react', label: 'Add reaction', icon: <Smile size={15} />,
+        run: () => onToggleReactionPicker!(messageId, triggerRef.current!),
+      })
+    }
+    if (onReply) menuActions.push({ key: 'reply', label: 'Reply', icon: <Reply size={15} />, run: onReply })
+    if (canEdit) menuActions.push({ key: 'edit', label: 'Edit', icon: <Edit3 size={15} />, run: onEdit! })
+  }
+  if (onCopyText) menuActions.push({ key: 'copy-text', label: 'Copy text', icon: <Copy size={15} />, run: onCopyText })
+  if (onCopyLink) menuActions.push({ key: 'copy-link', label: 'Copy message link', icon: <Link2 size={15} />, run: onCopyLink })
+  if (canPin && !isPinned && onPin) menuActions.push({ key: 'pin', label: 'Pin message', icon: <Pin size={15} />, run: () => onPin(messageId) })
+  if (canPin && isPinned && onUnpin) menuActions.push({ key: 'unpin', label: 'Unpin message', icon: <PinOff size={15} />, run: () => onUnpin(messageId) })
+  if (onMarkUnread) menuActions.push({ key: 'unread', label: 'Mark unread', icon: <EyeOff size={15} />, run: onMarkUnread })
+  if (onReport) menuActions.push({ key: 'report', label: 'Report', icon: <Flag size={15} />, run: onReport })
+  if (canDelete) menuActions.push({ key: 'delete', label: 'Delete message', icon: <Trash2 size={15} />, run: onDelete!, danger: true })
+
+  if (!reactionAvailable && !onReply && !canEdit && menuActions.length === 0 && !children) {
     return null
   }
 
   return (
     <div className={`message-inline-actions${reactionPickerOpen ? ' is-visible' : ''}`} ref={containerRef}>
-      {canReact && onToggleReactionPicker && (
+      {reactionAvailable && (
         <button
           type="button"
           className={`message-inline-action-btn message-inline-action-btn--reaction${reactionPickerOpen ? ' active' : ''}`}
@@ -132,38 +153,10 @@ export default function MessageInlineActions({
           aria-label="Add reaction"
           onClick={(e) => {
             e.stopPropagation()
-            onToggleReactionPicker(messageId, e.currentTarget)
+            onToggleReactionPicker!(messageId, e.currentTarget)
           }}
         >
           <Smile size={14} />
-        </button>
-      )}
-      {canPin && !isPinned && onPin && (
-        <button
-          type="button"
-          className="message-inline-action-btn message-inline-action-btn--pin"
-          title="Pin message"
-          aria-label="Pin"
-          onClick={(e) => {
-            e.stopPropagation()
-            onPin(messageId)
-          }}
-        >
-          <Pin size={14} />
-        </button>
-      )}
-      {canPin && isPinned && onUnpin && (
-        <button
-          type="button"
-          className="message-inline-action-btn message-inline-action-btn--pin"
-          title="Unpin message"
-          aria-label="Unpin"
-          onClick={(e) => {
-            e.stopPropagation()
-            onUnpin(messageId)
-          }}
-        >
-          <PinOff size={14} />
         </button>
       )}
       {onReply && (
@@ -180,20 +173,6 @@ export default function MessageInlineActions({
           <Reply size={14} />
         </button>
       )}
-      {onReport && (
-        <button
-          type="button"
-          className="message-inline-action-btn message-inline-action-btn--report"
-          title="Report"
-          aria-label="Report"
-          onClick={(e) => {
-            e.stopPropagation()
-            onReport()
-          }}
-        >
-          <Flag size={14} />
-        </button>
-      )}
       {canEdit && (
         <button
           type="button"
@@ -202,121 +181,58 @@ export default function MessageInlineActions({
           aria-label="Edit"
           onClick={(e) => {
             e.stopPropagation()
-            onEdit()
+            onEdit!()
           }}
         >
           <Edit3 size={14} />
         </button>
       )}
-      {canDelete && (
+      {menuActions.length > 0 && (
         <button
+          ref={triggerRef}
           type="button"
-          className="message-inline-action-btn message-inline-action-btn--delete danger"
-          title="Delete"
-          aria-label="Delete"
-          onClick={(e) => {
-            e.stopPropagation()
-            onDelete()
+          className="message-inline-actions-mobile-trigger"
+          title="More message actions"
+          aria-label="More message actions"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={(event) => {
+            event.stopPropagation()
+            setMenuOpen((open) => {
+              if (open) setMenuPosition(null)
+              return !open
+            })
           }}
         >
-          <Trash2 size={14} />
+          <MoreHorizontal size={compactLayout ? 16 : 14} />
         </button>
       )}
-      <button
-        ref={mobileTriggerRef}
-        type="button"
-        className="message-inline-actions-mobile-trigger"
-        title="More message actions"
-        aria-label="More message actions"
-        aria-expanded={mobileMenuOpen}
-        onClick={(event) => {
-          event.stopPropagation()
-          setMobileMenuOpen((open) => {
-            if (open) setMobileMenuPosition(null)
-            return !open
-          })
-        }}
-      >
-        <MoreHorizontal size={16} />
-      </button>
-      {mobileMenuOpen && typeof document !== 'undefined' && createPortal(
+      {menuOpen && typeof document !== 'undefined' && createPortal(
         <div
-          ref={mobileMenuRef}
+          ref={menuRef}
           className="message-mobile-actions-menu"
           role="menu"
           aria-label="Message actions"
-          style={mobileMenuPosition
-            ? { left: mobileMenuPosition.left, top: mobileMenuPosition.top }
+          style={menuPosition
+            ? { left: menuPosition.left, top: menuPosition.top }
             : { left: 0, top: 0, visibility: 'hidden' }}
         >
-          {canReact && onToggleReactionPicker && (
+          {menuActions.map((action) => (
             <button
+              key={action.key}
               type="button"
               role="menuitem"
+              className={action.danger ? 'danger' : undefined}
               onClick={(event) => {
                 event.stopPropagation()
-                const anchor = mobileTriggerRef.current ?? event.currentTarget
-                runMobileAction(() => onToggleReactionPicker(messageId, anchor))
+                closeMenu()
+                action.run()
               }}
             >
-              <Smile size={15} />
-              <span>Add reaction</span>
+              {action.icon}
+              <span>{action.label}</span>
             </button>
-          )}
-          {canPin && !isPinned && onPin && (
-            <button type="button" role="menuitem" onClick={(event) => {
-              event.stopPropagation()
-              runMobileAction(() => onPin(messageId))
-            }}>
-              <Pin size={15} />
-              <span>Pin message</span>
-            </button>
-          )}
-          {canPin && isPinned && onUnpin && (
-            <button type="button" role="menuitem" onClick={(event) => {
-              event.stopPropagation()
-              runMobileAction(() => onUnpin(messageId))
-            }}>
-              <PinOff size={15} />
-              <span>Unpin message</span>
-            </button>
-          )}
-          {onReply && (
-            <button type="button" role="menuitem" onClick={(event) => {
-              event.stopPropagation()
-              runMobileAction(onReply)
-            }}>
-              <Reply size={15} />
-              <span>Reply</span>
-            </button>
-          )}
-          {onReport && (
-            <button type="button" role="menuitem" onClick={(event) => {
-              event.stopPropagation()
-              runMobileAction(onReport)
-            }}>
-              <Flag size={15} />
-              <span>Report</span>
-            </button>
-          )}
-          {canEdit && onEdit && (
-            <button type="button" role="menuitem" onClick={(event) => {
-              event.stopPropagation()
-              runMobileAction(onEdit)
-            }}>
-              <Edit3 size={15} />
-              <span>Edit</span>
-            </button>
-          )}
-          {canDelete && onDelete && (
-            <button className="danger" type="button" role="menuitem" onClick={(event) => {
-              event.stopPropagation()
-              runMobileAction(onDelete)
-            }}>
-              <Trash2 size={15} />
-              <span>Delete</span>
-            </button>
-          )}
+          ))}
         </div>,
         document.body,
       )}

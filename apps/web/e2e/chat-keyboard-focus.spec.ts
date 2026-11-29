@@ -66,14 +66,16 @@ test.describe('chat keyboard focus', () => {
     await expect(composer).toBeFocused()
 
     await ownRow.hover()
-    await ownRow.getByRole('button', { name: 'Delete' }).click()
+    await ownRow.getByRole('button', { name: 'More message actions' }).click()
+    await page.getByRole('menuitem', { name: 'Delete message' }).click()
     const dialog = page.getByRole('dialog', { name: 'Delete message' })
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toHaveCount(0)
     await expect(composer).toBeFocused()
 
     await ownRow.hover()
-    await ownRow.getByRole('button', { name: 'Delete' }).click()
+    await ownRow.getByRole('button', { name: 'More message actions' }).click()
+    await page.getByRole('menuitem', { name: 'Delete message' }).click()
     await page.getByRole('dialog', { name: 'Delete message' }).getByRole('button', { name: 'Delete' }).click()
     await expect(ownRow).toHaveCount(0)
     await expect.poll(() => state.messagesByChannelId[general.id].some((message) => message.id === 'own-message')).toBe(false)

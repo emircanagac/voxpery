@@ -696,6 +696,29 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
     return
   }
 
+  // "Mark unread": like the server, counts the messages of others from the chosen one on.
+  const channelUnreadMatch = pathname.match(/^\/api\/notifications\/channels\/([^/]+)\/unread$/)
+  if (channelUnreadMatch && method === 'POST') {
+    const channelId = decodeURIComponent(channelUnreadMatch[1] ?? '')
+    const body = parseJsonBody<{ message_id?: string }>(request)
+    const messages = state.messagesByChannelId[channelId] ?? []
+    const index = messages.findIndex((message) => message.id === body.message_id)
+    if (index < 0) {
+      await json(route, { error: 'Message not found' }, 404)
+      return
+    }
+    const unreadCount = messages.slice(index).filter((message) => message.author?.user_id !== state.user.id).length
+    state.notificationState = {
+      ...state.notificationState,
+      channels: [
+        ...state.notificationState.channels.filter((entry) => entry.channel_id !== channelId),
+        { channel_id: channelId, server_id: messages[index].server_id ?? '', unread_count: unreadCount, mention_count: 0 },
+      ],
+    }
+    await json(route, { channel_id: channelId, last_read_at: messages[index].created_at, unread_count: unreadCount })
+    return
+  }
+
   if (pathname === '/api/notifications/mutes' && method === 'PUT') {
     const body = parseJsonBody<{ server_ids?: string[]; channel_ids?: string[]; muted?: boolean }>(request)
     const update = (current: string[], ids: string[] | undefined) => body.muted

@@ -371,7 +371,19 @@ describe('ChatArea regressions', () => {
     const input = screen.getByPlaceholderText('Message #general')
     fireEvent.change(input, { target: { value: '😀'.repeat(4100), selectionStart: 4100 } })
     expect(Array.from(onMessageInputChange.mock.lastCall?.[0] ?? '')).toHaveLength(3983)
-    expect(screen.getByLabelText('Characters remaining')).toHaveTextContent('3983')
+    // The counter stays out of the way until the last 200 characters of the budget.
+    expect(screen.queryByLabelText('Characters remaining')).not.toBeInTheDocument()
+  })
+
+  it('shows the characters left only near the limit, in red at zero', () => {
+    const view = renderChatArea({ messageInput: 'a'.repeat(3799) })
+    expect(screen.queryByLabelText('Characters remaining')).not.toBeInTheDocument()
+    view.unmount()
+    const near = renderChatArea({ messageInput: 'a'.repeat(3850) })
+    expect(screen.getByLabelText('Characters remaining')).toHaveTextContent('150')
+    near.unmount()
+    renderChatArea({ messageInput: 'a'.repeat(4000) })
+    expect(screen.getByLabelText('Characters remaining')).toHaveClass('is-at-limit')
   })
 
   it('matches desktop CSS heights for the first avatar row and compact continuation rows', () => {
