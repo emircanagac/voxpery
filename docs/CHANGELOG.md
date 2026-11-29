@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The delete-account dialog names each server you own and who takes it over (its highest-ranked member), or says that it has no other members.
 
 ### Changed
+- The member list groups online members: the owner first, then each role in role order with its own heading and count, then members without a role under "ONLINE"; everyone offline stays in one "OFFLINE" section. Names keep their role color.
 - The bar that appears over a message has four buttons: reaction, reply, edit (your own messages) and more; pin, report and delete moved into the message menu.
 - The characters-left counter appears only for the last 200 characters and turns red at 0, in the message box and while editing.
 - Voice channel tiles: instead of "In voice" under every name, a red status line says "Muted", "Deafened", "Server muted" or "Server deafened" (empty when nothing applies). Avatars and names grow with the tile (avatars 56 to 128 px), and the tile of whoever speaks gets a green edge like camera tiles.

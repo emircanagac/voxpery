@@ -14,7 +14,7 @@ import { createPortal } from 'react-dom'
 import useViewportMenu from '../useViewportMenu'
 import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 import ModalSurface from './ModalSurface'
-import { withLiveMemberState } from './memberSidebarModel'
+import { groupMembersForSidebar, withLiveMemberState } from './memberSidebarModel'
 import { Clock } from 'lucide-react'
 import { activeTimeoutUntil, timeoutLabel, useTimeoutExpiryRerender } from '../timeouts'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
@@ -650,28 +650,21 @@ export default function MemberSidebar({
 
     if (!activeServer) return null
 
-    const status = (m: { status?: string | null }) => (m.status || 'offline').toLowerCase()
-    const isOnline = (m: { status?: string | null }) =>
-        status(m) === 'online' || status(m) === 'dnd'
     const membersForSidebar =
         activeChannel && activeChannel.channel_type === 'text' && activeChannelId
             ? withLiveMemberState(channelMembersById[activeChannelId] ?? members, members)
             : members
-    const byRoleThenName = (a: (typeof membersForSidebar)[0], b: (typeof membersForSidebar)[0]) =>
-        Number(b.user_id === activeServer.owner_id) - Number(a.user_id === activeServer.owner_id)
-        || a.username.localeCompare(b.username, undefined, { sensitivity: 'base' })
-    const onlineMembers = membersForSidebar.filter(isOnline).sort(byRoleThenName)
-    const offlineMembers = membersForSidebar.filter((m) => !isOnline(m)).sort(byRoleThenName)
+    const memberGroups = groupMembersForSidebar(membersForSidebar, activeServer.owner_id)
     const friendUsernames = new Set(friends.map((f) => f.username.toLowerCase()))
 
     return (
         <div className={`member-sidebar ${variant === 'sheet' ? 'member-sidebar--sheet' : ''}${collapsed ? ' member-sidebar--collapsed' : ''}`}>
-            {onlineMembers.length > 0 && (
-                <>
-                    <div className="member-category member-category-online">
-                        ONLINE — {onlineMembers.length}
+            {memberGroups.map((group) => (
+                <section key={group.key} className="member-group" aria-label={`${group.label} — ${group.members.length}`}>
+                    <div className={`member-category member-category-${group.key === 'offline' ? 'offline' : 'online'}`}>
+                        {group.label} — {group.members.length}
                     </div>
-                    {onlineMembers.map((member) => (
+                    {group.members.map((member) => (
                         <MemberItem
                             key={member.user_id}
                             member={member}
@@ -689,34 +682,8 @@ export default function MemberSidebar({
                             onContextMenu={handleContextMenu}
                         />
                     ))}
-                </>
-            )}
-
-            {offlineMembers.length > 0 && (
-                <>
-                    <div className="member-category member-category-offline">
-                        OFFLINE — {offlineMembers.length}
-                    </div>
-                    {offlineMembers.map((member) => (
-                        <MemberItem
-                            key={member.user_id}
-                            member={member}
-                            isOwner={isOwner}
-                            isServerOwner={activeServer.owner_id === member.user_id}
-                            currentUserId={user?.id}
-                            isFriend={friendUsernames.has(member.username.toLowerCase())}
-                            canKickAsRole={canKickAsRole}
-                            canBanAsRole={canBanAsRole}
-                            canTimeoutAsRole={canTimeoutAsRole}
-                            canManageRoles={canManageRoles}
-                            myRolePosition={myRolePosition}
-                            interactive={interactive}
-                            onProfile={openProfile}
-                            onContextMenu={handleContextMenu}
-                        />
-                    ))}
-                </>
-            )}
+                </section>
+            ))}
 
             {contextMenu && createPortal(
                 <div

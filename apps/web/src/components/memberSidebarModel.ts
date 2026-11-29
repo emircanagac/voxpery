@@ -24,3 +24,59 @@ export function withLiveMemberState<T extends Pick<MemberInfo, 'user_id'>>(
         }
     })
 }
+
+export type MemberGroup<T> = { key: string; label: string; members: T[] }
+
+type GroupableMember = {
+    user_id: string
+    username: string
+    status?: string | null
+    roles?: string[]
+    highest_role_position?: number
+}
+
+const isOnline = (member: { status?: string | null }) => {
+    const status = (member.status || 'offline').toLowerCase()
+    return status === 'online' || status === 'dnd'
+}
+
+/**
+ * Member list sections: online members under the owner, then under their highest role in role
+ * order (each role its own heading and count), then the online members without a role; everyone
+ * offline stays in one "OFFLINE" section whatever their role. Names sort alphabetically inside a
+ * section; empty sections are left out.
+ */
+export function groupMembersForSidebar<T extends GroupableMember>(members: T[], ownerId: string | null | undefined): MemberGroup<T>[] {
+    const byName = (a: T, b: T) => a.username.localeCompare(b.username, undefined, { sensitivity: 'base' })
+    const owner: T[] = []
+    const byRole = new Map<string, { position: number; members: T[] }>()
+    const withoutRole: T[] = []
+    const offline: T[] = []
+    for (const member of members) {
+        if (!isOnline(member)) {
+            offline.push(member)
+        } else if (member.user_id === ownerId) {
+            owner.push(member)
+        } else if (member.roles && member.roles.length > 0) {
+            // `roles` comes in role order, so the first is the highest.
+            const role = member.roles[0]
+            const entry = byRole.get(role) ?? { position: member.highest_role_position ?? Number.MAX_SAFE_INTEGER, members: [] }
+            entry.position = Math.min(entry.position, member.highest_role_position ?? Number.MAX_SAFE_INTEGER)
+            entry.members.push(member)
+            byRole.set(role, entry)
+        } else {
+            withoutRole.push(member)
+        }
+    }
+    const groups: MemberGroup<T>[] = []
+    if (owner.length > 0) groups.push({ key: 'owner', label: 'OWNER', members: owner })
+    for (const [role, entry] of [...byRole.entries()].sort((a, b) => a[1].position - b[1].position || a[0].localeCompare(b[0]))) {
+        groups.push({ key: `role:${role}`, label: role.toUpperCase(), members: entry.members.sort(byName) })
+    }
+    if (withoutRole.length > 0) groups.push({ key: 'online', label: 'ONLINE', members: withoutRole.sort(byName) })
+    if (offline.length > 0) {
+        offline.sort((a, b) => Number(b.user_id === ownerId) - Number(a.user_id === ownerId) || byName(a, b))
+        groups.push({ key: 'offline', label: 'OFFLINE', members: offline })
+    }
+    return groups
+}
