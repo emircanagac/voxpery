@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Phones: the home page note under the downloads matches the new description, and the "Sign in" button on an invite is as readable as "Create account".
 - Switching back to a server whose welcome guide is shown no longer pushes the conversation down a moment after it appears.
 - A conversation that ends with a GIF no longer jumps by the GIF's height each time you switch back to it: a GIF seen before is drawn at its size from the first frame, like uploaded photos.
+- Focus view: the "Watch stream" button of a stream you do not watch yet stays inside its tile in the participant strip.
 
 ## [0.7.0] - 2026-11-28
 

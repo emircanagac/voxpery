@@ -382,6 +382,29 @@
   font-size: 15px;
 }
 
+/* A stream nobody here watches yet keeps its owner and the Watch button inside the small strip
+   tile; the button names what it does, so the "Stream available" title is left out next to it. */
+.screen-share-stage--strip .voice-stage-hidden-media-tile {
+  overflow: hidden;
+}
+
+.screen-share-stage--strip .voice-stage-hidden-media-tile .voice-stage-media-avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+.screen-share-stage--strip .voice-stage-hidden-media-tile:has(.voice-stage-hidden-media-show) .voice-stage-hidden-media-title {
+  display: none;
+}
+
+.screen-share-stage--strip .voice-stage-hidden-media-show {
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .screen-share-stage--strip .voice-stage-name,
 .screen-share-stage--strip .voice-stage-hidden-media-title {
   font-size: 12px;

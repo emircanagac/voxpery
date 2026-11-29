@@ -857,6 +857,15 @@ textarea {
     font-size: 13px;
   }
 
+  .screen-share-stage--strip .voice-stage-hidden-media-tile {
+    padding: 4px;
+  }
+
+  .screen-share-stage--strip .voice-stage-hidden-media-tile .voice-stage-media-avatar {
+    width: 24px;
+    height: 24px;
+  }
+
   .voice-stage-tile {
     width: 100%;
     min-height: 0;
