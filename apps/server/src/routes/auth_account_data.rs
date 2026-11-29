@@ -680,9 +680,6 @@ pub(super) async fn export_my_data(
     Ok((headers, Body::from(archive)).into_response())
 }
 
-/// DELETE /api/auth/account
-/// GDPR/KVKK:
-/// - permanently remove account + authored content.
 /// The member an owned server passes to when its owner deletes the account: the highest-ranked
 /// remaining member, the earliest to join on a tie. System accounts (the deleted-account
 /// placeholder) never inherit a server.
@@ -763,6 +760,9 @@ pub(super) async fn account_deletion_preview(
     Ok(Json(serde_json::json!({ "owned_servers": owned_servers })))
 }
 
+/// DELETE /api/auth/account
+/// GDPR/KVKK:
+/// - permanently remove account + authored content.
 pub(super) async fn delete_my_account(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
