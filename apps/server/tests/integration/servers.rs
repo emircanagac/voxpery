@@ -4238,3 +4238,33 @@ async fn moderators_lift_a_stored_voice_restriction_while_the_member_is_out_of_v
     state.voice_sessions.remove(&member_id);
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
 }
+
+#[tokio::test]
+async fn category_override_for_an_unknown_role_creates_no_category() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (auth, _, _) = register_named_user(&mut app, "catrole").await;
+    let (server_id, _, _) =
+        create_server_with_default_text_channel(&mut app, &state, &auth, "category roles").await;
+    let unknown_role = Uuid::new_v4();
+    let (status, body) = api_json(
+        &mut app,
+        "PUT",
+        &format!("/api/channels/server/{server_id}/categories/Ghost/overrides/{unknown_role}"),
+        &auth,
+        Some(json!({ "allow": 0, "deny": 1_i64 << 7 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let categories: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM server_channel_categories WHERE server_id = $1 AND LOWER(name) = 'ghost'",
+    )
+    .bind(server_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(categories, 0, "no category may be left behind");
+}

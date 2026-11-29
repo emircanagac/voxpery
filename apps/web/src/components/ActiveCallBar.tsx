@@ -6,6 +6,7 @@ import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
 import FloatingScreenShare from './FloatingScreenShare'
 import { useNavigate } from 'react-router'
 import { useLiveKitVoice } from '../webrtc/useLiveKitVoice'
+import { MicrophoneBlockedError } from '../webrtc/microphoneBlocked'
 import { SCREEN_SHARE_CAPTURE_READY_EVENT } from '../webrtc/hooks/useLocalMedia'
 import { shouldUseLightweightMobileVoicePipeline } from '../webrtc/hooks/useAudioEngine'
 import { useShallow } from 'zustand/react/shallow'
@@ -1249,7 +1250,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       setVoiceControls(false, deafened, state.isScreenSharing)
       playVoiceCue('unmute')
     } catch (error) {
-      setListenOnlyReason(mapMicPreflightError(error) ?? 'The microphone is still unavailable.')
+      setListenOnlyReason(error instanceof MicrophoneBlockedError
+        ? error.message
+        : mapMicPreflightError(error) ?? 'The microphone is still unavailable.')
     } finally {
       setEnablingMicrophone(false)
     }

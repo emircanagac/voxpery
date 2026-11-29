@@ -8,6 +8,7 @@ import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
 import { useLiveKitVoice, type UseLiveKitVoiceState } from '../webrtc/useLiveKitVoice'
+import { MicrophoneBlockedError } from '../webrtc/microphoneBlocked'
 import { markRemoteVideoTrackSource } from '../webrtc/remoteMediaControls'
 import {
   GLOBAL_MUTE_SHORTCUT_EVENT,
@@ -353,6 +354,24 @@ describe('ActiveCallBar regressions', () => {
       rerender(view())
       expect(screen.getByRole('button', { name: 'Mute microphone' })).toBeInTheDocument()
       expect(voice.setVoiceControls).toHaveBeenLastCalledWith(false, false, false)
+    } finally {
+      capture.mockRestore()
+    }
+  })
+
+  it('keeps a server-muted listener in listener mode and says why the microphone stays off', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn() } })
+    const capture = vi.spyOn(voiceDevices, 'getPreferredMicrophoneStream')
+      .mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+    try {
+      const { voice } = renderActiveCallBar({ joinedChannelId: null, localStream: null, microphoneUnavailable: true })
+      vi.mocked(voice.enableMicrophone).mockRejectedValueOnce(new MicrophoneBlockedError())
+      const join = (window as Window & { __voxperyJoinVoice?: (id: string) => Promise<void> }).__voxperyJoinVoice!
+      await act(async () => { await join('voice-listen') })
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on microphone' }))
+      await waitFor(() => expect(voice.enableMicrophone).toHaveBeenCalledTimes(1))
+      expect(screen.getByRole('status', { name: 'Joined as a listener' })).toHaveTextContent('You are muted by the server.')
+      expect(voice.setVoiceControls).not.toHaveBeenCalledWith(false, false, false)
     } finally {
       capture.mockRestore()
     }

@@ -1,0 +1,55 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { MemberInfo } from '../api'
+import { useAppStore } from '../stores/app'
+import { handleAppLayoutEvent } from './appLayoutEvents'
+
+type Context = Parameters<typeof handleAppLayoutEvent>[1]
+
+const initialState = useAppStore.getState()
+const member = (overrides: Partial<MemberInfo> = {}): MemberInfo => ({
+    user_id: 'u1', username: 'kai', avatar_url: null, role: 'member', status: 'online', role_color: null, ...overrides,
+})
+
+function context(activeServerId: string): Context {
+    return {
+        activeServerIdRef: { current: activeServerId },
+        activeChannelIdRef: { current: null },
+        channelServerMapRef: { current: {} },
+        messagesByChannelRef: { current: {} },
+        tokenRef: { current: null },
+        user: { id: 'me' },
+        send: vi.fn(),
+        pushToast: vi.fn(),
+    } as unknown as Context
+}
+
+function voiceControl(serverMuted: boolean, serverDeafened = false) {
+    return {
+        type: 'VoiceControlUpdate',
+        data: {
+            user_id: 'u1', server_id: 'server-1', channel_id: 'voice-1', muted: serverMuted, deafened: serverDeafened,
+            server_muted: serverMuted, server_deafened: serverDeafened, screen_sharing: false, camera_on: false,
+        },
+    } as Parameters<typeof handleAppLayoutEvent>[0]
+}
+
+describe('handleAppLayoutEvent VoiceControlUpdate', () => {
+    afterEach(() => useAppStore.setState(initialState, true))
+
+    it('keeps a server mute given in voice on the member, so the menu can lift it after they leave', () => {
+        useAppStore.setState({ members: [member()], membersByServerId: { 'server-1': [member()] } })
+        handleAppLayoutEvent(voiceControl(true), context('server-1'))
+        expect(useAppStore.getState().members[0]).toMatchObject({ voice_server_muted: true, voice_server_deafened: false })
+        expect(useAppStore.getState().membersByServerId['server-1'][0].voice_server_muted).toBe(true)
+
+        handleAppLayoutEvent(voiceControl(false), context('server-1'))
+        expect(useAppStore.getState().members[0].voice_server_muted).toBe(false)
+    })
+
+    it('leaves the open server list alone for an event of another server', () => {
+        useAppStore.setState({ members: [member()], membersByServerId: { 'server-1': [member()] } })
+        handleAppLayoutEvent(voiceControl(true), context('server-2'))
+        expect(useAppStore.getState().members[0].voice_server_muted).toBeUndefined()
+        expect(useAppStore.getState().membersByServerId['server-1'][0].voice_server_muted).toBe(true)
+    })
+})

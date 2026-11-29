@@ -39,6 +39,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The quick switcher shows text channels with a single "#".
 - Phones: the direct message and Friends screens have a back button to the direct message list.
 - Screen share of a minimized or hidden window (for example a game) on Windows: the tile keeps its last shape (16:9 before the first picture) instead of turning into a small black square, and the sharer and viewers are told that the window is minimized or not visible. The share dialog suggests Entire Screen for games.
+- A server mute or deafen given in voice stays visible in the member menu ("Remove server mute") after the member leaves voice, without a reload.
+- A category permission saved for a role that does not exist no longer leaves a new empty category behind.
+- "Turn on microphone" no longer hides the listener notice of a member who is muted by the server; the notice says why the microphone stays off.
+- The typing indicator shows a member's new name right after a rename.
+- Phones: the home page note under the downloads matches the new description, and the "Sign in" button on an invite is as readable as "Create account".
 - A conversation that ends with a GIF no longer jumps by the GIF's height each time you switch back to it: a GIF seen before is drawn at its size from the first frame, like uploaded photos.
 
 ## [0.7.0] - 2026-11-28

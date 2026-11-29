@@ -672,6 +672,27 @@
   gap: 10px;
 }
 
+/* The second invite action ("Sign in" beside "Create account") is a full-size outlined button,
+   as readable as the first, not a faded secondary one. */
+.invite-preview-actions .btn-secondary {
+  width: 100%;
+  padding: 12px;
+  margin-top: 0;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--input-border);
+  border-radius: var(--border-radius-sm);
+  font-family: var(--font-primary);
+  font-size: 15px;
+  font-weight: 650;
+  opacity: 1;
+}
+
+.invite-preview-actions .btn-secondary:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--text-secondary);
+}
+
 .auth-notice {
   background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent-primary) 32%, transparent);

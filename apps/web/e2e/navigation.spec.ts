@@ -28,7 +28,7 @@ test.describe('App Navigation', () => {
     // download stays on desktop widths.
     await expect(page.getByRole('link', { name: /self-host with docker/i })).toBeVisible()
     await expect(page.getByRole('link', { name: /^download/i })).toHaveCount(0)
-    await expect(page.getByText('Community chat, wherever you are. No desktop download needed.')).toBeVisible()
+    await expect(page.getByText("Your group's voice and chat, right in the browser. No download needed.")).toBeVisible()
     await expect(page.getByRole('img', { name: /voxpery voice channel interface/i })).toBeVisible()
 
     const hasHorizontalOverflow = await page.locator('.about-page').evaluate((element) => {

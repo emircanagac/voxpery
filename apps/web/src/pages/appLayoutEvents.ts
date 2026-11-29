@@ -428,6 +428,24 @@ export function handleAppLayoutEvent(event: WsEvent, {
                     !!server_deafened,
                 )
                 store.setVoiceCamera(user_id, !!camera_on)
+                // A server mute or deafen stays on the membership after the member leaves voice;
+                // the member list keeps it, so its menu can lift it without a reload.
+                if (d.server_id) {
+                    const withRestriction = <T extends { user_id: string; voice_server_muted?: boolean; voice_server_deafened?: boolean }>(list: T[]) => (
+                        list.some((member) => member.user_id === user_id
+                            && (!!member.voice_server_muted !== !!server_muted || !!member.voice_server_deafened !== !!server_deafened))
+                            ? list.map((member) => member.user_id === user_id
+                                ? { ...member, voice_server_muted: !!server_muted, voice_server_deafened: !!server_deafened }
+                                : member)
+                            : null
+                    )
+                    if (activeServerIdRef.current === d.server_id) {
+                        const next = withRestriction(store.members ?? [])
+                        if (next) store.setMembers(next)
+                    }
+                    const cached = withRestriction(store.membersByServerId[d.server_id] ?? [])
+                    if (cached) store.setMembersForServer(d.server_id, cached)
+                }
                 break
             }
             case 'VoiceMemberMoveRequested': {

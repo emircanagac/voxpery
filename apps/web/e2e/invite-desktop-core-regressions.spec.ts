@@ -100,6 +100,21 @@ test.describe('mocked invite and desktop runtime regressions', () => {
       const signIn = page.getByRole('button', { name: 'Sign in' })
       await expect(createAccount).toBeInViewport({ ratio: 1 })
       await expect(signIn).toBeInViewport({ ratio: 1 })
+      // "Sign in" is as readable as "Create account": full width, full opacity, the main text color.
+      expect(await signIn.evaluate((button) => {
+        const style = getComputedStyle(button)
+        const text = getComputedStyle(document.documentElement).getPropertyValue('--text-primary').trim()
+        const probe = document.createElement('span')
+        probe.style.color = text
+        document.body.appendChild(probe)
+        const textColor = getComputedStyle(probe).color
+        probe.remove()
+        return {
+          opacity: style.opacity,
+          sameWidth: Math.abs(button.getBoundingClientRect().width - document.querySelector('.invite-preview-actions .auth-btn')!.getBoundingClientRect().width) <= 1,
+          primaryText: style.color === textColor,
+        }
+      })).toEqual({ opacity: '1', sameWidth: true, primaryText: true })
       await expect(page.getByRole('button', { name: 'Join server' })).toHaveCount(0)
 
       await createAccount.click()

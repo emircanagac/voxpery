@@ -714,6 +714,7 @@ async fn handle_socket(
     let recv_token = token.clone();
     let recv_task = tokio::spawn(async move {
         let mut typing_throttle = TypingThrottle::default();
+        let mut username = username;
         let voice = VoiceConnection {
             state: recv_state.clone(),
             user_id,
@@ -927,6 +928,19 @@ async fn handle_socket(
                                     can_view_channel(&recv_state.db, user_id, channel_id).await
                                 };
                                 if allowed {
+                                    // A rename does not reconnect the socket, so typing reads the
+                                    // current name instead of the one from the handshake.
+                                    if is_typing {
+                                        if let Ok(Some(current)) = sqlx::query_scalar::<_, String>(
+                                            "SELECT username FROM users WHERE id = $1",
+                                        )
+                                        .bind(user_id)
+                                        .fetch_optional(&recv_state.db)
+                                        .await
+                                        {
+                                            username = current;
+                                        }
+                                    }
                                     super::publish_event(
                                         &recv_state,
                                         WsEvent::Typing {

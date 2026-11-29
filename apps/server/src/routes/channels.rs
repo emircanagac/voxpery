@@ -1156,8 +1156,9 @@ async fn update_category_override(
     if category.is_empty() {
         return Err(AppError::Validation("Category name is required".into()));
     }
-    let category = ensure_category_exists(&state.db, server_id, category, claims.sub).await?;
+    // Check the role first: a request for an unknown role must not leave a new category behind.
     let role_name = role_name_in_server(&state.db, server_id, role_id).await?;
+    let category = ensure_category_exists(&state.db, server_id, category, claims.sub).await?;
 
     let mut tx = state.db.begin().await?;
     let previous = sqlx::query_as::<_, CategoryOverride>(

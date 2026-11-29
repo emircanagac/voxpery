@@ -59,6 +59,7 @@ import {
 } from './remoteMediaControls'
 import { reportObservabilityEvent } from '../observability'
 import { associateLiveKitVideoTrack } from './livekitVideoAttachment'
+import { MicrophoneBlockedError } from './microphoneBlocked'
 
 if (import.meta.env.PROD) {
   setLogLevel('silent')
@@ -2193,6 +2194,13 @@ export function useLiveKitVoice() {
    */
   const enableMicrophone = useCallback(async () => {
     if (!listenOnlyRef.current) return
+    // A server mute or deafen keeps the microphone from being published: stay a listener and say
+    // so instead of hiding the notice with nothing sent.
+    const control = useAppStore.getState().voiceControls[userId ?? '']
+    const room = roomRef.current
+    if (control?.serverMuted || control?.serverDeafened || (room && !room.localParticipant.permissions?.canPublish)) {
+      throw new MicrophoneBlockedError()
+    }
     listenOnlyRef.current = false
     try {
       await publishModeratedMicrophone({ rethrow: true })
@@ -2203,7 +2211,7 @@ export function useLiveKitVoice() {
     const raw = rawMicTrackRef.current
     if (raw) raw.onended = () => microphoneEndedHandlerRef.current(raw)
     setMicrophoneUnavailable(false)
-  }, [publishModeratedMicrophone])
+  }, [publishModeratedMicrophone, userId])
 
   const setMemberVoiceControls = useCallback(
     (targetUserId: string, next: { muted?: boolean; deafened?: boolean }) => {
