@@ -291,7 +291,8 @@ function App() {
                 <Route path={ROUTES.home} element={null} />
                 <Route path={ROUTES.dm} element={null} />
                 <Route path={ROUTES.servers} element={null} />
-                <Route path={`${ROUTES.servers}/*`} element={<Navigate to={ROUTES.servers} replace />} />
+                {/* /servers/<server>/<channel>[/<message>]: read by useConversationUrl */}
+                <Route path={`${ROUTES.servers}/*`} element={null} />
               </Route>
               <Route path={`${ROUTES.dm}/:userId`} element={<RedirectDmToSocial />} />
             </Route>

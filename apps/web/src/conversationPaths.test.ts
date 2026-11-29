@@ -21,7 +21,8 @@ describe('conversation paths', () => {
     it('ignores addresses that are not a conversation', () => {
         expect(parseConversationPath('/servers')).toBeNull()
         expect(parseConversationPath(`/servers/${server}`)).toBeNull()
-        expect(parseConversationPath('/servers/abc/def')).toBeNull()
+        expect(parseConversationPath('/servers/a%20b/def')).toBeNull()
+        expect(parseConversationPath(`/servers/${'x'.repeat(65)}/def`)).toBeNull()
         expect(parseConversationPath(`/servers/${server}/${channel}/${message}/extra`)).toBeNull()
         expect(parseConversationPath(`/social/${server}/${channel}`)).toBeNull()
     })

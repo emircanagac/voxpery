@@ -53,6 +53,7 @@ import type { UiMessage, ServerSettingsLocalTab, ServerSettingsOpenTab } from '.
 import { isSafetySettingsTab, normalizeServerSettingsTab, MESSAGE_PAGE_SIZE, REPORT_REASONS, PERM_VIEW_SERVER, PERM_MANAGE_SERVER, PERM_MANAGE_ROLES, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_VIEW_AUDIT_LOG, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_CONNECT_VOICE, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
 import ServerSettingsModal from './ServerSettingsModal'
 import { notificationApi } from '../api/notifications'
+import { useConversationUrl } from './useConversationUrl'
 import { serverSettingsUpdate } from './serverSettingsDraft'
 import ServerCreationDialogs from './ServerCreationDialogs'
 import ServerConfirmDialogs from './ServerConfirmDialogs'
@@ -262,6 +263,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
     const [editingRuleText, setEditingRuleText] = useState('')
     const [activeOnboardingGuide, setActiveOnboardingGuide] = useState<ServerOnboardingGuide | null>(null)
+    const onboardingGuideCacheRef = useRef<Record<string, ServerOnboardingGuide>>({})
     const [welcomeGuideDismissed, setWelcomeGuideDismissed] = useState(false)
     const [settingsOnboardingGuide, setSettingsOnboardingGuide] = useState<ServerOnboardingGuide | null>(null)
     const [onboardingLoading, setOnboardingLoading] = useState(false)
@@ -594,10 +596,13 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
         const serverId = activeServerId
         let cancelled = false
-        setActiveOnboardingGuide(null)
+        // A server seen before shows its guide from the first frame; the card appearing a moment
+        // later would push the conversation down. The fresh copy replaces it when it arrives.
+        setActiveOnboardingGuide(onboardingGuideCacheRef.current[serverId] ?? null)
         setWelcomeGuideDismissed(isWelcomeGuideDismissed(serverId))
         serverApi.getOnboardingGuide(serverId, token)
             .then((guide) => {
+                onboardingGuideCacheRef.current[serverId] = guide
                 if (!cancelled && activeServerIdRef.current === serverId) {
                     setActiveOnboardingGuide(guide)
                 }
@@ -990,6 +995,14 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     // A message opened from elsewhere (a report card) once its channel is the open one.
     const [pendingMessageJump, setPendingMessageJump] = useState<{ channelId: string; messageId: string } | null>(null)
+    useConversationUrl({
+        active: !!isViewActive,
+        activeServerId,
+        activeChannelId,
+        setActiveServer,
+        setActiveChannel,
+        openMessage: setPendingMessageJump,
+    })
     useEffect(() => {
         if (!pendingMessageJump || activeChannelId !== pendingMessageJump.channelId || !olderMessagesReady) return
         setPendingMessageJump(null)

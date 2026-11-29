@@ -223,9 +223,13 @@ for (const textSize of ['small', 'default', 'large'] as const) {
       }
 
       // After a reload the photos are fetched again; their remembered size holds their place.
+      // The address keeps the open channel, so the reload comes back to the second server.
       await page.reload()
       await expect(page.getByRole('button', { name: 'Preview photo-2.png' })).toBeVisible()
-      await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: true })
+      await expect(page).toHaveURL(new RegExp(`/servers/${second.id}/`))
+      // The mocked page forgets the remembered channels on load, so the first server opens on
+      // its first channel.
+      await expectSwitchHolds(page, openFirst, lastOf(general.id), { stableTop: true })
     })
 
     const CLIP = noisePng(480, 270)
@@ -287,7 +291,10 @@ for (const textSize of ['small', 'default', 'large'] as const) {
       // After a reload the GIFs are fetched again; their remembered size holds their place.
       await page.reload()
       await expect(page.locator('img.chat-inline-gif').first()).toBeVisible()
-      await expectSwitchHolds(page, openSecond, lastOf(secondChannels[0].id), { stableTop: true })
+      await expect(page).toHaveURL(new RegExp(`/servers/${second.id}/`))
+      // The mocked page forgets the remembered channels on load, so the first server opens on
+      // its first channel.
+      await expectSwitchHolds(page, openFirst, lastOf(general.id), { stableTop: true })
     })
   })
 }

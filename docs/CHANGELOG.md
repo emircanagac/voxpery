@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Security updates.
 
 ### Added
+- Channels and messages have their own addresses: `/servers/<server>/<channel>` and `/servers/<server>/<channel>/<message>`. They can be shared, bookmarked and opened in a new tab; Back and Forward move between channels; a message address opens the message highlighted. An address of a server you are not in or a channel you cannot see says so and opens your last channel. "Copy message link" uses these addresses.
 - Keyboard shortcuts: Alt+Up/Down for the previous or next text channel, Alt+Shift+Up/Down for the previous or next unread channel (in any server), Shift+Esc to mark the open channel read, and Ctrl+/ (Cmd+/ on a Mac) for the list of shortcuts, including the microphone shortcut set in Voice & Audio. They do nothing while a dialog is open.
 - Message menu ("More message actions"): Copy text, Copy message link, Pin message, Mark unread, Report and Delete message (red, last). "Mark unread" makes the channel unread again from that message, with the divider above it.
 - Up arrow in an empty message box opens your last message in the conversation for editing.
@@ -54,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Turn on microphone" no longer hides the listener notice of a member who is muted by the server; the notice says why the microphone stays off.
 - The typing indicator shows a member's new name right after a rename.
 - Phones: the home page note under the downloads matches the new description, and the "Sign in" button on an invite is as readable as "Create account".
+- Switching back to a server whose welcome guide is shown no longer pushes the conversation down a moment after it appears.
 - A conversation that ends with a GIF no longer jumps by the GIF's height each time you switch back to it: a GIF seen before is drawn at its size from the first frame, like uploaded photos.
 
 ## [0.7.0] - 2026-11-28
