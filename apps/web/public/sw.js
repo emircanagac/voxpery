@@ -1,4 +1,6 @@
-const CACHE_NAME = 'voxpery-static-v3'
+// The build stamps its id here (vite.config.ts, src/serviceWorkerBuild.ts), so each build caches
+// in a cache of its own: the new worker deletes the previous build's files when it takes over.
+const CACHE_NAME = 'voxpery-static-__VOXPERY_BUILD__'
 const PRECACHE_URLS = ['/manifest.webmanifest', '/pwa-192.png', '/pwa-512.png']
 
 self.addEventListener('install', (event) => {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { EmojiCategory, EmojiOption } from './emoji'
+import { recoverFromStaleBuild } from './staleBuild'
 import { foldSearchText } from './textSearch'
 
 /** The fields of an emojibase compact entry the picker uses. */
@@ -125,6 +126,8 @@ export function loadEmojiCatalog(): Promise<EmojiCatalog> {
         return loadedCatalog
     }).catch((error: unknown) => {
         catalogRequest = null
+        // A tab of an older build reloads (or, in a call, says a new version is ready).
+        recoverFromStaleBuild(error)
         throw error
     })
     return catalogRequest

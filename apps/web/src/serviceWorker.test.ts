@@ -4,7 +4,7 @@ import swSource from '../public/sw.js?raw'
 type Listener = (event: Record<string, unknown>) => void
 
 /** Runs public/sw.js against a fake worker scope and returns its event listeners. */
-function loadServiceWorker(clients: Record<string, unknown> = {}) {
+function loadServiceWorker(clients: Record<string, unknown> = {}, caches: Record<string, unknown> = {}) {
   const listeners: Record<string, Listener> = {}
   const showNotification = vi.fn().mockResolvedValue(undefined)
   const self = {
@@ -14,7 +14,7 @@ function loadServiceWorker(clients: Record<string, unknown> = {}) {
     clients,
     skipWaiting: vi.fn(),
   }
-  new Function('self', 'caches', 'fetch', swSource)(self, {}, vi.fn())
+  new Function('self', 'caches', 'fetch', swSource)(self, caches, vi.fn())
   return { listeners, showNotification }
 }
 
@@ -28,6 +28,24 @@ function pushEvent(data: unknown) {
     done: () => pending,
   }
 }
+
+describe('service worker cache', () => {
+  it('deletes the files of other builds when it takes over', async () => {
+    const own = 'voxpery-static-__VOXPERY_BUILD__'
+    const deleted: string[] = []
+    const claim = vi.fn().mockResolvedValue(undefined)
+    const { listeners } = loadServiceWorker({ claim }, {
+      keys: vi.fn().mockResolvedValue(['voxpery-static-v3', 'voxpery-static-0123456789ab', own]),
+      delete: vi.fn(async (key: string) => { deleted.push(key); return true }),
+    })
+    let pending: Promise<unknown> = Promise.resolve()
+    listeners.activate({ waitUntil: (promise: Promise<unknown>) => { pending = promise } })
+    await pending
+
+    expect(deleted).toEqual(['voxpery-static-v3', 'voxpery-static-0123456789ab'])
+    expect(claim).toHaveBeenCalled()
+  })
+})
 
 describe('service worker push', () => {
   it('shows a DM push with its target and without message text', async () => {

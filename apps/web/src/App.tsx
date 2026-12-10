@@ -1,5 +1,5 @@
 import { t } from './i18n'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { useAppStore } from './stores/app'
 import { useAuthStore } from './stores/auth'
@@ -19,18 +19,19 @@ import { THEME_CHANGED_EVENT, applyThemeForPath } from './theme'
 import { rememberExpiredSession, safeRedirectPath } from './authRedirect'
 import { setPersistedSocialView } from './socialView'
 import { AboutPage, ComparePage } from './pages/publicPageModules'
+import { lazyPage } from './staleBuild'
 
-const AppShell = lazy(() => import('./pages/AppShell'))
-const UnifiedLayout = lazy(() => import('./pages/UnifiedLayout'))
-const LoginPage = lazy(() => import('./pages/LoginPage'))
-const RegisterPage = lazy(() => import('./pages/RegisterPage'))
-const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'))
-const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
-const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'))
-const InvitePage = lazy(() => import('./pages/InvitePage'))
-const LegalPage = lazy(() => import('./pages/LegalPage'))
-const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
-const LegalConsentBoundary = lazy(() => import('./components/LegalConsentBoundary'))
+const AppShell = lazyPage(() => import('./pages/AppShell'))
+const UnifiedLayout = lazyPage(() => import('./pages/UnifiedLayout'))
+const LoginPage = lazyPage(() => import('./pages/LoginPage'))
+const RegisterPage = lazyPage(() => import('./pages/RegisterPage'))
+const ForgotPasswordPage = lazyPage(() => import('./pages/ForgotPasswordPage'))
+const ResetPasswordPage = lazyPage(() => import('./pages/ResetPasswordPage'))
+const VerifyEmailPage = lazyPage(() => import('./pages/VerifyEmailPage'))
+const InvitePage = lazyPage(() => import('./pages/InvitePage'))
+const LegalPage = lazyPage(() => import('./pages/LegalPage'))
+const NotFoundPage = lazyPage(() => import('./pages/NotFoundPage'))
+const LegalConsentBoundary = lazyPage(() => import('./components/LegalConsentBoundary'))
 
 function RedirectDmToSocial() {
   const { userId } = useParams<{ userId?: string }>()

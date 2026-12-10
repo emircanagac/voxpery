@@ -453,6 +453,17 @@ browser-cache rule: the release smoke workflow verifies that the app shell,
 service worker, and release metadata return a revalidation policy, preventing
 stale releases from requiring `Ctrl+F5`.
 
+A new image does not keep the previous build's `/assets/` files, so a tab opened
+before a deploy cannot load the code it has not loaded yet (a page or the emoji
+list it opens later). The web app treats such a failed load as a new release
+(`apps/web/src/staleBuild.ts`): outside a voice call the page reloads once
+(guarded in `sessionStorage`, so a chunk that still fails after the reload shows
+the error instead of reloading again); during a call it shows "A new version of
+Voxpery is ready" with a Reload button and leaves the call running. The service
+worker's cache is named after the build (`public/sw.js`, stamped by
+`vite.config.ts`), so the new worker deletes the previous build's cached files
+when it takes over. The desktop app carries its files and is not affected.
+
 For Cloudflare, set Browser Cache TTL to `Respect existing headers` and do not
 apply an Edge Cache TTL override to `/`, `/index.html`, `/sw.js`,
 `/version.json`, or `/assets/rnnoise-worklet.js`. A broad four-hour Browser

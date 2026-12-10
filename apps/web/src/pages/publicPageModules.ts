@@ -1,4 +1,5 @@
 import { createElement, lazy, useState, type ComponentType } from 'react'
+import { loadPageModule } from '../staleBuild'
 
 type PageModule = { default: ComponentType }
 
@@ -10,7 +11,7 @@ function preloadablePage(load: () => Promise<PageModule>) {
     loaded = module.default
     return module
   })
-  const LazyPage = lazy(preload)
+  const LazyPage = lazy(() => loadPageModule(preload))
   // Pick once per mount, so a page that finishes loading later never swaps component types.
   const Page = () => {
     const [Component] = useState<ComponentType>(() => loaded ?? LazyPage)

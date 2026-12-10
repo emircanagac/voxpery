@@ -10,11 +10,13 @@ import { installGlobalObservabilityHandlers } from './observability'
 import { initializeTheme } from './theme'
 import { initializeMessageTextSize } from './messageTextSize'
 import { preloadPublicPage } from './pages/publicPageModules'
+import { installStaleBuildRecovery } from './staleBuild'
 
 initializeTheme()
 initializeMessageTextSize()
 registerPwaServiceWorker()
 installGlobalObservabilityHandlers()
+installStaleBuildRecovery()
 
 function renderApp() {
   createRoot(document.getElementById('root')!).render(
