@@ -34,9 +34,6 @@
                 "process:allow-restart",
                 "updater:default",
                 "deep-link:default",
-                "global-shortcut:allow-is-registered",
-                "global-shortcut:allow-register",
-                "global-shortcut:allow-unregister",
                 "secure-storage:default",
                 "opener:allow-default-urls",
                 "opener:allow-open-url",
@@ -51,6 +48,7 @@
                 "allow-desktop-probe-custom-server",
                 "allow-desktop-set-custom-server",
                 "allow-desktop-show-notification",
+                "allow-desktop-set-input-bindings",
                 {
                     "identifier": "http:default",
                     "allow": [

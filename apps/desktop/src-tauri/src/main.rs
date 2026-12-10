@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use tauri::Manager;
 
 mod custom_server;
+mod input_hook;
 #[cfg(target_os = "linux")]
 mod linux_focus;
 mod notifications;
@@ -429,6 +430,7 @@ fn main() {
     let mut builder = builder
         .manage(DesktopRuntimeState::default())
         .manage(notifications::NotificationTargets::default())
+        .manage(input_hook::InputHookState::default())
         .invoke_handler(tauri::generate_handler![
             desktop_set_minimize_to_tray_on_close,
             desktop_prepare_for_update_install,
@@ -440,7 +442,8 @@ fn main() {
             custom_server::desktop_custom_server,
             custom_server::desktop_probe_custom_server,
             custom_server::desktop_set_custom_server,
-            notifications::desktop_show_notification
+            notifications::desktop_show_notification,
+            input_hook::desktop_set_input_bindings
         ]);
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -486,7 +489,6 @@ fn main() {
             .plugin(tauri_plugin_notification::init())
             .plugin(tauri_plugin_process::init())
             .plugin(tauri_plugin_updater::Builder::new().build())
-            .plugin(tauri_plugin_global_shortcut::Builder::new().build())
             .plugin(tauri_plugin_deep_link::init())
             .plugin(
                 tauri_plugin_window_state::Builder::default()

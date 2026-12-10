@@ -3,6 +3,7 @@ import { useAppStore } from '../../stores/app'
 import {
     GLOBAL_PUSH_TO_TALK_EVENT,
     pushToTalkShortcutFromKey,
+    pushToTalkShortcutFromMouseButton,
     type GlobalPushToTalkState,
 } from '../../globalPushToTalk'
 import { getThresholdsFromStorage } from '../sensitivityThreshold'
@@ -188,6 +189,17 @@ export function useVoiceActivity(options: {
             pttPressedRef.current = false
             applyPushToTalkGate()
         }
+        const onMouseButton = (e: MouseEvent) => {
+            const { mode, key } = getVoiceModeSettings()
+            if (mode !== 'push_to_talk') return
+            const pressed = pushToTalkShortcutFromMouseButton(e.button)
+            if (!pressed || pressed !== pushToTalkShortcutFromKey(key)) return
+            // A side button would otherwise also go back or forward in the page history.
+            e.preventDefault()
+            if (e.type === 'auxclick') return
+            pttPressedRef.current = e.type === 'mousedown'
+            applyPushToTalkGate()
+        }
         const onGlobalPushToTalk = (event: Event) => {
             const { mode } = getVoiceModeSettings()
             if (mode !== 'push_to_talk') return
@@ -217,6 +229,9 @@ export function useVoiceActivity(options: {
 
         window.addEventListener('keydown', onKeyDown)
         window.addEventListener('keyup', onKeyUp)
+        window.addEventListener('mousedown', onMouseButton)
+        window.addEventListener('mouseup', onMouseButton)
+        window.addEventListener('auxclick', onMouseButton)
         window.addEventListener('blur', onWindowBlur)
         window.addEventListener(GLOBAL_PUSH_TO_TALK_EVENT, onGlobalPushToTalk)
         window.addEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged as EventListener)
@@ -227,6 +242,9 @@ export function useVoiceActivity(options: {
             }
             window.removeEventListener('keydown', onKeyDown)
             window.removeEventListener('keyup', onKeyUp)
+            window.removeEventListener('mousedown', onMouseButton)
+            window.removeEventListener('mouseup', onMouseButton)
+            window.removeEventListener('auxclick', onMouseButton)
             window.removeEventListener('blur', onWindowBlur)
             window.removeEventListener(GLOBAL_PUSH_TO_TALK_EVENT, onGlobalPushToTalk)
             window.removeEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged as EventListener)

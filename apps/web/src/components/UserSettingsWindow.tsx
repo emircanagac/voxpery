@@ -37,6 +37,8 @@ import {
 } from '../notificationPreferences'
 import type { VoiceDeviceOption } from '../voiceDevices'
 import { formatGlobalMuteShortcut } from '../globalMuteShortcut'
+import { formatPushToTalkKey } from '../globalPushToTalk'
+import type { DesktopInputListenerStatus } from '../desktopInputListener'
 import type { ToastItem } from '../stores/toast'
 import CustomServerPanel from './CustomServerPanel'
 import BrowserPushSetting from './BrowserPushSetting'
@@ -118,8 +120,8 @@ export type UserSettingsWindowProps = {
   globalMuteShortcutError: string | null
   setGlobalMuteShortcutError: Dispatch<SetStateAction<string | null>>
   setCapturingGlobalMuteShortcut: Dispatch<SetStateAction<boolean>>
-  globalMuteShortcutSaving: boolean
-  saveGlobalMuteShortcut: (shortcut: string | null) => Promise<void>
+  desktopInputStatus: DesktopInputListenerStatus | null
+  saveGlobalMuteShortcut: (shortcut: string | null) => void
   desktopAppVersion: string | null
   updateChecked: boolean
   updateInfo: UpdateResult | null
@@ -243,7 +245,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     globalMuteShortcutError,
     setGlobalMuteShortcutError,
     setCapturingGlobalMuteShortcut,
-    globalMuteShortcutSaving,
+    desktopInputStatus,
     saveGlobalMuteShortcut,
     desktopAppVersion,
     updateChecked,
@@ -747,8 +749,8 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     <div>
                       <div className="user-setting-title">{t('Push-to-talk key')}</div>
                       <div className="user-setting-desc">
-                        {t('Current key:')}{' '}{pttKey}. {isTauri()
-                          ? t('Works system-wide while Voxpery is running.')
+                        {t('Current key:')}{' '}{formatPushToTalkKey(pttKey)}. {isTauri()
+                          ? t('Also works in other apps while you are in a voice channel.')
                           : t('Works while this Voxpery tab is focused.')}
                       </div>
                       {pttShortcutError && (
@@ -775,12 +777,19 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                         ? t('Press a key. Press Escape to cancel.')
                         : `${formatGlobalMuteShortcut(globalMuteShortcut)}. ${
                           isTauri()
-                            ? t('Keyboard shortcuts work system-wide while Voxpery is running.')
+                            ? t('Also works in other apps while you are in a voice channel.')
                             : t('Works while this Voxpery tab is focused.')
                         }`}
                     </div>
                     {globalMuteShortcutError && (
                       <div className="pw-hint pw-hint-warn">{globalMuteShortcutError && t(globalMuteShortcutError)}</div>
+                    )}
+                    {desktopInputStatus && !desktopInputStatus.systemWide && (
+                      <div className="pw-hint">
+                        {desktopInputStatus.needsPermission
+                          ? t('To use these keys in other apps, allow Voxpery under System Settings > Privacy & Security > Input Monitoring, then restart Voxpery.')
+                          : t('On this system, Voxpery sees these keys only while its window is focused.')}
+                      </div>
                     )}
                   </div>
                   <div className="user-setting-actions">
@@ -791,7 +800,6 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                         setGlobalMuteShortcutError(null)
                         setCapturingGlobalMuteShortcut((current) => !current)
                       }}
-                      disabled={globalMuteShortcutSaving}
                     >
                       {capturingGlobalMuteShortcut ? t('Press keys…') : globalMuteShortcut ? t('Rebind') : t('Set shortcut')}
                     </button>
@@ -799,8 +807,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       <button
                         type="button"
                         className="user-toggle account-action-btn"
-                        onClick={() => void saveGlobalMuteShortcut(null)}
-                        disabled={globalMuteShortcutSaving}
+                        onClick={() => saveGlobalMuteShortcut(null)}
                       >
                         {t('Clear')}
                       </button>

@@ -52,6 +52,7 @@ import {
   keyboardEventMatchesShortcut,
   muteShortcutConflictsWithPushToTalk,
 } from '../globalMuteShortcut'
+import { desktopBindingsNeedFocusedHandling } from '../desktopInputListener'
 import {
   getRemotePlaybackVolume,
   readRemotePlaybackVolumes,
@@ -1311,8 +1312,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   }, [toggleMute])
 
   useEffect(() => {
-    if (isTauri()) return
     const onKeyDown = (event: KeyboardEvent) => {
+      // The desktop shell reports the shortcut itself, unless it cannot see keys outside Voxpery.
+      if (isTauri() && !desktopBindingsNeedFocusedHandling()) return
       if (event.defaultPrevented || isEditableShortcutTarget(event.target)) return
       const shortcut = getStoredGlobalMuteShortcut()
       if (muteShortcutConflictsWithPushToTalk(shortcut) || !keyboardEventMatchesShortcut(event, shortcut)) return

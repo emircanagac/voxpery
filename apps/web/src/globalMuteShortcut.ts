@@ -1,12 +1,10 @@
 import { t } from './i18n'
-import { isTauri } from './secureStorage'
 import { pushToTalkShortcutFromKey } from './globalPushToTalk'
 import { getStoredVoiceMode } from './webrtc/voiceInputProfile'
 
 export const GLOBAL_MUTE_SHORTCUT_STORAGE_KEY = 'voxpery-settings-global-mute-shortcut'
 export const GLOBAL_MUTE_SHORTCUT_EVENT = 'voxpery-global-mute-shortcut'
 
-let registeredDesktopShortcut: string | null = null
 let shortcutCaptureActive = false
 
 const KEY_ALIASES: Record<string, string> = {
@@ -97,7 +95,7 @@ export function storeGlobalMuteShortcut(shortcut: string | null): void {
       localStorage.removeItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY)
     }
   } catch {
-    // The active registration still works for this session.
+    // The shortcut still works for this session.
   }
 }
 
@@ -110,49 +108,6 @@ export function setGlobalMuteShortcutCaptureActive(active: boolean): void {
   shortcutCaptureActive = active
 }
 
-export async function registerDesktopGlobalMuteShortcut(shortcut: string | null): Promise<void> {
-  if (!isTauri()) return
-
-  const { isRegistered, register, unregister } = await import('@tauri-apps/plugin-global-shortcut')
-  if (registeredDesktopShortcut === shortcut && shortcut && await isRegistered(shortcut)) return
-  if (registeredDesktopShortcut === shortcut) registeredDesktopShortcut = null
-
-  const previous = registeredDesktopShortcut
-
-  if (previous) {
-    await unregister(previous)
-    registeredDesktopShortcut = null
-  }
-
-  if (!shortcut) return
-
-  try {
-    if (await isRegistered(shortcut)) await unregister(shortcut)
-    await register(shortcut, (event) => {
-      if (event.state === 'Pressed') dispatchGlobalMuteShortcut()
-    })
-    registeredDesktopShortcut = shortcut
-  } catch (error) {
-    if (previous) {
-      try {
-        await register(previous, (event) => {
-          if (event.state === 'Pressed') dispatchGlobalMuteShortcut()
-        })
-        registeredDesktopShortcut = previous
-      } catch {
-        registeredDesktopShortcut = null
-      }
-    }
-    throw error
-  }
-}
-
-export async function applyGlobalMuteShortcut(shortcut: string | null): Promise<void> {
-  await registerDesktopGlobalMuteShortcut(shortcut)
-  storeGlobalMuteShortcut(shortcut)
-}
-
-export function resetGlobalMuteShortcutRegistrationForTests(): void {
-  registeredDesktopShortcut = null
+export function resetGlobalMuteShortcutForTests(): void {
   shortcutCaptureActive = false
 }

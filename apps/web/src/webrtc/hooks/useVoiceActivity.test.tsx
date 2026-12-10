@@ -179,6 +179,35 @@ describe('useVoiceActivity', () => {
     expect(setLocalMicMuted).toHaveBeenLastCalledWith(true)
   })
 
+  it('holds push-to-talk on a mouse side button without navigating the page', () => {
+    localStorage.setItem('voxpery-settings-voice-mode', 'push_to_talk')
+    localStorage.setItem('voxpery-settings-ptt-key', 'Mouse4')
+    const setLocalMicMuted = vi.fn().mockResolvedValue(undefined)
+    renderHook(() => useVoiceActivity({
+      userId: 'local-user',
+      joinedChannelId: 'voice-1',
+      localStream: null,
+      getAudioContext: () => null,
+      setLocalMicMuted,
+    }))
+    const button = (type: string, which: number) => {
+      const event = new MouseEvent(type, { button: which, cancelable: true })
+      act(() => {
+        window.dispatchEvent(event)
+      })
+      return event
+    }
+
+    setLocalMicMuted.mockClear()
+    expect(button('mousedown', 4).defaultPrevented).toBe(false)
+    expect(setLocalMicMuted).not.toHaveBeenCalled()
+    expect(button('mousedown', 3).defaultPrevented).toBe(true)
+    expect(setLocalMicMuted).toHaveBeenLastCalledWith(false)
+    expect(button('mouseup', 3).defaultPrevented).toBe(true)
+    expect(button('auxclick', 3).defaultPrevented).toBe(true)
+    expect(setLocalMicMuted).toHaveBeenLastCalledWith(true)
+  })
+
   it('closes push-to-talk when the window loses focus', () => {
     localStorage.setItem('voxpery-settings-voice-mode', 'push_to_talk')
     const setLocalMicMuted = vi.fn().mockResolvedValue(undefined)

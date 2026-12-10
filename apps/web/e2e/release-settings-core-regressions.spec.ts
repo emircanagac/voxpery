@@ -1063,30 +1063,19 @@ test.describe('mocked release and settings regressions', () => {
     })
   }
 
-  test('serializes captured desktop shortcut saves and retains the previous key on failure', async ({ page }) => {
+  test('stores captured desktop shortcuts and leaves other apps their keys outside voice', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState())
     await page.addInitScript(() => {
-      const registered = new Set<string>()
-      const calls: string[] = []
-      Reflect.set(window, '__shortcutCalls', calls)
+      const calls: Array<{ pushToTalk: string | null; muteShortcut: string | null }> = []
+      Reflect.set(window, '__inputBindingCalls', calls)
       Reflect.set(window, '__TAURI_INTERNALS__', {
-        invoke: async (command: string, args?: { shortcut?: string; shortcuts?: string[]; payload?: { prefixedKey?: string } }) => {
+        invoke: async (command: string, args?: { pushToTalk?: string | null; muteShortcut?: string | null; payload?: { prefixedKey?: string } }) => {
           if (command === 'plugin:app|version') return '0.3.0'
           if (command === 'plugin:autostart|is_enabled') return true
           if (command === 'plugin:secure-storage|get_item' && args?.payload?.prefixedKey === 'voxpery-auth-token') return 'mock-token'
-          if (command === 'plugin:global-shortcut|is_registered') return registered.has(args?.shortcut ?? '')
-          if (command === 'plugin:global-shortcut|unregister') {
-            args?.shortcuts?.forEach(key => registered.delete(key))
-          }
-          if (command === 'plugin:global-shortcut|register') {
-            const key = args!.shortcuts![0]
-            calls.push(key)
-            if (Reflect.get(window, '__rejectNextShortcut')) {
-              Reflect.set(window, '__rejectNextShortcut', false)
-              throw new Error('Shortcut occupied')
-            }
-            if (calls.length === 1) await new Promise<void>(resolve => Reflect.set(window, '__releaseShortcut', resolve))
-            registered.add(key)
+          if (command === 'desktop_set_input_bindings') {
+            calls.push({ pushToTalk: args?.pushToTalk ?? null, muteShortcut: args?.muteShortcut ?? null })
+            return { systemWide: true, needsPermission: false }
           }
           return null
         },
@@ -1100,24 +1089,21 @@ test.describe('mocked release and settings regressions', () => {
     await page.getByRole('button', { name: 'Voice & Audio', exact: true }).click()
     const modal = page.locator('.user-settings-modal')
     const row = modal.locator('.user-setting-row', { hasText: 'Toggle microphone mute' })
-    await expect(row).toContainText('system-wide while Voxpery is running')
+    await expect(row).toContainText('Also works in other apps while you are in a voice channel.')
     await row.getByRole('button', { name: 'Set shortcut' }).click()
     await page.keyboard.down('F5')
-    await expect.poll(() => page.evaluate(() => Reflect.get(window, '__shortcutCalls'))).toEqual(['F5'])
-    await page.keyboard.down('F5')
-    await page.keyboard.press('G')
-    await page.keyboard.up('F5')
-    expect(await page.evaluate(() => Reflect.get(window, '__shortcutCalls'))).toEqual(['F5'])
-    await page.evaluate(() => Reflect.get(window, '__releaseShortcut')())
-    await expect(row.getByRole('button', { name: 'Rebind' })).toBeEnabled()
     await expect.poll(() => page.evaluate(() => localStorage.getItem('voxpery-settings-global-mute-shortcut'))).toBe('F5')
-    await page.evaluate(() => Reflect.set(window, '__rejectNextShortcut', true))
+    await page.keyboard.up('F5')
+    await expect(row).toContainText('F5.')
     await row.getByRole('button', { name: 'Rebind' }).click()
     await page.keyboard.press('Control+Shift+M')
-    await expect(row).toContainText('This shortcut is unavailable')
-    expect(await page.evaluate(() => localStorage.getItem('voxpery-settings-global-mute-shortcut'))).toBe('F5')
-    expect(await page.evaluate(() => Reflect.get(window, '__shortcutCalls'))).toEqual(['F5', 'CommandOrControl+Shift+M', 'F5'])
-    await page.keyboard.press('Escape')
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('voxpery-settings-global-mute-shortcut')))
+      .toBe('CommandOrControl+Shift+M')
+    await expect(row).toContainText('Ctrl/Cmd+Shift+M.')
+    // Outside a voice channel the desktop shell is never asked to watch any key.
+    const calls = await page.evaluate(() => Reflect.get(window, '__inputBindingCalls') as Array<{ pushToTalk: string | null; muteShortcut: string | null }>)
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.every(call => call.pushToTalk === null && call.muteShortcut === null)).toBe(true)
     await row.getByRole('button', { name: 'Clear', exact: true }).click()
     await expect.poll(() => page.evaluate(() => localStorage.getItem('voxpery-settings-global-mute-shortcut'))).toBeNull()
   })

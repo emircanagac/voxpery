@@ -205,18 +205,18 @@ Two modes:
    - Quiet transport is handled by the processed audio pipeline and Opus DTX. Manual mute, deafen, and push-to-talk remain the only controls that change the microphone's published state.
 2. **Push-to-Talk**: Manual control via keyboard (default: `V` key)
    - Web uses focused-tab `keydown`/`keyup` events.
-   - Desktop registers the selected key through Tauri's global-shortcut plugin and consumes both `Pressed` and `Released`, so transmission follows the held key while Voxpery is unfocused, minimized, or in the tray.
+   - Desktop: while the user is in a voice channel, the shell watches the selected key without taking it from other applications (a low-level hook on Windows, XInput2 raw events on X11, a listen-only event tap on macOS) and reports `Pressed` and `Released`, so transmission follows the held key while Voxpery is unfocused, minimized, or in the tray, and the key still types everywhere. On Wayland, and on macOS until Input Monitoring is allowed, push-to-talk works only while Voxpery is focused. Details: `docs/DESKTOP_RELEASE_HARDENING.md` 2.2.
+   - The mouse side buttons (4 and 5) can hold push-to-talk too; the page cancels their back/forward navigation.
    - Focus loss, voice-mode changes, channel leave, and shortcut capture fail closed by returning the microphone to the non-transmitting state.
-   - On Windows, an elevated game can block shortcuts from a non-elevated Voxpery process because of OS integrity-level isolation; run both applications at the same privilege level.
+   - On Windows, an elevated game hides its input from a non-elevated Voxpery process because of OS integrity-level isolation; run both applications at the same privilege level.
 
 ### Microphone Mute Shortcut
 
 - Users can assign a single letter, digit, function key, or modifier combination from `Settings -> Voice & Audio`.
 - On web, the shortcut works only while the Voxpery tab is focused, as required by browser security restrictions.
-- In the desktop app, keyboard shortcuts are registered through Tauri's global-shortcut plugin and work while Voxpery is minimized or in the tray.
+- In the desktop app, the shortcut also works in other applications, minimized or in the tray included, while the user is in a voice channel; it is watched like push-to-talk and never blocks its key there.
 - The shortcut dispatches through the same mute control used by the call bar, so microphone tracks, LiveKit state, realtime voice control state, and local cues stay synchronized.
 - Unmodified keyboard shortcuts are ignored while typing in editable controls. The same single key cannot be assigned to both mute and push-to-talk.
-- If a desktop registration conflicts with another application, Voxpery preserves the previous working shortcut and asks the user to choose another combination.
 
 ### Sensitivity Threshold
 
