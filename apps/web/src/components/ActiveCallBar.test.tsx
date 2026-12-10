@@ -226,6 +226,7 @@ function renderActiveCallBar(
     leaveVoice: vi.fn(),
     startScreenShare: vi.fn().mockResolvedValue({ hasAudio: true, audioPublished: true }),
     stopScreenShare: vi.fn(),
+    setScreenShareQuality: vi.fn().mockResolvedValue(undefined),
     startCamera: vi.fn(),
     stopCamera: vi.fn(),
     switchCamera: vi.fn().mockResolvedValue(undefined),
@@ -1119,7 +1120,6 @@ describe('ActiveCallBar regressions', () => {
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('camera-start'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Share screen' }).at(-1)!)
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('screen-start'))
   })
 
@@ -1128,10 +1128,36 @@ describe('ActiveCallBar regressions', () => {
     voice.startScreenShare.mockResolvedValueOnce({ hasAudio: false, audioPublished: false })
 
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Share screen' }).at(-1)!)
 
     await waitFor(() => expect(voice.startScreenShare).toHaveBeenCalledOnce())
     expect(useToastStore.getState().toasts).toEqual([])
+  })
+
+  it('goes straight to the system picker when sharing starts, with no dialog of its own', async () => {
+    localStorage.setItem('voxpery-settings-screen-share-quality', 'gaming')
+    const { voice } = renderActiveCallBar()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
+
+    expect(voice.startScreenShare).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByText('Screen share quality')).not.toBeInTheDocument()
+    await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('screen-start'))
+  })
+
+  it('lets the sharer change the stream quality from their tile and remembers it', async () => {
+    const { voice } = renderActiveCallBar({ isScreenSharing: true, screenStream: new MediaStream([mediaTrack('video', 'window-capture')]) })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stream quality' }))
+    expect(screen.getByRole('menuitemradio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '720p 60' }))
+
+    expect(voice.setScreenShareQuality).toHaveBeenCalledWith('720p60')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Stream quality' }))
+    expect(screen.getByRole('menuitemradio', { name: '720p 60' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
   it('plays separate confirmations when local camera and screen sharing stop', () => {

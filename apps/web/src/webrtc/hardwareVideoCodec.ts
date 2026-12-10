@@ -1,4 +1,4 @@
-import type { VideoCodec } from 'livekit-client'
+import { supportsVP9, type VideoCodec } from 'livekit-client'
 
 /**
  * Codec choice for screen shares and the camera. H.264 is the codec graphics cards encode in
@@ -43,6 +43,17 @@ export function chooseVideoCodec(source: VideoSourceKind, env: VideoCodecEnviron
   // The camera keeps VP8 as before: three simulcast layers of VP9 cost far more in software.
   if (source === 'camera') return 'vp8'
   return env.vp9Available ? 'vp9' : 'vp8'
+}
+
+/** The codec a new share or camera on this device would use now. */
+export function preferredVideoCodec(source: VideoSourceKind): VideoCodec {
+  return chooseVideoCodec(source, {
+    userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
+    h264Available: hasSenderCodec('video/H264'),
+    vp9Available: supportsVP9(),
+    h264SoftwareAt: readSoftwareH264At(source),
+    now: Date.now(),
+  })
 }
 
 export function hasSenderCodec(mimeType: string): boolean {

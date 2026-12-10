@@ -79,11 +79,10 @@ The renderer also validates the shared catalog in `apps/web/src/notificationSoun
 
 ## 4. Screen Share
 
-- [ ] `Presentation` profile publishes at the UI-described 1080p30 behavior.
-- [ ] `Video` profile publishes at the UI-described 1080p60 behavior.
-- [ ] `Gaming` profile publishes at the UI-described 1080p60 behavior with the higher bitrate profile.
-- [ ] `Auto` chooses a balanced profile by shared surface: monitor/browser -> video, window/unknown -> presentation.
-- [ ] Monitor/game and browser/video shares stay motion-first under load: frame pacing remains smooth before sharpness is preserved.
+- [ ] The share button opens the system's screen and window picker at once, with no Voxpery dialog; cancelling the picker leaves no share and no error.
+- [ ] A share starts in `Auto`: 1080p 60 fps within 8 Mbit/s on a Windows or macOS publisher with a graphics card (H.264), 1080p 30 fps with a software encoder, for an entire screen, a window and a game alike.
+- [ ] The sharer's tile menu switches between `Auto`, `1080p 60`, `1080p 30` and `720p 60` without restarting the share (viewers keep watching), diagnostics show the new requested size and frame rate, and the choice is still selected on the next share.
+- [ ] Shares stay motion-first under load: frame pacing remains smooth while the resolution drops.
 - [ ] A Windows or macOS publisher with a graphics card reports `codec: h264`, `encoder: hardware` and `powerEfficientEncoder: true` with two layers (full picture and 360p); Linux desktop and Firefox report `codec: vp9` (or `vp8`); a machine without hardware H.264 switches once to `codec: vp9` (`codecFallbackFrom: h264`). A viewer that cannot decode H.264 still sees the share (VP8 backup).
 - [ ] On the same Windows or macOS machine the camera's `outbound-rtp` reports H.264 with `powerEfficientEncoder: true` in three layers (720p, 360p, 180p), and viewers on every platform see the camera.
 - [ ] Resizing and fullscreening User B's remote share tile upgrades the received adaptive layer without restarting the share.

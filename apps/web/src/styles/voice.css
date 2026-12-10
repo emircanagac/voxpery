@@ -690,6 +690,61 @@
   opacity: 0.6;
 }
 
+/* The sharer's stream quality menu, opening upward from its button. */
+.screen-share-quality {
+  position: relative;
+}
+
+.screen-share-quality-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  min-width: 132px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 8px;
+  background: rgba(16, 18, 22, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 4;
+}
+
+.screen-share-quality-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.screen-share-quality-menu button:hover,
+.screen-share-quality-menu button:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+}
+
+.screen-share-quality-menu button[aria-checked="true"] {
+  color: #fff;
+  font-weight: 600;
+}
+
+/* Keep the controls up while the quality menu is open, even when the mouse rests. */
+.screen-share-preview .screen-share-controls-bar:has(.screen-share-quality-menu) {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
 /* Fullscreen: container fills the screen without a frame */
 .screen-share-preview:fullscreen {
   width: 100%;

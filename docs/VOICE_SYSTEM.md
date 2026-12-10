@@ -275,12 +275,15 @@ Speaker
 
 ### Resolutions & Bitrates
 
-| Preset        | Resolution | FPS | Bitrate (Mbps) | Use Case         |
-|---------------|------------|-----|----------------|------------------|
-| Auto          | 1080p      | 30/60 | 4-8          | Balanced selection by shared surface |
-| Presentation  | 1080p      | 30  | 4.0            | Slides, docs, IDEs |
-| Video         | 1080p      | 60  | 8.0            | Browser tabs, monitors, and video |
-| Gaming        | 1080p      | 60  | 12.0           | Explicit high-motion mode |
+| Quality   | Resolution | FPS | Bitrate (Mbps) | When |
+|-----------|------------|-----|----------------|------|
+| Auto      | 1080p      | 60  | 8.0            | Default where the graphics card encodes the share (H.264) |
+| Auto      | 1080p      | 30  | 6.0            | Default with a software encoder (VP9/VP8, or after the H.264 check falls back) |
+| 1080p 60  | 1080p      | 60  | 8.0            | Picked by the sharer |
+| 1080p 30  | 1080p      | 30  | 6.0            | Picked by the sharer |
+| 720p 60   | 720p       | 60  | 5.0            | Picked by the sharer |
+
+The share button opens the system's screen and window picker directly (`src/webrtc/screenShareQuality.ts`); there is no Voxpery dialog before it, and screens, windows and games are not told apart. A share starts in Auto. The sharer's own stream tile has a quality menu (Auto, 1080p 60, 1080p 30, 720p 60): a choice applies to the running share without restarting it (`applyConstraints` on the capture track for the size and frame rate, `RTCRtpSender.setParameters` for the full layer's bitrate and frame rate caps and the 360p layer's scale, which dynacast leaves alone since it only switches layers on and off) and is remembered on this device (`voxpery-screen-share-quality`). The old dialog's setting (`voxpery-settings-screen-share-quality`: Presentation, Video, Gaming) is ignored and deleted. Every quality keeps the frame rate first (`maintain-framerate`): when the CPU or the upload cannot keep up, the resolution drops.
 
 ### Implementation
 
@@ -319,10 +322,7 @@ Every share goes out in two layers: the full picture and 360p (30 fps for motion
 
 ### Content Hints
 
-- **Auto screen share**: Starts with a 1080p60 capture envelope, then reapplies the selected surface profile after `displaySurface` is known.
-- **Presentation/window share**: `contentHint = 'detail'` at 1080p30 and `maintain-resolution` degradation to preserve text sharpness while limiting traffic. `livekit-client` forces `contentHint = 'motion'` for VP9 screen shares, so `detail` reaches the encoder only on the H.264 and VP8 paths.
-- **Browser tab/video and Auto monitor share**: `contentHint = 'motion'` at 1080p60 with an 8 Mbps cap and `maintain-framerate` degradation.
-- **Gaming share**: Explicit 1080p60 high-motion mode with a 12 Mbps cap for users who prefer quality over bandwidth.
+- **Screen share**: `contentHint = 'motion'` and `maintain-framerate` degradation in every quality, for screens, windows, tabs and games alike. The capture is asked for the quality's size and frame rate from the start; when the H.264 check falls back to VP9, Auto drops the capture and the sender to 30 fps before the share is published again.
 - **Screen-share audio**: `contentHint = 'music'`, stereo 128 kbps Opus, continuous transmission (`dtx = false`), and RED packet-loss resilience preserve system, game, and music audio independently from the mono speech microphone profile.
 - **Camera video**: `contentHint = 'motion'` (optimizes for movement), 720p30 with LiveKit's 360p and 180p simulcast layers. The camera picks its codec like a screen share: H.264 where the graphics card encodes it (Chromium encodes the 180p layer in software next to the hardware ones and still reports the encoder as power efficient), otherwise VP8 as before; a software H.264 encoder switches the camera to VP8 once and is remembered apart from shares, since a graphics card that runs out of encoder sessions for one may still have enough for the other. H.264 cameras keep a VP8 backup for viewers that cannot decode H.264. On mobile devices with more than one camera, the local preview exposes a front/rear switch that restarts the existing published LiveKit video track in place. Devices with only one available camera do not show the control.
 - A share is not published without a live video track. A missing system/tab audio track is treated as an intentional silent share; capture or publication failures still surface as errors. System-audio availability is determined by the operating system, browser/runtime, selected share surface, and the picker audio option rather than the GPU vendor.

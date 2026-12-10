@@ -32,7 +32,7 @@ downloads. Record process bytes sent/received and average kbps.
 | Voice idle | Joined voice; microphones quiet; camera/share off |
 | Voice active | Two users speaking normally |
 | Camera | One 720p camera publisher and one viewer |
-| Screen share | Test Auto, Video, and Gaming profiles separately |
+| Screen share | Test Auto, 1080p 30 and 720p 60 (the sharer's tile menu) separately |
 
 For media scenarios, enable temporary voice diagnostics before joining:
 

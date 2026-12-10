@@ -9,82 +9,23 @@ import {
     updateVoiceDiagnostics,
     type ScreenShareCaptureDiagnostics,
 } from '../voiceDiagnostics'
+import {
+    readScreenShareQuality,
+    resolveScreenShareProfileForMode,
+    screenShareLikelyHardwareEncoded,
+    toScreenShareConstraintsForProfile,
+    type ScreenShareDegradationPreference,
+    type ScreenShareProfile,
+} from '../screenShareQuality'
 
-export const SCREEN_SHARE_QUALITY_KEY = 'voxpery-settings-screen-share-quality'
 export const SCREEN_SHARE_CAPTURE_READY_EVENT = 'voxpery-screen-share-capture-ready'
 const INPUT_VOL_KEY = 'voxpery-settings-input-volume'
 const NOISE_SUPPRESSION_KEY = 'voxpery-settings-noise-suppression'
 const DEFAULT_INPUT_VOLUME = 80
 
-export type ScreenShareResolution = '720p' | '1080p'
-export type ScreenShareFramerate = 30 | 60
-export type ScreenShareQuality = 'auto' | 'presentation' | 'video' | 'gaming'
-export type ScreenShareDegradationPreference = 'maintain-resolution' | 'maintain-framerate'
-
-export type ScreenShareProfile = {
-    resolution: ScreenShareResolution
-    framerate: ScreenShareFramerate
-    bitrate: number
-    contentHint: 'detail' | 'motion'
-    degradationPreference: ScreenShareDegradationPreference
-}
-
 export type ScreenShareCaptureResult = {
     stream: MediaStream
     diagnostics: ScreenShareCaptureDiagnostics
-}
-
-export const SCREEN_SHARE_PRESET_PROFILE: Record<Exclude<ScreenShareQuality, 'auto'>, ScreenShareProfile> = {
-    presentation: {
-        resolution: '1080p',
-        framerate: 30,
-        bitrate: 4_000_000,
-        contentHint: 'detail',
-        degradationPreference: 'maintain-resolution',
-    },
-    video: {
-        resolution: '1080p',
-        framerate: 60,
-        bitrate: 8_000_000,
-        contentHint: 'motion',
-        degradationPreference: 'maintain-framerate',
-    },
-    gaming: {
-        resolution: '1080p',
-        framerate: 60,
-        bitrate: 12_000_000,
-        contentHint: 'motion',
-        degradationPreference: 'maintain-framerate',
-    },
-}
-
-export function normalizeScreenShareQuality(value: string | null | undefined): ScreenShareQuality {
-    if (value === 'presentation' || value === 'video' || value === 'gaming') return value
-    return 'auto'
-}
-
-export function resolveScreenShareProfileForMode(
-    mode: ScreenShareQuality,
-    displaySurface?: string,
-): ScreenShareProfile {
-    if (mode === 'presentation' || mode === 'video' || mode === 'gaming') {
-        return SCREEN_SHARE_PRESET_PROFILE[mode]
-    }
-
-    if (displaySurface === 'monitor') return SCREEN_SHARE_PRESET_PROFILE.video
-    if (displaySurface === 'browser') return SCREEN_SHARE_PRESET_PROFILE.video
-    return SCREEN_SHARE_PRESET_PROFILE.presentation
-}
-
-export function toScreenShareConstraintsForProfile(profile: ScreenShareProfile): MediaTrackConstraints {
-    const base = { frameRate: { ideal: profile.framerate, max: profile.framerate } as MediaTrackConstraintSet['frameRate'] }
-    switch (profile.resolution) {
-        case '1080p':
-            return { ...base, width: { ideal: 1920, max: 1920 }, height: { ideal: 1080, max: 1080 } }
-        case '720p':
-        default:
-            return { ...base, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 } }
-    }
 }
 
 type DisplayAudioConstraints = MediaTrackConstraints & {
@@ -177,42 +118,29 @@ export function useLocalMedia() {
     const microphoneCaptureGenerationRef = useRef(0)
     const cachedScreenStreamRef = useRef<MediaStream | null>(null)
 
-    const resolveQualityMode = useCallback((): ScreenShareQuality => {
-        const raw = localStorage.getItem(SCREEN_SHARE_QUALITY_KEY)
-        if (raw === 'manual') {
-            try { localStorage.setItem(SCREEN_SHARE_QUALITY_KEY, 'auto') } catch { /* ignore */ }
-            return 'auto'
-        }
-        return normalizeScreenShareQuality(raw)
-    }, [])
+    // The quality the sharer chose (Auto by default), read at every use so a change applies at once.
+    const resolveScreenShareProfile = useCallback((): ScreenShareProfile => (
+        resolveScreenShareProfileForMode(readScreenShareQuality(), screenShareLikelyHardwareEncoded())
+    ), [])
 
-    const resolveScreenShareProfile = useCallback((displaySurface?: string): ScreenShareProfile => {
-        return resolveScreenShareProfileForMode(resolveQualityMode(), displaySurface)
-    }, [resolveQualityMode])
+    const getScreenShareConstraints = useCallback((): DisplayMediaStreamOptions['video'] => (
+        toScreenShareConstraintsForProfile(resolveScreenShareProfile())
+    ), [resolveScreenShareProfile])
 
-    const toScreenShareConstraints = useCallback((profile: ScreenShareProfile): MediaTrackConstraints => {
-        return toScreenShareConstraintsForProfile(profile)
-    }, [])
-
-    const getScreenShareConstraints = useCallback((): DisplayMediaStreamOptions['video'] => {
-        const mode = resolveQualityMode()
-        const profile = mode === 'auto' ? SCREEN_SHARE_PRESET_PROFILE.video : resolveScreenShareProfile()
-        return toScreenShareConstraints(profile)
-    }, [resolveQualityMode, resolveScreenShareProfile, toScreenShareConstraints])
-
+    /** Applies the current quality to a capture track: on a new share and when the quality changes. */
     const applyScreenShareTrackProfile = useCallback(async (videoTrack: MediaStreamTrack) => {
-        const profile = resolveScreenShareProfile(videoTrack.getSettings?.().displaySurface)
+        const profile = resolveScreenShareProfile()
         if ('contentHint' in videoTrack) {
             try { videoTrack.contentHint = profile.contentHint } catch { /* ignore */ }
         }
         let constraintsApplied = true
         try {
-            await videoTrack.applyConstraints(toScreenShareConstraints(profile))
+            await videoTrack.applyConstraints(toScreenShareConstraintsForProfile(profile))
         } catch {
             constraintsApplied = false
         }
         return { profile, constraintsApplied }
-    }, [resolveScreenShareProfile, toScreenShareConstraints])
+    }, [resolveScreenShareProfile])
 
     // Apply browser-level mic constraints.
     // Keep browser noise suppression in sync with user setting as a safe fallback
@@ -325,7 +253,7 @@ export function useLocalMedia() {
                 if (audio && 'contentHint' in audio) {
                     try { audio.contentHint = 'music' } catch { /* ignore */ }
                 }
-                const profile = resolveScreenShareProfile(video.getSettings?.().displaySurface)
+                const profile = resolveScreenShareProfile()
                 return {
                     stream: cached,
                     diagnostics: toScreenShareCaptureDiagnostics(
@@ -373,15 +301,14 @@ export function useLocalMedia() {
         }
     }, [applyScreenShareTrackProfile, getScreenShareConstraints, resolveScreenShareProfile])
 
-    /** Returns LiveKit-compatible videoEncoding and content hint based on quality mode. */
-    const getScreenShareEncoding = useCallback((videoTrack?: MediaStreamTrack): {
+    /** Returns LiveKit-compatible videoEncoding and content hint for the current quality. */
+    const getScreenShareEncoding = useCallback((): {
         maxBitrate: number
         maxFramerate: number
         contentHint: 'detail' | 'motion'
         degradationPreference: ScreenShareDegradationPreference
     } => {
-        const displaySurface = videoTrack?.getSettings?.().displaySurface
-        const profile = resolveScreenShareProfile(displaySurface)
+        const profile = resolveScreenShareProfile()
         return {
             maxBitrate: profile.bitrate,
             maxFramerate: profile.framerate,
@@ -407,6 +334,7 @@ export function useLocalMedia() {
     return {
         getScreenShareConstraints,
         getScreenShareEncoding,
+        applyScreenShareTrackProfile,
         applyLocalMicSettings,
         getMicrophoneStream,
         getCameraStream,

@@ -121,36 +121,6 @@
   text-align: center;
 }
 
-.screen-share-confirm-modal .screen-share-confirm-hint {
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.screen-share-confirm-modal .screen-share-quality-picker {
-  margin-top: 12px;
-  margin-bottom: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.screen-share-confirm-modal .screen-share-quality-picker label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.screen-share-confirm-modal .screen-share-quality-picker .user-select {
-  width: 180px;
-  min-width: 180px;
-}
-
-.screen-share-confirm-modal .screen-share-quality-summary {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
 .screen-share-confirm-modal {
   width: min(420px, calc(100vw - 40px));
 }

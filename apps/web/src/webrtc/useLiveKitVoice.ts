@@ -13,7 +13,6 @@ import {
   RoomEvent,
   ScreenSharePresets,
   setLogLevel,
-  supportsVP9,
   Track,
   VideoPreset,
   type Participant,
@@ -38,6 +37,7 @@ import {
   useAudioEngine,
 } from './hooks/useAudioEngine'
 import { useLocalMedia, type ScreenShareCaptureResult } from './hooks/useLocalMedia'
+import { storeScreenShareQuality, type ScreenShareQuality } from './screenShareQuality'
 import { useVoiceActivity } from './hooks/useVoiceActivity'
 import { useVoiceForegroundRecovery } from './hooks/useVoiceForegroundRecovery'
 import { useWebrtcDiagnostics } from './hooks/useWebrtcDiagnostics'
@@ -51,8 +51,7 @@ import { getVoiceDiagnosticsSnapshot, updateVoiceDiagnostics } from './voiceDiag
 import {
   chooseVideoCodec,
   detectVideoEncoder,
-  hasSenderCodec,
-  readSoftwareH264At,
+  preferredVideoCodec,
   rememberSoftwareH264,
   type VideoCodecEnvironment,
   type VideoEncoderKind,
@@ -232,28 +231,47 @@ export interface ScreenShareStartResult {
 
 const SCREEN_SHARE_MOTION_360P = new VideoPreset(640, 360, 1_000_000, 30)
 
-function currentVideoCodecEnvironment(source: VideoSourceKind): VideoCodecEnvironment {
-  return {
-    userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
-    h264Available: hasSenderCodec('video/H264'),
-    vp9Available: supportsVP9(),
-    h264SoftwareAt: readSoftwareH264At(source),
-    now: Date.now(),
-  }
+/** The 360p layer next to the full picture: 30 fps for a 60 fps share, 15 fps otherwise. */
+function screenShareSmallLayer(maxFramerate: number): VideoPreset {
+  return maxFramerate >= 50 ? SCREEN_SHARE_MOTION_360P : ScreenSharePresets.h360fps15
+}
+
+/**
+ * Sets a running share's sender to a new quality without publishing it again: the full layer gets
+ * the new bitrate and frame rate cap, the small layer stays 360p for the new capture size (sized
+ * the way LiveKit sizes it on publish). LiveKit orders the layers from small to full and its
+ * dynacast only switches them on and off, so these values stay. On Firefox, which cannot switch a
+ * layer off, LiveKit parks an unwatched layer at a tiny size instead (`keepInactiveLayers`): that
+ * layer is left parked, and LiveKit restores it from its own copy of the encodings.
+ */
+export function applyScreenShareSenderEncoding(
+  encodings: RTCRtpEncodingParameters[],
+  encoding: Pick<ScreenShareEncoding, 'maxBitrate' | 'maxFramerate'>,
+  capture: { width: number; height: number },
+  { keepInactiveLayers = false }: { keepInactiveLayers?: boolean } = {},
+): RTCRtpEncodingParameters[] {
+  const small = screenShareSmallLayer(encoding.maxFramerate)
+  const smallFramerate = Math.min(encoding.maxFramerate, small.encoding.maxFramerate ?? encoding.maxFramerate)
+  return encodings.map((item, index) => {
+    if (keepInactiveLayers && item.active === false) return item
+    if (index === encodings.length - 1) return { ...item, maxBitrate: encoding.maxBitrate, maxFramerate: encoding.maxFramerate }
+    return {
+      ...item,
+      scaleResolutionDownBy: Math.max(1, Math.min(capture.width, capture.height) / Math.min(small.width, small.height)),
+      maxBitrate: small.encoding.maxBitrate,
+      maxFramerate: smallFramerate,
+    }
+  })
 }
 
 /** H.264 where the graphics card can encode it, otherwise VP9 or VP8 (see hardwareVideoCodec.ts). */
-export function getPreferredScreenShareCodec(
-  env: VideoCodecEnvironment = currentVideoCodecEnvironment('screen'),
-): VideoCodec {
-  return chooseVideoCodec('screen', env)
+export function getPreferredScreenShareCodec(env?: VideoCodecEnvironment): VideoCodec {
+  return env ? chooseVideoCodec('screen', env) : preferredVideoCodec('screen')
 }
 
 /** H.264 where the graphics card can encode it, otherwise VP8 (see hardwareVideoCodec.ts). */
-export function getPreferredCameraCodec(
-  env: VideoCodecEnvironment = currentVideoCodecEnvironment('camera'),
-): VideoCodec {
-  return chooseVideoCodec('camera', env)
+export function getPreferredCameraCodec(env?: VideoCodecEnvironment): VideoCodec {
+  return env ? chooseVideoCodec('camera', env) : preferredVideoCodec('camera')
 }
 
 /** The camera keeps LiveKit's three simulcast layers (720p, 360p and 180p) in either codec. */
@@ -284,7 +302,7 @@ export function getScreenSharePublishOptions(
       maxBitrate: encoding.maxBitrate,
       maxFramerate: encoding.maxFramerate,
     },
-    screenShareSimulcastLayers: [encoding.maxFramerate >= 50 ? SCREEN_SHARE_MOTION_360P : ScreenSharePresets.h360fps15],
+    screenShareSimulcastLayers: [screenShareSmallLayer(encoding.maxFramerate)],
     degradationPreference: encoding.degradationPreference,
     videoCodec: codec,
     // Viewers that cannot decode the codec (such as a browser built without H.264) get VP8. The
@@ -684,7 +702,7 @@ export function useLiveKitVoice() {
     updateMicProcessingSettings,
     destroyRnnoise,
   } = useAudioEngine()
-  const { applyLocalMicSettings, getMicrophoneStream, getCameraStream, getScreenStream, getScreenShareEncoding, getInputVolumeFactor, cleanupLocalMedia } = useLocalMedia()
+  const { applyLocalMicSettings, applyScreenShareTrackProfile, getMicrophoneStream, getCameraStream, getScreenStream, getScreenShareEncoding, getInputVolumeFactor, cleanupLocalMedia } = useLocalMedia()
 
   const updateRoomStats = useCallback(() => {
     const room = roomRef.current
@@ -2022,10 +2040,12 @@ export function useLiveKitVoice() {
   // A share or camera whose H.264 encoder turns out to be software goes on with VP9 (share) or VP8
   // (camera), and this device keeps that codec for it (hardwareVideoCodec.ts). Viewers see the
   // video restart once. Resolves with the encoder kind and, after a switch, the new codec.
-  const replaceSoftwareH264Video = useCallback(async ({ room, kind, isCurrent, publishOptions, onFailed }: {
+  const replaceSoftwareH264Video = useCallback(async ({ room, kind, isCurrent, prepare, publishOptions, onFailed }: {
     room: Room
     kind: VideoSourceKind
     isCurrent: () => boolean
+    /** Runs once the device is known to encode in software, before the video is published again. */
+    prepare?: (mediaTrack: MediaStreamTrack) => Promise<void>
     publishOptions: (codec: VideoCodec) => TrackPublishOptions
     onFailed: () => void
   }): Promise<{ encoder: VideoEncoderKind; codec?: VideoCodec; options?: TrackPublishOptions }> => {
@@ -2039,9 +2059,11 @@ export function useLiveKitVoice() {
     if (encoder !== 'software' || !isCurrent() || !track) return { encoder }
 
     rememberSoftwareH264(kind)
+    const mediaTrack = track.mediaStreamTrack
+    await prepare?.(mediaTrack).catch(() => undefined)
+    if (!isCurrent()) return { encoder }
     const codec = kind === 'screen' ? getPreferredScreenShareCodec() : getPreferredCameraCodec()
     const options = publishOptions(codec)
-    const mediaTrack = track.mediaStreamTrack
     try {
       await room.localParticipant.unpublishTrack(track, false)
       if (!isCurrent()) return { encoder }
@@ -2079,11 +2101,10 @@ export function useLiveKitVoice() {
     let publishedCodec: string | undefined
     let publishedScalabilityMode: string | undefined
     let publishedWithSimulcast = false
-    let publishedVideoEncoding: ScreenShareEncoding | undefined
 
     try {
       for (const track of tracks) {
-        const screenVideo = track.kind === 'video' ? getScreenShareEncoding(track) : undefined
+        const screenVideo = track.kind === 'video' ? getScreenShareEncoding() : undefined
         if (track.kind === 'video' && screenVideo && 'contentHint' in track) {
           try { track.contentHint = screenVideo.contentHint } catch { /* ignore */ }
         }
@@ -2097,7 +2118,6 @@ export function useLiveKitVoice() {
           publishedCodec = options.videoCodec
           publishedScalabilityMode = options.scalabilityMode
           publishedWithSimulcast = options.simulcast !== false
-          publishedVideoEncoding = screenVideo
         }
         await room.localParticipant.publishTrack(track, options)
         publishedTracks.push(track)
@@ -2140,15 +2160,16 @@ export function useLiveKitVoice() {
       },
     })
     const videoTrack = stream.getVideoTracks()[0]
-    if (videoTrack && publishedCodec === 'h264' && publishedVideoEncoding) {
-      const encoding = publishedVideoEncoding
+    if (videoTrack && publishedCodec === 'h264') {
       void replaceSoftwareH264Video({
         room,
         kind: 'screen',
         isCurrent: () => (
           screenShareRunRef.current === shareRun && roomRef.current === room && videoTrack.readyState === 'live'
         ),
-        publishOptions: (codec) => getScreenSharePublishOptions(encoding, codec),
+        // Auto quality drops to 30 fps on a software encoder (screenShareQuality.ts).
+        prepare: async (mediaTrack) => { await applyScreenShareTrackProfile(mediaTrack) },
+        publishOptions: (codec) => getScreenSharePublishOptions(getScreenShareEncoding(), codec),
         onFailed: stopScreenShare,
       }).then(({ encoder, codec, options }) => {
         if (screenShareRunRef.current !== shareRun) return
@@ -2195,7 +2216,57 @@ export function useLiveKitVoice() {
       hasAudio: diagnostics.audioCaptured === true,
       audioPublished,
     }
-  }, [getScreenShareEncoding, getScreenStream, refreshLocalStreams, replaceSoftwareH264Video, send, stopScreenShare, userId])
+  }, [applyScreenShareTrackProfile, getScreenShareEncoding, getScreenStream, refreshLocalStreams, replaceSoftwareH264Video, send, stopScreenShare, userId])
+
+  // A quality the sharer picks while sharing applies without restarting the share: the capture gets
+  // the new size and frame rate, the sender the new bitrate and frame rate caps.
+  const setScreenShareQuality = useCallback(async (quality: ScreenShareQuality) => {
+    storeScreenShareQuality(quality)
+    const track = roomRef.current?.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.videoTrack
+    if (!track) return
+    const { profile, constraintsApplied } = await applyScreenShareTrackProfile(track.mediaStreamTrack)
+    const encoding = getScreenShareEncoding()
+    if (track.publishOptions) {
+      track.publishOptions = {
+        ...track.publishOptions,
+        screenShareEncoding: { maxBitrate: encoding.maxBitrate, maxFramerate: encoding.maxFramerate },
+        screenShareSimulcastLayers: [screenShareSmallLayer(encoding.maxFramerate)],
+      }
+    }
+    const sender = track.sender
+    if (sender) {
+      const settings = track.mediaStreamTrack.getSettings()
+      const capture = {
+        width: settings.width ?? (profile.resolution === '720p' ? 1280 : 1920),
+        height: settings.height ?? (profile.resolution === '720p' ? 720 : 1080),
+      }
+      const keepInactiveLayers = typeof navigator !== 'undefined' && /firefox/i.test(navigator.userAgent)
+      // A dynacast layer switch may change the parameters meanwhile: read them again and retry once.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const params = sender.getParameters()
+        params.encodings = applyScreenShareSenderEncoding(params.encodings ?? [], encoding, capture, { keepInactiveLayers })
+        try {
+          await sender.setParameters(params)
+          // LiveKit keeps its own copy of the encodings to restore a layer it parked on Firefox;
+          // keep that copy in step so a restored layer gets the new values.
+          const internal = track as unknown as { encodings?: RTCRtpEncodingParameters[] }
+          if (internal.encodings) internal.encodings = applyScreenShareSenderEncoding(internal.encodings, encoding, capture)
+          break
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+      }
+    }
+    updateVoiceDiagnostics({
+      screenShare: {
+        ...getVoiceDiagnosticsSnapshot()?.screenShare,
+        quality,
+        requestedFramerate: profile.framerate,
+        requestedHeight: profile.resolution === '720p' ? 720 : 1080,
+        constraintsApplied,
+      },
+    })
+  }, [applyScreenShareTrackProfile, getScreenShareEncoding])
 
   const startCamera = useCallback(async () => {
     const room = roomRef.current
@@ -2577,6 +2648,7 @@ export function useLiveKitVoice() {
     leaveVoice,
     startScreenShare,
     stopScreenShare,
+    setScreenShareQuality,
     startCamera,
     stopCamera,
     switchCamera,

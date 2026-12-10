@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  applyScreenShareSenderEncoding,
   cloneLiveMicrophoneStream,
   clearRemoteMediaStartCue,
   createRemoteTrackMuteChangeHandler,
@@ -124,6 +125,30 @@ describe('screen-share audio publish options', () => {
 })
 
 describe('media reliability', () => {
+  it('moves a running two-layer share to a new quality without touching which layers run', () => {
+    const running: RTCRtpEncodingParameters[] = [
+      { rid: 'q', active: false, scaleResolutionDownBy: 3, maxBitrate: 1_000_000, maxFramerate: 30 },
+      { rid: 'f', active: true, scaleResolutionDownBy: 1, maxBitrate: 8_000_000, maxFramerate: 60 },
+    ]
+
+    expect(applyScreenShareSenderEncoding(running, { maxBitrate: 5_000_000, maxFramerate: 60 }, { width: 1280, height: 720 })).toEqual([
+      { rid: 'q', active: false, scaleResolutionDownBy: 2, maxBitrate: 1_000_000, maxFramerate: 30 },
+      { rid: 'f', active: true, scaleResolutionDownBy: 1, maxBitrate: 5_000_000, maxFramerate: 60 },
+    ])
+    // 30 fps: the small layer drops to the slower 360p preset; a portrait window sizes by its width.
+    expect(applyScreenShareSenderEncoding(running, { maxBitrate: 6_000_000, maxFramerate: 30 }, { width: 1080, height: 1920 })).toEqual([
+      { rid: 'q', active: false, scaleResolutionDownBy: 3, maxBitrate: 400_000, maxFramerate: 15 },
+      { rid: 'f', active: true, scaleResolutionDownBy: 1, maxBitrate: 6_000_000, maxFramerate: 30 },
+    ])
+    // A single stream (Safari) only gets the new caps.
+    expect(applyScreenShareSenderEncoding([{ maxBitrate: 8_000_000, maxFramerate: 60 }], { maxBitrate: 6_000_000, maxFramerate: 30 }, { width: 1920, height: 1080 }))
+      .toEqual([{ maxBitrate: 6_000_000, maxFramerate: 30 }])
+    expect(applyScreenShareSenderEncoding([], { maxBitrate: 6_000_000, maxFramerate: 30 }, { width: 1920, height: 1080 })).toEqual([])
+    // Firefox: a layer LiveKit parked (it cannot switch it off) stays parked.
+    const parked: RTCRtpEncodingParameters = { rid: 'q', active: false, scaleResolutionDownBy: 4, maxBitrate: 10 }
+    expect(applyScreenShareSenderEncoding([parked, running[1]], { maxBitrate: 5_000_000, maxFramerate: 60 }, { width: 1280, height: 720 }, { keepInactiveLayers: true })[0]).toBe(parked)
+  })
+
   it('sends VP8 shares in two layers that keep motion smooth', () => {
     const options = getScreenSharePublishOptions({
       maxBitrate: 8_000_000,

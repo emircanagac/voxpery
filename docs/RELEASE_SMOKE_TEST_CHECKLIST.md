@@ -407,7 +407,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] While self-deafened or server-deafened, remote participant speaking rings stay hidden in both the channel sidebar and voice stage; undeafening restores current speaking feedback without reconnecting.
 - [ ] Sharing a window requests only that selected window's audio and excludes Voxpery's own browser surface; runtimes without selected-window audio support fall back to a silent window share rather than broadcasting unrelated system/call audio.
 - [ ] Adding reactions to three consecutive messages keeps every reaction row below its own message on desktop and mobile; a user reading history keeps the same scroll anchor while a bottom-anchored user remains at the latest message.
-- [ ] Screen share quality presets match the UI summary: Presentation uses 1080p30 at 4 Mbps, Video uses 1080p60 at 6 Mbps, Gaming uses 1080p60 at 8 Mbps, and Auto does not promote monitor sharing to Gaming.
+- [ ] Screen share starts with one click (straight to the system picker) in Auto quality, and the sharer's tile menu switches between Auto, 1080p 60, 1080p 30 and 720p 60 without restarting the share; the upload stays within 8 Mbit/s.
 - [ ] Hiding or minimizing the app pauses incoming remote video subscriptions while voice audio continues, and restoring visibility resumes video without replaying media-start cues.
 - [ ] Moderation flows (kick/ban/timeout/clear-timeout) work.
 - [ ] Timed-out members cannot send/edit server-channel messages or add new reactions until cleared or expired.

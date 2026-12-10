@@ -10,6 +10,8 @@ import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
 import VoiceMediaPreview from './VoiceMediaPreview'
 import { resolveAvatarUrl } from '../api'
 import StreamPictureNotice from './StreamPictureNotice'
+import ScreenShareQualityMenu from './ScreenShareQualityMenu'
+import type { ScreenShareQuality } from '../webrtc/screenShareQuality'
 import { DEFAULT_REMOTE_PLAYBACK_VOLUME, getRemotePlaybackVolume, normalizeRemoteScreenPlaybackVolume, readRemotePlaybackVolumes, readPreviousScreenPlaybackVolume, remotePlaybackVolumeKey, REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT, writePreviousScreenPlaybackVolume, writeRemotePlaybackVolumes } from '../webrtc/remotePlaybackVolume'
 
 export type RemoteMediaPlaceholder = {
@@ -114,6 +116,7 @@ interface VoiceStageProps {
   serverMuted: boolean
   onPauseScreenPreview: () => void
   onResumeScreenPreview: () => void
+  onScreenShareQualityChange: (quality: ScreenShareQuality) => void | Promise<void>
   setPeerVolumeByUserId: Dispatch<SetStateAction<Record<string, number>>>
   setRemoteMediaHidden: (peerId: string, kind: RemoteMediaKind, hidden: boolean, label?: string) => void
   setRemoteMediaSubscribed: (peerId: string, kind: RemoteMediaKind, subscribed: boolean) => void
@@ -174,6 +177,7 @@ export default function VoiceStage({
   serverMuted,
   onPauseScreenPreview,
   onResumeScreenPreview,
+  onScreenShareQualityChange,
   setPeerVolumeByUserId,
   setRemoteMediaHidden,
   setRemoteMediaSubscribed,
@@ -318,6 +322,7 @@ export default function VoiceStage({
               <div className="screen-share-controls-bar">
                 <div className="screen-share-controls-left" />
                 <div className="screen-share-controls-right">
+                  <ScreenShareQualityMenu onChange={onScreenShareQualityChange} />
                   {!isScreenPreviewPaused && (
                     <button
                       type="button"

@@ -1820,22 +1820,6 @@ textarea {
     margin-bottom: 10px;
   }
 
-  .screen-share-confirm-modal .screen-share-quality-picker {
-    margin-top: 10px;
-    margin-bottom: 10px;
-    gap: 6px;
-  }
-
-  .screen-share-confirm-modal .screen-share-quality-picker .user-select {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .screen-share-confirm-modal .screen-share-quality-summary {
-    font-size: 11px;
-    line-height: 1.4;
-  }
-
   .screen-share-confirm-modal .modal-actions {
     margin-top: 8px;
     gap: 6px;

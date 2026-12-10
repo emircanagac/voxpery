@@ -93,6 +93,8 @@ export interface ScreenShareCaptureDiagnostics {
   simulcast?: boolean
   codec?: string
   scalabilityMode?: string
+  /** The quality the sharer picked while sharing ('auto' by default). */
+  quality?: string
   /** Whether the video encoder turned out to be hardware (checked for H.264 only). */
   encoder?: 'hardware' | 'software' | 'unknown'
   /** The codec the share started with before it switched to `codec`. */

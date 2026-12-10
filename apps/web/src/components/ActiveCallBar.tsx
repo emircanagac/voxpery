@@ -1,5 +1,4 @@
 import { t } from '../i18n'
-import { tRich } from '../i18nRich'
 import { ChevronRight, PhoneOff, Mic, MicOff, Monitor, Volume2, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff, Wifi } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -103,14 +102,6 @@ interface ActiveCallBarProps {
   activeChannelId: string | null
 }
 
-type ScreenShareQuality = 'auto' | 'presentation' | 'video' | 'gaming'
-
-function readScreenShareQuality(): ScreenShareQuality {
-  const raw = localStorage.getItem('voxpery-settings-screen-share-quality')
-  if (raw === 'presentation' || raw === 'video' || raw === 'gaming') return raw
-  return 'auto'
-}
-
 /** The capture is a whole monitor (`displaySurface: 'monitor'`), not a window or tab. */
 function isEntireScreenCapture(track: MediaStreamTrack | null): boolean {
   if (!track || typeof track.getSettings !== 'function') return false
@@ -134,13 +125,6 @@ function writeTheaterStripVisible(visible: boolean) {
   } catch {
     // Storage can be unavailable (private mode); the choice then lasts for this session only.
   }
-}
-
-function screenShareQualitySummary(mode: ScreenShareQuality) {
-  if (mode === 'presentation') return '1080p30 · 4 Mbps · detail'
-  if (mode === 'video') return '1080p60 · 8 Mbps · motion'
-  if (mode === 'gaming') return '1080p60 · 12 Mbps · high motion'
-  return t('Auto uses an adaptive profile up to 1080p60 · 8 Mbps.')
 }
 
 const RemoteAudioPlaybackLayer = memo(function RemoteAudioPlaybackLayer({
@@ -170,6 +154,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     leaveVoice,
     startScreenShare,
     stopScreenShare,
+    setScreenShareQuality,
     startCamera,
     stopCamera,
     switchCamera,
@@ -281,8 +266,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const serverMuted = !!state.joinedChannelId && !!localControl?.serverMuted
   const serverDeafened = !!state.joinedChannelId && !!localControl?.serverDeafened
   const [blockedAutoJoinChannelId, setBlockedAutoJoinChannelId] = useState<string | null>(null)
-  const [showScreenShareConfirm, setShowScreenShareConfirm] = useState(false)
-  const [screenShareQuality, setScreenShareQuality] = useState<ScreenShareQuality>(() => readScreenShareQuality())
   const [showCameraConfirm, setShowCameraConfirm] = useState(false)
   const [isSwitchingCamera, setIsSwitchingCamera] = useState(false)
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
@@ -1455,18 +1438,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       playVoiceCue('screen-stop')
       return
     }
-    setScreenShareQuality(readScreenShareQuality())
-    setShowScreenShareConfirm(true)
-  }
-
-  const confirmScreenShare = async () => {
-    setShowScreenShareConfirm(false)
-    try {
-      localStorage.setItem('voxpery-settings-screen-share-quality', screenShareQuality)
-      window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
-    } catch {
-      void 0
-    }
+    // Straight to the system's screen and window picker: the share starts in Auto quality and the
+    // sharer can change it from the stream tile.
     try {
       await startScreenShare()
       playVoiceCue('screen-start')
@@ -1513,21 +1486,15 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   }, [deafened, muted, serverDeafened, serverMuted, state.localStream])
 
   useEffect(() => {
-    if (!showScreenShareConfirm && !showCameraConfirm) return
+    if (!showCameraConfirm) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
-      if (showCameraConfirm) {
-        setShowCameraConfirm(false)
-        return
-      }
-      if (showScreenShareConfirm) {
-        setShowScreenShareConfirm(false)
-      }
+      setShowCameraConfirm(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [showScreenShareConfirm, showCameraConfirm])
+  }, [showCameraConfirm])
 
   const confirmCamera = async () => {
     setShowCameraConfirm(false)
@@ -1751,30 +1718,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     })
   }, [hasActiveVoiceSession, pushToast, roomReconnecting])
 
-  const screenShareModal = showScreenShareConfirm && (
-    <div className="modal-overlay modal-overlay--compact" onClick={() => setShowScreenShareConfirm(false)}>
-      <ModalSurface name="Share your screen" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setShowScreenShareConfirm(false)}>
-        <h3>{t('Share your screen')}</h3>
-        <p>{t("Only share content you're comfortable with. Everyone in this channel will see your screen.")}</p>
-        <p className="screen-share-confirm-hint">{tRich('Sharing a game? Choose {{option}} in the next window: a game or other window that is minimized or behind another one may reach viewers as a black picture.', { option: <strong>{t('Entire Screen')}</strong> })}</p>
-        <div className="screen-share-quality-picker">
-          <label htmlFor="screen-share-quality-select">{t('Screen share quality')}</label>
-          <select id="screen-share-quality-select" className="user-select" value={screenShareQuality} onChange={(e) => setScreenShareQuality(e.target.value as ScreenShareQuality)}>
-            <option value="auto">{t('Auto')}</option>
-            <option value="presentation">{t('Presentation')}</option>
-            <option value="video">{t('Video')}</option>
-            <option value="gaming">{t('Gaming')}</option>
-          </select>
-          <div className="screen-share-quality-summary">{screenShareQualitySummary(screenShareQuality)}</div>
-        </div>
-        <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setShowScreenShareConfirm(false)}>{t('Cancel')}</button>
-          <button type="button" className="btn btn-primary" onClick={() => void confirmScreenShare()}>{t('Share screen')}</button>
-        </div>
-      </ModalSurface>
-    </div>
-  )
-
   const cameraModal = showCameraConfirm && (
     <div className="modal-overlay modal-overlay--compact" onClick={() => setShowCameraConfirm(false)}>
       <ModalSurface name="Turn on camera" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setShowCameraConfirm(false)}>
@@ -1831,7 +1774,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
           style={{ position: 'fixed', width: 1, height: 1, opacity: 0, pointerEvents: 'none', left: -9999, top: -9999 }}
         />
       )}
-      {typeof document !== 'undefined' && createPortal(screenShareModal, document.body)}
       {typeof document !== 'undefined' && createPortal(cameraModal, document.body)}
       {showActiveCallBar && (
         <>
@@ -1893,6 +1835,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             serverDeafened={serverDeafened}
             serverMuted={serverMuted}
             onPauseScreenPreview={pauseScreenPreview}
+            onScreenShareQualityChange={setScreenShareQuality}
             onResumeScreenPreview={resumeScreenPreview}
             setPeerVolumeByUserId={setPeerVolumeByUserId}
             setRemoteMediaHidden={setRemoteMediaHidden}
