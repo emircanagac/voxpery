@@ -44,6 +44,7 @@
                 "allow-desktop-set-custom-server",
                 "allow-desktop-show-notification",
                 "allow-desktop-set-input-bindings",
+                "allow-desktop-ready-to-quit",
                 {
                     "identifier": "http:default",
                     "allow": [

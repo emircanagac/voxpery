@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::Manager;
 
+mod app_exit;
 mod custom_server;
 mod input_hook;
 #[cfg(target_os = "linux")]
@@ -431,6 +432,7 @@ fn main() {
         .manage(DesktopRuntimeState::default())
         .manage(notifications::NotificationTargets::default())
         .manage(input_hook::InputHookState::default())
+        .manage(app_exit::ExitState::default())
         .invoke_handler(tauri::generate_handler![
             desktop_set_minimize_to_tray_on_close,
             desktop_prepare_for_update_install,
@@ -443,7 +445,8 @@ fn main() {
             custom_server::desktop_probe_custom_server,
             custom_server::desktop_set_custom_server,
             notifications::desktop_show_notification,
-            input_hook::desktop_set_input_bindings
+            input_hook::desktop_set_input_bindings,
+            app_exit::desktop_ready_to_quit
         ]);
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -559,7 +562,7 @@ fn main() {
                             show_main_window(app);
                         }
                         "quit" => {
-                            app.exit(0);
+                            app_exit::leave_voice_then(app, app_exit::ExitAction::Quit);
                         }
                         _ => {}
                     })
@@ -621,11 +624,14 @@ fn main() {
                             let minimize_to_tray =
                                 state.minimize_to_tray_on_close.load(Ordering::Relaxed);
 
-                            if allow_close || !minimize_to_tray {
+                            if allow_close || app_handle.state::<app_exit::ExitState>().is_exiting() {
                                 return;
                             }
-
                             api.prevent_close();
+                            if !minimize_to_tray {
+                                app_exit::leave_voice_then(&app_handle, app_exit::ExitAction::Quit);
+                                return;
+                            }
                             // On Linux, hide the window so the tray icon is the way back, like
                             // on the other platforms. Minimizing is not enough: tiling Wayland
                             // compositors (Hyprland, sway) have no minimized state, so the window

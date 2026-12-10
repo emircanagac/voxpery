@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Voice activity: background noise is no longer let through while the Voxpery tab is hidden or the window is minimized, and speech detection and noise cleanup now run in the audio thread instead of on every screen refresh, which lowers CPU use during calls (most on high-refresh-rate displays).
 - Windows desktop: while Voxpery is minimized or in the tray it no longer keeps drawing the app or downloading a watched screen share; voice continues, and the picture returns when you open the window.
+- Desktop: quitting from the tray, closing the window, switching servers and installing an update now leave the voice channel first, so the others see you leave at once instead of after a delay. Closing a tab on a mobile browser leaves the channel at once too.
 - Desktop push-to-talk and microphone shortcut: the assigned key now keeps working in other apps (with push-to-talk on U you can still type "u" everywhere), and a mouse side button can be used for push-to-talk. Both work in other apps only while you are in a voice channel. On Linux with Wayland they work while Voxpery is focused; on macOS, after you allow Voxpery under Input Monitoring.
 
 ## [0.8.0] - 2026-11-29

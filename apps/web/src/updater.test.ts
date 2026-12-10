@@ -40,6 +40,7 @@ function createRuntime(options?: {
       isDesktop: () => options?.isDesktop ?? true,
       check,
       prepareForInstall: vi.fn(() => Promise.resolve()),
+      leaveVoice: vi.fn(() => Promise.resolve()),
       relaunch: vi.fn(() => Promise.resolve()),
     },
     check,
@@ -133,7 +134,7 @@ describe('desktop updater', () => {
     status.stop()
   })
 
-  it('prepares the desktop runtime after the download, before installing and relaunching', async () => {
+  it('leaves voice and prepares the desktop runtime after the download, before installing and relaunching', async () => {
     const calls: string[] = []
     const { runtime, download, install } = createRuntime({
       update: {
@@ -144,6 +145,9 @@ describe('desktop updater', () => {
           calls.push('install')
         },
       },
+    })
+    runtime.leaveVoice = vi.fn(async () => {
+      calls.push('leave voice')
     })
     runtime.prepareForInstall = vi.fn(async () => {
       calls.push('prepare')
@@ -156,7 +160,7 @@ describe('desktop updater', () => {
 
     expect(download).toHaveBeenCalledTimes(1)
     expect(install).toHaveBeenCalledTimes(1)
-    expect(calls).toEqual(['download', 'prepare', 'install', 'relaunch'])
+    expect(calls).toEqual(['download', 'leave voice', 'prepare', 'install', 'relaunch'])
   })
 
   it('keeps the window behavior when the download fails', async () => {
@@ -166,6 +170,8 @@ describe('desktop updater', () => {
 
     await expect(downloadAndInstallUpdateWithRuntime(runtime)).resolves.toBe(false)
 
+    // The call goes on until the update is ready to install.
+    expect(runtime.leaveVoice).not.toHaveBeenCalled()
     expect(runtime.prepareForInstall).not.toHaveBeenCalled()
     expect(install).not.toHaveBeenCalled()
     expect(runtime.relaunch).not.toHaveBeenCalled()

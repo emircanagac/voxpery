@@ -29,6 +29,7 @@ import {
   showPushNotification,
 } from '../pushNotifications'
 import type { DmNotificationLocationState } from '../dmNotificationNavigation'
+import { listenForDesktopQuit } from '../voiceExit'
 import { isSocialDmViewVisible } from '../socialView'
 import { isTauri } from '../secureStorage'
 import {
@@ -138,8 +139,10 @@ export default function AppShell() {
       navigate(ROUTES.dm, { state })
     })
     const stopListening = listenForNotificationClicks()
+    const stopQuitListener = listenForDesktopQuit()
     return () => {
       stopListening()
+      stopQuitListener()
       removeHandler()
     }
   }, [navigate])

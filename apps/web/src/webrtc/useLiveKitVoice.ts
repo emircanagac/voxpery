@@ -61,6 +61,7 @@ import {
 import { reportObservabilityEvent } from '../observability'
 import { associateLiveKitVideoTrack } from './livekitVideoAttachment'
 import { MicrophoneBlockedError } from './microphoneBlocked'
+import { LEAVE_VOICE_FOR_EXIT_EVENT, type LeaveVoiceForExitDetail } from '../voiceExit'
 
 if (import.meta.env.PROD) {
   setLogLevel('silent')
@@ -2313,6 +2314,8 @@ export function useLiveKitVoice() {
 
   // F5/Reload handling: If we are in a voice channel, aggressively tell the backend we are leaving
   // before the websocket is destroyed. This prevents ghost users from lingering in the UI.
+  // `beforeunload` does not fire on every close (mobile browsers, a discarded tab), `pagehide`
+  // does; the server ignores a second leave. LiveKit disconnects itself when the page goes away.
   useEffect(() => {
     const handleBeforeUnload = () => {
       const channelId = joinedChannelIdRef.current
@@ -2321,10 +2324,25 @@ export function useLiveKitVoice() {
       }
     }
     window.addEventListener('beforeunload', handleBeforeUnload)
+    window.addEventListener('pagehide', handleBeforeUnload)
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload)
+      window.removeEventListener('pagehide', handleBeforeUnload)
     }
   }, [send])
+
+  // Quitting or restarting the desktop app and installing an update leave voice first, so the
+  // others see the user leave at once instead of after the reconnect grace period (voiceExit.ts).
+  useEffect(() => {
+    const onLeaveForExit = (event: Event) => {
+      if (!joinedChannelIdRef.current && !isJoiningRef.current && !roomRef.current) return
+      const room = roomRef.current
+      leaveVoiceRef.current({ skipLeaveSound: true, skipRoomDisconnect: true })
+      ;(event as CustomEvent<LeaveVoiceForExitDetail>).detail.waitUntil(room ? room.disconnect() : Promise.resolve())
+    }
+    window.addEventListener(LEAVE_VOICE_FOR_EXIT_EVENT, onLeaveForExit)
+    return () => window.removeEventListener(LEAVE_VOICE_FOR_EXIT_EVENT, onLeaveForExit)
+  }, [])
 
   useEffect(() => {
     if (userId) return
