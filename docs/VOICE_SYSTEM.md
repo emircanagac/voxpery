@@ -126,9 +126,9 @@ RNNoise AudioWorkletNode (ML-based denoiser)
     |
 Speech / transient cleanup stage
     |
-Low-level noise tamer (post-RNNoise floor shaping)
+Low-level noise tamer (post-RNNoise floor shaping, gains driven by an AudioWorklet)
     |
-VAD analyser tap (post-denoise + post-floor suppression, pre-volume)
+VAD tap -> speaking-detector AudioWorklet (post-denoise + post-floor suppression, pre-volume)
     |
 GainNode (input volume)
     |
@@ -164,6 +164,7 @@ Room.localParticipant.publishTrack
 - **Low-level noise tamer**
   - A gentle post-RNNoise gain stage reduces very quiet residual noise between phrases without hard-gating speech
   - Helps with dip hiss, room hum, and lingering background texture while keeping speech natural
+  - Its analysis runs on the audio thread (`voice-processing-worklet.ts`, `voxpery-mic-suppression` processor) at a fixed 60 analysis frames per second and drives both gains through AudioParam connections, so it keeps working while the tab is hidden or the desktop window is minimized. Settings reach it as messages when they change; it does not read storage while running. If the worklet cannot load, both gains stay at 1 and the microphone is sent without this stage.
 - **Post-suppression VAD tap**
   - The mic test monitor and local speaking indicator now read from the signal after residual floor attenuation
   - This keeps the glow and mic test closer to the audio Voxpery would actually send, so keyboard, mouse, and breath noise are less likely to appear as speech
@@ -197,7 +198,7 @@ Room.localParticipant.publishTrack
 Two modes:
 
 1. **Voice Activity**: Mic pickup and speaking feedback follow the configured RMS threshold
-   - Analyser reads RMS from the post-suppression signal (`post-denoise`, `post-floor-suppression`, `pre-volume`)
+   - A speaking-detector AudioWorklet (`voxpery-voice-activity` processor) reads RMS and the spectrum from the post-suppression signal (`post-denoise`, `post-floor-suppression`, `pre-volume`) on the audio thread, at a fixed 60 analysis frames per second rather than the display refresh rate, and posts only speaking changes to the page. It keeps working while the tab is hidden or the window is minimized; threshold and suppression changes are sent to it when the settings change.
    - Threshold crossings update speaking state without replacing or restarting the published WebRTC sender track
    - Fast attack + slower release + hysteresis keep speaking feedback responsive without flicker during short pauses
    - Suppression-enabled mode requires consecutive speech-like frames before reporting speech, and aggressive isolation rejects noise-dominant frames such as keyboard clicks, mouse clicks, and breath-heavy broadband noise

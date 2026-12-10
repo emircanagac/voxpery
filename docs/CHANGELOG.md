@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - Security updates.
 
+### Fixed
+- Voice activity: background noise is no longer let through while the Voxpery tab is hidden or the window is minimized, and speech detection and noise cleanup now run in the audio thread instead of on every screen refresh, which lowers CPU use during calls (most on high-refresh-rate displays).
+
 ## [0.8.0] - 2026-11-29
 
 ### Security

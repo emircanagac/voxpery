@@ -13,8 +13,8 @@ import { evaluateVoiceGateFrame } from './voiceGate'
 import {
   buildSuppressionConfig,
   buildSuppressionFilterConfig,
-  evaluateSuppressionFrame,
 } from './hooks/useAudioEngine'
+import { evaluateSuppressionFrame } from './micSuppression'
 
 const SAMPLE_RATE = 48_000
 const FFT_SIZE = 256
