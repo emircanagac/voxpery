@@ -349,6 +349,7 @@ CI validates the nginx and Tauri policy files statically. Release smoke validate
 - OAuth failure paths avoid logging raw state/cookie nonce values, PKCE challenges, full email addresses, and third-party token bodies.
 - Server logs never contain usernames or full user ids; WebSocket, voice and attachment log lines identify the account only by `ShortId` (the first eight hex digits of its id), which is enough to follow one session but not to look the account up.
 - Third-party service failures log status and safe metadata instead of raw response bodies.
+- SMTP failures log only the failure kind and reply code (for example `permanent SMTP error (550)`), never the mail server's reply text, which often quotes the recipient address.
 
 ### Pending Google Registration
 

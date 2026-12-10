@@ -171,6 +171,7 @@ Optional integrations note:
   unauthenticated event endpoint's per-network-fingerprint limit. Defaults are `120` and `60`.
 - Email delivery is disabled unless `SMTP_HOST`, `SMTP_USER`, and `SMTP_PASSWORD` are all set.
 - SMTP delivery uses STARTTLS on submission port 587 and forces an IPv4 outbound connection, matching hosts that do not provide Docker IPv6 routing.
+- Failed deliveries are logged by kind and reply code only (for example `permanent SMTP error (550)`); the mail server's reply text is not logged because it often contains the recipient address. Look it up in the mail provider's logs.
 - Password reset and email verification depend on email delivery.
 - Redis 8 reads the data of existing Redis 7.4 installations without a migration step. Data written by Redis 8 cannot be loaded by Redis 7.4, so back up the `redis_data` volume before upgrading if you may need to roll back. Sign-outs are stored there, so do not start with an empty volume.
 - Set `FRONTEND_URL` to the public web origin, for example `https://voxpery.com`, so email links do not depend on `CORS_ORIGINS` ordering.
