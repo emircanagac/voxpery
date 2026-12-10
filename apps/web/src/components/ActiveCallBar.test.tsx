@@ -725,6 +725,40 @@ describe('ActiveCallBar regressions', () => {
     expect(screen.queryByText('Your stream is still running')).toBeNull()
   })
 
+  it('starts an entire-screen share with the preview paused, and keeps it paused across stream refreshes', () => {
+    const monitorTrack = mediaTrack('video', 'monitor-capture', {
+      getSettings: () => ({ displaySurface: 'monitor' }),
+    } as Partial<MediaStreamTrack>)
+    const { container, voice, rerender } = renderActiveCallBar({ isScreenSharing: true, screenStream: new MediaStream([monitorTrack]) })
+    const tile = () => container.querySelector('.voice-stage-share-tile')!
+    const renderAgain = () => rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
+
+    expect(tile().querySelector('video')).toBeNull()
+    expect(screen.getByText('Your preview is paused to save resources. Viewers see your screen as usual.')).toBeInTheDocument()
+
+    // The hook wraps the same capture in a new stream whenever it refreshes; the pause stays.
+    voice.state = voiceState({ isScreenSharing: true, screenStream: new MediaStream([monitorTrack]) }) as typeof voice.state
+    renderAgain()
+    expect(tile().querySelector('video')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show preview' }))
+    expect(tile().querySelector('video')).not.toBeNull()
+
+    // A window share keeps its preview; the next entire-screen share is paused again.
+    voice.state = voiceState({
+      isScreenSharing: true,
+      screenStream: new MediaStream([mediaTrack('video', 'window-capture', { getSettings: () => ({ displaySurface: 'window' }) } as Partial<MediaStreamTrack>)]),
+    }) as typeof voice.state
+    renderAgain()
+    expect(tile().querySelector('video')).not.toBeNull()
+    voice.state = voiceState({
+      isScreenSharing: true,
+      screenStream: new MediaStream([mediaTrack('video', 'monitor-capture-2', { getSettings: () => ({ displaySurface: 'monitor' }) } as Partial<MediaStreamTrack>)]),
+    }) as typeof voice.state
+    renderAgain()
+    expect(tile().querySelector('video')).toBeNull()
+  })
+
   it('removes the mini player immediately when the viewer stops watching', () => {
     const screenTrack = mediaTrack('video', 'screen-track')
     const { voice } = renderActiveCallBar(

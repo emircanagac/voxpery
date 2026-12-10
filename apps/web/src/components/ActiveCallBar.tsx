@@ -111,6 +111,12 @@ function readScreenShareQuality(): ScreenShareQuality {
   return 'auto'
 }
 
+/** The capture is a whole monitor (`displaySurface: 'monitor'`), not a window or tab. */
+function isEntireScreenCapture(track: MediaStreamTrack | null): boolean {
+  if (!track || typeof track.getSettings !== 'function') return false
+  return track.getSettings().displaySurface === 'monitor'
+}
+
 const THEATER_STRIP_VISIBLE_KEY = 'voxpery-focus-strip-visible'
 
 /** Whether the focus view shows its participant strip; remembered across focuses and reloads. */
@@ -358,9 +364,22 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     if (!video || !state.cameraStream) return
     cameraKeepaliveCleanupRef.current = attachMediaStreamPreview(video, state.cameraStream)
   }, [state.cameraStream])
-  // Keeps the stream, not a flag, so the next share starts with its preview on again.
-  const [pausedPreviewStream, setPausedPreviewStream] = useState<MediaStream | null>(null)
-  const isScreenPreviewPaused = !!state.screenStream && pausedPreviewStream === state.screenStream
+  // Keyed by the capture track, not a flag, so each share decides afresh. Sharing the entire screen
+  // starts with the preview paused: the preview is on that screen, so it would appear in the share
+  // again and again (a mirror) and keep the encoder busy even on a still desktop. A window share,
+  // and a share that shows Voxpery on purpose once the preview is shown, keep it.
+  const screenTrack = state.screenStream?.getVideoTracks()[0] ?? null
+  const screenTrackId = screenTrack?.id ?? null
+  const [previewChoice, setPreviewChoice] = useState<{ trackId: string; paused: boolean } | null>(null)
+  const userChosePreview = !!screenTrackId && previewChoice?.trackId === screenTrackId
+  const isScreenPreviewPaused = !!screenTrackId && (userChosePreview ? !!previewChoice?.paused : isEntireScreenCapture(screenTrack))
+  const isScreenPreviewAutoPaused = isScreenPreviewPaused && !userChosePreview
+  const pauseScreenPreview = () => {
+    if (screenTrackId) setPreviewChoice({ trackId: screenTrackId, paused: true })
+  }
+  const resumeScreenPreview = () => {
+    if (screenTrackId) setPreviewChoice({ trackId: screenTrackId, paused: false })
+  }
   const attachScreenPreviewElement = useCallback((video: HTMLVideoElement | null) => {
     screenPreviewCleanupRef.current?.()
     screenPreviewCleanupRef.current = null
@@ -1856,6 +1875,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             isMobileViewport={isMobileViewport}
             isRemoteMediaHidden={isRemoteMediaHidden}
             isScreenPreviewPaused={isScreenPreviewPaused}
+            isScreenPreviewAutoPaused={isScreenPreviewAutoPaused}
             isSwitchingCamera={isSwitchingCamera}
             localFallbackTileCount={localFallbackTileCount}
             localInitial={localInitial}
@@ -1872,7 +1892,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             screenTileFrameStyle={screenTileFrameStyle}
             serverDeafened={serverDeafened}
             serverMuted={serverMuted}
-            setPausedPreviewStream={setPausedPreviewStream}
+            onPauseScreenPreview={pauseScreenPreview}
+            onResumeScreenPreview={resumeScreenPreview}
             setPeerVolumeByUserId={setPeerVolumeByUserId}
             setRemoteMediaHidden={setRemoteMediaHidden}
             setRemoteMediaSubscribed={setRemoteMediaSubscribed}

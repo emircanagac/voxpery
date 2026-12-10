@@ -94,6 +94,8 @@ interface VoiceStageProps {
   isMobileViewport: boolean
   isRemoteMediaHidden: (peerId: string, kind: RemoteMediaKind) => boolean
   isScreenPreviewPaused: boolean
+  /** Paused because the entire screen is shared, not by the user. */
+  isScreenPreviewAutoPaused: boolean
   isSwitchingCamera: boolean
   localFallbackTileCount: 0 | 1
   localInitial: string
@@ -110,7 +112,8 @@ interface VoiceStageProps {
   screenTileFrameStyle: (key: string) => CSSProperties | undefined
   serverDeafened: boolean
   serverMuted: boolean
-  setPausedPreviewStream: Dispatch<SetStateAction<MediaStream | null>>
+  onPauseScreenPreview: () => void
+  onResumeScreenPreview: () => void
   setPeerVolumeByUserId: Dispatch<SetStateAction<Record<string, number>>>
   setRemoteMediaHidden: (peerId: string, kind: RemoteMediaKind, hidden: boolean, label?: string) => void
   setRemoteMediaSubscribed: (peerId: string, kind: RemoteMediaKind, subscribed: boolean) => void
@@ -152,6 +155,7 @@ export default function VoiceStage({
   isMobileViewport,
   isRemoteMediaHidden,
   isScreenPreviewPaused,
+  isScreenPreviewAutoPaused,
   isSwitchingCamera,
   localFallbackTileCount,
   localInitial,
@@ -168,7 +172,8 @@ export default function VoiceStage({
   screenTileFrameStyle,
   serverDeafened,
   serverMuted,
-  setPausedPreviewStream,
+  onPauseScreenPreview,
+  onResumeScreenPreview,
   setPeerVolumeByUserId,
   setRemoteMediaHidden,
   setRemoteMediaSubscribed,
@@ -294,10 +299,14 @@ export default function VoiceStage({
               {isScreenPreviewPaused ? (
                 <div className="screen-share-preview-paused">
                   <div className="voice-stage-hidden-media-title">{t('Your stream is still running')}</div>
-                  <div className="voice-stage-hidden-media-sub">{t('Viewers see it as usual. Only your preview is paused.')}</div>
-                  <button type="button" className="voice-stage-hidden-media-show" onClick={() => setPausedPreviewStream(null)}>
+                  <div className="voice-stage-hidden-media-sub">
+                    {isScreenPreviewAutoPaused
+                      ? t('Your preview is paused to save resources. Viewers see your screen as usual.')
+                      : t('Viewers see it as usual. Only your preview is paused.')}
+                  </div>
+                  <button type="button" className="voice-stage-hidden-media-show" onClick={onResumeScreenPreview}>
                     <Eye size={14} />
-                    {t('Resume preview')}
+                    {isScreenPreviewAutoPaused ? t('Show preview') : t('Resume preview')}
                   </button>
                 </div>
               ) : <><video autoPlay muted playsInline ref={attachScreenPreviewElement} /><StreamPictureNotice key={state.screenStream.id} own /></>}
@@ -315,7 +324,7 @@ export default function VoiceStage({
                       className="screen-share-controls-btn"
                       title={t('Pause preview')}
                       aria-label={t('Pause preview')}
-                      onClick={() => setPausedPreviewStream(state.screenStream)}
+                      onClick={onPauseScreenPreview}
                     >
                       <EyeOff size={16} />
                     </button>
