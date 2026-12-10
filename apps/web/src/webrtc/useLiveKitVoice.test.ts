@@ -3,9 +3,11 @@ import {
   cloneLiveMicrophoneStream,
   clearRemoteMediaStartCue,
   createRemoteTrackMuteChangeHandler,
+  getCameraPublishOptions,
   getLiveKitParticipantCount,
   getMicrophonePublishOptions,
   nextCameraFacingMode,
+  getPreferredCameraCodec,
   getPreferredScreenShareCodec,
   getScreenShareAudioPublishOptions,
   getScreenSharePublishOptions,
@@ -179,6 +181,24 @@ describe('media reliability', () => {
       scalabilityMode: undefined,
       simulcast: true,
     })
+  })
+
+  it('publishes the camera in H.264 with a VP8 backup, or in VP8 alone', () => {
+    expect(getCameraPublishOptions('h264')).toMatchObject({
+      source: Track.Source.Camera,
+      videoEncoding: { maxBitrate: 3_000_000, maxFramerate: 30 },
+      videoCodec: 'h264',
+      backupCodec: true,
+      backupCodecPolicy: BackupCodecPolicy.SIMULCAST,
+    })
+    expect(getCameraPublishOptions('vp8')).toMatchObject({ videoCodec: 'vp8', backupCodec: false, backupCodecPolicy: undefined })
+    expect(getPreferredCameraCodec({
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36',
+      h264Available: true,
+      vp9Available: true,
+      h264SoftwareAt: null,
+      now: Date.now(),
+    })).toBe('vp8')
   })
 
   it('sends VP9 as one L1T3 stream per layer and lets software VP9 fall back to VP8 for everyone', () => {
