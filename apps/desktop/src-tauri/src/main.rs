@@ -12,6 +12,8 @@ mod custom_server;
 mod linux_focus;
 mod notifications;
 mod secure_storage;
+#[cfg(target_os = "windows")]
+mod webview_visibility;
 
 struct DesktopRuntimeState {
     minimize_to_tray_on_close: AtomicBool,
@@ -98,6 +100,8 @@ fn show_main_window(app: &tauri::AppHandle) {
         let _ = w.maximize();
         let _ = w.show();
         let _ = w.set_focus();
+        #[cfg(target_os = "windows")]
+        webview_visibility::set_page_visible(&w, true);
         #[cfg(target_os = "linux")]
         redraw_linux_webview_after_show(&w);
     }
@@ -602,6 +606,8 @@ fn main() {
                             let _ = main_win.set_skip_taskbar(true);
                             let _ = main_win.hide();
                         }
+                        #[cfg(target_os = "windows")]
+                        webview_visibility::set_page_visible(&main_win, false);
                     }
 
                     let main_win_clone = main_win.clone();
@@ -635,6 +641,14 @@ fn main() {
                             }
                             #[cfg(not(target_os = "linux"))]
                             let _ = main_win_clone.hide();
+                            #[cfg(target_os = "windows")]
+                            webview_visibility::set_page_visible(&main_win_clone, false);
+                        }
+                        // WebView2 does not notice a minimized window on its own (see
+                        // webview_visibility.rs); minimizing and restoring arrive as resizes.
+                        #[cfg(target_os = "windows")]
+                        WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
+                            webview_visibility::sync_with_window(&main_win_clone);
                         }
                         // CEF on Linux can leave X11 keyboard focus outside the browser after
                         // the window is shown or reactivated; typing then never reaches the page.
