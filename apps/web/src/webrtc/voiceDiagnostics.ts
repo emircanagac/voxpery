@@ -93,6 +93,10 @@ export interface ScreenShareCaptureDiagnostics {
   simulcast?: boolean
   codec?: string
   scalabilityMode?: string
+  /** Whether the video encoder turned out to be hardware (checked for H.264 only). */
+  encoder?: 'hardware' | 'software' | 'unknown'
+  /** The codec the share started with before it switched to `codec`. */
+  codecFallbackFrom?: string
 }
 
 export interface ScreenShareOutboundDiagnostics {
@@ -103,6 +107,8 @@ export interface ScreenShareOutboundDiagnostics {
   packetsSent?: number
   packetsLost?: number
   qualityLimitationReason?: string
+  encoderImplementation?: string
+  powerEfficientEncoder?: boolean
 }
 
 export interface ScreenShareAudioOutboundDiagnostics {

@@ -2,6 +2,7 @@ import { t } from '../i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AudioPresets,
+  BackupCodecPolicy,
   ConnectionError,
   ConnectionErrorReason,
   DisconnectReason,
@@ -46,7 +47,15 @@ import {
   getStoredVoiceSuppressionTuning,
   shouldRebuildSuppressionPipeline,
 } from './voiceInputProfile'
-import { updateVoiceDiagnostics } from './voiceDiagnostics'
+import { getVoiceDiagnosticsSnapshot, updateVoiceDiagnostics } from './voiceDiagnostics'
+import {
+  chooseScreenShareCodec,
+  detectScreenShareEncoder,
+  hasSenderCodec,
+  readSoftwareH264At,
+  rememberSoftwareH264,
+  type ScreenShareCodecEnvironment,
+} from './screenShareCodec'
 import { createVoiceJoinTiming, type VoiceJoinStage } from './voiceJoinTiming'
 import { rememberLivekitUrl } from './voiceConnectionPrewarm'
 import {
@@ -220,12 +229,29 @@ export interface ScreenShareStartResult {
 }
 
 const SCREEN_SHARE_MOTION_360P = new VideoPreset(640, 360, 1_000_000, 30)
-const SCREEN_SHARE_MOTION_720P = new VideoPreset(1280, 720, 4_000_000, 60)
 
-export function getPreferredScreenShareCodec(vp9Supported = supportsVP9()): VideoCodec {
-  return vp9Supported ? 'vp9' : 'vp8'
+function currentScreenShareCodecEnvironment(): ScreenShareCodecEnvironment {
+  return {
+    userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
+    h264Available: hasSenderCodec('video/H264'),
+    vp9Available: supportsVP9(),
+    h264SoftwareAt: readSoftwareH264At(),
+    now: Date.now(),
+  }
 }
 
+/** H.264 where the graphics card can encode it, otherwise VP9 or VP8 (see screenShareCodec.ts). */
+export function getPreferredScreenShareCodec(
+  env: ScreenShareCodecEnvironment = currentScreenShareCodecEnvironment(),
+): VideoCodec {
+  return chooseScreenShareCodec(env)
+}
+
+/**
+ * Every share goes out in two layers: the full picture and a 360p one. Viewers get the one that
+ * fits their tile and connection, and dynacast stops a layer nobody watches. VP9 sends one L1T3
+ * stream per layer; where the browser or the LiveKit server cannot, LiveKit sends a single one.
+ */
 export function getScreenSharePublishOptions(
   encoding: ScreenShareEncoding,
   codec: VideoCodec = getPreferredScreenShareCodec(),
@@ -237,16 +263,17 @@ export function getScreenSharePublishOptions(
       maxBitrate: encoding.maxBitrate,
       maxFramerate: encoding.maxFramerate,
     },
-    screenShareSimulcastLayers: usesSvc
-      ? undefined
-      : encoding.maxFramerate >= 50
-        ? [SCREEN_SHARE_MOTION_360P, SCREEN_SHARE_MOTION_720P]
-        : [ScreenSharePresets.h360fps15, ScreenSharePresets.h720fps30],
+    screenShareSimulcastLayers: [encoding.maxFramerate >= 50 ? SCREEN_SHARE_MOTION_360P : ScreenSharePresets.h360fps15],
     degradationPreference: encoding.degradationPreference,
     videoCodec: codec,
-    backupCodec: usesSvc,
-    scalabilityMode: usesSvc ? 'L3T3_KEY' : undefined,
-    simulcast: !usesSvc,
+    // Viewers that cannot decode the codec (such as a browser built without H.264) get VP8. The
+    // server asks for it only while such a viewer watches.
+    backupCodec: codec !== 'vp8',
+    // Hardware H.264 goes on for the other viewers meanwhile; a software VP9 share switches to the
+    // cheaper VP8 for everyone instead.
+    backupCodecPolicy: codec === 'h264' ? BackupCodecPolicy.SIMULCAST : undefined,
+    scalabilityMode: usesSvc ? 'L1T3' : undefined,
+    simulcast: true,
   }
 }
 
@@ -452,6 +479,8 @@ export function useLiveKitVoice() {
   const listenOnlyRef = useRef(false)
   const localCameraTrackRef = useRef<MediaStreamTrack | null>(null)
   const localScreenTracksRef = useRef<MediaStreamTrack[]>([])
+  /** Changes with every share start and stop, so a late encoder check leaves a newer share alone. */
+  const screenShareRunRef = useRef(0)
 
   const rawMicTrackRef = useRef<MediaStreamTrack | null>(null)
   const inputGainNodeRef = useRef<GainNode | null>(null)
@@ -1951,6 +1980,7 @@ export function useLiveKitVoice() {
   }, [leaveVoice])
 
   const stopScreenShare = useCallback(() => {
+    screenShareRunRef.current += 1
     const room = roomRef.current
     if (!room) return
     const pubs = room.localParticipant.trackPublications
@@ -1966,10 +1996,59 @@ export function useLiveKitVoice() {
     send('SetVoiceControl', { muted: selfMutedRef.current, deafened: selfDeafenedRef.current, screen_sharing: false, camera_on: !!control?.cameraOn })
   }, [refreshLocalStreams, send, userId])
 
+  // An H.264 share whose encoder turns out to be software goes on with VP9, and this device
+  // shares with VP9 from then on (screenShareCodec.ts). Viewers see the share restart once.
+  const replaceSoftwareH264Share = useCallback(async (
+    room: Room,
+    shareRun: number,
+    mediaTrack: MediaStreamTrack,
+    encoding: ScreenShareEncoding,
+  ) => {
+    const isCurrent = () => (
+      screenShareRunRef.current === shareRun && roomRef.current === room && mediaTrack.readyState === 'live'
+    )
+    const findPublication = () => [...room.localParticipant.trackPublications.values()].find((pub) => (
+      pub.source === Track.Source.ScreenShare && pub.track?.mediaStreamTrack === mediaTrack
+    ))
+    const encoder = await detectScreenShareEncoder(async () => {
+      const sender = findPublication()?.track?.sender
+      return sender ? [...(await sender.getStats()).values()] : null
+    }, isCurrent)
+    if (!isCurrent()) return
+    updateVoiceDiagnostics({ screenShare: { ...getVoiceDiagnosticsSnapshot()?.screenShare, encoder } })
+    if (encoder !== 'software') return
+
+    rememberSoftwareH264()
+    const publication = findPublication()
+    if (!publication?.track) return
+    const codec = getPreferredScreenShareCodec()
+    const options = getScreenSharePublishOptions(encoding, codec)
+    try {
+      await room.localParticipant.unpublishTrack(publication.track, false)
+      if (!isCurrent()) return
+      await room.localParticipant.publishTrack(mediaTrack, options)
+      refreshLocalStreams()
+      updateVoiceDiagnostics({
+        screenShare: {
+          ...getVoiceDiagnosticsSnapshot()?.screenShare,
+          codec,
+          codecFallbackFrom: 'h264',
+          scalabilityMode: options.scalabilityMode,
+          simulcast: options.simulcast !== false,
+        },
+      })
+    } catch {
+      // The picture is gone for the viewers: end the share as if it had stopped.
+      if (isCurrent()) stopScreenShare()
+    }
+  }, [refreshLocalStreams, stopScreenShare])
+
   const startScreenShare = useCallback(async (): Promise<ScreenShareStartResult> => {
     const room = roomRef.current
     if (!room) throw new Error('Join a voice channel before sharing your screen')
     stopScreenShare()
+    const shareRun = screenShareRunRef.current + 1
+    screenShareRunRef.current = shareRun
 
     const capture: ScreenShareCaptureResult = await getScreenStream()
     const { stream, diagnostics } = capture
@@ -1988,6 +2067,7 @@ export function useLiveKitVoice() {
     let publishedCodec: string | undefined
     let publishedScalabilityMode: string | undefined
     let publishedWithSimulcast = false
+    let publishedVideoEncoding: ScreenShareEncoding | undefined
 
     try {
       for (const track of tracks) {
@@ -2005,6 +2085,7 @@ export function useLiveKitVoice() {
           publishedCodec = options.videoCodec
           publishedScalabilityMode = options.scalabilityMode
           publishedWithSimulcast = options.simulcast !== false
+          publishedVideoEncoding = screenVideo
         }
         await room.localParticipant.publishTrack(track, options)
         publishedTracks.push(track)
@@ -2047,8 +2128,12 @@ export function useLiveKitVoice() {
       },
     })
     const videoTrack = stream.getVideoTracks()[0]
+    if (videoTrack && publishedCodec === 'h264' && publishedVideoEncoding) {
+      void replaceSoftwareH264Share(room, shareRun, videoTrack, publishedVideoEncoding)
+    }
     if (videoTrack) {
       videoTrack.onended = () => {
+        screenShareRunRef.current += 1
         const currentRoom = roomRef.current
         if (!currentRoom) return
         currentRoom.localParticipant.trackPublications.forEach((pub) => {
@@ -2075,7 +2160,7 @@ export function useLiveKitVoice() {
       hasAudio: diagnostics.audioCaptured === true,
       audioPublished,
     }
-  }, [getScreenShareEncoding, getScreenStream, refreshLocalStreams, send, stopScreenShare, userId])
+  }, [getScreenShareEncoding, getScreenStream, refreshLocalStreams, replaceSoftwareH264Share, send, stopScreenShare, userId])
 
   const startCamera = useCallback(async () => {
     const room = roomRef.current

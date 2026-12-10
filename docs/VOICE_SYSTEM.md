@@ -296,12 +296,12 @@ const stream = await navigator.mediaDevices.getDisplayMedia({
 await room.localParticipant.publishTrack(videoTrack, {
   source: Track.Source.ScreenShare,
   screenShareEncoding: { maxBitrate: 8_000_000, maxFramerate: 60 },
-  videoCodec: supportsVP9() ? 'vp9' : 'vp8',
-  scalabilityMode: supportsVP9() ? 'L3T3_KEY' : undefined,
-  simulcast: !supportsVP9(),
-  screenShareSimulcastLayers: supportsVP9()
-    ? undefined
-    : [screenShare360p30, screenShare720p60]
+  videoCodec: 'h264', // hardware where available; otherwise 'vp9', or 'vp8'
+  scalabilityMode: undefined, // 'L1T3' for VP9
+  simulcast: true,
+  screenShareSimulcastLayers: [screenShare360p30], // plus the full picture
+  backupCodec: true, // VP8 for viewers that cannot decode H.264/VP9
+  backupCodecPolicy: BackupCodecPolicy.SIMULCAST, // H.264 only
 })
 audioTrack.contentHint = 'music'
 await room.localParticipant.publishTrack(audioTrack, {
@@ -313,12 +313,14 @@ await room.localParticipant.publishTrack(audioTrack, {
 })
 ```
 
-Screen publishing uses VP9 when supported and falls back to VP8 simulcast with 360p30 and 720p60 intermediate layers. The app requests `L3T3_KEY`, but `livekit-client` replaces it for screen shares: VP9 is published as `L1T3`, with three temporal layers and no spatial layers, so a viewer on a slow link cannot drop to a lower resolution layer. Remote LiveKit video tracks are rendered through `RemoteVideoTrack.attach()` so adaptive stream can select a layer from the element's actual dimensions and visibility. Incompatible runtimes retain the VP8 path. The local preview uses a separate `MediaStream` wrapper around the capture tracks, so entering or leaving fullscreen never rebinds or restarts the published capture. For the same reason the sharer can pause that preview to save local resources: the preview element is removed, the tile says the stream is still running, and the published track is not touched. A new share starts with its preview on.
+Screen publishing uses H.264 where the graphics card can encode it, so a shared game costs the GPU's video engine (NVENC, Quick Sync, AMF, VideoToolbox) instead of a CPU core: Chromium and WebKit on Windows and macOS (`src/webrtc/screenShareCodec.ts`). Firefox (OpenH264 is software) and Linux (Chromium has no hardware H.264 encoder by default) use VP9, or VP8 where VP9 is missing. About two seconds after an H.264 share starts the client reads `powerEfficientEncoder` (or the encoder name) from the sender's statistics; `navigator.mediaCapabilities.encodingInfo` cannot tell, it reports every codec as not power efficient. A software H.264 encoder (no graphics card, remote desktop, old driver) makes the share switch to VP9 once, which viewers see as a short restart, and the device shares with VP9 for the next 30 days. Browsers show these statistics only while the page captures the microphone or camera; when they stay hidden the share keeps H.264.
+
+Every share goes out in two layers: the full picture and 360p (30 fps for motion shares, 15 fps for text). Viewers get the layer that fits their tile and connection, and dynacast stops a layer nobody watches. VP9 sends one `L1T3` stream per layer (VP9 simulcast, LiveKit server 1.13.7 or later); where the browser (Safari) or the server cannot, `livekit-client` sends a single `L1T3` stream. H.264 and VP9 shares keep VP8 as a backup codec, which LiveKit publishes only while a viewer that cannot decode the main codec (such as a Chromium build without H.264) watches. For H.264 the backup runs next to the hardware stream (`BackupCodecPolicy.SIMULCAST`), so the other viewers keep H.264; a software VP9 share lets LiveKit move everyone to the cheaper VP8 instead (the default policy). Remote LiveKit video tracks are rendered through `RemoteVideoTrack.attach()` so adaptive stream can select a layer from the element's actual dimensions and visibility. Incompatible runtimes retain the VP8 path. The local preview uses a separate `MediaStream` wrapper around the capture tracks, so entering or leaving fullscreen never rebinds or restarts the published capture. For the same reason the sharer can pause that preview to save local resources: the preview element is removed, the tile says the stream is still running, and the published track is not touched. A new share starts with its preview on.
 
 ### Content Hints
 
 - **Auto screen share**: Starts with a 1080p60 capture envelope, then reapplies the selected surface profile after `displaySurface` is known.
-- **Presentation/window share**: `contentHint = 'detail'` at 1080p30 and `maintain-resolution` degradation to preserve text sharpness while limiting traffic. `livekit-client` forces `contentHint = 'motion'` for VP9 screen shares, so `detail` only reaches the encoder on the VP8 path.
+- **Presentation/window share**: `contentHint = 'detail'` at 1080p30 and `maintain-resolution` degradation to preserve text sharpness while limiting traffic. `livekit-client` forces `contentHint = 'motion'` for VP9 screen shares, so `detail` reaches the encoder only on the H.264 and VP8 paths.
 - **Browser tab/video and Auto monitor share**: `contentHint = 'motion'` at 1080p60 with an 8 Mbps cap and `maintain-framerate` degradation.
 - **Gaming share**: Explicit 1080p60 high-motion mode with a 12 Mbps cap for users who prefer quality over bandwidth.
 - **Screen-share audio**: `contentHint = 'music'`, stereo 128 kbps Opus, continuous transmission (`dtx = false`), and RED packet-loss resilience preserve system, game, and music audio independently from the mono speech microphone profile.
@@ -326,7 +328,7 @@ Screen publishing uses VP9 when supported and falls back to VP8 simulcast with 3
 - A share is not published without a live video track. A missing system/tab audio track is treated as an intentional silent share; capture or publication failures still surface as errors. System-audio availability is determined by the operating system, browser/runtime, selected share surface, and the picker audio option rather than the GPU vendor.
 - Display capture requests selected-window audio for window shares, excludes Voxpery's own call playback and browser surface where supported, and lets the native picker expose broader system-audio capture only for surfaces where the runtime supports it. Voxpery never substitutes whole-system audio when selected-window audio is unavailable.
 - Publishing is rollback-safe: if any selected screen track fails to publish, already-published tracks from that attempt are unpublished and the local capture is stopped.
-- Opt-in voice diagnostics record requested and actual capture resolution/FPS, constraint application, screen-audio sample rate/channel count/content hint/publish profile, codec/scalability mode, simulcast state, outbound video resolution/FPS/bitrate/packet/quality-limitation samples, and actual screen-audio Opus bitrate/channel/packet samples without device identifiers.
+- Opt-in voice diagnostics record requested and actual capture resolution/FPS, constraint application, screen-audio sample rate/channel count/content hint/publish profile, codec/scalability mode, simulcast state, the encoder check (`encoder`, `codecFallbackFrom`), outbound video resolution/FPS/bitrate/packet/quality-limitation samples with the encoder name and `powerEfficientEncoder`, and actual screen-audio Opus bitrate/channel/packet samples without device identifiers.
 - Screen audio requests echo cancellation, noise suppression, and automatic gain control off, keeping the music/game source separate from microphone speech enhancement. Actual `getSettings()` values (including own-audio restriction/local playback) are recorded; unsupported settings remain unknown. This capture contract is not proof that it caused or resolved a reported volume dip.
 - With diagnostics enabled, an active screen-audio publication/subscription is sampled every 500 ms instead of the normal steady 2.5 seconds. `screenAudioHistory` keeps at most 240 samples from the last 60 seconds in memory: capture-source energy, source-matched receiver energy/loss/jitter/concealment, and interval RMS derived from energy deltas, not lifetime averages. Missing/reset counters remain unknown. `screenAudioPlayback` records only element volume/mute/pause/readiness and track enable/mute flags. Stream slots are anonymous and may change when publications change; track/participant identifiers, media, tokens and SDP are not exported or uploaded.
 - When diagnostics are enabled, the same history also includes short-lived `capture-pcm` and `receive-pcm` Web Audio RMS/minimum-level samples with a stream epoch and context state. The analyzer is connected through a zero-gain node, never records PCM, never replaces the track, and never creates an audible second output. Suspended/ended tracks remain unknown rather than being reported as silence.

@@ -24,7 +24,7 @@ import {
   shouldRecoverMicrophoneTrack,
   voiceJoinModeration,
 } from './useLiveKitVoice'
-import { AudioPresets, ConnectionError, Track, type Participant, type RemoteParticipant, type TrackPublication } from 'livekit-client'
+import { AudioPresets, BackupCodecPolicy, ConnectionError, Track, type Participant, type RemoteParticipant, type TrackPublication } from 'livekit-client'
 import { isScreenShareAudioTrack } from './remoteMediaControls'
 import { useAppStore } from '../stores/app'
 
@@ -122,7 +122,7 @@ describe('screen-share audio publish options', () => {
 })
 
 describe('media reliability', () => {
-  it('keeps 60 FPS on the VP8 fallback layers instead of dropping motion to 30 FPS', () => {
+  it('sends VP8 shares in two layers that keep motion smooth', () => {
     const options = getScreenSharePublishOptions({
       maxBitrate: 8_000_000,
       maxFramerate: 60,
@@ -136,33 +136,66 @@ describe('media reliability', () => {
       videoCodec: 'vp8',
       screenShareEncoding: { maxBitrate: 8_000_000, maxFramerate: 60 },
     })
-    expect(options.screenShareSimulcastLayers).toHaveLength(2)
+    // The full picture (the share's own encoding) and a 360p layer for small tiles.
     expect(options.screenShareSimulcastLayers?.map((preset) => ({
       width: preset.width,
       height: preset.height,
       maxFramerate: preset.encoding.maxFramerate,
-    }))).toEqual([
-      { width: 640, height: 360, maxFramerate: 30 },
-      { width: 1280, height: 720, maxFramerate: 60 },
-    ])
+    }))).toEqual([{ width: 640, height: 360, maxFramerate: 30 }])
+    expect(options.backupCodec).toBe(false)
   })
 
-  it('uses VP9 SVC when supported and retains VP8 as the compatibility fallback', () => {
-    expect(getPreferredScreenShareCodec(true)).toBe('vp9')
-    expect(getPreferredScreenShareCodec(false)).toBe('vp8')
+  it('keeps a slow 360p layer for text shares', () => {
+    const options = getScreenSharePublishOptions({
+      maxBitrate: 4_000_000,
+      maxFramerate: 30,
+      contentHint: 'detail',
+      degradationPreference: 'maintain-resolution',
+    }, 'h264')
+    expect(options.screenShareSimulcastLayers?.map((preset) => [preset.height, preset.encoding.maxFramerate])).toEqual([[360, 15]])
+  })
+
+  it('shares with hardware H.264 where available and keeps VP8 for viewers that cannot decode it', () => {
+    const env = {
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0',
+      h264Available: true,
+      vp9Available: true,
+      h264SoftwareAt: null,
+      now: Date.now(),
+    }
+    expect(getPreferredScreenShareCodec(env)).toBe('h264')
+    expect(getPreferredScreenShareCodec({ ...env, h264Available: false })).toBe('vp9')
+    expect(getPreferredScreenShareCodec({ ...env, h264Available: false, vp9Available: false })).toBe('vp8')
 
     expect(getScreenSharePublishOptions({
       maxBitrate: 8_000_000,
       maxFramerate: 60,
       contentHint: 'motion',
       degradationPreference: 'maintain-framerate',
-    }, 'vp9')).toMatchObject({
+    }, 'h264')).toMatchObject({
+      videoCodec: 'h264',
+      backupCodec: true,
+      backupCodecPolicy: BackupCodecPolicy.SIMULCAST,
+      scalabilityMode: undefined,
+      simulcast: true,
+    })
+  })
+
+  it('sends VP9 as one L1T3 stream per layer and lets software VP9 fall back to VP8 for everyone', () => {
+    const options = getScreenSharePublishOptions({
+      maxBitrate: 8_000_000,
+      maxFramerate: 60,
+      contentHint: 'motion',
+      degradationPreference: 'maintain-framerate',
+    }, 'vp9')
+    expect(options).toMatchObject({
       videoCodec: 'vp9',
       backupCodec: true,
-      scalabilityMode: 'L3T3_KEY',
-      simulcast: false,
-      screenShareSimulcastLayers: undefined,
+      backupCodecPolicy: undefined,
+      scalabilityMode: 'L1T3',
+      simulcast: true,
     })
+    expect(options.screenShareSimulcastLayers).toHaveLength(1)
   })
 
   it('recovers only the active ended microphone in a joined call', () => {

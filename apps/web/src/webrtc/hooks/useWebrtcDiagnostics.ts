@@ -55,6 +55,8 @@ export function extractScreenShareOutboundSample(
             trackId?: string
             trackIdentifier?: string
             qualityLimitationReason?: string
+            encoderImplementation?: string
+            powerEfficientEncoder?: boolean
             isRemote?: boolean
         }
         if ((outbound.kind ?? outbound.mediaType) !== 'video' || outbound.isRemote) continue
@@ -81,11 +83,14 @@ export function extractScreenShareOutboundSample(
             packetsSent: finiteNumber(outbound.packetsSent),
             packetsLost: finiteNumber(remoteInbound?.packetsLost),
             qualityLimitationReason: outbound.qualityLimitationReason,
+            encoderImplementation: outbound.encoderImplementation,
+            powerEfficientEncoder: outbound.powerEfficientEncoder,
             bytesSent: finiteNumber(outbound.bytesSent),
             timestamp: finiteNumber(outbound.timestamp),
         })
     }
     if (matches.length === 0) return null
+    const powerEfficient = matches.map((match) => match.powerEfficientEncoder).filter((value) => value != null)
 
     const sum = (key: 'bytesSent' | 'packetsSent' | 'packetsLost') => {
         const values = matches.map((match) => match[key]).filter((value): value is number => value != null)
@@ -107,6 +112,9 @@ export function extractScreenShareOutboundSample(
         packetsSent: sum('packetsSent'),
         packetsLost: sum('packetsLost'),
         qualityLimitationReason: limitation,
+        encoderImplementation: matches.find((match) => match.encoderImplementation)?.encoderImplementation,
+        // A simulcast share is hardware-encoded only when every layer is.
+        powerEfficientEncoder: powerEfficient.length > 0 ? powerEfficient.every(Boolean) : undefined,
         bytesSent: sum('bytesSent'),
         timestamp: max('timestamp'),
     }
@@ -501,6 +509,8 @@ export function useWebrtcDiagnostics(options: {
                                     packetsSent: sample.packetsSent,
                                     packetsLost: sample.packetsLost,
                                     qualityLimitationReason: sample.qualityLimitationReason,
+                                    encoderImplementation: sample.encoderImplementation,
+                                    powerEfficientEncoder: sample.powerEfficientEncoder,
                                 },
                             })
                         }
