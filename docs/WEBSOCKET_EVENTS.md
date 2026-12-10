@@ -181,6 +181,7 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - Payload: `channel_id`, `user_id`, and `last_read_at` (creation time of the last message read). Sent only when the read mark moved.
   - Missed `ChannelRead` events need no replay: clients reload `GET /api/notifications/state` after reconnecting, and when a page hidden for at least 15 seconds is shown again (a background tab or phone can miss events without its connection dropping). DM unread counts come back with the DM list, which reloads on the same occasions.
   - A client sends the read mark for an open channel only while its window has focus; a channel opened without focus (a clicked system notification, a return from the tray) is marked read as soon as the window gets focus.
+  - After "Mark unread" the open channel sends no read mark until the user leaves it or marks it read (Shift+Esc): a mark scheduled just before (a channel opened less than a second earlier) is dropped, and a return to the window or a new message does not mark it read.
 - `MessageUpdated`
 - `MessageDeleted`
   - For server channels, delivered to sessions subscribed to the channel. For DMs and group DMs, delivered to every member's sessions, including the author's other sessions.

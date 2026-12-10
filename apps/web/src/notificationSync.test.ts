@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { notificationApi, type NotificationState } from './api/notifications'
 import {
   countsFromNotificationState,
+  isChannelKeptUnread,
+  keepChannelUnread,
   loadNotificationState,
+  releaseChannelUnread,
   scheduleChannelRead,
   startMuteSync,
 } from './notificationSync'
@@ -106,5 +109,23 @@ describe('notificationSync', () => {
     expect(notificationApi.markChannelRead).toHaveBeenCalledTimes(2)
     expect(notificationApi.markChannelRead).toHaveBeenCalledWith('c1', 'm2', null)
     expect(notificationApi.markChannelRead).toHaveBeenCalledWith('c2', undefined, null)
+  })
+
+  it('keeps a channel marked unread: an earlier read mark is dropped and later ones wait for the release', () => {
+    vi.useFakeTimers()
+    scheduleChannelRead('c1', null)
+    scheduleChannelRead('c2', null)
+    keepChannelUnread('c1')
+    expect(isChannelKeptUnread('c1')).toBe(true)
+    scheduleChannelRead('c1', null, 'm9')
+    vi.advanceTimersByTime(1000)
+    expect(notificationApi.markChannelRead).toHaveBeenCalledTimes(1)
+    expect(notificationApi.markChannelRead).toHaveBeenCalledWith('c2', undefined, null)
+
+    releaseChannelUnread('c1')
+    expect(isChannelKeptUnread('c1')).toBe(false)
+    scheduleChannelRead('c1', null)
+    vi.advanceTimersByTime(1000)
+    expect(notificationApi.markChannelRead).toHaveBeenCalledWith('c1', undefined, null)
   })
 })

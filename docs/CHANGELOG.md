@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Linux desktop: windows and the entire screen can be shared with their sound ("Share system audio" in the picker). Where a screen share cannot carry sound at all (the macOS app, Safari, Firefox), Voxpery now says so when sharing starts and on your stream tile.
 - Desktop: quitting from the tray, closing the window, switching servers and installing an update now leave the voice channel first, so the others see you leave at once instead of after a delay. Closing a tab on a mobile browser leaves the channel at once too.
 - Desktop push-to-talk and microphone shortcut: the assigned key now keeps working in other apps (with push-to-talk on U you can still type "u" everywhere), and a mouse side button can be used for push-to-talk. Both work in other apps only while you are in a voice channel. On Linux with Wayland they work while Voxpery is focused; on macOS, after you allow Voxpery under Input Monitoring.
+- "Mark unread" on a channel opened a moment earlier no longer turns read again by itself, and the channel stays unread while it stays open, also after you switch windows or a new message arrives.
+- Pressing Back right after opening a channel now opens the previous channel too; on a slow computer the address could change while the old channel stayed on screen.
 
 ## [0.8.0] - 2026-11-29
 

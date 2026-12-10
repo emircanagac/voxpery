@@ -111,12 +111,15 @@ function keepArrivedMeanwhile(
 }
 
 const pendingReadMarks = new Map<string, { timer: number; messageId?: string }>()
+const keptUnreadChannels = new Set<string>()
 
 /**
  * Tells the server the channel was read, shortly after the last call for that channel so a burst
  * of incoming messages becomes one request. `messageId` is the newest message shown, when known.
+ * Does nothing for a channel kept unread (keepChannelUnread).
  */
 export function scheduleChannelRead(channelId: string, token: AuthToken, messageId?: string) {
+    if (keptUnreadChannels.has(channelId)) return
     const pending = pendingReadMarks.get(channelId)
     if (pending) window.clearTimeout(pending.timer)
     const latestMessageId = messageId ?? pending?.messageId
@@ -127,6 +130,30 @@ export function scheduleChannelRead(channelId: string, token: AuthToken, message
         })
     }, READ_MARK_DELAY_MS)
     pendingReadMarks.set(channelId, { timer, messageId: latestMessageId })
+}
+
+/**
+ * "Mark unread" on the open channel: the channel stays unread while it stays open. A read mark
+ * scheduled before (the channel was opened less than a moment ago) is dropped, so it cannot reach
+ * the server after the unread mark and undo it, and the reads that would follow on their own (a
+ * return to the window, a message arriving) are skipped until releaseChannelUnread: the user
+ * leaves the channel or marks it read.
+ */
+export function keepChannelUnread(channelId: string) {
+    const pending = pendingReadMarks.get(channelId)
+    if (pending) {
+        window.clearTimeout(pending.timer)
+        pendingReadMarks.delete(channelId)
+    }
+    keptUnreadChannels.add(channelId)
+}
+
+export function releaseChannelUnread(channelId: string) {
+    keptUnreadChannels.delete(channelId)
+}
+
+export function isChannelKeptUnread(channelId: string): boolean {
+    return keptUnreadChannels.has(channelId)
 }
 
 function difference(next: string[], previous: string[]): string[] {
