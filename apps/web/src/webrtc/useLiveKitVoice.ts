@@ -28,7 +28,7 @@ import { useAppStore } from '../stores/app'
 import { setVoiceSessionActive, useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
 import { useFeatureStore } from '../stores/features'
-import { startAudioLevelMonitor } from './audioLevelMonitor'
+import { startRemoteSpeakingMonitor } from './audioLevelMonitor'
 import { createBackgroundMicrophoneSwitch } from './backgroundMicrophone'
 import { noteVoiceBackgroundEvent, startVoiceBackgroundLog, stopVoiceBackgroundLog } from './voiceBackgroundLog'
 import {
@@ -40,7 +40,7 @@ import { useLocalMedia, type ScreenShareCaptureResult } from './hooks/useLocalMe
 import { storeScreenShareQuality, type ScreenShareQuality } from './screenShareQuality'
 import { useVoiceActivity } from './hooks/useVoiceActivity'
 import { useVoiceForegroundRecovery } from './hooks/useVoiceForegroundRecovery'
-import { useWebrtcDiagnostics } from './hooks/useWebrtcDiagnostics'
+import type { VoiceNetworkProbeProps } from './VoiceNetworkProbe'
 import { getStoredVoiceInputDeviceId, VOICE_SETTINGS_CHANGED_EVENT } from '../voiceDevices'
 import {
   getStoredVoiceInputProfile,
@@ -483,7 +483,6 @@ export interface UseLiveKitVoiceState {
   remoteStreams: Map<PeerId, MediaStream>
   remoteScreenTrackIds: Set<string>
   watchedRemoteScreenPeerIds: Set<PeerId>
-  pingMs: number | null
   /** How long the last successful join took, in milliseconds, while that call lasts. */
   lastJoinMs: number | null
   lastError: string | null
@@ -495,11 +494,6 @@ export interface UseLiveKitVoiceState {
   diagnostics: {
     enabled: boolean
     voiceMode: 'voice_activity' | 'push_to_talk'
-    wsPingMs: number | null
-    rtcPingMs: number | null
-    packetLossPct: number | null
-    jitterMs: number | null
-    pingJitterMs: number | null
   }
 }
 
@@ -768,15 +762,17 @@ export function useLiveKitVoice() {
     setLocalMicMuted,
   })
 
-  const { pingMs, wsPingMs, rtcPingMs, packetLossPct, jitterMs, pingJitterMs } = useWebrtcDiagnostics({
+  // Ping and connection statistics are sampled by <VoiceNetworkProbe> in the call bar, so their
+  // updates do not redraw the call bar and the stage (voiceNetworkStore.ts).
+  const networkProbe = useMemo<VoiceNetworkProbeProps>(() => ({
     joinedChannelId,
     isConnected,
     roomRef,
     roomState,
     remoteStreamsVersion,
     send,
-    subscribe
-  })
+    subscribe,
+  }), [isConnected, joinedChannelId, remoteStreamsVersion, roomState, send, subscribe])
 
   const refreshLocalStreams = useCallback(() => {
     const room = roomRef.current
@@ -1161,13 +1157,13 @@ export function useLiveKitVoice() {
       .filter((track) => track.readyState === 'live')
     if (voiceTracks.length === 0) return
     const voiceOnlyStream = new MediaStream(voiceTracks)
-    const cleanup = startAudioLevelMonitor(voiceOnlyStream, (speaking) => {
+    const cleanup = startRemoteSpeakingMonitor(voiceOnlyStream, (speaking) => {
       const store = useAppStore.getState()
       const next = new Set(store.voiceSpeakingUserIds)
       if (speaking) next.add(peerId)
       else next.delete(peerId)
       store.setVoiceSpeaking(Array.from(next), store.voiceLocalSpeaking)
-    }, { forRemote: true })
+    })
     remoteMonitorCleanupsRef.current.set(peerId, cleanup)
   }, [])
 
@@ -2622,7 +2618,6 @@ export function useLiveKitVoice() {
     remoteStreams,
     remoteScreenTrackIds,
     watchedRemoteScreenPeerIds,
-    pingMs,
     lastJoinMs,
     lastError,
     livekit: {
@@ -2633,11 +2628,6 @@ export function useLiveKitVoice() {
     diagnostics: {
       enabled: true,
       voiceMode,
-      wsPingMs,
-      rtcPingMs,
-      packetLossPct,
-      jitterMs,
-      pingJitterMs,
     },
   }
 
@@ -2658,5 +2648,6 @@ export function useLiveKitVoice() {
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
     playVoiceCue,
+    networkProbe,
   }
 }

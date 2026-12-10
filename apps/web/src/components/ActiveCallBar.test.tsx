@@ -19,6 +19,7 @@ import ActiveCallBar from './ActiveCallBar'
 import { SCREEN_SHARE_CAPTURE_READY_EVENT } from '../webrtc/hooks/useLocalMedia'
 import * as voiceDevices from '../voiceDevices'
 import { isBrowserSupported } from 'livekit-client'
+import { useVoiceNetworkStore } from '../webrtc/voiceNetworkStore'
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
 afterEach(() => {
@@ -193,7 +194,6 @@ function voiceState(overrides?: Record<string, unknown>): UseLiveKitVoiceState {
     remoteStreams: new Map<string, MediaStream>(),
     remoteScreenTrackIds: new Set<string>(),
     watchedRemoteScreenPeerIds: new Set<string>(),
-    pingMs: 7,
     lastJoinMs: null,
     lastError: null,
     livekit: {
@@ -204,11 +204,6 @@ function voiceState(overrides?: Record<string, unknown>): UseLiveKitVoiceState {
     diagnostics: {
       enabled: false,
       voiceMode: 'voice_activity',
-      wsPingMs: null,
-      rtcPingMs: null,
-      packetLossPct: null,
-      jitterMs: null,
-      pingJitterMs: null,
     },
     ...overrides,
   }
@@ -295,8 +290,17 @@ describe('ActiveCallBar regressions', () => {
   )
 
   it('shows how long the join took next to the ping during the call', () => {
+    useVoiceNetworkStore.getState().setPingMs(7.4)
     renderActiveCallBar({ lastJoinMs: 1340 })
     expect(screen.getByRole('status', { name: /Voice ping/ })).toHaveAttribute('title', 'Voice ping: 7ms. Joined in 1.3 s.')
+
+    // A new sample redraws the chip; a sample that shows the same value changes nothing.
+    act(() => useVoiceNetworkStore.getState().setPingMs(42.2))
+    expect(screen.getByRole('status', { name: /Voice ping/ })).toHaveAttribute('title', 'Voice ping: 42ms. Joined in 1.3 s.')
+    const state = useVoiceNetworkStore.getState()
+    state.setPingMs(41.8)
+    expect(useVoiceNetworkStore.getState()).toBe(state)
+    act(() => useVoiceNetworkStore.getState().setPingMs(null))
   })
 
   it('cancels a connecting join from the voice channel view', () => {
@@ -1361,6 +1365,25 @@ describe('ActiveCallBar regressions', () => {
 
     expect(container.querySelector('.voice-stage-avatar.is-speaking')).not.toBeNull()
     expect(remoteTile?.querySelector('.voice-stage-name')).toHaveClass('is-speaking')
+  })
+
+  it('rings a speaking camera tile and redraws only the speaker when speaking changes', () => {
+    const cameraTrack = mediaTrack('video', 'peer-camera', { label: 'video' })
+    markRemoteVideoTrackSource(cameraTrack, 'camera')
+    const { container } = renderActiveCallBar({ remoteStreams: new Map([['peer-1', new MediaStream([cameraTrack])]]) })
+    const ring = () => container.querySelector('.remote-screen-preview .voice-stage-camera-ring')!
+    const tile = container.querySelector('.remote-screen-preview')!
+    const localTile = screen.getByText(localUser.username).closest('.voice-stage-tile')!
+
+    expect(ring()).not.toHaveClass('is-speaking')
+    act(() => useAppStore.getState().setVoiceSpeaking(['peer-1'], false))
+    expect(ring()).toHaveClass('is-speaking')
+    expect(tile).not.toHaveClass('is-speaking')
+    // The tiles themselves stay the same elements: only the ring and the speaker's tile changed.
+    expect(container.querySelector('.remote-screen-preview')).toBe(tile)
+    expect(screen.getByText(localUser.username).closest('.voice-stage-tile')).toBe(localTile)
+    act(() => useAppStore.getState().setVoiceSpeaking([], false))
+    expect(ring()).not.toHaveClass('is-speaking')
   })
 
   it('uses a stable scrollable grid for crowded voice stages', () => {

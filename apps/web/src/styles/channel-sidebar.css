@@ -588,10 +588,7 @@
   font-size: 10px;
   font-weight: 600;
   color: var(--accent-gradient-text);
-  box-shadow: 0 0 0 0 rgba(233, 69, 96, 0.0);
-  transition: box-shadow 220ms ease, transform 220ms ease, filter 220ms ease;
   position: relative;
-  overflow: hidden;
   flex-shrink: 0;
 }
 
@@ -599,6 +596,29 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: inherit;
+}
+
+/* The speaking ring is drawn once and only faded in and out: an opacity change is composited on
+   the GPU, while the old box-shadow, transform and filter transitions repainted the row on every
+   frame of every change. */
+.voice-participant-avatar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 2px rgba(45, 212, 191, 0.92),
+    0 0 0 4px rgba(45, 212, 191, 0.18),
+    0 0 14px rgba(45, 212, 191, 0.18);
+  opacity: 0;
+  transition: opacity 220ms ease;
+  will-change: opacity;
+  pointer-events: none;
+}
+
+.voice-participant-avatar.is-speaking::after {
+  opacity: 1;
 }
 
 .voice-participant-name {
@@ -608,9 +628,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
-  transition: color var(--transition-fast), text-shadow var(--transition-fast);
 }
 
+/* Changes without a transition: one repaint instead of one per frame. */
 .voice-participant-name.is-speaking {
   color: rgba(45, 212, 191, 0.98);
   text-shadow: 0 0 10px rgba(45, 212, 191, 0.32);
@@ -684,10 +704,8 @@
   color: var(--text-warning);
 }
 
-.voice-participant-avatar.is-speaking {
-  transform: translateY(-1px);
-  box-shadow:
-    0 0 0 2px rgba(45, 212, 191, 0.92),
-    0 0 0 4px rgba(45, 212, 191, 0.18),
-    0 0 14px rgba(45, 212, 191, 0.18);
+@media (prefers-reduced-motion: reduce) {
+  .voice-participant-avatar::after {
+    transition: none;
+  }
 }

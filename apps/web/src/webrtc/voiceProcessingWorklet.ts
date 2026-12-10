@@ -3,10 +3,13 @@ import {
     FLOOR_GAIN_OUTPUT,
     ISOLATION_GAIN_OUTPUT,
     MIC_SUPPRESSION_PROCESSOR,
+    REMOTE_SPEAKING_PROCESSOR,
     VOICE_ACTIVITY_PROCESSOR,
     type MicSuppressionCommand,
     type MicSuppressionInit,
     type MicSuppressionReport,
+    type RemoteSpeakingCommand,
+    type RemoteSpeakingReport,
     type VoiceActivityCommand,
     type VoiceActivityInit,
     type VoiceActivityReport,
@@ -100,6 +103,36 @@ export function createVoiceActivityNode(ctx: BaseAudioContext, init: VoiceActivi
         onReport(listener) {
             node.port.onmessage = listener
                 ? (event: MessageEvent<VoiceActivityReport>) => listener(event.data)
+                : null
+        },
+        destroy() {
+            node.port.onmessage = null
+            post({ type: 'destroy' })
+        },
+    }
+}
+
+export interface RemoteSpeakingNode {
+    node: AudioWorkletNode
+    onSpeakingChange(listener: ((speaking: boolean) => void) | null): void
+    destroy(): void
+}
+
+/** Another participant's speaking detector: needs `loadVoiceProcessingWorklet(ctx)` to have resolved. */
+export function createRemoteSpeakingNode(ctx: BaseAudioContext): RemoteSpeakingNode {
+    const node = new AudioWorkletNode(ctx, REMOTE_SPEAKING_PROCESSOR, {
+        numberOfInputs: 1,
+        numberOfOutputs: 0,
+        channelCount: 1,
+        channelCountMode: 'explicit',
+        channelInterpretation: 'speakers',
+    })
+    const post = (command: RemoteSpeakingCommand) => node.port.postMessage(command)
+    return {
+        node,
+        onSpeakingChange(listener) {
+            node.port.onmessage = listener
+                ? (event: MessageEvent<RemoteSpeakingReport>) => listener(event.data.speaking)
                 : null
         },
         destroy() {

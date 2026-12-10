@@ -959,6 +959,7 @@
   background: linear-gradient(180deg, rgba(30, 39, 70, 0.9), rgba(20, 28, 52, 0.95));
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
+  position: relative;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -981,35 +982,65 @@
   color: var(--accent-gradient-text);
   font-weight: 700;
   font-size: calc(var(--voice-stage-avatar-size, 56px) * 0.43);
-  overflow: hidden;
-  transition: box-shadow 220ms ease, transform 220ms ease, filter 220ms ease;
+  position: relative;
 }
 
 .voice-stage-avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: inherit;
 }
 
-.voice-stage-avatar.is-speaking {
+/* Speaking rings and tile edges are drawn once and only faded in and out (opacity is composited
+   on the GPU; the old box-shadow and transform transitions repainted every frame). */
+.voice-stage-avatar::after,
+.voice-stage-tile::after,
+.voice-stage-camera-ring {
+  content: '';
+  position: absolute;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  will-change: opacity;
+  pointer-events: none;
+}
+
+.voice-stage-avatar::after {
+  inset: 0;
   box-shadow:
     0 0 0 3px rgba(45, 212, 191, 0.92),
     0 0 0 6px rgba(45, 212, 191, 0.16),
-    0 0 20px rgba(45, 212, 191, 0.16),
-    0 2px 6px rgba(0, 0, 0, 0.15);
-  transform: translateY(-1px);
+    0 0 20px rgba(45, 212, 191, 0.16);
 }
 
-/* Whoever speaks gets a green tile edge, on avatar tiles as on camera tiles. */
-.voice-stage-tile.is-speaking {
-  border-color: rgba(45, 212, 191, 0.92);
-  /* Inside the tile, so the stage edge never clips it. */
-  box-shadow: inset 0 0 0 1px rgba(45, 212, 191, 0.92), inset 0 0 18px rgba(45, 212, 191, 0.16);
+/* Whoever speaks gets a green tile edge, on avatar tiles as on camera tiles: over the tile's own
+   border and inside it, so the stage edge never clips it. */
+.voice-stage-tile::after {
+  inset: -1px;
+  box-shadow: inset 0 0 0 2px rgba(45, 212, 191, 0.92), inset 0 0 18px rgba(45, 212, 191, 0.16);
 }
 
-/* Camera tiles of whoever is speaking get the same ring as the avatar tiles. */
-.voice-stage-share-tile.is-speaking {
-  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.92), 0 0 16px rgba(45, 212, 191, 0.2);
+/* Camera tiles clip their content, so their ring sits inside the edge, above the picture. It is
+   an element of its own (VoiceStageCameraRing), so a speaking change does not redraw the tile. */
+.voice-stage-camera-ring {
+  inset: 0;
+  box-shadow: inset 0 0 0 3px rgba(45, 212, 191, 0.92), inset 0 0 16px rgba(45, 212, 191, 0.2);
+  z-index: 4;
+}
+
+.voice-stage-avatar.is-speaking::after,
+.voice-stage-tile.is-speaking::after,
+.voice-stage-camera-ring.is-speaking {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-stage-avatar::after,
+  .voice-stage-tile::after,
+  .voice-stage-camera-ring {
+    transition: none;
+  }
 }
 
 .voice-stage-name {
@@ -1020,9 +1051,9 @@
   color: var(--text-primary);
   font-size: var(--voice-stage-name-size, 14px);
   font-weight: 600;
-  transition: color var(--transition-fast), text-shadow var(--transition-fast);
 }
 
+/* Changes without a transition: one repaint instead of one per frame. */
 .voice-stage-name.is-speaking {
   color: rgba(45, 212, 191, 0.98);
   text-shadow: 0 0 10px rgba(45, 212, 191, 0.22);

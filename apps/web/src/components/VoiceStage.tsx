@@ -11,6 +11,7 @@ import VoiceMediaPreview from './VoiceMediaPreview'
 import { resolveAvatarUrl } from '../api'
 import StreamPictureNotice from './StreamPictureNotice'
 import ScreenShareQualityMenu from './ScreenShareQualityMenu'
+import { VoiceStageCameraRing, VoiceStageParticipantTile } from './VoiceSpeaking'
 import type { ScreenShareQuality } from '../webrtc/screenShareQuality'
 import { DEFAULT_REMOTE_PLAYBACK_VOLUME, getRemotePlaybackVolume, normalizeRemoteScreenPlaybackVolume, readRemotePlaybackVolumes, readPreviousScreenPlaybackVolume, remotePlaybackVolumeKey, REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT, writePreviousScreenPlaybackVolume, writeRemotePlaybackVolumes } from '../webrtc/remotePlaybackVolume'
 
@@ -136,8 +137,6 @@ interface VoiceStageProps {
   totalStageTiles: number
   user: User | null
   voiceControls: Record<string, { muted: boolean; deafened: boolean; serverMuted: boolean; serverDeafened: boolean; screenSharing: boolean; cameraOn: boolean; }>
-  voiceLocalSpeaking: boolean
-  voiceSpeakingUserIds: string[]
   watchedRemoteScreenPeerIds: Set<string>
 }
 
@@ -196,8 +195,6 @@ export default function VoiceStage({
   totalStageTiles,
   user,
   voiceControls,
-  voiceLocalSpeaking,
-  voiceSpeakingUserIds,
   watchedRemoteScreenPeerIds,
 }: VoiceStageProps) {
   return (
@@ -222,39 +219,44 @@ export default function VoiceStage({
               || participantControl?.serverMuted
               || participantControl?.serverDeafened
             )
-            const pSpeaking = (
-              isLocal ? voiceLocalSpeaking : voiceSpeakingUserIds.includes(p.user_id)
-            ) && !participantSilenced && (isLocal || !effectiveDeafened)
             const status = voiceStageStatus(isLocal ? { muted, deafened, serverMuted, serverDeafened } : participantControl)
+            // Speaking is read per tile (VoiceSpeaking.tsx), so a speaking change redraws one tile.
             return (
-              <div key={`participant-${p.user_id}`} className={`voice-stage-tile${pSpeaking ? ' is-speaking' : ''}`}>
-                <div className={`voice-stage-avatar${pSpeaking ? ' is-speaking' : ''}`}>
-                  {p.avatar_url ? <img src={resolveAvatarUrl(p.avatar_url) ?? ''} alt="" /> : (p.username.charAt(0) || '?').toUpperCase()}
-                </div>
-                <div className={`voice-stage-name${pSpeaking ? ' is-speaking' : ''}`} title={p.username}>{p.username}</div>
-                <VoiceStageStatusLine status={status} />
-              </div>
+              <VoiceStageParticipantTile
+                key={`participant-${p.user_id}`}
+                userId={p.user_id}
+                isLocal={isLocal}
+                quiet={participantSilenced || (!isLocal && effectiveDeafened)}
+                avatarUrl={p.avatar_url}
+                initial={(p.username.charAt(0) || '?').toUpperCase()}
+                name={p.username}
+                statusLine={<VoiceStageStatusLine status={status} />}
+              />
             )
           })}
           {showLocalFallbackTile && (
-            <div key="participant-local-fallback" className={`voice-stage-tile${voiceLocalSpeaking && !(muted || deafened || serverMuted || serverDeafened) ? ' is-speaking' : ''}`}>
-              <div className={`voice-stage-avatar${voiceLocalSpeaking && !(muted || deafened || serverMuted || serverDeafened) ? ' is-speaking' : ''}`}>
-                {user?.avatar_url ? <img src={resolveAvatarUrl(user.avatar_url) ?? ''} alt="" /> : localInitial}
-              </div>
-              <div className={`voice-stage-name${voiceLocalSpeaking && !(muted || deafened || serverMuted || serverDeafened) ? ' is-speaking' : ''}`} title={user?.username ?? t('You')}>{user?.username ?? t('You')}</div>
-              <VoiceStageStatusLine status={voiceStageStatus({ muted, deafened, serverMuted, serverDeafened })} />
-            </div>
+            <VoiceStageParticipantTile
+              key="participant-local-fallback"
+              userId={user?.id}
+              isLocal
+              quiet={muted || deafened || serverMuted || serverDeafened}
+              avatarUrl={user?.avatar_url}
+              initial={localInitial}
+              name={user?.username ?? t('You')}
+              statusLine={<VoiceStageStatusLine status={voiceStageStatus({ muted, deafened, serverMuted, serverDeafened })} />}
+            />
           )}
           {state.cameraStream && (
             <VoiceMediaPreview
               kind="camera"
-              className={`voice-stage-share-tile camera-preview${theaterStreamKey === 'local-camera' ? ' is-theater-focused' : ''}${voiceLocalSpeaking && !(muted || deafened || serverMuted || serverDeafened) ? ' is-speaking' : ''}`}
+              className={`voice-stage-share-tile camera-preview${theaterStreamKey === 'local-camera' ? ' is-theater-focused' : ''}`}
               data-fullscreen-key="camera"
               onMouseMove={handleTileMouseMove}
               onMouseLeave={handleTileMouseLeave}
               onDoubleClick={theaterStreamKey === 'local-camera' ? toggleTileFullscreen : undefined}
             >
               <video ref={attachCameraPreviewElement} autoPlay muted playsInline style={{ objectFit: 'cover', width: '100%', height: '100%', backgroundColor: '#000' }} />
+              <VoiceStageCameraRing userId={user?.id} isLocal quiet={muted || deafened || serverMuted || serverDeafened} />
               {showTheaterStrip && theaterStreamKey !== 'local-camera' && (
                 <button type="button" className="screen-share-strip-focus" aria-label={t('Focus your camera')} onClick={() => toggleTheaterStream('local-camera')} />
               )}
@@ -407,9 +409,6 @@ export default function VoiceStage({
             const isHidden = isRemoteMediaHidden(peerId, kind)
             if (kind === 'screen' && !watchedRemoteScreenPeerIds.has(peerId)) return null
             if (kind === 'camera' && isHidden) return null
-            const cameraSpeaking = kind === 'camera'
-              && voiceSpeakingUserIds.includes(resolvePeerVolumeKey(peerId))
-              && !effectiveDeafened
             // The volume control appears only while the stream carries sound; the hook re-renders
             // the stage when a screen audio track arrives or ends.
             const hasScreenAudio = kind === 'screen' && !!state.remoteStreams.get(peerId)?.getAudioTracks()
@@ -418,13 +417,14 @@ export default function VoiceStage({
               <VoiceMediaPreview
                 key={tileKey}
                 kind={kind}
-                className={`remote-screen-preview voice-stage-share-tile${theaterStreamKey === theaterKey ? ' is-theater-focused' : ''}${cameraSpeaking ? ' is-speaking' : ''}`}
+                className={`remote-screen-preview voice-stage-share-tile${theaterStreamKey === theaterKey ? ' is-theater-focused' : ''}`}
                 data-fullscreen-key={tileKey}
                 onMouseMove={handleTileMouseMove}
                 onMouseLeave={handleTileMouseLeave}
                 onDoubleClick={theaterStreamKey === theaterKey ? toggleTileFullscreen : undefined}
               >
                 <RemoteVideoTrack track={track} />
+                {kind === 'camera' && <VoiceStageCameraRing userId={resolvePeerVolumeKey(peerId)} isLocal={false} quiet={effectiveDeafened} />}
                 {kind === 'screen' && <StreamPictureNotice key={track.id} own={false} />}
                 {showTheaterStrip && theaterStreamKey !== theaterKey && (
                   <button type="button" className="screen-share-strip-focus" aria-label={kind === 'screen' ? t("Focus {{owner}}'s screen share", { owner }) : t("Focus {{owner}}'s camera", { owner })} onClick={() => toggleTheaterStream(theaterKey)} />

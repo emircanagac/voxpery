@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { ChevronRight, PhoneOff, Mic, MicOff, Monitor, Volume2, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff, Wifi } from 'lucide-react'
+import { ChevronRight, PhoneOff, Mic, MicOff, Monitor, Volume2, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isBrowserSupported } from 'livekit-client'
@@ -21,11 +21,9 @@ import {
   isMediaPermissionDeniedError,
   openDesktopMediaPermissionSettings,
 } from '../desktopMediaPermissions'
-import {
-  classifyVoiceError,
-  formatMetric,
-  getVoicePingLevel,
-} from '../webrtc/voiceDiagnostics'
+import { classifyVoiceError } from '../webrtc/voiceDiagnostics'
+import VoiceNetworkProbe from '../webrtc/VoiceNetworkProbe'
+import VoicePingChip from './VoicePingChip'
 import { ROUTES } from '../routes'
 import { attachMediaStreamPreview } from '../mediaStreamPreview'
 import { resolveAvatarUrl } from '../api'
@@ -163,9 +161,10 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
     playVoiceCue,
+    networkProbe,
   } = useLiveKitVoice()
   const { user } = useAuthStore()
-  const { members, voiceStates, channels, channelsByServerId, servers, setActiveServer, setActiveChannel, voiceSpeakingUserIds, voiceLocalSpeaking, voiceControls, screenShareViewerIdsByPublisherId } = useAppStore(
+  const { members, voiceStates, channels, channelsByServerId, servers, setActiveServer, setActiveChannel, voiceControls, screenShareViewerIdsByPublisherId } = useAppStore(
     useShallow((s) => ({
       members: s.members,
       voiceStates: s.voiceStates,
@@ -174,8 +173,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       servers: s.servers,
       setActiveServer: s.setActiveServer,
       setActiveChannel: s.setActiveChannel,
-      voiceSpeakingUserIds: s.voiceSpeakingUserIds,
-      voiceLocalSpeaking: s.voiceLocalSpeaking,
       voiceControls: s.voiceControls,
       screenShareViewerIdsByPublisherId: s.screenShareViewerIdsByPublisherId,
     }))
@@ -1618,23 +1615,10 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const hasActiveVoiceSession = !!(state.joinedChannelId || joiningTargetChannelId)
   const isDisconnectVisualActive = hasActiveVoiceSession
   const isDisconnectPendingVisual = hasActiveVoiceSession && !roomConnected
-  const pingLevel = getVoicePingLevel(hasActiveVoiceSession, state.pingMs)
-  const pingStateClass =
-    pingLevel === 'good'
-      ? 'is-good'
-      : pingLevel === 'fair'
-        ? 'is-mid'
-        : pingLevel === 'poor'
-          ? 'is-bad'
-          : 'is-unknown'
-  const pingDisplay = formatMetric(state.pingMs, 'ms', '...')
   // How long the join took stays readable for the call, so slow joins can be reported.
   const joinTimeText = state.joinedChannelId && state.lastJoinMs !== null
     ? ' ' + t('Joined in {{seconds}} s.', { seconds: (state.lastJoinMs / 1000).toFixed(1) })
     : ''
-  const pingAriaLabel = !hasActiveVoiceSession
-    ? t('Voice ping: not in voice')
-    : t('Voice ping: {{ping}}.', { ping: pingDisplay }) + joinTimeText
   const micControlLabel = muted
     ? t('Unmute microphone')
     : (serverMuted || serverDeafened)
@@ -1758,6 +1742,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         />
       )}
       {typeof document !== 'undefined' && createPortal(cameraModal, document.body)}
+      {networkProbe && <VoiceNetworkProbe {...networkProbe} />}
       {showActiveCallBar && (
         <>
           <FloatingScreenShare
@@ -1839,8 +1824,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             totalStageTiles={totalStageTiles}
             user={user}
             voiceControls={voiceControls}
-            voiceLocalSpeaking={voiceLocalSpeaking}
-            voiceSpeakingUserIds={voiceSpeakingUserIds}
             watchedRemoteScreenPeerIds={watchedRemoteScreenPeerIds}
           />
           <div className="callbar-wrap">
@@ -1876,12 +1859,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
               </div>
               <div className="callbar-controls-right">
                 <span className="callbar-connection-inline">
-                  <span className={`callbar-ping-chip ${pingStateClass}`} role="status" aria-label={pingAriaLabel} title={pingAriaLabel}>
-                    <span className="callbar-ping-inline-icon" aria-hidden="true">
-                      <Wifi size={14} />
-                    </span>
-                    <span className="callbar-ping-value">{pingDisplay}</span>
-                  </span>
+                  <VoicePingChip active={hasActiveVoiceSession} joinTimeText={joinTimeText} />
                 </span>
                 <button onClick={handleJoinLeave} className={`callbar-control-btn callbar-control-btn-disconnect danger ${isDisconnectVisualActive ? 'is-live is-disconnect-state' : ''} ${isDisconnectPendingVisual ? 'is-disconnect-pending' : ''}`} aria-label={disconnectControlLabel} title={disconnectControlLabel}>
                   <PhoneOff size={16} style={{ transform: isDisconnectVisualActive ? 'none' : 'rotate(135deg)' }} />

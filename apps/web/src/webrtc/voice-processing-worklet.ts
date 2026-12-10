@@ -4,6 +4,7 @@
  * - `voxpery-mic-suppression` analyses the cleaned microphone signal and drives the noise tamer's
  *   two gains through its outputs, which are connected to the GainNodes' `gain` parameters.
  * - `voxpery-voice-activity` decides whether the user is speaking and posts only the changes.
+ * - `voxpery-remote-speaking` does the same for one other participant's received microphone.
  *
  * Both run on the audio thread: they keep working while the page is hidden or the window is
  * minimized, and the call no longer needs an animation-frame loop.
@@ -27,11 +28,15 @@ import {
   ISOLATION_GAIN_OUTPUT,
   MIC_SUPPRESSION_PROCESSOR,
   MicSuppressionGate,
+  REMOTE_SPEAKING_PROCESSOR,
+  RemoteSpeakingDetector,
   VOICE_ACTIVITY_PROCESSOR,
   VoiceActivityDetector,
   type MicSuppressionCommand,
   type MicSuppressionInit,
   type MicSuppressionReport,
+  type RemoteSpeakingCommand,
+  type RemoteSpeakingReport,
   type VoiceActivityCommand,
   type VoiceActivityInit,
   type VoiceActivityReport,
@@ -123,5 +128,30 @@ class VoiceActivityProcessor extends AudioWorkletProcessor {
   }
 }
 
+class RemoteSpeakingProcessor extends AudioWorkletProcessor {
+  private readonly detector = new RemoteSpeakingDetector(sampleRate)
+  private alive = true
+
+  constructor(options: AudioWorkletNodeOptions) {
+    super(options)
+    this.port.onmessage = (event: MessageEvent<RemoteSpeakingCommand>) => {
+      if (event.data.type === 'destroy') this.alive = false
+    }
+  }
+
+  process(inputs: Float32Array[][]): boolean {
+    if (!this.alive) return false
+    const input = inputs[0]?.[0]
+    if (!input) return true
+    const speaking = this.detector.process(input)
+    if (speaking !== null) {
+      const report: RemoteSpeakingReport = { type: 'speaking', speaking }
+      this.port.postMessage(report)
+    }
+    return true
+  }
+}
+
 registerProcessor(MIC_SUPPRESSION_PROCESSOR, MicSuppressionProcessor)
 registerProcessor(VOICE_ACTIVITY_PROCESSOR, VoiceActivityProcessor)
+registerProcessor(REMOTE_SPEAKING_PROCESSOR, RemoteSpeakingProcessor)

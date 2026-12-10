@@ -4,6 +4,9 @@ import { offThresholdFromOn, onThresholdFromSlider, thresholdByPreset } from './
 import {
   ANALYSIS_FRAMES_PER_SECOND,
   MicSuppressionGate,
+  REMOTE_SPEAKING_OFF_RMS,
+  REMOTE_SPEAKING_ON_RMS,
+  RemoteSpeakingDetector,
   SpectrumAnalyser,
   VoiceActivityDetector,
   type VoiceActivitySettings,
@@ -210,5 +213,54 @@ describe('MicSuppressionGate', () => {
     expect(gate.process(undefined, isolation, floor, BLOCK)).toBeNull()
     expect(floor[BLOCK - 1]).toBeCloseTo(before.floor, 3)
     expect(isolation[BLOCK - 1]).toBeCloseTo(before.isolation, 3)
+  })
+})
+
+describe('RemoteSpeakingDetector', () => {
+  /** Feeds `seconds` of audio and returns each reported change with its time in milliseconds. */
+  function feed(detector: RemoteSpeakingDetector, fill: (block: Float32Array) => void, seconds: number, start = 0) {
+    const changes: Array<{ at: number; speaking: boolean }> = []
+    const block = new Float32Array(BLOCK)
+    const blocks = Math.round((seconds * SAMPLE_RATE) / BLOCK)
+    for (let i = 0; i < blocks; i++) {
+      fill(block)
+      const speaking = detector.process(block)
+      if (speaking !== null) changes.push({ at: start + Math.round(((i + 1) * BLOCK * 1000) / SAMPLE_RATE), speaking })
+    }
+    return changes
+  }
+
+  it('lights on speech within one 50 ms read and only reports the changes', () => {
+    const detector = new RemoteSpeakingDetector(SAMPLE_RATE)
+    expect(feed(detector, silence, 0.5)).toEqual([])
+    const changes = feed(detector, speech(0.05), 1)
+    expect(changes).toHaveLength(1)
+    expect(changes[0].speaking).toBe(true)
+    expect(changes[0].at).toBeLessThanOrEqual(60)
+    expect(detector.speaking).toBe(true)
+  })
+
+  it('holds through a short pause and ends after the level stays low for about 250 ms', () => {
+    const detector = new RemoteSpeakingDetector(SAMPLE_RATE)
+    feed(detector, speech(0.05), 0.5)
+    expect(feed(detector, silence, 0.15)).toEqual([])
+    expect(feed(detector, speech(0.05), 0.2)).toEqual([])
+
+    const changes = feed(detector, silence, 1)
+    expect(changes).toHaveLength(1)
+    expect(changes[0].speaking).toBe(false)
+    expect(changes[0].at).toBeGreaterThanOrEqual(240)
+    expect(changes[0].at).toBeLessThanOrEqual(310)
+  })
+
+  it('stays on between the off and on thresholds and ignores levels below the on threshold', () => {
+    const quiet = new RemoteSpeakingDetector(SAMPLE_RATE)
+    expect(feed(quiet, speech(REMOTE_SPEAKING_ON_RMS * 0.8), 1)).toEqual([])
+
+    const talking = new RemoteSpeakingDetector(SAMPLE_RATE)
+    feed(talking, speech(0.05), 0.3)
+    const between = (REMOTE_SPEAKING_ON_RMS + REMOTE_SPEAKING_OFF_RMS) / 2
+    expect(feed(talking, speech(between), 1)).toEqual([])
+    expect(talking.speaking).toBe(true)
   })
 })
