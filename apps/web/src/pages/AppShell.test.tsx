@@ -35,6 +35,10 @@ vi.mock('../api', () => ({
     list: apiMocks.listFriends,
   },
 }))
+// The socket store imports the WebSocket module directly, not the ../api barrel.
+vi.mock('../api/websocket', () => ({
+  createWebSocket: apiMocks.createWebSocket,
+}))
 
 vi.mock('../components/ActiveCallBar', () => ({
   default: () => <div data-testid="active-call-bar" />,

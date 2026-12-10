@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { create } from 'zustand'
-import { systemApi, type SystemFeatures } from '../api'
+import type { SystemFeatures } from '../api/contracts'
+import { systemApi } from '../api/system'
 
 interface FeatureState {
     features: SystemFeatures | null

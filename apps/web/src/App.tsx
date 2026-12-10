@@ -3,7 +3,10 @@ import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { useAppStore } from './stores/app'
 import { useAuthStore } from './stores/auth'
-import { authApi, clearStoredDesktopOAuthVerifier, getStoredDesktopOAuthVerifier, setAuthFailureHandler } from './api'
+// The first screen imports the API modules it uses, not the ./api barrel, so the rest of the API
+// loads with the screens that use it (scripts/check-initial-bundle.mjs).
+import { authApi, clearStoredDesktopOAuthVerifier, getStoredDesktopOAuthVerifier } from './api/auth'
+import { setAuthFailureHandler } from './api/client'
 import { isTauri } from './secureStorage'
 import ToastViewport from './components/ToastViewport'
 import ErrorBoundary from './components/ErrorBoundary'

@@ -4,7 +4,7 @@ const { getFeatures } = vi.hoisted(() => ({
   getFeatures: vi.fn(),
 }))
 
-vi.mock('../api', () => ({
+vi.mock('../api/system', () => ({
   systemApi: { getFeatures },
 }))
 

@@ -1,5 +1,5 @@
 import type { Attachment } from '../types'
-import { getApiBase } from '../api'
+import { getApiBase } from '../api/client'
 
 /** Signed attachment URL resolution and decoded-image caches shared by message attachments. */
 export function isImageAttachment(attachment: Attachment): boolean {

@@ -9,8 +9,8 @@ const mocks = vi.hoisted(() => ({
   createWebSocket: vi.fn(),
 }))
 
-vi.mock('../api', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../api')>(),
+vi.mock('../api/websocket', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../api/websocket')>(),
   createWebSocket: mocks.createWebSocket,
 }))
 

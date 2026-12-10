@@ -2,7 +2,10 @@ import { create } from 'zustand'
 import { markStartup } from '../startupTiming'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { disableBrowserPush } from '../webPush'
-import { authApi, getApiBase, getAuthErrorMessage, isAuthError, markAuthSessionChanged, setImageProxyGrant, type LegalConsentStatus, type UserPublic } from '../api'
+import { authApi } from '../api/auth'
+import { getApiBase, getAuthErrorMessage, isAuthError, markAuthSessionChanged } from '../api/client'
+import type { LegalConsentStatus, UserPublic } from '../api/contracts'
+import { setImageProxyGrant } from '../api/imageProxyGrant'
 import {
     isTauri,
     getSecureToken,

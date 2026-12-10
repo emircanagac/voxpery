@@ -12,8 +12,8 @@ vi.mock('../secureStorage', () => ({
   setSecureToken: mocks.setToken, removeSecureToken: mocks.removeToken,
   getPendingRevocations: mocks.getPending, setPendingRevocations: mocks.setPending,
 }))
-vi.mock('../api', async (original) => {
-  const actual = await original<typeof import('../api')>()
+vi.mock('../api/auth', async (original) => {
+  const actual = await original<typeof import('../api/auth')>()
   return { ...actual, authApi: { ...actual.authApi, getSession: mocks.session, logout: mocks.logout } }
 })
 

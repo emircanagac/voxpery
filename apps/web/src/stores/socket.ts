@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { createWebSocket, type WsEvent } from '../api'
+import type { WsEvent } from '../api/contracts'
+import { createWebSocket } from '../api/websocket'
 import { reportObservabilityEvent } from '../observability'
 import { createSecureRandomFraction } from '../secureId'
 

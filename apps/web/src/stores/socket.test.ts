@@ -48,16 +48,10 @@ class MockWebSocket {
 }
 
 // Mock createWebSocket API
-vi.mock('../api', () => ({
+vi.mock('../api/websocket', () => ({
   createWebSocket: (token: string | null) => {
     return new MockWebSocket(`ws://test.local/ws?token=${token}`)
   },
-  authApi: {},
-  serversApi: {},
-  channelsApi: {},
-  messagesApi: {},
-  friendsApi: {},
-  dmApi: {},
 }))
 
 describe('WebSocket Store', () => {
