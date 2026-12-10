@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use redis::aio::ConnectionManager;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -33,6 +34,28 @@ redis.call('ZREMRANGEBYSCORE', key, '-inf', tonumber(ARGV[1]))
 redis.call('ZADD', key, tonumber(ARGV[2]), ARGV[3])
 redis.call('EXPIRE', key, tonumber(ARGV[4]))
 return redis.call('ZCARD', key)
+"#;
+
+/// Fixed-window counters (failed logins) are incremented and given their expiry in one atomic
+/// step, so a counter is never left without one. A key that already has none, for example after
+/// an interrupted two-step `INCR` + `EXPIRE`, gets the window again; an existing expiry is kept,
+/// so repeated failures do not extend the window.
+const FIXED_WINDOW_INCREMENT_SCRIPT: &str = r#"
+local count = redis.call('INCR', KEYS[1])
+if redis.call('TTL', KEYS[1]) < 0 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+end
+return count
+"#;
+
+/// Reads a fixed-window counter and gives it the window when it has no expiry, so a counter that
+/// already blocks every attempt (and is therefore never incremented again) still runs out.
+const FIXED_WINDOW_READ_SCRIPT: &str = r#"
+local count = tonumber(redis.call('GET', KEYS[1]) or '0') or 0
+if count > 0 and redis.call('TTL', KEYS[1]) == -1 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+end
+return count
 "#;
 
 /// Longest key part kept verbatim in Redis. Longer values (only possible from unvalidated
@@ -162,6 +185,37 @@ pub async fn record_sliding_window_event(
         .arg(rate_limit_member(now_ms, Uuid::new_v4()))
         .arg(ttl_secs as i64)
         .invoke_async(&mut conn)
+        .await
+}
+
+fn fixed_window_ttl_secs(window: Duration) -> i64 {
+    window.as_secs().max(1) as i64
+}
+
+/// Adds one to the fixed-window counter at `key` and returns the new count. The window starts
+/// with the first increment and later increments do not extend it.
+pub async fn increment_fixed_window_counter(
+    conn: &mut ConnectionManager,
+    key: &str,
+    window: Duration,
+) -> redis::RedisResult<i64> {
+    redis::Script::new(FIXED_WINDOW_INCREMENT_SCRIPT)
+        .key(key)
+        .arg(fixed_window_ttl_secs(window))
+        .invoke_async(conn)
+        .await
+}
+
+/// Returns the fixed-window counter at `key` (0 when absent) and restores its expiry if it lost it.
+pub async fn read_fixed_window_counter(
+    conn: &mut ConnectionManager,
+    key: &str,
+    window: Duration,
+) -> redis::RedisResult<i64> {
+    redis::Script::new(FIXED_WINDOW_READ_SCRIPT)
+        .key(key)
+        .arg(fixed_window_ttl_secs(window))
+        .invoke_async(conn)
         .await
 }
 
@@ -314,6 +368,91 @@ mod tests {
         // Each event saw a distinct count, so none collapsed into another.
         assert_eq!(counts, (1..=32).collect::<Vec<i64>>());
         let mut conn = client.connection().await.unwrap();
+        let _: () = conn.del(&key).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn fixed_window_counter_expires_from_the_first_increment() {
+        let Some(client) = redis_test_client() else {
+            return;
+        };
+        let key = format!("test:fixed-window:{}", Uuid::new_v4());
+        let window = Duration::from_secs(600);
+        let mut conn = client.connection().await.unwrap();
+
+        let count = increment_fixed_window_counter(&mut conn, &key, window)
+            .await
+            .unwrap();
+        assert_eq!(count, 1);
+        let ttl: i64 = conn.ttl(&key).await.unwrap();
+        assert!((1..=600).contains(&ttl), "ttl {ttl}");
+
+        // Later increments keep the window the first one started.
+        let _: bool = conn.expire(&key, 30).await.unwrap();
+        let count = increment_fixed_window_counter(&mut conn, &key, window)
+            .await
+            .unwrap();
+        assert_eq!(count, 2);
+        let ttl: i64 = conn.ttl(&key).await.unwrap();
+        assert!((1..=30).contains(&ttl), "ttl {ttl}");
+        let _: () = conn.del(&key).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn fixed_window_counter_without_expiry_regains_it_on_increment() {
+        let Some(client) = redis_test_client() else {
+            return;
+        };
+        let key = format!("test:fixed-window-repair:{}", Uuid::new_v4());
+        let window = Duration::from_secs(600);
+        let mut conn = client.connection().await.unwrap();
+
+        // A counter without an expiry, as an interrupted INCR + EXPIRE could leave it.
+        let _: () = conn.set(&key, 3).await.unwrap();
+        let ttl: i64 = conn.ttl(&key).await.unwrap();
+        assert_eq!(ttl, -1);
+
+        let count = increment_fixed_window_counter(&mut conn, &key, window)
+            .await
+            .unwrap();
+        assert_eq!(count, 4);
+        let ttl: i64 = conn.ttl(&key).await.unwrap();
+        assert!((1..=600).contains(&ttl), "ttl {ttl}");
+        let _: () = conn.del(&key).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn reading_a_blocking_counter_without_expiry_restores_it() {
+        let Some(client) = redis_test_client() else {
+            return;
+        };
+        let key = format!("test:fixed-window-read:{}", Uuid::new_v4());
+        let window = Duration::from_secs(600);
+        let mut conn = client.connection().await.unwrap();
+
+        let count = read_fixed_window_counter(&mut conn, &key, window)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
+        let exists: bool = conn.exists(&key).await.unwrap();
+        assert!(!exists, "reading must not create the counter");
+
+        // A counter past every limit is only read, never incremented, so reading must repair it.
+        let _: () = conn.set(&key, 50).await.unwrap();
+        let count = read_fixed_window_counter(&mut conn, &key, window)
+            .await
+            .unwrap();
+        assert_eq!(count, 50);
+        let ttl: i64 = conn.ttl(&key).await.unwrap();
+        assert!((1..=600).contains(&ttl), "ttl {ttl}");
+
+        // An existing expiry is left as it is.
+        let _: bool = conn.expire(&key, 30).await.unwrap();
+        read_fixed_window_counter(&mut conn, &key, window)
+            .await
+            .unwrap();
+        let ttl: i64 = conn.ttl(&key).await.unwrap();
+        assert!((1..=30).contains(&ttl), "ttl {ttl}");
         let _: () = conn.del(&key).await.unwrap();
     }
 }
