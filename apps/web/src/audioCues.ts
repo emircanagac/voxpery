@@ -1,3 +1,5 @@
+import { holdSharedAudioContextFor } from './sharedAudioContext'
+
 export type CueTone = {
   from: number
   to?: number
@@ -73,33 +75,17 @@ export const VOICE_CUE_TONES: Readonly<Record<VoiceCueKind, readonly CueTone[]>>
   ],
 }
 
-type AudioWindow = Window & { webkitAudioContext?: typeof AudioContext }
+export { getPreferredVoiceAudioContextOptions, VOICE_AUDIO_SAMPLE_RATE } from './sharedAudioContext'
 
-export const VOICE_AUDIO_SAMPLE_RATE = 48_000
-
-export function getPreferredVoiceAudioContextOptions(): AudioContextOptions {
-  return { sampleRate: VOICE_AUDIO_SAMPLE_RATE }
+/** Seconds from the start of a cue to the end of its last tone. */
+export function cueStackDuration(tones: readonly CueTone[]): number {
+  return tones.reduce((end, tone) => Math.max(end, (tone.offsetSec ?? 0) + tone.durationSec), 0)
 }
 
-function createVoiceAudioContext(AudioCtor: typeof AudioContext): AudioContext {
-  try {
-    return new AudioCtor(getPreferredVoiceAudioContextOptions())
-  } catch {
-    return new AudioCtor()
-  }
-}
-
-export function getOrCreateAudioContext(ref: { current: AudioContext | null }): AudioContext | null {
-  const AudioCtor = window.AudioContext || (window as AudioWindow).webkitAudioContext
-  if (!AudioCtor) return null
-  if (!ref.current || ref.current.state === 'closed') {
-    ref.current = createVoiceAudioContext(AudioCtor)
-  }
-  const ctx = ref.current
-  if (ctx.state === 'suspended') {
-    void ctx.resume().catch(() => {})
-  }
-  return ctx
+/** Plays a cue in the shared AudioContext, which runs only for the cue's length (sharedAudioContext.ts). */
+export function playSharedCueStack(tones: readonly CueTone[]): void {
+  const ctx = holdSharedAudioContextFor(cueStackDuration(tones))
+  if (ctx) playCueStack(ctx, [...tones])
 }
 
 export function playCueStack(ctx: AudioContext, tones: CueTone[]): void {
@@ -164,6 +150,6 @@ export function playCueStack(ctx: AudioContext, tones: CueTone[]): void {
   })
 }
 
-export function playVoiceCueStack(ctx: AudioContext, kind: VoiceCueKind): void {
-  playCueStack(ctx, [...VOICE_CUE_TONES[kind]])
+export function playVoiceCueStack(kind: VoiceCueKind): void {
+  playSharedCueStack(VOICE_CUE_TONES[kind])
 }

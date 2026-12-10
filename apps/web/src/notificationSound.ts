@@ -1,8 +1,6 @@
-import { getOrCreateAudioContext, playCueStack, type CueTone } from './audioCues'
+import { playSharedCueStack, type CueTone } from './audioCues'
 
 const SOUND_KEY = 'voxpery-settings-sound-enabled'
-
-const audioCtxRef: { current: AudioContext | null } = { current: null }
 
 export const MESSAGE_NOTIFICATION_TONES: readonly CueTone[] = [
   { from: 659.25, to: 587.33, durationSec: 0.075, peak: 0.026, type: 'sine', overtoneGain: 0.04, filterHz: 1800, q: 0.55 },
@@ -14,9 +12,7 @@ export function shouldPlayNotificationSound(status: string | undefined): boolean
   return status !== 'dnd'
 }
 
+/** Plays in the shared AudioContext, which runs only while the sound does (sharedAudioContext.ts). */
 export function playMessageNotificationSound(): void {
-  const ctx = getOrCreateAudioContext(audioCtxRef)
-  if (!ctx) return
-
-  playCueStack(ctx, [...MESSAGE_NOTIFICATION_TONES])
+  playSharedCueStack(MESSAGE_NOTIFICATION_TONES)
 }

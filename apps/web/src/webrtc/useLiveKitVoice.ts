@@ -72,6 +72,7 @@ import { reportObservabilityEvent } from '../observability'
 import { associateLiveKitVideoTrack } from './livekitVideoAttachment'
 import { MicrophoneBlockedError } from './microphoneBlocked'
 import { LEAVE_VOICE_FOR_EXIT_EVENT, type LeaveVoiceForExitDetail } from '../voiceExit'
+import { holdSharedAudioContext } from '../sharedAudioContext'
 
 if (import.meta.env.PROD) {
   setLogLevel('silent')
@@ -694,8 +695,17 @@ export function useLiveKitVoice() {
     disconnectAudioContext,
     buildMicSendTrack,
     updateMicProcessingSettings,
+    setMicProcessingPaused,
     destroyRnnoise,
   } = useAudioEngine()
+
+  // The page's one AudioContext runs for the whole call, joining included, and is suspended
+  // shortly after it ends (sharedAudioContext.ts).
+  const callHoldsAudio = !!joinedChannelId || isJoining
+  useEffect(() => {
+    if (!callHoldsAudio) return
+    return holdSharedAudioContext().release
+  }, [callHoldsAudio])
   const { applyLocalMicSettings, applyScreenShareTrackProfile, getMicrophoneStream, getCameraStream, getScreenStream, getScreenShareEncoding, getInputVolumeFactor, cleanupLocalMedia } = useLocalMedia()
 
   const updateRoomStats = useCallback(() => {
@@ -734,6 +744,7 @@ export function useLiveKitVoice() {
     const publishedMediaTrack = track?.mediaStreamTrack
     const rawTrack = rawMicTrackRef.current
 
+    setMicProcessingPaused(effectiveMuted)
     if (effectiveMuted) {
       try {
         if (track) await track.mute()
@@ -752,7 +763,7 @@ export function useLiveKitVoice() {
     } catch {
       // ignore; media track has already been re-enabled
     }
-  }, [userId])
+  }, [setMicProcessingPaused, userId])
 
   const { voiceMode, startLocalSpeakingMonitor, stopLocalSpeakingMonitor } = useVoiceActivity({
     userId,

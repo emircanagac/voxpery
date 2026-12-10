@@ -32,6 +32,7 @@ vi.mock('./hooks/useAudioEngine', async importOriginal => ({
     disconnectAudioContext: mocks.noop,
     buildMicSendTrack: mocks.mic,
     updateMicProcessingSettings: mocks.noop,
+    setMicProcessingPaused: () => {},
     destroyRnnoise: mocks.noop,
   }),
 }))

@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react'
 import { createRnnoiseNode, type RnnoiseNode } from '../rnnoise'
-import { getOrCreateAudioContext, playVoiceCueStack, type VoiceCueKind } from '../../audioCues'
+import { playVoiceCueStack, type VoiceCueKind } from '../../audioCues'
+import { getSharedAudioContext } from '../../sharedAudioContext'
 import {
     getSliderFromStorage,
     getStoredSpeakingPreset,
@@ -229,17 +230,17 @@ export function useAudioEngine() {
 
     const isSoundEnabled = useCallback(() => localStorage.getItem(SOUND_KEY) !== '0', [])
 
+    // The page's one AudioContext (sharedAudioContext.ts); the call holds it running while it lasts.
     const getAudioContext = useCallback((): AudioContext | null => {
-        return getOrCreateAudioContext(audioCtxRef)
+        const ctx = getSharedAudioContext()
+        audioCtxRef.current = ctx
+        return ctx
     }, [])
 
     const playVoiceCue = useCallback((kind: VoiceCueKind) => {
         if (!isSoundEnabled()) return
-        const ctx = getAudioContext()
-        if (!ctx) return
-
-        playVoiceCueStack(ctx, kind)
-    }, [getAudioContext, isSoundEnabled])
+        playVoiceCueStack(kind)
+    }, [isSoundEnabled])
 
     const disconnectAudioContext = useCallback(() => {
         if (audioCtxRef.current) {
@@ -253,6 +254,17 @@ export function useAudioEngine() {
     // Build the mic send pipeline:
     // source -> speech-focused filtering -> [RNNoise] -> keyboard transient tamer -> noise floor tamer -> volume -> destination.
     const rnnoiseRef = useRef<RnnoiseNode | null>(null)
+    const noiseSuppressionEnabledRef = useRef(true)
+    // While the microphone is muted RNNoise passes audio through instead of denoising silence.
+    const micProcessingPausedRef = useRef(false)
+    const applyRnnoiseEnabled = useCallback(() => {
+        rnnoiseRef.current?.setEnabled(noiseSuppressionEnabledRef.current && !micProcessingPausedRef.current)
+    }, [])
+    const setMicProcessingPaused = useCallback((paused: boolean) => {
+        if (micProcessingPausedRef.current === paused) return
+        micProcessingPausedRef.current = paused
+        applyRnnoiseEnabled()
+    }, [applyRnnoiseEnabled])
 
     const buildMicSendTrack = useCallback(async (
         sourceStream: MediaStream,
@@ -273,6 +285,8 @@ export function useAudioEngine() {
 
         rawMicTrackRef.current = rawTrack
         rawTrack.enabled = !muted
+        noiseSuppressionEnabledRef.current = noiseSuppressionEnabled
+        micProcessingPausedRef.current = muted
         observeVoiceMicrophone(rawTrack)
 
         const ctx = getAudioContext()
@@ -372,6 +386,8 @@ export function useAudioEngine() {
         if (noiseSuppressionEnabled) {
             await rnnoise.waitUntilReady()
         }
+        // Loaded enabled so unmuting needs no WASM load; a muted microphone passes through.
+        applyRnnoiseEnabled()
         const suppressionWorkletLoaded = await suppressionWorkletReady
         if (!isCurrent()) {
             rnnoise.destroy()
@@ -557,10 +573,11 @@ export function useAudioEngine() {
             cancelGate,
             source: 'processed-webaudio',
         }
-    }, [getAudioContext])
+    }, [applyRnnoiseEnabled, getAudioContext])
 
     const updateMicProcessingSettings = useCallback((noiseSuppressionEnabled: boolean) => {
-        rnnoiseRef.current?.setEnabled(noiseSuppressionEnabled)
+        noiseSuppressionEnabledRef.current = noiseSuppressionEnabled
+        applyRnnoiseEnabled()
 
         const nodes = liveSuppressionNodesRef.current
         if (!nodes) return false
@@ -576,7 +593,7 @@ export function useAudioEngine() {
         liveSuppressionConfigRef.current = nextConfig
         liveSuppressionSignatureRef.current = nextSignature
         return true
-    }, [])
+    }, [applyRnnoiseEnabled])
 
     const destroyRnnoise = useCallback(() => {
         rnnoiseRef.current?.destroy()
@@ -586,5 +603,5 @@ export function useAudioEngine() {
         liveSuppressionSignatureRef.current = null
     }, [])
 
-    return { getAudioContext, playVoiceCue, disconnectAudioContext, buildMicSendTrack, updateMicProcessingSettings, destroyRnnoise }
+    return { getAudioContext, playVoiceCue, disconnectAudioContext, buildMicSendTrack, updateMicProcessingSettings, setMicProcessingPaused, destroyRnnoise }
 }

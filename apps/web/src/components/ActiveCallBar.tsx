@@ -27,6 +27,7 @@ import VoicePingChip from './VoicePingChip'
 import { ROUTES } from '../routes'
 import { attachMediaStreamPreview } from '../mediaStreamPreview'
 import { resolveAvatarUrl } from '../api'
+import { getSharedAudioContext, holdSharedAudioContext } from '../sharedAudioContext'
 import {
   createRemoteAudioKindPlaybackStream,
   remoteMediaVisibilityKey,
@@ -318,6 +319,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const remoteAudioRetryTimerRef = useRef<Map<string, number>>(new Map())
   const remoteAudioPlaybackAttemptsRef = useRef<Map<string, RemoteAudioPlaybackAttempt>>(new Map())
   const remoteAudioContextRef = useRef<AudioContext | null>(null)
+  // Holds the shared AudioContext running while any remote playback graph exists.
+  const remotePlaybackHoldRef = useRef<(() => void) | null>(null)
   const remotePlaybackGraphsRef = useRef<Map<string, RemoteAudioPlaybackGraph>>(new Map())
   const localStreamRef = useRef<MediaStream | null>(null)
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -429,21 +432,17 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     graph.destination.disconnect()
     graph.destination.stream.getTracks().forEach((track) => track.stop())
     remotePlaybackGraphsRef.current.delete(playbackKey)
+    if (remotePlaybackGraphsRef.current.size === 0) {
+      remotePlaybackHoldRef.current?.()
+      remotePlaybackHoldRef.current = null
+    }
   }, [])
 
+  // Received audio is mixed in the page's one AudioContext (sharedAudioContext.ts).
   const getRemoteAudioContext = useCallback((): AudioContext | null => {
-    const current = remoteAudioContextRef.current
-    if (current && current.state !== 'closed') return current
-    const AudioCtor = window.AudioContext
-      || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!AudioCtor) return null
-    try {
-      const context = new AudioCtor()
-      remoteAudioContextRef.current = context
-      return context
-    } catch {
-      return null
-    }
+    const context = getSharedAudioContext()
+    remoteAudioContextRef.current = context
+    return context
   }, [])
 
   const attachRemoteAudioPlaybackStream = useCallback((
@@ -518,6 +517,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       }
       const graph = { trackIds, source, gain, limiter, destination }
       remotePlaybackGraphsRef.current.set(playbackKey, graph)
+      remotePlaybackHoldRef.current ??= holdSharedAudioContext().release
       element.srcObject = destination.stream
       element.muted = shouldMuteRemoteAudioPlayback(kind, deafenedRef.current)
       element.__voxpery_trackIds = trackIds
@@ -657,7 +657,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     applyOutputDeviceToElements()
 
     const audioContext = remoteAudioContextRef.current
-    if (audioContext?.state === 'suspended') void audioContext.resume().catch(() => {})
+    if (audioContext?.state === 'suspended' && remotePlaybackGraphsRef.current.size > 0) {
+      void audioContext.resume().catch(() => {})
+    }
     for (const [playbackKey, element] of remoteAudioRefsRef.current.entries()) {
       const { kind } = parseRemoteAudioPlaybackKey(playbackKey)
       if (shouldMuteRemoteAudioPlayback(kind, deafenedRef.current)) continue
@@ -919,10 +921,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       const { peerId } = parseRemoteAudioPlaybackKey(playbackKey)
       if (!state.remoteStreams.has(peerId)) disposeRemotePlaybackGraph(playbackKey)
     }
-    if (remotePlaybackGraphsRef.current.size === 0) {
-      const context = remoteAudioContextRef.current
-      if (context?.state === 'running') void context.suspend().catch(() => {})
-    }
     applyOutputVolumeToElements(outputVolumeRef.current / 100)
   }, [applyOutputVolumeToElements, attachRemoteAudioPlaybackStream, desktopRuntime, disposeRemotePlaybackGraph, getPlaybackVolumeFactor, lightweightMobileVoice, parseRemoteAudioPlaybackKey, watchedRemoteScreenPeerIds, remoteAudioPlaybackKey, stablePeerIds, remoteAudioTrackCount, ensureRemoteAudioPlayback, state.remoteStreams])
 
@@ -939,9 +937,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       for (const playbackKey of playbackGraphs.keys()) {
         disposeRemotePlaybackGraph(playbackKey)
       }
-      const context = remoteAudioContextRef.current
       remoteAudioContextRef.current = null
-      if (context && context.state !== 'closed') void context.close().catch(() => {})
+      remotePlaybackHoldRef.current?.()
+      remotePlaybackHoldRef.current = null
     }
   }, [disposeRemotePlaybackGraph])
 

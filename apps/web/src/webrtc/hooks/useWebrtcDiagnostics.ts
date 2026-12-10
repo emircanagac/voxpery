@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createScreenAudioPcmMonitor } from '../screenAudioPcmMonitor'
+import { getSharedAudioContext } from '../../sharedAudioContext'
 import { Room, Track } from 'livekit-client'
 import {
     isVoiceDiagnosticsEnabled,
@@ -405,10 +406,12 @@ export function useWebrtcDiagnostics(options: {
             monitor: ReturnType<typeof createScreenAudioPcmMonitor>
             epoch: number
         }>()
+        // The opt-in PCM measurement reads the page's one AudioContext (sharedAudioContext.ts) without
+        // holding it: it measures only while the call keeps that context running and never wakes it,
+        // so diagnostics cannot keep a suspended context rendering.
         const disposePcm = () => {
             for (const { monitor } of pcmMonitors.values()) monitor.dispose()
             pcmMonitors.clear()
-            if (pcmContext && pcmContext.state !== 'closed') void pcmContext.close().catch(() => {})
             pcmContext = null
         }
 
@@ -456,7 +459,8 @@ export function useWebrtcDiagnostics(options: {
                 }
                 for (const { track, direction, slot } of pcmTracks) {
                     try {
-                        pcmContext ??= new AudioContext()
+                        pcmContext ??= getSharedAudioContext()
+                        if (!pcmContext) continue
                         let entry = pcmMonitors.get(track)
                         if (!entry) {
                             entry = { monitor: createScreenAudioPcmMonitor(track, pcmContext), epoch: ++pcmEpoch }
