@@ -22,6 +22,8 @@ services:
     logging: *default-logging
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - db
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-voxpery} -d ${POSTGRES_DB:-voxpery}"]
       interval: 5s
@@ -44,6 +46,8 @@ services:
       APP_DB_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD must be set in .env}
     volumes:
       - ./scripts/ops/db_app_role.sh:/usr/local/bin/db_app_role.sh:ro
+    networks:
+      - db
     depends_on:
       postgres:
         condition: service_healthy
@@ -58,14 +62,21 @@ services:
     # the last second is lost), and converts an existing snapshot on the first start.
     entrypoint: ["sh", "/usr/local/bin/redis_start.sh"]
     command: ["--maxmemory", "${REDIS_MAXMEMORY:-512mb}", "--maxmemory-policy", "noeviction"]
+    # With REDIS_PASSWORD set, Redis refuses clients without it (redis_start.sh). An install
+    # whose .env has none yet keeps running without a password, and the server warns.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     ports:
       - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     logging: *default-logging
     volumes:
       - redis_data:/data
       - ./scripts/ops/redis_start.sh:/usr/local/bin/redis_start.sh:ro
+    networks:
+      - cache
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # redis-cli takes the password from REDISCLI_AUTH, never from the command line.
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then export REDISCLI_AUTH=\"$$REDIS_PASSWORD\"; fi; redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -78,6 +89,9 @@ services:
     restart: unless-stopped
     profiles: ["security"]
     logging: *default-logging
+    # It reads the files users upload: it can reach the server only, not the database or Redis.
+    networks:
+      - scan
 
   # LiveKit runs on bridge networking for cross-platform Docker compatibility.
   livekit:
@@ -101,6 +115,9 @@ services:
       - "7882:7882/udp"
       - "50000-50200:50000-50200/udp"
     logging: *default-logging
+    networks:
+      - app
+      - cache
     configs:
       - source: livekit_config
         target: /etc/livekit.yaml
@@ -121,6 +138,10 @@ services:
       DATABASE_URL: postgres://${POSTGRES_APP_USER:-voxpery_app}:${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-voxpery}
       ATTACHMENTS_LOCAL_DIR: /home/voxpery/attachments
       LIVEKIT_API_URL: http://livekit:7880
+      # The server connects as the role above; the database superuser's name and password from
+      # .env stay out of its environment.
+      POSTGRES_USER: ""
+      POSTGRES_PASSWORD: ""
     depends_on:
       postgres-app-role:
         condition: service_completed_successfully
@@ -133,6 +154,11 @@ services:
     logging: *default-logging
     volumes:
       - attachments_data:/home/voxpery/attachments
+    networks:
+      - app
+      - db
+      - cache
+      - scan
     healthcheck:
       # /health answers 200 only while the database and Redis are reachable. The image has no
       # HTTP client, so bash opens the connection itself.
@@ -179,6 +205,15 @@ volumes:
   redis_data:
   attachments_data:
 
+# Each service reaches only what it uses: the database (db) only the server and its role setup,
+# Redis (cache) only the server and LiveKit, ClamAV (scan) only the server. The web container
+# serves static files and stays on the default network.
+networks:
+  app:
+  db:
+  cache:
+  scan:
+
 configs:
   livekit_config:
     content: |
@@ -195,9 +230,10 @@ configs:
         # Set this in .env for production (server public IPv4).
         node_ip: ${LIVEKIT_NODE_IP:-}
 
-      # LiveKit and Redis are on the same Compose network.
+      # LiveKit and Redis share the `cache` network; empty REDIS_PASSWORD means none.
       redis:
         address: redis:6379
+        password: "${REDIS_PASSWORD:-}"
 
       keys:
         "${LIVEKIT_API_KEY:-devkey}": "${LIVEKIT_API_SECRET}"

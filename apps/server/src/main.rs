@@ -75,8 +75,15 @@ async fn main() {
         .await
         .expect("Failed to connect to database");
 
-    let redis =
-        redis::Client::open(config.redis_url.clone()).expect("Failed to initialize Redis client");
+    let redis_info =
+        voxpery_server::redis_connection_info(&config.redis_url, config.redis_password.as_deref())
+            .expect("Invalid REDIS_URL");
+    if config.is_production {
+        if let Some(warning) = voxpery_server::redis_password_warning(&redis_info) {
+            tracing::warn!("{warning}");
+        }
+    }
+    let redis = redis::Client::open(redis_info).expect("Failed to initialize Redis client");
     let redis = voxpery_server::services::shared_redis::SharedRedis::new(redis);
     {
         let mut conn = redis

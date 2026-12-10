@@ -252,6 +252,9 @@ Default ports:
 Security defaults in compose:
 
 - `web`, `server`, `postgres`, `redis`, `livekit:7880` bind to `127.0.0.1` only
+- Redis requires `REDIS_PASSWORD` from `.env` (`scripts/ops/init_env.sh` generates it); the server adds it to `REDIS_URL`, and LiveKit and the health checks use it too. Use letters and digits only, for example `openssl rand -hex 32`.
+- The services share only the networks they need: PostgreSQL (`db`) with the server and `postgres-app-role`, Redis (`cache`) with the server and LiveKit, ClamAV (`scan`) with the server, the server and LiveKit (`app`) with each other. The web container serves static files on the default network.
+- The server container does not get the database superuser's `POSTGRES_USER` and `POSTGRES_PASSWORD`; it connects as `POSTGRES_APP_USER`.
 - Local compose passes `APP_ENV=development` and builds the web image with `apps/web/nginx.development.conf` so localhost API and LiveKit smoke tests work. Public production images pass `APP_ENV=production` in CI and use `apps/web/nginx.production.conf`, which omits browser loopback `connect-src` allowances.
 - The web image uses unprivileged nginx and listens on container port `8080`; Compose maps it to `127.0.0.1:${WEB_PORT:-5173}`.
 - Production web responses include HSTS, CSP, frame denial, MIME sniffing protection, a no-referrer policy, and media-aware Permissions Policy. API responses apply the corresponding API-safe policy in Axum, including error and CORS preflight responses.
@@ -322,6 +325,21 @@ the restart because the media runs through LiveKit; clients rejoin when they rec
 60 seconds after startup the server removes the participants that did not come back. The
 bundled Compose file sets `stop_grace_period: 30s` for this. If you run the server another
 way, give it at least 30 seconds between `SIGTERM` and `SIGKILL`.
+
+Upgrading from 0.8 or earlier: add a Redis password to `.env`, then run the update above.
+
+```bash
+echo "REDIS_PASSWORD=$(openssl rand -hex 32)" >> .env
+docker compose up -d --build
+```
+
+The update recreates the containers on their new networks and starts Redis with the
+password; sessions and sign-outs stay in the `redis_data` volume. Without `REDIS_PASSWORD`
+Redis keeps running without a password and the server logs
+`Redis has no password; set REDIS_PASSWORD in .env`. If `REDIS_URL` in `.env` already
+carries a password (`redis://:password@host:6379`), the server uses that one. The
+`postgres` port published on `127.0.0.1` and backups through `docker compose exec` work as
+before.
 
 Upgrading an installation created before the separate database role: add
 `POSTGRES_APP_PASSWORD` (and optionally `POSTGRES_APP_USER`) to `.env`, then run the update

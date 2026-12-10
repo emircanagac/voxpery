@@ -344,6 +344,12 @@ CI validates the nginx and Tauri policy files statically. Release smoke validate
 - Inject secrets at runtime (environment variables or mounted files)
 - Never log secrets
 
+### Container Isolation (Docker Compose)
+
+- The server connects to PostgreSQL as the non-superuser `POSTGRES_APP_USER`. Compose blanks `POSTGRES_USER` and `POSTGRES_PASSWORD` in the server container, so the superuser password from `.env` is not in its environment.
+- Redis requires `REDIS_PASSWORD` (`--requirepass`); the server adds it to `REDIS_URL` and LiveKit reads it from its config. An installation whose `.env` has no `REDIS_PASSWORD` keeps running without one, and the server logs a warning in production.
+- Each service is on the networks it needs only: PostgreSQL (`db`) with the server and the role setup, Redis (`cache`) with the server and LiveKit, ClamAV (`scan`) with the server. ClamAV, which reads uploaded files, cannot reach the database or Redis.
+
 ## Log Hygiene
 
 - Sensitive fields are not exposed in serialized user output (`password_hash` is skipped).
@@ -389,6 +395,7 @@ Newer desktop builds register inside the app. Turnstile runs in `/api/auth/captc
 - [ ] Firewall configured (only 80/443 open)
 - [ ] If using LiveKit, allow only required RTC ports (`7881/tcp`, `7882/udp`, `50000-50200/udp`)
 - [ ] Database not exposed to internet
+- [ ] `REDIS_PASSWORD` set in `.env` (no Redis password warning in the server log)
 - [ ] Backend binds to localhost (if behind reverse proxy)
 - [ ] Secrets rotated after initial setup
 - [ ] Logs sanitized (no passwords/tokens)

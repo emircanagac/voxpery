@@ -8,6 +8,8 @@ pub struct Config {
     pub db_idle_timeout_secs: u64,
     pub db_max_lifetime_secs: u64,
     pub redis_url: String,
+    /// `REDIS_PASSWORD`: added to `redis_url` when the URL carries no password.
+    pub redis_password: Option<String>,
     pub jwt_secret: String,
     pub jwt_expiration: i64,
     pub server_host: String,
@@ -166,6 +168,9 @@ impl Config {
                 .expect("DB_MAX_LIFETIME must be a number (seconds)"),
             redis_url: std::env::var("REDIS_URL")
                 .unwrap_or_else(|_| "redis://localhost:6379".into()),
+            redis_password: std::env::var("REDIS_PASSWORD")
+                .ok()
+                .filter(|password| !password.is_empty()),
             jwt_secret: std::env::var("JWT_SECRET").expect("JWT_SECRET must be set"),
             jwt_expiration: std::env::var("JWT_EXPIRATION")
                 .unwrap_or_else(|_| "2592000".into())

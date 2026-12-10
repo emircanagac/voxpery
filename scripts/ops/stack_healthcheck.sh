@@ -33,11 +33,16 @@ if ! compose_exec "$POSTGRES_SERVICE" sh -lc 'pg_isready -U "$POSTGRES_USER" -d 
   die "PostgreSQL readiness check failed"
 fi
 
-if ! compose_exec "$REDIS_SERVICE" redis-cli ping | grep -qx "PONG"; then
+# Runs redis-cli in the Redis container, with its REDIS_PASSWORD when one is set.
+redis_cli() {
+  compose_exec "$REDIS_SERVICE" sh -c 'if [ -n "${REDIS_PASSWORD:-}" ]; then export REDISCLI_AUTH="$REDIS_PASSWORD"; fi; exec redis-cli "$@"' redis-cli "$@"
+}
+
+if ! redis_cli ping | grep -qx "PONG"; then
   die "Redis readiness check failed"
 fi
 
-redis_memory="$(compose_exec "$REDIS_SERVICE" redis-cli info memory | tr -d '\r')"
+redis_memory="$(redis_cli info memory | tr -d '\r')"
 redis_used="$(awk -F: '$1 == "used_memory" { print $2 }' <<<"$redis_memory")"
 redis_limit="$(awk -F: '$1 == "maxmemory" { print $2 }' <<<"$redis_memory")"
 if [[ "${redis_limit:-0}" -gt 0 ]]; then
