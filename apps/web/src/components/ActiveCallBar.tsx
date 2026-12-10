@@ -24,6 +24,7 @@ import {
 import { classifyVoiceError } from '../webrtc/voiceDiagnostics'
 import VoiceNetworkProbe from '../webrtc/VoiceNetworkProbe'
 import VoicePingChip from './VoicePingChip'
+import { screenShareAudioSupported } from '../webrtc/screenShareAudioSupport'
 import { ROUTES } from '../routes'
 import { attachMediaStreamPreview } from '../mediaStreamPreview'
 import { resolveAvatarUrl } from '../api'
@@ -1437,6 +1438,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     try {
       await startScreenShare()
       playVoiceCue('screen-start')
+      if (!screenShareAudioSupported()) {
+        pushToast({
+          level: 'info',
+          title: t('Screen share has no sound'),
+          message: t("This system can't add sound to a screen share. Viewers see your screen without its audio."),
+        })
+      }
     } catch (e) {
       const permissionDenied = isMediaPermissionDeniedError(e, 'screen')
       const message = permissionDenied

@@ -417,7 +417,10 @@ fn main() {
     let builder = {
         use tauri::webview::{PermissionKind, PermissionResponse};
         builder
-            .runtime(tauri_runtime_cef::Cef::default())
+            // Chromium can add the system's sound to a screen share on Linux through a PulseAudio
+            // (or PipeWire-Pulse) loopback, but the feature is off by default; it is what offers
+            // "Share system audio" for windows and the entire screen in the share picker.
+            .runtime(tauri_runtime_cef::Cef::default().enable_features(["PulseaudioLoopbackForScreenShare"]))
             // CEF calls this on its UI thread: it must not block, so it cannot ask the webview
             // for its URL (that waits on the same thread and freezes the app). The main window
             // only loads the app's own origin (external links open in the system browser), and

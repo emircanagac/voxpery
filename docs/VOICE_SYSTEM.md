@@ -289,6 +289,17 @@ Speaker
 
 The share button opens the system's screen and window picker directly (`src/webrtc/screenShareQuality.ts`); there is no Voxpery dialog before it, and screens, windows and games are not told apart. A share starts in Auto. The sharer's own stream tile has a quality menu (Auto, 1080p 60, 1080p 30, 720p 60): a choice applies to the running share without restarting it (`applyConstraints` on the capture track for the size and frame rate, `RTCRtpSender.setParameters` for the full layer's bitrate and frame rate caps and the 360p layer's scale, which dynacast leaves alone since it only switches layers on and off) and is remembered on this device (`voxpery-screen-share-quality`). The old dialog's setting (`voxpery-settings-screen-share-quality`: Presentation, Video, Gaming) is ignored and deleted. Every quality keeps the frame rate first (`maintain-framerate`): when the CPU or the upload cannot keep up, the resolution drops.
 
+### Screen-share audio by system
+
+Whether a share can carry sound is up to the engine's own capture; Voxpery adds no native audio capture of its own.
+
+| Sharer | Sound |
+| --- | --- |
+| Windows desktop app (WebView2), Chrome, Edge, Opera, Brave on Windows | Tab, window or entire-screen sound; Voxpery's own call audio is left out (`restrictOwnAudio`). |
+| Linux desktop app (CEF) | System sound for windows and the entire screen through Chromium's PulseAudio/PipeWire-Pulse loopback, which the app turns on at startup (`PulseaudioLoopbackForScreenShare`, off by default in Chromium). Chromium cannot leave its own output out on Linux, so the call's audio may be captured with it. |
+| Chromium browsers on Linux and macOS | Tab sound; window and screen sound only where Chromium offers it. |
+| macOS desktop app (WKWebView), Safari, Firefox | None: the engine captures no screen-share audio (`src/webrtc/screenShareAudioSupport.ts`). The share starts with an info notice, and the sharer's stream tile says "No screen audio on this system". |
+
 ### Implementation
 
 ```typescript

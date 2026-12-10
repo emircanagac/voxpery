@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MemberInfo } from '../api'
@@ -1163,6 +1163,30 @@ describe('ActiveCallBar regressions', () => {
 
     await waitFor(() => expect(voice.startScreenShare).toHaveBeenCalledOnce())
     expect(useToastStore.getState().toasts).toEqual([])
+  })
+
+  it('says when this system cannot add sound to a screen share, at the start and on the sharer\'s tile', async () => {
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:144.0) Gecko/20100101 Firefox/144.0')
+    try {
+      const { voice } = renderActiveCallBar()
+      voice.startScreenShare.mockResolvedValueOnce({ hasAudio: false, audioPublished: false })
+      fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
+      await waitFor(() => expect(useToastStore.getState().toasts).toHaveLength(1))
+      expect(useToastStore.getState().toasts[0]).toMatchObject({ level: 'info', title: 'Screen share has no sound' })
+      act(() => useToastStore.getState().dismissToast(useToastStore.getState().toasts[0].id))
+
+      const screenStream = new MediaStream([mediaTrack('video', 'local-screen', { label: 'screen' })])
+      renderActiveCallBar({ isScreenSharing: true, screenStream })
+      expect(screen.getByText('No screen audio on this system')).toBeInTheDocument()
+    } finally {
+      userAgent.mockRestore()
+    }
+    cleanup()
+    // Chromium engines can add sound, so neither appears there.
+    const screenStream = new MediaStream([mediaTrack('video', 'local-screen-2', { label: 'screen' })])
+    renderActiveCallBar({ isScreenSharing: true, screenStream })
+    expect(screen.queryByText('No screen audio on this system')).not.toBeInTheDocument()
   })
 
   it('goes straight to the system picker when sharing starts, with no dialog of its own', async () => {

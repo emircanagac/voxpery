@@ -11,6 +11,7 @@ import VoiceMediaPreview from './VoiceMediaPreview'
 import { resolveAvatarUrl } from '../api'
 import StreamPictureNotice from './StreamPictureNotice'
 import ScreenShareQualityMenu from './ScreenShareQualityMenu'
+import { screenShareAudioSupported } from '../webrtc/screenShareAudioSupport'
 import { VoiceStageCameraRing, VoiceStageParticipantTile } from './VoiceSpeaking'
 import type { ScreenShareQuality } from '../webrtc/screenShareQuality'
 import { DEFAULT_REMOTE_PLAYBACK_VOLUME, getRemotePlaybackVolume, normalizeRemoteScreenPlaybackVolume, readRemotePlaybackVolumes, readPreviousScreenPlaybackVolume, remotePlaybackVolumeKey, REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT, writePreviousScreenPlaybackVolume, writeRemotePlaybackVolumes } from '../webrtc/remotePlaybackVolume'
@@ -317,7 +318,13 @@ export default function VoiceStage({
               {showTheaterStrip && theaterStreamKey !== 'local-screen' && (
                 <button type="button" className="screen-share-strip-focus" aria-label={t('Focus your screen share')} onClick={() => toggleTheaterStream('local-screen')} />
               )}
-              <div className="screen-share-info-overlay">{mediaOwnerAvatar(null, true)}<span className="screen-share-info-text">{t('Screen share · You')}</span></div>
+              <div className="screen-share-info-overlay">
+                {mediaOwnerAvatar(null, true)}
+                <span className="screen-share-info-text">{t('Screen share · You')}</span>
+                {!screenShareAudioSupported() && (
+                  <span className="screen-share-info-text screen-share-no-audio"><VolumeX size={12} aria-hidden="true" />{t('No screen audio on this system')}</span>
+                )}
+              </div>
               {user?.id && <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(user.id)} members={members} />}
               <div className="screen-share-controls-bar">
                 <div className="screen-share-controls-left" />
