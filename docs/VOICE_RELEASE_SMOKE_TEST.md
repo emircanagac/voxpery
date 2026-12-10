@@ -101,6 +101,7 @@ The renderer also validates the shared catalog in `apps/web/src/notificationSoun
 - [ ] User B chooses `Stop watching`; the screen tile returns to `Stream available` and its screen video/audio publications unsubscribe for that viewer.
 - [ ] User A's normal microphone audio continues while User B is not watching the stream.
 - [ ] User B mutes or lowers the screen-share volume; only screen-share audio changes and User A's normal microphone audio remains audible.
+- [ ] A share without sound (for example from Linux or macOS, or with the picker's audio option off) shows User B no volume button or slider on the stream tile; a share with sound shows them.
 - [ ] Per-user microphone volume stays within 0-200% and screen-share volume stays within 0-100%; repeated mute/unmute and boundary transitions do not cut out, clip, or change the selected output device.
 - [ ] With stream audio muted at 0%, changing User Volume through 0/25/100/200% never unmutes the stream; with User Volume at 0%, changing Stream Volume through 0/25/100% never changes microphone playback.
 - [ ] Voice and stream volume independence survives stop/watch, reconnect, reload, and desktop relaunch, including users with duplicate display names.

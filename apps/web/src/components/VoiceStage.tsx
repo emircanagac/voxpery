@@ -3,7 +3,7 @@ import type { UseLiveKitVoiceState } from '../webrtc/useLiveKitVoice'
 import { attachRemoteVideoElement } from '../webrtc/livekitVideoAttachment'
 import type { User } from '../types'
 import type { MemberInfo } from '../api/contracts'
-import type { RemoteMediaKind } from '../webrtc/remoteMediaControls'
+import { isScreenShareAudioTrack, type RemoteMediaKind } from '../webrtc/remoteMediaControls'
 import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type MouseEvent as ReactMouseEvent, type SetStateAction } from 'react'
 import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
 import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
@@ -410,6 +410,10 @@ export default function VoiceStage({
             const cameraSpeaking = kind === 'camera'
               && voiceSpeakingUserIds.includes(resolvePeerVolumeKey(peerId))
               && !effectiveDeafened
+            // The volume control appears only while the stream carries sound; the hook re-renders
+            // the stage when a screen audio track arrives or ends.
+            const hasScreenAudio = kind === 'screen' && !!state.remoteStreams.get(peerId)?.getAudioTracks()
+              .some((audio) => audio.readyState === 'live' && isScreenShareAudioTrack(audio))
             return (
               <VoiceMediaPreview
                 key={tileKey}
@@ -429,7 +433,7 @@ export default function VoiceStage({
                 {kind === 'screen' && <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(peerId)} members={members} />}
                 <div className="screen-share-controls-bar">
                   <div className="screen-share-controls-left">
-                    {kind === 'screen' && (
+                    {hasScreenAudio && (
                       <div className="screen-share-volume-container">
                         <button type="button" className="screen-share-volume-btn" title={currentVol === 0 ? t('Unmute') : t('Mute')} onClick={() => {
                           const isMuted = currentVol === 0

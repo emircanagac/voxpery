@@ -565,12 +565,14 @@ describe('ActiveCallBar regressions', () => {
 
   it('shows a reused track as what it carries now after camera and screen switches', () => {
     const reused = mediaTrack('video', 'reused-track', { label: 'video' })
+    const screenAudio = mediaTrack('audio', 'reused-screen-audio')
+    markRemoteAudioTrackSource(screenAudio, 'screen')
     markRemoteVideoTrackSource(reused, 'camera')
     markRemoteVideoTrackSource(reused, 'screen')
     useAppStore.getState().setVoiceControl('peer-1', false, false, true)
 
     const { container, unmount } = renderActiveCallBar({
-      remoteStreams: new Map([['peer-1', new MediaStream([reused])]]),
+      remoteStreams: new Map([['peer-1', new MediaStream([reused, screenAudio])]]),
       remoteScreenTrackIds: new Set(['reused-track']),
       watchedRemoteScreenPeerIds: new Set(['peer-1']),
     })
@@ -590,6 +592,33 @@ describe('ActiveCallBar regressions', () => {
 
     expect(cameraView.querySelector('.screen-share-info-text')?.textContent).toContain('Camera')
     expect(cameraView.querySelector('.screen-share-volume-container')).toBeNull()
+  })
+
+  it('shows the stream volume control only while the watched stream carries sound', () => {
+    const screenVideo = mediaTrack('video', 'silent-screen')
+    const micTrack = mediaTrack('audio', 'peer-mic')
+    markRemoteAudioTrackSource(micTrack, 'voice')
+    const watching = (tracks: MediaStreamTrack[]) => ({
+      remoteStreams: new Map([['peer-1', new MediaStream(tracks)]]),
+      remoteScreenTrackIds: new Set(['silent-screen']),
+      watchedRemoteScreenPeerIds: new Set(['peer-1']),
+    })
+    const { container, voice, rerender } = renderActiveCallBar(watching([screenVideo, micTrack]))
+    const renderAgain = () => rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
+
+    // A silent share (the microphone is not stream sound): no volume control.
+    expect(container.querySelector('.remote-screen-preview')).not.toBeNull()
+    expect(container.querySelector('.screen-share-volume-container')).toBeNull()
+
+    const screenAudio = mediaTrack('audio', 'late-screen-audio')
+    markRemoteAudioTrackSource(screenAudio, 'screen')
+    voice.state = voiceState(watching([screenVideo, micTrack, screenAudio])) as typeof voice.state
+    renderAgain()
+    expect(container.querySelector('.screen-share-volume-container')).not.toBeNull()
+
+    Object.defineProperty(screenAudio, 'readyState', { configurable: true, value: 'ended' })
+    renderAgain()
+    expect(container.querySelector('.screen-share-volume-container')).toBeNull()
   })
 
   it('requires an explicit action before subscribing to an available screen share', () => {
