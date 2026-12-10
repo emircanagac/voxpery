@@ -864,7 +864,7 @@ describe('ActiveCallBar regressions', () => {
     }
   })
 
-  it('frames a screen share that is not 16:9 at its own aspect in the grid and focus view', () => {
+  it('keeps a screen share that is not 16:9 in a 16:9 tile like the others, in the grid and focus view', () => {
     const observers: Array<() => void> = []
     vi.stubGlobal('ResizeObserver', class {
       constructor(callback: () => void) { observers.push(callback) }
@@ -889,23 +889,22 @@ describe('ActiveCallBar regressions', () => {
       act(() => observers.forEach((measure) => measure()))
       const cellWidth = parseFloat(stage.style.gridTemplateColumns.match(/(\d+)px/)![1])
       const cellHeight = parseFloat(stage.style.gridAutoRows)
-      expect(tile().style.width).toBe('')
+      expect(cellWidth / cellHeight).toBeCloseTo(16 / 9, 1)
 
-      // A browser window shared without the taskbar: 1920x1032 instead of 1920x1080.
+      // A 16:10 screen: the tile keeps its 16:9 cell, and the picture fits inside it uncropped.
       const video = tile().querySelector('video')!
       Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1920 })
-      Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1032 })
+      Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1200 })
       act(() => { video.dispatchEvent(new Event('loadedmetadata')) })
-      expect(parseFloat(tile().style.width)).toBe(cellWidth)
-      expect(parseFloat(tile().style.height)).toBe(Math.floor(cellWidth / 1.86))
-      expect(parseFloat(tile().style.height)).toBeLessThan(cellHeight)
+      expect(tile().style.width).toBe('')
+      expect(tile().style.height).toBe('')
 
       fireEvent.click(screen.getByRole('button', { name: 'Focus stream' }))
       fireEvent.click(screen.getByRole('button', { name: 'Hide participants' }))
       act(() => observers.forEach((measure) => measure()))
       expect(tile().style.width).toBe('')
-      expect(stage.style.getPropertyValue('--stage-tile-width')).toBe('1287px')
-      expect(stage.style.getPropertyValue('--stage-tile-aspect')).toMatch(/^1287 \/ 69[12]$/)
+      expect(stage.style.getPropertyValue('--stage-tile-width')).toBe('1230px')
+      expect(stage.style.getPropertyValue('--stage-tile-aspect')).toBe('1230 / 692')
     } finally {
       width.mockRestore()
       height.mockRestore()

@@ -111,7 +111,6 @@ interface VoiceStageProps {
   remoteShareOwner: (peerId: string) => string
   remoteVideoTrackEntries: { peerId: string; track: MediaStreamTrack; label: string; kind: RemoteMediaKind; }[]
   resolvePeerVolumeKey: (peerId: string) => string
-  screenTileFrameStyle: (key: string) => CSSProperties | undefined
   serverDeafened: boolean
   serverMuted: boolean
   onPauseScreenPreview: () => void
@@ -172,7 +171,6 @@ export default function VoiceStage({
   remoteShareOwner,
   remoteVideoTrackEntries,
   resolvePeerVolumeKey,
-  screenTileFrameStyle,
   serverDeafened,
   serverMuted,
   onPauseScreenPreview,
@@ -299,7 +297,7 @@ export default function VoiceStage({
             </VoiceMediaPreview>
           )}
           {state.isScreenSharing && state.screenStream && (
-            <VoiceMediaPreview kind="screen" className={`voice-stage-share-tile${theaterStreamKey === 'local-screen' ? ' is-theater-focused' : ''}`} data-fullscreen-key="screen" style={screenTileFrameStyle('screen')} onMouseMove={handleTileMouseMove} onMouseLeave={handleTileMouseLeave} onDoubleClick={theaterStreamKey === 'local-screen' ? toggleTileFullscreen : undefined}>
+            <VoiceMediaPreview kind="screen" className={`voice-stage-share-tile${theaterStreamKey === 'local-screen' ? ' is-theater-focused' : ''}`} data-fullscreen-key="screen" onMouseMove={handleTileMouseMove} onMouseLeave={handleTileMouseLeave} onDoubleClick={theaterStreamKey === 'local-screen' ? toggleTileFullscreen : undefined}>
               {isScreenPreviewPaused ? (
                 <div className="screen-share-preview-paused">
                   <div className="voice-stage-hidden-media-title">{t('Your stream is still running')}</div>
@@ -418,7 +416,6 @@ export default function VoiceStage({
                 kind={kind}
                 className={`remote-screen-preview voice-stage-share-tile${theaterStreamKey === theaterKey ? ' is-theater-focused' : ''}${cameraSpeaking ? ' is-speaking' : ''}`}
                 data-fullscreen-key={tileKey}
-                style={kind === 'screen' ? screenTileFrameStyle(tileKey) : undefined}
                 onMouseMove={handleTileMouseMove}
                 onMouseLeave={handleTileMouseLeave}
                 onDoubleClick={theaterStreamKey === theaterKey ? toggleTileFullscreen : undefined}

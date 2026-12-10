@@ -43,7 +43,7 @@ import {
 import { isTauri } from '../secureStorage'
 import { syncDesktopWindowFullscreen } from '../desktopFullscreen'
 import ModalSurface from './ModalSurface'
-import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitMediaFrame, fitStageGrid, stageGridStyle, stripVisibleCount, useStageBox, useStageMediaAspects, voiceStageTileSizes } from './voiceStageLayout'
+import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
 import {
   getStoredGlobalMuteShortcut,
   GLOBAL_MUTE_SHORTCUT_EVENT,
@@ -285,7 +285,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const [fullscreenTileKey, setFullscreenTileKey] = useState<string | null>(null)
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null)
   const stageBox = useStageBox(stageElement)
-  const stageMediaAspects = useStageMediaAspects(stageElement)
   const [theaterStreamKey, setTheaterStreamKey] = useState<string | null>(null)
   const [theaterStripVisible, setTheaterStripVisible] = useState(readTheaterStripVisible)
   useEffect(() => { writeTheaterStripVisible(theaterStripVisible) }, [theaterStripVisible])
@@ -1568,17 +1567,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     ? stripVisibleCount(stripTileCount, stageBox.width, stripTile.width, stageBox.gap)
     : stripTileCount
   const stripHiddenCount = showTheaterStrip ? stripTileCount - stripShownCount : 0
-  // Screen tiles are keyed 'screen' (local) or by track (remote); focus keys add a prefix.
-  const focusedMediaKey = theaterStreamKey === 'local-screen'
-    ? 'screen'
-    : theaterStreamKey === 'local-camera'
-      ? 'camera'
-      : theaterStreamKey && /^(screen|camera)-/.test(theaterStreamKey)
-        ? theaterStreamKey.slice(theaterStreamKey.indexOf('-') + 1)
-        : null
-  const focusedMediaAspect = focusedMediaKey ? stageMediaAspects[focusedMediaKey] : undefined
-  // Focus view keeps a strip of the other participants under the focused stream, like Discord,
-  // and frames the stream at its own aspect so a window or taskbar-less screen is not letterboxed.
+  // Focus view keeps a strip of the other participants under the focused stream, like Discord.
+  // Every tile, a stream included, is 16:9 in the grid and in focus; a stream of another shape
+  // (a 16:10 screen, a narrow window) fits inside its tile with dark bars and is never cropped.
   const stageFit = stageBox
     ? fitStageGrid(
       hasTheaterFocus ? 1 : totalStageTiles,
@@ -1586,16 +1577,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         ? { ...stageBox, height: Math.max(0, stageBox.height - stripTile.height - stageBox.gap) }
         : stageBox,
       isMobileViewport ? 140 : 180,
-      hasTheaterFocus ? focusedMediaAspect : undefined,
     )
     : null
-  // In the grid every cell stays 16:9; a screen share shrinks inside its cell to its own aspect.
-  const screenTileFrameStyle = (key: string): CSSProperties | undefined => {
-    const aspect = stageMediaAspects[key]
-    if (hasTheaterFocus || !stageFit || !aspect) return undefined
-    const frame = fitMediaFrame(aspect, stageFit.tileWidth, stageFit.tileHeight)
-    return { width: `${frame.width}px`, height: `${frame.height}px`, justifySelf: 'center', alignSelf: 'center' }
-  }
   const stageColumns = stageFit && !hasTheaterFocus ? stageFit.columns : getStageColumns(totalStageTiles)
   // Media tiles keep a 16:9 frame; before the stage is measured the grid falls back to equal cells.
   const stageStyle: CSSProperties | undefined = hasTheaterFocus
@@ -1831,7 +1814,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             remoteShareOwner={remoteShareOwner}
             remoteVideoTrackEntries={remoteVideoTrackEntries}
             resolvePeerVolumeKey={resolvePeerVolumeKey}
-            screenTileFrameStyle={screenTileFrameStyle}
             serverDeafened={serverDeafened}
             serverMuted={serverMuted}
             onPauseScreenPreview={pauseScreenPreview}

@@ -29,15 +29,15 @@ export interface StageGridFit {
 }
 
 /**
- * Picks the column count that gives the largest tiles of the given aspect inside the stage. When
- * even the best fit is smaller than `minTileWidth`, tiles keep that width and the stage scrolls.
+ * Picks the column count that gives the largest 16:9 tiles inside the stage. When even the best
+ * fit is smaller than `minTileWidth`, tiles keep that width and the stage scrolls.
  */
 export function fitStageGrid(
   count: number,
   box: StageBox,
   minTileWidth: number,
-  aspect: number = STAGE_TILE_ASPECT,
 ): StageGridFit | null {
+  const aspect = STAGE_TILE_ASPECT
   const { width, height, gap } = box
   if (count <= 0 || width <= 0 || height <= 0) return null
   let best: StageGridFit | null = null
@@ -86,17 +86,6 @@ export function stageGridStyle(fit: StageGridFit, mobile: boolean): CSSPropertie
 }
 
 /**
- * Largest frame with the stream's own aspect that fits inside a tile, so a stream that is not
- * 16:9 (a window or a screen minus its taskbar) is not letterboxed inside a 16:9 frame.
- */
-export function fitMediaFrame(aspect: number, width: number, height: number): { width: number; height: number } {
-  if (!(aspect > 0) || width <= 0 || height <= 0) return { width: Math.floor(width), height: Math.floor(height) }
-  return width / height > aspect
-    ? { width: Math.floor(height * aspect), height: Math.floor(height) }
-    : { width: Math.floor(width), height: Math.floor(width / aspect) }
-}
-
-/**
  * A frame smaller than this on either side carries no picture: Windows hands out such placeholder
  * frames (1x1 and the like) for a shared window that is minimized or not drawn.
  */
@@ -126,35 +115,6 @@ export function streamPictureMissing(stream: {
     return true
   }
   return !stream.sawPicture && stream.now - stream.startedAt >= FIRST_PICTURE_TIMEOUT_MS
-}
-
-/**
- * Aspect ratios of the videos inside the stage, keyed by their tile's `data-fullscreen-key`.
- * `loadedmetadata` and `resize` do not bubble, so they are captured on the stage instead of
- * wiring every video element.
- */
-export function useStageMediaAspects(element: HTMLElement | null): Record<string, number> {
-  const [aspects, setAspects] = useState<Record<string, number>>({})
-  useEffect(() => {
-    if (!element) return
-    const update = (event: Event) => {
-      const video = event.target
-      if (!(video instanceof HTMLVideoElement)) return
-      // Placeholder frames keep the last known shape (16:9 before the first picture).
-      const aspect = streamFrameAspect(video.videoWidth, video.videoHeight)
-      if (aspect === null) return
-      const key = video.closest<HTMLElement>('[data-fullscreen-key]')?.dataset.fullscreenKey
-      if (!key) return
-      setAspects((current) => (current[key] === aspect ? current : { ...current, [key]: aspect }))
-    }
-    element.addEventListener('loadedmetadata', update, true)
-    element.addEventListener('resize', update, true)
-    return () => {
-      element.removeEventListener('loadedmetadata', update, true)
-      element.removeEventListener('resize', update, true)
-    }
-  }, [element])
-  return aspects
 }
 
 /** Content-box size and grid gap of the voice stage, tracked while it is mounted. */

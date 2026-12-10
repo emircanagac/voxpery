@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Screen sharing starts with one click: the share button opens the system's screen and window picker directly, without Voxpery's dialog and quality choice first. A share starts in Auto quality (1080p at 60 fps and up to 8 Mbit/s where the graphics card encodes it, 1080p at 30 fps otherwise), and you can switch to 1080p 60, 1080p 30 or 720p 60 from the menu on your own stream tile while sharing; the change applies without restarting the share and is remembered. The old Presentation, Video and Gaming choices are gone.
+- Screen shares that are not 16:9 (a 16:10 screen, a narrow window) sit in a 16:9 tile the same size as everyone else's, with dark bars, instead of a tile of their own shape, so the voice stage stays even. The picture is never cropped.
 
 ### Fixed
 - Voice activity: background noise is no longer let through while the Voxpery tab is hidden or the window is minimized, and speech detection and noise cleanup now run in the audio thread instead of on every screen refresh, which lowers CPU use during calls (most on high-refresh-rate displays).

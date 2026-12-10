@@ -178,7 +178,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 ### v0.4.8 checks
 
 - [ ] Two users in voice: when one closes their browser or tab, the other sees the stream tile, the leave sound and the channel list change together within a few seconds, and the leave sound plays once. A short network drop does not end the call.
-- [ ] A shared window or a screen without its taskbar (not 16:9) shows no black bars above and below it, in the voice grid or in focus view.
+- [ ] A shared window, a 16:10 screen or a screen without its taskbar (not 16:9) sits in a 16:9 tile the size of the other tiles, uncropped with dark bars, in the voice grid and in focus view (v0.9.0).
 - [ ] Desktop (Windows, installed release build): fullscreen from a maximized window on the screen with the taskbar covers the whole screen, and the window is maximized again afterwards.
 - [ ] Focus view: the strip of other participants sits under the focused stream, picking a tile there focuses it, and the strip can be hidden and shown (desktop and phone).
 - [ ] The voice channel timer shows three green bars and the time without shifting, and is readable in Voxpery Blue, Dark, Light and Custom.
