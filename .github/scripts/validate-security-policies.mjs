@@ -122,6 +122,10 @@ function validateTauriCapabilityFiles(dir) {
     const text = read(join(dir, name))
     if (includesLocalBackendTarget(text)) failures.push(`${dir}/${name} must not grant loopback targets`)
     if (/"remote"\s*:/.test(text)) failures.push(`${dir}/${name} must not grant capabilities to remote origins`)
+    // Menus, the tray and images are built in Rust and the page opens no webviews: least privilege.
+    for (const unused of ['core:menu:', 'core:tray:', 'core:image:', 'core:resources:', 'core:webview:']) {
+      if (text.includes(`"${unused}`)) failures.push(`${dir}/${name} must not grant ${unused}* permissions; the page does not use them`)
+    }
   }
 }
 
