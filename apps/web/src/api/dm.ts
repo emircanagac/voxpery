@@ -1,6 +1,7 @@
 import { apiFetch } from './client'
 import type { AuthToken, DmChannel, DmReadState, MessageWithAuthor } from './contracts'
 import { buildMessageSearchQuery } from '../searchFilters'
+import { withCurrentAuthors } from '../messageAuthors'
 
 export const dmApi = {
     listChannels: (token: AuthToken) =>
@@ -25,17 +26,18 @@ export const dmApi = {
             token,
         }),
 
+    // Message lists keep profile changes that arrive while they load (withCurrentAuthors).
     listMessages: (channelId: string, token: AuthToken, before?: string) =>
-        apiFetch<MessageWithAuthor[]>(
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
             `/api/dm/messages/${channelId}${before ? `?before=${before}` : ''}`,
             { token },
-        ),
+        )),
 
     searchMessages: (channelId: string, q: string, token: AuthToken, limit = 100) =>
-        apiFetch<MessageWithAuthor[]>(
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
             `/api/dm/messages/${channelId}/search?${buildMessageSearchQuery(q, limit)}`,
             { token },
-        ),
+        )),
 
     sendMessage: (
         channelId: string,
@@ -89,7 +91,7 @@ export const dmApi = {
         }),
 
     listPins: (channelId: string, token: AuthToken) =>
-        apiFetch<MessageWithAuthor[]>(`/api/dm/channels/${channelId}/pins`, { token }),
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(`/api/dm/channels/${channelId}/pins`, { token })),
 
     pinMessage: (channelId: string, messageId: string, token: AuthToken) =>
         apiFetch<MessageWithAuthor>(`/api/dm/channels/${channelId}/pins`, {

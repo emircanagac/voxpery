@@ -730,7 +730,8 @@ test.describe('mocked core UI smoke', () => {
 
     await expect(page.getByText(continuation)).toBeVisible()
     await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: continuation }), 25)
-    expect(state.messagesByChannelId[general.id]?.some((message) => message.content === continuation)).toBe(true)
+    // The message shows before the send request reaches the mock server.
+    await expect.poll(() => state.messagesByChannelId[general.id]?.some((message) => message.content === continuation)).toBe(true)
 
     await page.locator('.channel-item', { hasText: 'announcements' }).click()
     await expect(page.locator('.chat-header .channel-title')).toHaveText('announcements')
