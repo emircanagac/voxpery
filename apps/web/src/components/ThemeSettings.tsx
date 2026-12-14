@@ -204,39 +204,75 @@ export default function ThemeSettings() {
   return (
     <section className="user-settings-section theme-settings" aria-labelledby="appearance-settings-title">
       <h3 className="user-settings-section-title" id="appearance-settings-title">{t('Appearance')}</h3>
-      <div className="theme-settings-heading">
-        <div className="theme-settings-copy">
-          <strong>{t('Theme')}</strong>
-          <span>{t('Choose how Voxpery looks.')}</span>
+      <LanguageSetting />
+      <div className="appearance-group">
+        <div className="theme-settings-heading">
+          <div className="theme-settings-copy">
+            <strong>{t('Theme')}</strong>
+            <span>{t('Choose how Voxpery looks.')}</span>
+          </div>
+          <button
+            type="button"
+            className="theme-reset-defaults"
+            onClick={resetDefaults}
+            disabled={isDefaultPreference}
+          >
+            <RotateCcw size={14} aria-hidden />
+            {t('Reset defaults')}
+          </button>
         </div>
-        <button
-          type="button"
-          className="theme-reset-defaults"
-          onClick={resetDefaults}
-          disabled={isDefaultPreference}
-        >
-          <RotateCcw size={14} aria-hidden />
-          {t('Reset defaults')}
-        </button>
-      </div>
-      <div className="theme-option-grid" role="group" aria-label={t('Theme')}>
-        {THEME_GRID_OPTIONS.map((option) => {
-          if (option === 'custom') {
+        <div className="theme-option-grid" role="group" aria-label={t('Theme')}>
+          {THEME_GRID_OPTIONS.map((option) => {
+            if (option === 'custom') {
+              return (
+                <button
+                  key="custom"
+                  type="button"
+                  className={`theme-option ${preference.customThemeColor ? 'is-selected' : ''}`}
+                  onClick={() => selectCustomThemeColor(themeColorDraft)}
+                  aria-pressed={Boolean(preference.customThemeColor)}
+                >
+                  <span
+                    className="theme-option-preview"
+                    style={{
+                      '--theme-preview-bg': customThemePalette.backgroundColor,
+                      '--theme-preview-surface': customThemePalette.surfaceColor,
+                      '--theme-preview-accent': customThemePalette.accentColor,
+                      '--theme-preview-text': customThemePalette.textColor,
+                    } as CSSProperties}
+                    aria-hidden
+                  >
+                    <span className="theme-option-preview-sidebar" />
+                    <span className="theme-option-preview-content">
+                      <span />
+                      <span />
+                    </span>
+                  </span>
+                  <span className="theme-option-meta">
+                    <span className="theme-option-label">
+                      {t('Custom')}
+                      {preference.customThemeColor && <Check size={14} aria-hidden />}
+                    </span>
+                  </span>
+                </button>
+              )
+            }
+            const selected = !preference.customThemeColor && preference.theme === option.id
             return (
               <button
-                key="custom"
+                key={option.id}
                 type="button"
-                className={`theme-option ${preference.customThemeColor ? 'is-selected' : ''}`}
-                onClick={() => selectCustomThemeColor(themeColorDraft)}
-                aria-pressed={Boolean(preference.customThemeColor)}
+                className={`theme-option ${selected ? 'is-selected' : ''}`}
+                onClick={() => selectTheme(option.id)}
+                aria-pressed={selected}
               >
                 <span
                   className="theme-option-preview"
                   style={{
-                    '--theme-preview-bg': customThemePalette.backgroundColor,
-                    '--theme-preview-surface': customThemePalette.surfaceColor,
-                    '--theme-preview-accent': customThemePalette.accentColor,
-                    '--theme-preview-text': customThemePalette.textColor,
+                    '--theme-preview-bg': option.backgroundColor,
+                    '--theme-preview-surface': option.surfaceColor,
+                    '--theme-preview-accent': option.defaultAccent,
+                    '--theme-preview-text': option.textColor,
                   } as CSSProperties}
                   aria-hidden
                 >
@@ -248,81 +284,48 @@ export default function ThemeSettings() {
                 </span>
                 <span className="theme-option-meta">
                   <span className="theme-option-label">
-                    {t('Custom')}
-                    {preference.customThemeColor && <Check size={14} aria-hidden />}
+                    {option.id === 'voxpery' ? t('Default') : option.label}
+                    {selected && <Check size={14} aria-hidden />}
                   </span>
                 </span>
               </button>
             )
-          }
-          const selected = !preference.customThemeColor && preference.theme === option.id
-          return (
-            <button
-              key={option.id}
-              type="button"
-              className={`theme-option ${selected ? 'is-selected' : ''}`}
-              onClick={() => selectTheme(option.id)}
-              aria-pressed={selected}
-            >
-              <span
-                className="theme-option-preview"
-                style={{
-                  '--theme-preview-bg': option.backgroundColor,
-                  '--theme-preview-surface': option.surfaceColor,
-                  '--theme-preview-accent': option.defaultAccent,
-                  '--theme-preview-text': option.textColor,
-                } as CSSProperties}
-                aria-hidden
-              >
-                <span className="theme-option-preview-sidebar" />
-                <span className="theme-option-preview-content">
-                  <span />
-                  <span />
-                </span>
-              </span>
-              <span className="theme-option-meta">
-                <span className="theme-option-label">
-                  {option.id === 'voxpery' ? t('Default') : option.label}
-                  {selected && <Check size={14} aria-hidden />}
-                </span>
-              </span>
-            </button>
-          )
-        })}
+          })}
+        </div>
+
+        {preference.customThemeColor && <div className="theme-custom-panel is-active" aria-label={t('Custom theme controls')}>
+          <div className="theme-custom-panel-copy">
+            <strong>{t('Custom theme color')}</strong>
+            <div className="theme-mode-control" role="group" aria-label={t('Custom theme mode')}>
+              {(['light', 'dark'] as const).map((mode) => (
+                <button key={mode} type="button" aria-pressed={preference.customThemeMode === mode}
+                  onClick={() => {
+                    savePreference({ ...preference, customThemeMode: mode })
+                    if (!preference.customAccent) setAccentDraft(createCustomThemePalette(preference.customThemeColor!, mode).accentColor)
+                  }}>
+                  {mode === 'light' ? t('Light') : t('Dark')}
+                </button>
+              ))}
+            </div>
+          </div>
+          <HexColorControl
+            draft={themeColorDraft}
+            error={themeColorError}
+            fallbackColor={activeTheme.defaultAccent}
+            pickerLabel={t("Choose custom theme color")}
+            inputLabel={t("Custom theme hex color")}
+            onDraftChange={(value) => {
+              setThemeColorDraft(value)
+              setThemeColorError(null)
+            }}
+            onCommit={selectCustomThemeColor}
+          />
+        </div>}
+        {themeColorError && <div className="theme-accent-error" id="custom-theme-hex-color-error" role="alert">{themeColorError && t(themeColorError)}</div>}
       </div>
 
-      {preference.customThemeColor && <div className="theme-custom-panel is-active" aria-label={t('Custom theme controls')}>
-        <div className="theme-custom-panel-copy">
-          <strong>{t('Custom theme color')}</strong>
-          <div className="theme-mode-control" role="group" aria-label={t('Custom theme mode')}>
-            {(['light', 'dark'] as const).map((mode) => (
-              <button key={mode} type="button" aria-pressed={preference.customThemeMode === mode}
-                onClick={() => {
-                  savePreference({ ...preference, customThemeMode: mode })
-                  if (!preference.customAccent) setAccentDraft(createCustomThemePalette(preference.customThemeColor!, mode).accentColor)
-                }}>
-                {mode === 'light' ? t('Light') : t('Dark')}
-              </button>
-            ))}
-          </div>
-        </div>
-        <HexColorControl
-          draft={themeColorDraft}
-          error={themeColorError}
-          fallbackColor={activeTheme.defaultAccent}
-          pickerLabel={t("Choose custom theme color")}
-          inputLabel={t("Custom theme hex color")}
-          onDraftChange={(value) => {
-            setThemeColorDraft(value)
-            setThemeColorError(null)
-          }}
-          onCommit={selectCustomThemeColor}
-        />
-      </div>}
-      {themeColorError && <div className="theme-accent-error" id="custom-theme-hex-color-error" role="alert">{themeColorError && t(themeColorError)}</div>}
-
-      <div className="theme-accent-panel" aria-labelledby="theme-accent-title">
-        <div className="theme-custom-panel-copy">
+      <div className="appearance-group theme-accent-panel" aria-labelledby="theme-accent-title">
+        <div className="theme-settings-copy">
           <strong id="theme-accent-title">{t('Accent color')}</strong>
           <span>{t('Changes buttons, links, and selections.')}</span>
         </div>
@@ -360,7 +363,6 @@ export default function ThemeSettings() {
         {accentError && <div className="theme-accent-error" id="custom-accent-hex-color-error" role="alert">{accentError && t(accentError)}</div>}
       </div>
       <MessageTextSizeSetting />
-      <LanguageSetting />
     </section>
   )
 }

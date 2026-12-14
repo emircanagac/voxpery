@@ -10,24 +10,26 @@ export default function MessageTextSizeSetting() {
     setMessageTextSize(next)
   }
   return (
-    <div className="message-text-size-setting">
-      <div className="theme-settings-copy">
-        <strong id="message-text-size-title">{t('Message text size')}</strong>
-        <span>{t('Changes messages only; channel and member lists keep their size. Saved on this device.')}</span>
-      </div>
-      <div className="theme-mode-control message-text-size-options" role="radiogroup" aria-labelledby="message-text-size-title">
-        {MESSAGE_TEXT_SIZE_OPTIONS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="radio"
-            aria-checked={size === option.id}
-            aria-pressed={size === option.id}
-            onClick={() => choose(option.id)}
-          >
-            {option.label} · {option.px}
-          </button>
-        ))}
+    <div className="appearance-group message-text-size-setting">
+      <div className="appearance-setting-row">
+        <div className="theme-settings-copy">
+          <strong id="message-text-size-title">{t('Message text size')}</strong>
+          <span>{t('Changes messages only; channel and member lists keep their size. Saved on this device.')}</span>
+        </div>
+        <div className="theme-mode-control message-text-size-options" role="radiogroup" aria-labelledby="message-text-size-title">
+          {MESSAGE_TEXT_SIZE_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={size === option.id}
+              aria-pressed={size === option.id}
+              onClick={() => choose(option.id)}
+            >
+              {option.label} · {option.px}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="message-text-size-preview" aria-label={t('Message text preview')}>
         <div className="message-header">

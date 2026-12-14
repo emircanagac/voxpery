@@ -502,16 +502,36 @@
   line-height: 1.4;
 }
 
-.message-text-size-setting,
-.language-setting {
+/* Appearance sections: Language, Theme, Accent color and Message text size, each a group with
+   the same title style, the same spacing and the same divider between them. */
+.appearance-group + .appearance-group {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(var(--ui-contrast-rgb), 0.12);
+}
+
+/* A setting with one choice: its title and description, then the choice (beside them when wide). */
+.appearance-setting-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.appearance-setting-row .theme-settings-copy {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.appearance-setting-row .theme-mode-control {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+.message-text-size-setting {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-top: 20px;
-}
-
-.message-text-size-options {
-  align-self: flex-start;
 }
 
 .message-text-size-preview {
@@ -526,7 +546,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .theme-settings-heading .theme-settings-copy {
@@ -695,6 +715,10 @@
   margin-bottom: 10px;
 }
 
+.theme-custom-panel-copy .theme-mode-control {
+  align-self: flex-start;
+}
+
 .theme-custom-panel-copy strong {
   color: var(--text-primary);
   font-size: 12px;
@@ -763,12 +787,6 @@
   margin-top: 8px;
   color: var(--text-danger);
   font-size: 11px;
-}
-
-.theme-accent-panel {
-  margin-top: 12px;
-  padding: 12px 0 0;
-  border-top: 1px solid rgba(var(--ui-contrast-rgb), 0.12);
 }
 
 .theme-accent-controls {
@@ -846,15 +864,12 @@
     margin-bottom: 0;
   }
 
-  .theme-accent-panel {
-    margin-top: 10px;
-    padding-top: 10px;
+  .appearance-setting-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
   }
-
-  .theme-accent-panel .theme-custom-panel-copy {
-    margin-bottom: 8px;
-  }
-
 }
 
 @media (max-width: 700px) {

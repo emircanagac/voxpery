@@ -33,19 +33,35 @@ textarea {
   color: var(--user-accent-contrast);
 }
 
+/* One segmented control: the options sit in a single track and the chosen one is filled. */
 .theme-mode-control {
   display: inline-flex;
   gap: 2px;
   margin-top: 6px;
+  padding: 2px;
+  border: var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-input);
 }
 
 .theme-mode-control button {
   padding: 4px 10px;
-  background: var(--bg-input);
+  background: transparent;
   color: var(--text-secondary);
-  border: var(--border-subtle);
+  border: 0;
   border-radius: 4px;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.theme-mode-control button:hover:not([aria-pressed='true']) {
+  background: rgba(var(--ui-contrast-rgb), 0.06);
+  color: var(--text-primary);
+}
+
+.theme-mode-control button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
 }
 
 .theme-mode-control button[aria-pressed='true'] {
