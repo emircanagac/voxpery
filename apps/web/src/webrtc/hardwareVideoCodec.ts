@@ -11,6 +11,10 @@ import { supportsVP9, type VideoCodec } from 'livekit-client'
  * then on; it tries H.264 again after a while, such as after a driver update. Shares and the camera
  * are remembered apart: a graphics card that runs out of encoder sessions for one may still have
  * enough for the other.
+ *
+ * The H.264 profile matters as much as the codec: Chromium encodes Constrained Baseline, which
+ * LiveKit picks when it comes first in the offer, in software (OpenH264), and its hardware encoders
+ * (D3D12, Media Foundation) take High. `preferH264HighProfile` offers High first.
  */
 
 export type VideoSourceKind = 'screen' | 'camera'
@@ -54,6 +58,60 @@ export function preferredVideoCodec(source: VideoSourceKind): VideoCodec {
     h264SoftwareAt: readSoftwareH264At(source),
     now: Date.now(),
   })
+}
+
+type CodecCapability = RTCRtpCapabilities['codecs'][number]
+
+const isH264 = (codec: CodecCapability) => codec.mimeType.toLowerCase() === 'video/h264'
+/** profile_idc 100 (High) in an H.264 `profile-level-id`. */
+const isH264High = (codec: CodecCapability) => isH264(codec) && /(?:^|;)\s*profile-level-id=64/i.test(codec.sdpFmtpLine ?? '')
+
+/**
+ * The sender's codec list with H.264 High moved ahead of the other H.264 profiles, or null when
+ * nothing would change. A browser lists High only where a hardware encoder provides it (OpenH264
+ * has no High profile), so devices without one keep the browser's order.
+ */
+export function orderH264HighProfileFirst(codecs: readonly CodecCapability[]): CodecCapability[] | null {
+  const firstH264 = codecs.findIndex(isH264)
+  if (firstH264 < 0 || isH264High(codecs[firstH264])) return null
+  const high = codecs.filter(isH264High)
+  if (high.length === 0) return null
+  const rest = codecs.filter((codec) => !isH264High(codec))
+  return [...rest.slice(0, firstH264), ...high, ...rest.slice(firstH264)]
+}
+
+let h264HighProfilePreferred = false
+
+/**
+ * Makes LiveKit's video senders offer H.264 High before Constrained Baseline. LiveKit answers with
+ * the first H.264 profile offered, and the browser offers Constrained Baseline first, which Chromium
+ * encodes in software. LiveKit has no hook for a sender's codec order, so this wraps
+ * `RTCPeerConnection.addTransceiver` once and reorders only send-only video transceivers.
+ */
+export function preferH264HighProfile(): void {
+  if (h264HighProfilePreferred) return
+  if (typeof RTCPeerConnection === 'undefined' || typeof RTCRtpSender === 'undefined') return
+  if (typeof RTCRtpSender.getCapabilities !== 'function') return
+  h264HighProfilePreferred = true
+  const addTransceiver = RTCPeerConnection.prototype.addTransceiver
+  RTCPeerConnection.prototype.addTransceiver = function preferHighProfile(
+    this: RTCPeerConnection,
+    trackOrKind: MediaStreamTrack | string,
+    init?: RTCRtpTransceiverInit,
+  ): RTCRtpTransceiver {
+    const transceiver = addTransceiver.call(this, trackOrKind, init)
+    const kind = typeof trackOrKind === 'string' ? trackOrKind : trackOrKind.kind
+    if (kind === 'video' && init?.direction === 'sendonly' && typeof transceiver.setCodecPreferences === 'function') {
+      const codecs = RTCRtpSender.getCapabilities('video')?.codecs
+      const ordered = codecs ? orderH264HighProfileFirst(codecs) : null
+      try {
+        if (ordered) transceiver.setCodecPreferences(ordered)
+      } catch {
+        // The browser's own order stays; H.264 may then be encoded in software.
+      }
+    }
+    return transceiver
+  }
 }
 
 export function hasSenderCodec(mimeType: string): boolean {

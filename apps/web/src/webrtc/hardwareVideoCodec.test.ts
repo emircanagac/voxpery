@@ -3,6 +3,8 @@ import {
   chooseVideoCodec,
   classifyVideoEncoder,
   detectVideoEncoder,
+  orderH264HighProfileFirst,
+  preferH264HighProfile,
   readSoftwareH264At,
   rememberSoftwareH264,
   type VideoCodecEnvironment,
@@ -99,5 +101,63 @@ describe('video encoder check', () => {
     current = false
     await vi.advanceTimersByTimeAsync(2000)
     await expect(ended).resolves.toBe('unknown')
+  })
+})
+
+const codec = (mimeType: string, sdpFmtpLine?: string) => ({ mimeType, clockRate: 90000, sdpFmtpLine })
+const h264 = (profile: string, mode = 1) => codec('video/H264', `level-asymmetry-allowed=1;packetization-mode=${mode};profile-level-id=${profile}`)
+// Chromium 158 on Windows with an NVIDIA card: High comes from the hardware encoder, last.
+const CHROMIUM_CODECS = [
+  codec('video/VP8'), codec('video/rtx', 'apt=96'), codec('video/VP9', 'profile-id=0'),
+  h264('42001f'), h264('42001f', 0), h264('42e01f'), h264('42e01f', 0), h264('4d001f'), h264('4d001f', 0),
+  codec('video/AV1'), h264('640033'), codec('video/red'), codec('video/ulpfec'),
+]
+
+describe('H.264 profile order', () => {
+  it('moves High ahead of the other H.264 profiles and keeps everything else in place', () => {
+    const ordered = orderH264HighProfileFirst(CHROMIUM_CODECS)
+    expect(ordered?.map((entry) => entry.sdpFmtpLine?.match(/profile-level-id=(\w+)/)?.[1] ?? entry.mimeType)).toEqual([
+      'video/VP8', 'video/rtx', 'video/VP9', '640033', '42001f', '42001f', '42e01f', '42e01f', '4d001f', '4d001f',
+      'video/AV1', 'video/red', 'video/ulpfec',
+    ])
+    expect(ordered).toHaveLength(CHROMIUM_CODECS.length)
+  })
+
+  it('changes nothing without a High profile or when High already comes first', () => {
+    expect(orderH264HighProfileFirst(CHROMIUM_CODECS.filter((entry) => !entry.sdpFmtpLine?.includes('=6400')))).toBeNull()
+    expect(orderH264HighProfileFirst([codec('video/VP8'), h264('640033'), h264('42e01f')])).toBeNull()
+    expect(orderH264HighProfileFirst([codec('video/VP8'), codec('video/VP9')])).toBeNull()
+  })
+})
+
+describe('H.264 High profile preference', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('reorders the codecs of send-only video transceivers only', () => {
+    const transceivers: { setCodecPreferences: ReturnType<typeof vi.fn> }[] = []
+    class FakePeerConnection {
+      addTransceiver() {
+        const transceiver = { setCodecPreferences: vi.fn() }
+        transceivers.push(transceiver)
+        return transceiver
+      }
+    }
+    vi.stubGlobal('RTCPeerConnection', FakePeerConnection)
+    vi.stubGlobal('RTCRtpSender', { getCapabilities: () => ({ codecs: CHROMIUM_CODECS, headerExtensions: [] }) })
+    preferH264HighProfile()
+    preferH264HighProfile()
+
+    const pc = new FakePeerConnection() as unknown as RTCPeerConnection
+    pc.addTransceiver('video', { direction: 'sendonly' })
+    pc.addTransceiver({ kind: 'video' } as MediaStreamTrack, { direction: 'sendonly' })
+    pc.addTransceiver('audio', { direction: 'sendonly' })
+    pc.addTransceiver('video', { direction: 'recvonly' })
+
+    expect(transceivers[0].setCodecPreferences).toHaveBeenCalledWith(orderH264HighProfileFirst(CHROMIUM_CODECS))
+    expect(transceivers[1].setCodecPreferences).toHaveBeenCalledTimes(1)
+    expect(transceivers[2].setCodecPreferences).not.toHaveBeenCalled()
+    expect(transceivers[3].setCodecPreferences).not.toHaveBeenCalled()
   })
 })

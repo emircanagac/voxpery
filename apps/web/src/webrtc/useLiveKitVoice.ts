@@ -51,6 +51,7 @@ import { getVoiceDiagnosticsSnapshot, updateVoiceDiagnostics } from './voiceDiag
 import {
   chooseVideoCodec,
   detectVideoEncoder,
+  preferH264HighProfile,
   preferredVideoCodec,
   rememberSoftwareH264,
   type VideoCodecEnvironment,
@@ -1374,6 +1375,7 @@ export function useLiveKitVoice() {
       ensureCurrentJoin()
       useAppStore.getState().setVoiceControl(userId, joinControl.muted, joinControl.deafened, false, !!server_muted, !!server_deafened)
 
+      preferH264HighProfile()
       const room = new Room({
         adaptiveStream: {
           pixelDensity: 'screen',
