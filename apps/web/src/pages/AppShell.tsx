@@ -11,6 +11,7 @@ import { useAppStore } from '../stores/app'
 import ActiveCallBar from '../components/ActiveCallBar'
 import QuickSwitcher, { type QuickSwitcherItem } from '../components/QuickSwitcher'
 import { channelSwitcherItem } from '../components/quickSwitcherItems'
+import DesktopAppPrompt from '../components/DesktopAppPrompt'
 import KeyboardShortcutsDialog from '../components/KeyboardShortcutsDialog'
 import UserBar from '../components/UserBar'
 import { ProjectSupportLink } from '../components/SocialInfoPanel'
@@ -825,6 +826,7 @@ export default function AppShell() {
             </button>
           </div>
         )}
+        {!IS_DESKTOP_WINDOW && <DesktopAppPrompt />}
         <UserBar compactSettingsTarget={compactSettingsTarget} />
       </div>
       {showKeyboardShortcuts && <KeyboardShortcutsDialog onClose={() => setShowKeyboardShortcuts(false)} />}

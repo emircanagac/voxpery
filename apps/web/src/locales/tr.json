@@ -3,6 +3,8 @@
   " by {{username}}": " · {{username}}",
   " Create your first text or voice channel.": " İlk metin ya da ses kanalını oluştur.",
   " in #{{channel_name}}": " · #{{channel_name}}",
+  "Download Voxpery for {{platform}}": "Voxpery'yi {{platform}} için indir",
+  "Get the desktop app": "Masaüstü uygulaması",
   "“{{query}}” in {{scope}}": "{{scope}} içinde “{{query}}”",
   "(edited)": "(düzenlendi)",
   "(optional)": "(isteğe bağlı)",

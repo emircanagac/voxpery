@@ -4,6 +4,7 @@ import { Download, Globe2, Server, ShieldCheck } from 'lucide-react'
 import type { LatestReleaseResponse } from '../api'
 // Imported directly so the About page's API call stays out of the startup bundle.
 import { releaseApi } from '../api/releases'
+import { detectDesktopPlatform, DESKTOP_PLATFORM_LABELS, type DesktopPlatform } from '../desktopPlatform'
 import { ROUTES } from '../routes'
 import { useAuthStore } from '../stores/auth'
 import { useCompactLayout } from '../hooks/useCompactLayout'
@@ -11,27 +12,6 @@ import productPreviewUrl from '../assets/voxpery.png?url'
 import { DEPLOY_URL, PublicSiteFooter, PublicSiteHeader, RELEASE_URL } from './PublicSiteChrome'
 import { usePublicPageMetadata } from './publicPageMetadata'
 import '../styles/about.css'
-
-type DownloadPlatform = 'windows' | 'macos' | 'linux'
-type KnownPlatform = DownloadPlatform | 'unknown'
-
-const PLATFORM_LABELS: Record<DownloadPlatform, string> = {
-  windows: 'Windows',
-  macos: 'macOS',
-  linux: 'Linux',
-}
-
-function detectPlatform(): KnownPlatform {
-  const userAgent = navigator.userAgent.toLowerCase()
-  const platform = (navigator.platform || '').toLowerCase()
-
-  if (/android|iphone|ipad|ipod/.test(userAgent) || (platform.includes('mac') && navigator.maxTouchPoints > 1)) return 'unknown'
-
-  if (userAgent.includes('win') || platform.includes('win')) return 'windows'
-  if (userAgent.includes('mac') || platform.includes('mac') || userAgent.includes('darwin')) return 'macos'
-  if (userAgent.includes('linux') || platform.includes('linux')) return 'linux'
-  return 'unknown'
-}
 
 function formatReleaseDate(value: string | undefined): string | null {
   if (!value) return null
@@ -52,11 +32,11 @@ export default function AboutPage() {
   )
   const isAuthenticated = useAuthStore((state) => Boolean(state.user))
   const isCompact = useCompactLayout()
-  const platform = useMemo(() => detectPlatform(), [])
+  const platform = useMemo(() => detectDesktopPlatform(), [])
   const [releaseTag, setReleaseTag] = useState<string | null>(null)
   const [releaseDate, setReleaseDate] = useState<string | null>(null)
   const [releaseUrl, setReleaseUrl] = useState(RELEASE_URL)
-  const [downloads, setDownloads] = useState<Partial<Record<DownloadPlatform, string>>>({})
+  const [downloads, setDownloads] = useState<Partial<Record<DesktopPlatform, string>>>({})
 
   useEffect(() => {
     let cancelled = false
@@ -86,7 +66,7 @@ export default function AboutPage() {
 
   const detectedDownload = platform !== 'unknown' ? downloads[platform] : null
   const primaryDownloadUrl = detectedDownload ?? releaseUrl
-  const primaryDownloadLabel = platform === 'unknown' ? 'Download desktop app' : `Download for ${PLATFORM_LABELS[platform]}`
+  const primaryDownloadLabel = platform === 'unknown' ? 'Download desktop app' : `Download for ${DESKTOP_PLATFORM_LABELS[platform]}`
   const appEntryRoute = isAuthenticated ? ROUTES.home : ROUTES.register
   const appEntryLabel = isAuthenticated ? 'Open Voxpery' : 'Use Voxpery in browser'
   const releaseMeta = [releaseTag, releaseDate].filter(Boolean).join(' - ')

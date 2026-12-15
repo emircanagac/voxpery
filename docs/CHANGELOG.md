@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows desktop: sharing a game no longer freezes the stream for a few seconds when the picture changes suddenly, and a share on a slow connection stays much smoother.
 - When you show it, your own preview of a screen share runs at 30 fps, and at 15 while another program such as a game is in front. Viewers still get the full frame rate.
 - A watched screen share without sound no longer shows a volume button and slider; they appear when the stream carries sound (and go away when it stops).
+- Using Voxpery in a computer's browser: a small button above your name offers the desktop app and downloads the right installer.
 - Every screen share now starts with your own preview off (Show preview turns it on), which saves CPU next to a game and keeps the preview from appearing again and again inside a shared screen. Your tile still tells you when viewers get no picture because the shared window is minimized. A preview you turned off also stays off when you turn on your camera.
 - The camera also uses the graphics card's H.264 encoder on Windows and macOS instead of software VP8.
 - Voice: Voxpery now runs call audio, sound cues and notifications in one audio engine instead of up to four, and stops it shortly after a call, sound or notification ends, so an idle page and a quiet call no longer keep audio output threads busy. A muted microphone also stops noise suppression from processing silence.

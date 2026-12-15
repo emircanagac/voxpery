@@ -40,6 +40,22 @@ test.describe('mocked core UI smoke', () => {
     await expect(page.getByPlaceholder('Message @Friend 01')).toBeVisible()
   })
 
+  test('offers the desktop app above the user panel without covering the last channel', { tag: '@core' }, async ({ page }) => {
+    const server = buildCoreServer()
+    const base = buildCoreChannels(server.id)
+    const extra = Array.from({ length: 30 }, (_, index) => ({ ...base[0], id: `extra-${index}`, name: `room-${index}`, position: 50 + index }))
+    await installMockCoreApi(page, createMockCoreState({ servers: [server], channelsByServerId: { [server.id]: [...base, ...extra] } }))
+    await page.goto('/servers')
+    await page.locator(`.server-icon[data-server-id="${server.id}"]`).click()
+
+    const offer = page.getByRole('link', { name: 'Get the desktop app' })
+    await expect(offer).toHaveAttribute('target', '_blank')
+    const lastChannel = page.locator('.channel-item').last()
+    await lastChannel.scrollIntoViewIfNeeded()
+    const channelBox = (await lastChannel.boundingBox())!
+    expect(channelBox.y + channelBox.height).toBeLessThanOrEqual((await offer.boundingBox())!.y)
+  })
+
   test('shows unread and mention badges kept by the server and marks the opened channel read', { tag: '@core' }, async ({ page }) => {
     const server = buildCoreServer()
     const channels = buildCoreChannels(server.id)
