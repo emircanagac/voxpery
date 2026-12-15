@@ -83,11 +83,10 @@ export function toScreenShareCaptureDiagnostics(
     const requested = toScreenShareConstraintsForProfile(profile)
     const requestedWidth = requested.width as { ideal?: number } | undefined
     const requestedHeight = requested.height as { ideal?: number } | undefined
-    const requestedFrameRate = requested.frameRate as { ideal?: number } | undefined
     return {
         requestedWidth: finiteSetting(requestedWidth?.ideal),
         requestedHeight: finiteSetting(requestedHeight?.ideal),
-        requestedFramerate: finiteSetting(requestedFrameRate?.ideal),
+        requestedFramerate: profile.framerate,
         actualWidth: finiteSetting(settings.width),
         actualHeight: finiteSetting(settings.height),
         actualFramerate: finiteSetting(settings.frameRate),

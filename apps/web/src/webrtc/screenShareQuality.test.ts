@@ -6,6 +6,7 @@ import {
   SCREEN_SHARE_PRESET_PROFILE,
   SCREEN_SHARE_QUALITIES,
   SCREEN_SHARE_QUALITY_KEY,
+  screenShareCaptureFramerate,
   storeScreenShareQuality,
   toScreenShareConstraintsForProfile,
 } from './screenShareQuality'
@@ -51,6 +52,22 @@ describe('screen share quality', () => {
       width: { ideal: 1280, max: 1280 },
       height: { ideal: 720, max: 720 },
       frameRate: { ideal: 60, max: 60 },
+    })
+  })
+
+  it('asks Chromium on Windows for 75 fps so a 60 fps share does not arrive at 32', () => {
+    const chromium = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'
+    const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+    expect(screenShareCaptureFramerate(60, `${windows} ${chromium}`)).toBe(75)
+    expect(screenShareCaptureFramerate(60, `${windows} ${chromium} Edg/158.0.0.0`)).toBe(75)
+    expect(screenShareCaptureFramerate(30, `${windows} ${chromium}`)).toBe(30)
+    expect(screenShareCaptureFramerate(60, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:150.0) Gecko/20100101 Firefox/150.0')).toBe(60)
+    expect(screenShareCaptureFramerate(60, `Mozilla/5.0 (X11; Linux x86_64) ${chromium}`)).toBe(60)
+    expect(screenShareCaptureFramerate(60, `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${chromium}`)).toBe(60)
+    expect(toScreenShareConstraintsForProfile(SCREEN_SHARE_PRESET_PROFILE['720p60'], 75)).toEqual({
+      width: { ideal: 1280, max: 1280 },
+      height: { ideal: 720, max: 720 },
+      frameRate: { ideal: 75, max: 75 },
     })
   })
 

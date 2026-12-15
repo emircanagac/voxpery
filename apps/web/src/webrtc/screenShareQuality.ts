@@ -96,8 +96,28 @@ export function resolveScreenShareProfileForMode(
   return SCREEN_SHARE_PRESET_PROFILE[hardwareEncoder ? '1080p60' : '1080p30']
 }
 
-export function toScreenShareConstraintsForProfile(profile: ScreenShareProfile): MediaTrackConstraints {
-  const base = { frameRate: { ideal: profile.framerate, max: profile.framerate } as MediaTrackConstraintSet['frameRate'] }
+/**
+ * What a 60 fps share asks the capture for on Windows. Measured in the desktop app while sharing a
+ * game: asking for 60 delivers a frame every 31 ms (32 fps), asking for 75 delivers about 60 fps.
+ * That fits the Windows timer, which can tick only every 15.6 ms: the 16.7 ms wait of 60 fps takes
+ * two ticks, the 13.3 ms of 75 fps one.
+ */
+const WINDOWS_CAPTURE_FRAMERATE_FOR_60 = 75
+
+/** The frame rate to ask the capture for; the encoder still sends at most `framerate`. */
+export function screenShareCaptureFramerate(
+  framerate: ScreenShareFramerate,
+  userAgent: string = typeof navigator === 'undefined' ? '' : navigator.userAgent,
+): number {
+  const windowsChromium = /\bWindows NT\b/.test(userAgent) && /\bChrom(?:e|ium)\/\d/.test(userAgent)
+  return framerate === 60 && windowsChromium ? WINDOWS_CAPTURE_FRAMERATE_FOR_60 : framerate
+}
+
+export function toScreenShareConstraintsForProfile(
+  profile: ScreenShareProfile,
+  captureFramerate: number = screenShareCaptureFramerate(profile.framerate),
+): MediaTrackConstraints {
+  const base = { frameRate: { ideal: captureFramerate, max: captureFramerate } as MediaTrackConstraintSet['frameRate'] }
   switch (profile.resolution) {
     case '1080p':
       return { ...base, width: { ideal: 1920, max: 1920 }, height: { ideal: 1080, max: 1080 } }
