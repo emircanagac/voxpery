@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MemberInfo } from '../api'
@@ -1152,6 +1152,7 @@ describe('ActiveCallBar regressions', () => {
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('camera-start'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('screen-start'))
   })
 
@@ -1160,6 +1161,7 @@ describe('ActiveCallBar regressions', () => {
     voice.startScreenShare.mockResolvedValueOnce({ hasAudio: false, audioPublished: false })
 
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
 
     await waitFor(() => expect(voice.startScreenShare).toHaveBeenCalledOnce())
     expect(useToastStore.getState().toasts).toEqual([])
@@ -1172,6 +1174,7 @@ describe('ActiveCallBar regressions', () => {
       const { voice } = renderActiveCallBar()
       voice.startScreenShare.mockResolvedValueOnce({ hasAudio: false, audioPublished: false })
       fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
       await waitFor(() => expect(useToastStore.getState().toasts).toHaveLength(1))
       expect(useToastStore.getState().toasts[0]).toMatchObject({ level: 'info', title: 'Screen share has no sound' })
       act(() => useToastStore.getState().dismissToast(useToastStore.getState().toasts[0].id))
@@ -1189,16 +1192,30 @@ describe('ActiveCallBar regressions', () => {
     expect(screen.queryByText('No screen audio on this system')).not.toBeInTheDocument()
   })
 
-  it('goes straight to the system picker when sharing starts, with no dialog of its own', async () => {
+  it('asks for the stream quality before the system picker and remembers it', async () => {
     localStorage.setItem('voxpery-settings-screen-share-quality', 'gaming')
     const { voice } = renderActiveCallBar()
 
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
 
+    expect(voice.startScreenShare).not.toHaveBeenCalled()
+    const dialog = screen.getByRole('dialog', { name: 'Share screen' })
+    expect(within(dialog).getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(dialog).getByRole('radio', { name: '1080p 30' }))
+    expect(within(dialog).getByRole('radio', { name: '1080p 30' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start sharing' }))
+
     expect(voice.startScreenShare).toHaveBeenCalledOnce()
+    expect(localStorage.getItem('voxpery-screen-share-quality')).toBe('1080p30')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.queryByText('Screen share quality')).not.toBeInTheDocument()
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('screen-start'))
+
+    cleanup()
+    renderActiveCallBar()
+    fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
+    expect(screen.getByRole('radio', { name: '1080p 30' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('lets the sharer change the stream quality from their tile and remembers it', async () => {

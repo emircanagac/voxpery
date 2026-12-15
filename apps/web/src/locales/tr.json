@@ -2017,5 +2017,7 @@
   "Your session ended. Sign in again to continue where you left off.": "Oturumun sona erdi. Kaldığın yerden devam etmek için yeniden giriş yap.",
   "Your stream is still running": "Yayının hâlâ sürüyor",
   "Zap": "Şimşek",
-  "Zoom": "Yakınlaştır"
+  "Zoom": "Yakınlaştır",
+  "Start sharing": "Paylaşmaya başla",
+  "You can change it while sharing from your stream tile.": "Paylaşırken yayın kutundan da değiştirebilirsin."
 }

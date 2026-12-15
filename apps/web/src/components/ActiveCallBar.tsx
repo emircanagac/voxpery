@@ -43,6 +43,13 @@ import {
 import { isTauri } from '../secureStorage'
 import { syncDesktopWindowFullscreen } from '../desktopFullscreen'
 import ModalSurface from './ModalSurface'
+import {
+  readScreenShareQuality,
+  SCREEN_SHARE_QUALITIES,
+  screenShareQualityLabel,
+  storeScreenShareQuality,
+  type ScreenShareQuality,
+} from '../webrtc/screenShareQuality'
 import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
 import {
   getStoredGlobalMuteShortcut,
@@ -266,6 +273,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const serverDeafened = !!state.joinedChannelId && !!localControl?.serverDeafened
   const [blockedAutoJoinChannelId, setBlockedAutoJoinChannelId] = useState<string | null>(null)
   const [showCameraConfirm, setShowCameraConfirm] = useState(false)
+  /** The quality picked in the dialog that opens before the system's screen picker; null while it is closed. */
+  const [screenShareSetupQuality, setScreenShareSetupQuality] = useState<ScreenShareQuality | null>(null)
   const [isSwitchingCamera, setIsSwitchingCamera] = useState(false)
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches : false
@@ -1433,8 +1442,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       playVoiceCue('screen-stop')
       return
     }
-    // Straight to the system's screen and window picker: the share starts in Auto quality and the
-    // sharer can change it from the stream tile.
+    // The quality is picked first, then the system's screen and window picker opens.
+    setScreenShareSetupQuality(readScreenShareQuality())
+  }
+
+  const beginScreenShare = async (quality: ScreenShareQuality) => {
+    setScreenShareSetupQuality(null)
+    storeScreenShareQuality(quality)
     try {
       await startScreenShare()
       playVoiceCue('screen-start')
@@ -1486,6 +1500,10 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     const shouldMuteTrack = muted || deafened || serverMuted || serverDeafened
     for (const t of stream.getAudioTracks()) t.enabled = !shouldMuteTrack
   }, [deafened, muted, serverDeafened, serverMuted, state.localStream])
+
+  useEffect(() => {
+    if (!state.joinedChannelId || state.isScreenSharing) setScreenShareSetupQuality(null)
+  }, [state.isScreenSharing, state.joinedChannelId])
 
   useEffect(() => {
     if (!showCameraConfirm) return
@@ -1704,6 +1722,36 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     </div>
   )
 
+  const screenShareModal = screenShareSetupQuality && (
+    <div className="modal-overlay modal-overlay--compact" onClick={() => setScreenShareSetupQuality(null)}>
+      <ModalSurface name="Share screen" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setScreenShareSetupQuality(null)}>
+        <h3>{t('Share screen')}</h3>
+        <div className="screen-share-start-quality">
+          <strong id="screen-share-start-quality-title">{t('Stream quality')}</strong>
+          <div className="theme-mode-control" role="radiogroup" aria-labelledby="screen-share-start-quality-title">
+            {SCREEN_SHARE_QUALITIES.map((quality) => (
+              <button
+                key={quality}
+                type="button"
+                role="radio"
+                aria-checked={quality === screenShareSetupQuality}
+                aria-pressed={quality === screenShareSetupQuality}
+                onClick={() => setScreenShareSetupQuality(quality)}
+              >
+                {screenShareQualityLabel(quality)}
+              </button>
+            ))}
+          </div>
+          <span>{t('You can change it while sharing from your stream tile.')}</span>
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="btn btn-secondary" onClick={() => setScreenShareSetupQuality(null)}>{t('Cancel')}</button>
+          <button type="button" className="btn btn-primary" onClick={() => void beginScreenShare(screenShareSetupQuality)}>{t('Start sharing')}</button>
+        </div>
+      </ModalSurface>
+    </div>
+  )
+
   return (
     <>
       {listenOnlyReason && state.microphoneUnavailable && <section className="voice-permission-recovery" role="status" aria-label={t('Joined as a listener')}>
@@ -1748,6 +1796,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         />
       )}
       {typeof document !== 'undefined' && createPortal(cameraModal, document.body)}
+      {typeof document !== 'undefined' && createPortal(screenShareModal, document.body)}
       {networkProbe && <VoiceNetworkProbe {...networkProbe} />}
       {showActiveCallBar && (
         <>

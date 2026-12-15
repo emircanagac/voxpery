@@ -2017,5 +2017,7 @@
   "Your session ended. Sign in again to continue where you left off.": "Your session ended. Sign in again to continue where you left off.",
   "Your stream is still running": "Your stream is still running",
   "Zap": "Zap",
-  "Zoom": "Zoom"
+  "Zoom": "Zoom",
+  "Start sharing": "Start sharing",
+  "You can change it while sharing from your stream tile.": "You can change it while sharing from your stream tile."
 }

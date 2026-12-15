@@ -1,16 +1,12 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Check, Settings2 } from 'lucide-react'
 import { t } from '../i18n'
-import { readScreenShareQuality, SCREEN_SHARE_QUALITIES, type ScreenShareQuality } from '../webrtc/screenShareQuality'
-
-function qualityLabel(quality: ScreenShareQuality): string {
-  switch (quality) {
-    case '1080p60': return '1080p 60'
-    case '1080p30': return '1080p 30'
-    case '720p60': return '720p 60'
-    default: return t('Auto')
-  }
-}
+import {
+  readScreenShareQuality,
+  SCREEN_SHARE_QUALITIES,
+  screenShareQualityLabel,
+  type ScreenShareQuality,
+} from '../webrtc/screenShareQuality'
 
 /** The sharer's quality menu on their own stream tile; a choice applies to the running share. */
 export default function ScreenShareQualityMenu({ onChange }: { onChange: (quality: ScreenShareQuality) => void | Promise<void> }) {
@@ -84,7 +80,7 @@ export default function ScreenShareQualityMenu({ onChange }: { onChange: (qualit
               tabIndex={item === quality ? 0 : -1}
               onClick={() => choose(item)}
             >
-              <span>{qualityLabel(item)}</span>
+              <span>{screenShareQualityLabel(item)}</span>
               {item === quality && <Check size={14} aria-hidden="true" />}
             </button>
           ))}

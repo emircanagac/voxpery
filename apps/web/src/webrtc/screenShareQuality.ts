@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { preferredVideoCodec } from './hardwareVideoCodec'
 
 /**
@@ -49,6 +50,15 @@ export const SCREEN_SHARE_PRESET_PROFILE: Record<Exclude<ScreenShareQuality, 'au
     contentHint: 'motion',
     degradationPreference: 'maintain-framerate',
   },
+}
+
+export function screenShareQualityLabel(quality: ScreenShareQuality): string {
+  switch (quality) {
+    case '1080p60': return '1080p 60'
+    case '1080p30': return '1080p 30'
+    case '720p60': return '720p 60'
+    default: return t('Auto')
+  }
 }
 
 export function normalizeScreenShareQuality(value: string | null | undefined): ScreenShareQuality {
