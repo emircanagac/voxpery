@@ -36,6 +36,7 @@ import {
   useAudioEngine,
 } from './hooks/useAudioEngine'
 import { useLocalMedia, type ScreenShareCaptureResult } from './hooks/useLocalMedia'
+import { watchShareBandwidth } from './screenShareBandwidth'
 import { storeScreenShareQuality, type ScreenShareQuality } from './screenShareQuality'
 import { forgetVoiceCall, rememberVoiceCall, takeAbandonedVoiceCall, VOICE_CALL_BEAT_MS } from './abandonedVoiceCall'
 import { isTauri } from '../secureStorage'
@@ -2208,6 +2209,10 @@ export function useLiveKitVoice() {
       })
     }
     if (videoTrack) {
+      void watchShareBandwidth(
+        () => room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.videoTrack?.sender,
+        () => screenShareRunRef.current === shareRun && roomRef.current === room && videoTrack.readyState === 'live',
+      )
       videoTrack.onended = () => {
         screenShareRunRef.current += 1
         const currentRoom = roomRef.current
