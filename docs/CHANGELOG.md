@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings > Appearance starts with Language, and its sections (Language, Theme, Accent color, Message text size) share one layout: the same spacing and divider between them, with each choice in a single switch.
 - Every Settings tab now has the Appearance layout: no box around each setting, the same title style, spacing and divider between settings. Voice & Microphone lists Activation mode first in Input tuning, then Input sensitivity, Noise suppression and the mute shortcut; Settings > Desktop starts with Launch on startup and Keep running in tray, whose switches now read On and Off like the others.
 - Settings > Voice & Audio is now called Voice & Microphone (Ses ve Mikrofon in Turkish), and Settings no longer shows the background log of the last call (Voice & Microphone) or how long the last start took (Desktop); what they had stored on the device is deleted.
+- Desktop: when the app is closed by force during a call (an installer replacing it, a crash, Task Manager) and started again within a few minutes, you leave the channel at once instead of staying in it for up to a minute.
 
 ### Fixed
 - Voice activity: background noise is no longer let through while the Voxpery tab is hidden or the window is minimized, and speech detection and noise cleanup now run in the audio thread instead of on every screen refresh, which lowers CPU use during calls (most on high-refresh-rate displays).

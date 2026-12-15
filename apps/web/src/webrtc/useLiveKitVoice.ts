@@ -37,6 +37,8 @@ import {
 } from './hooks/useAudioEngine'
 import { useLocalMedia, type ScreenShareCaptureResult } from './hooks/useLocalMedia'
 import { storeScreenShareQuality, type ScreenShareQuality } from './screenShareQuality'
+import { forgetVoiceCall, rememberVoiceCall, takeAbandonedVoiceCall, VOICE_CALL_BEAT_MS } from './abandonedVoiceCall'
+import { isTauri } from '../secureStorage'
 import { useVoiceActivity } from './hooks/useVoiceActivity'
 import { useVoiceForegroundRecovery } from './hooks/useVoiceForegroundRecovery'
 import type { VoiceNetworkProbeProps } from './VoiceNetworkProbe'
@@ -1030,6 +1032,27 @@ export function useLiveKitVoice() {
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
   }, [backgroundMicSwitch, mobileOptimizedVoice, rebuildPublishedMicrophoneTrack, refreshLocalStreams])
 
+  // The desktop app keeps the call it is in fresh, so that after being killed it can tell a call
+  // it just dropped from an old one.
+  useEffect(() => {
+    if (!joinedChannelId || !userId || !isTauri()) return
+    const beat = window.setInterval(() => {
+      const channelId = joinedChannelIdRef.current
+      if (channelId) rememberVoiceCall(userId, channelId)
+    }, VOICE_CALL_BEAT_MS)
+    return () => window.clearInterval(beat)
+  }, [joinedChannelId, userId])
+
+  // A desktop app killed in a call left the user in the channel; its first connection after the
+  // start ends that call, unless the app is in a call again by then.
+  const abandonedCallCheckedRef = useRef(false)
+  useEffect(() => {
+    if (!isConnected || !userId || abandonedCallCheckedRef.current || !isTauri()) return
+    abandonedCallCheckedRef.current = true
+    if (joinedChannelIdRef.current) return
+    if (takeAbandonedVoiceCall(userId)) send('LeaveVoice', null)
+  }, [isConnected, send, userId])
+
   const switchMicrophoneDevice = useCallback(async () => {
     await rebuildPublishedMicrophoneTrack({ forceNewDeviceStream: true })
   }, [rebuildPublishedMicrophoneTrack])
@@ -1757,6 +1780,7 @@ export function useLiveKitVoice() {
       ensureCurrentJoin()
 
       joinedChannelIdRef.current = channelId
+      if (userId && isTauri()) rememberVoiceCall(userId, channelId)
       reconcileLiveKitVoicePresence(userId, channelId, true)
       send('JoinVoice', {
         channel_id: channelId,
@@ -1858,6 +1882,7 @@ export function useLiveKitVoice() {
     setLastError(null)
     if (!options?.skipServerLeave) send('LeaveVoice', null)
     joinedChannelIdRef.current = null
+    forgetVoiceCall()
     backgroundMicSwitch.reset()
     remoteMediaStartCueReadyRef.current = false
     remoteMediaStartCueKeysRef.current.clear()

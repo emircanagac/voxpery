@@ -137,4 +137,34 @@ describe('voice join socket boundary', () => {
     expect(mocks.getAudioContext).not.toHaveBeenCalled()
     expect(useSocketStore.getState().foregroundReconnectAllowed).toBe(false)
   })
+
+  it('ends the call a killed desktop app left running, once it is connected again after the start', () => {
+    const tauriWindow = window as Window & { __TAURI_INTERNALS__?: Record<string, unknown> }
+    tauriWindow.__TAURI_INTERNALS__ = {}
+    try {
+      localStorage.setItem('voxpery-voice-call', JSON.stringify({ userId: 'qa-user', channelId: 'qa-channel', at: Date.now() - 20_000 }))
+      const send = vi.fn()
+      useSocketStore.setState({ send })
+      renderHook(() => useLiveKitVoice())
+      expect(send).not.toHaveBeenCalledWith('LeaveVoice', null)
+      act(() => useSocketStore.setState({ isConnected: true }))
+      act(() => useSocketStore.setState({ isConnected: false }))
+      act(() => useSocketStore.setState({ isConnected: true }))
+      expect(send.mock.calls.filter(([type]) => type === 'LeaveVoice')).toHaveLength(1)
+      expect(localStorage.getItem('voxpery-voice-call')).toBeNull()
+    } finally {
+      delete tauriWindow.__TAURI_INTERNALS__
+      localStorage.clear()
+    }
+  })
+
+  it('leaves the session alone in a browser, where another tab may hold it', () => {
+    localStorage.setItem('voxpery-voice-call', JSON.stringify({ userId: 'qa-user', channelId: 'qa-channel', at: Date.now() }))
+    const send = vi.fn()
+    useSocketStore.setState({ send })
+    renderHook(() => useLiveKitVoice())
+    act(() => useSocketStore.setState({ isConnected: true }))
+    expect(send).not.toHaveBeenCalledWith('LeaveVoice', null)
+    localStorage.clear()
+  })
 })
