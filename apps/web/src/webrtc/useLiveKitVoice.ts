@@ -92,6 +92,13 @@ class VoiceJoinStalledError extends Error {}
 
 /** A join step (other than the microphone prompt) that makes no progress for this long is stuck. */
 const VOICE_JOIN_STALL_MS = 20_000
+/**
+ * Adaptive stream asks the server for a video's tile size times this density. Eight lifts even a
+ * 160 px mini player above the largest layer a share or camera sends, so viewers get the
+ * publisher's top layer whatever the size of their tile; the server still lowers it when a viewer's
+ * connection cannot carry it, and video that is off screen or in a background page still pauses.
+ */
+const VIEWER_PIXEL_DENSITY = 8
 const VOICE_JOIN_STALLED_MESSAGE = t('Joining voice stopped responding. Try again.')
 
 /** A connection that timed out or dropped while joining; a refusal or a removal is final. */
@@ -1378,7 +1385,7 @@ export function useLiveKitVoice() {
       preferH264HighProfile()
       const room = new Room({
         adaptiveStream: {
-          pixelDensity: 'screen',
+          pixelDensity: VIEWER_PIXEL_DENSITY,
           pauseVideoInBackground: true,
         },
         dynacast: true,
