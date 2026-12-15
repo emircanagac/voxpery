@@ -109,12 +109,6 @@ interface ActiveCallBarProps {
   activeChannelId: string | null
 }
 
-/** The capture is a whole monitor (`displaySurface: 'monitor'`), not a window or tab. */
-function isEntireScreenCapture(track: MediaStreamTrack | null): boolean {
-  if (!track || typeof track.getSettings !== 'function') return false
-  return track.getSettings().displaySurface === 'monitor'
-}
-
 const THEATER_STRIP_VISIBLE_KEY = 'voxpery-focus-strip-visible'
 
 /** Whether the focus view shows its participant strip; remembered across focuses and reloads. */
@@ -356,15 +350,14 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     if (!video || !state.cameraStream) return
     cameraKeepaliveCleanupRef.current = attachMediaStreamPreview(video, state.cameraStream)
   }, [state.cameraStream])
-  // Keyed by the capture track, not a flag, so each share decides afresh. Sharing the entire screen
-  // starts with the preview paused: the preview is on that screen, so it would appear in the share
-  // again and again (a mirror) and keep the encoder busy even on a still desktop. A window share,
-  // and a share that shows Voxpery on purpose once the preview is shown, keep it.
+  // Every share starts with the sharer's own preview off: drawing it costs CPU next to a game, and the
+  // preview of an entire screen would appear in the share again and again (a mirror), which keeps the
+  // encoder busy even on a still desktop. Keyed by the capture track, so each share starts afresh.
   const screenTrack = state.screenStream?.getVideoTracks()[0] ?? null
   const screenTrackId = screenTrack?.id ?? null
   const [previewChoice, setPreviewChoice] = useState<{ trackId: string; paused: boolean } | null>(null)
   const userChosePreview = !!screenTrackId && previewChoice?.trackId === screenTrackId
-  const isScreenPreviewPaused = !!screenTrackId && (userChosePreview ? !!previewChoice?.paused : isEntireScreenCapture(screenTrack))
+  const isScreenPreviewPaused = !!screenTrackId && (!userChosePreview || !!previewChoice?.paused)
   const isScreenPreviewAutoPaused = isScreenPreviewPaused && !userChosePreview
   const pauseScreenPreview = () => {
     if (screenTrackId) setPreviewChoice({ trackId: screenTrackId, paused: true })

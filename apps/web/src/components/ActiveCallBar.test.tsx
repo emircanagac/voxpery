@@ -745,6 +745,7 @@ describe('ActiveCallBar regressions', () => {
     const screenStream = new MediaStream([mediaTrack('video', 'local-screen')])
     const { container } = renderActiveCallBar({ isScreenSharing: true, screenStream })
     const tile = () => container.querySelector('.voice-stage-share-tile')!
+    fireEvent.click(screen.getByRole('button', { name: 'Show preview' }))
     expect(tile().querySelector('video')).not.toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Pause preview' }))
@@ -759,37 +760,32 @@ describe('ActiveCallBar regressions', () => {
     expect(screen.queryByText('Your stream is still running')).toBeNull()
   })
 
-  it('starts an entire-screen share with the preview paused, and keeps it paused across stream refreshes', () => {
-    const monitorTrack = mediaTrack('video', 'monitor-capture', {
-      getSettings: () => ({ displaySurface: 'monitor' }),
+  it.each(['monitor', 'window'])('starts a %s share with the preview off, and keeps the choice across stream refreshes', (displaySurface) => {
+    const capture = (id: string) => mediaTrack('video', id, {
+      getSettings: () => ({ displaySurface, width: 1920, height: 1080 }),
     } as Partial<MediaStreamTrack>)
-    const { container, voice, rerender } = renderActiveCallBar({ isScreenSharing: true, screenStream: new MediaStream([monitorTrack]) })
+    const firstCapture = capture('capture-1')
+    const { container, voice, rerender } = renderActiveCallBar({ isScreenSharing: true, screenStream: new MediaStream([firstCapture]) })
     const tile = () => container.querySelector('.voice-stage-share-tile')!
-    const renderAgain = () => rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
+    const showCapture = (track: MediaStreamTrack) => {
+      voice.state = voiceState({ isScreenSharing: true, screenStream: new MediaStream([track]) }) as typeof voice.state
+      rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
+    }
 
     expect(tile().querySelector('video')).toBeNull()
-    expect(screen.getByText('Your preview is paused to save resources. Viewers see your screen as usual.')).toBeInTheDocument()
+    expect(screen.getByText('Your preview is off to save resources. Viewers see your stream as usual.')).toBeInTheDocument()
 
-    // The hook wraps the same capture in a new stream whenever it refreshes; the pause stays.
-    voice.state = voiceState({ isScreenSharing: true, screenStream: new MediaStream([monitorTrack]) }) as typeof voice.state
-    renderAgain()
+    // The hook wraps the same capture in a new stream whenever it refreshes; the preview stays off.
+    showCapture(firstCapture)
     expect(tile().querySelector('video')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Show preview' }))
     expect(tile().querySelector('video')).not.toBeNull()
-
-    // A window share keeps its preview; the next entire-screen share is paused again.
-    voice.state = voiceState({
-      isScreenSharing: true,
-      screenStream: new MediaStream([mediaTrack('video', 'window-capture', { getSettings: () => ({ displaySurface: 'window' }) } as Partial<MediaStreamTrack>)]),
-    }) as typeof voice.state
-    renderAgain()
+    showCapture(firstCapture)
     expect(tile().querySelector('video')).not.toBeNull()
-    voice.state = voiceState({
-      isScreenSharing: true,
-      screenStream: new MediaStream([mediaTrack('video', 'monitor-capture-2', { getSettings: () => ({ displaySurface: 'monitor' }) } as Partial<MediaStreamTrack>)]),
-    }) as typeof voice.state
-    renderAgain()
+
+    // The choice belongs to this share; the next one starts with the preview off again.
+    showCapture(capture('capture-2'))
     expect(tile().querySelector('video')).toBeNull()
   })
 
@@ -1119,6 +1115,7 @@ describe('ActiveCallBar regressions', () => {
       screenStream: localScreen,
       isScreenSharing: true,
     })
+    fireEvent.click(screen.getByRole('button', { name: 'Show preview' }))
 
     const preview = container.querySelector('[data-fullscreen-key="screen"] video') as HTMLVideoElement
     expect(preview.srcObject).toBeInstanceOf(MediaStream)

@@ -9,7 +9,7 @@ import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, Vol
 import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
 import VoiceMediaPreview from './VoiceMediaPreview'
 import { resolveAvatarUrl } from '../api'
-import StreamPictureNotice from './StreamPictureNotice'
+import StreamPictureNotice, { PausedStreamPreview } from './StreamPictureNotice'
 import ScreenShareQualityMenu from './ScreenShareQualityMenu'
 import { screenShareAudioSupported } from '../webrtc/screenShareAudioSupport'
 import { VoiceStageCameraRing, VoiceStageParticipantTile } from './VoiceSpeaking'
@@ -98,7 +98,7 @@ interface VoiceStageProps {
   isMobileViewport: boolean
   isRemoteMediaHidden: (peerId: string, kind: RemoteMediaKind) => boolean
   isScreenPreviewPaused: boolean
-  /** Paused because the entire screen is shared, not by the user. */
+  /** Off because every share starts that way, not by the user. */
   isScreenPreviewAutoPaused: boolean
   isSwitchingCamera: boolean
   localFallbackTileCount: 0 | 1
@@ -302,18 +302,11 @@ export default function VoiceStage({
           {state.isScreenSharing && state.screenStream && (
             <VoiceMediaPreview kind="screen" className={`voice-stage-share-tile${theaterStreamKey === 'local-screen' ? ' is-theater-focused' : ''}`} data-fullscreen-key="screen" onMouseMove={handleTileMouseMove} onMouseLeave={handleTileMouseLeave} onDoubleClick={theaterStreamKey === 'local-screen' ? toggleTileFullscreen : undefined}>
               {isScreenPreviewPaused ? (
-                <div className="screen-share-preview-paused">
-                  <div className="voice-stage-hidden-media-title">{t('Your stream is still running')}</div>
-                  <div className="voice-stage-hidden-media-sub">
-                    {isScreenPreviewAutoPaused
-                      ? t('Your preview is paused to save resources. Viewers see your screen as usual.')
-                      : t('Viewers see it as usual. Only your preview is paused.')}
-                  </div>
-                  <button type="button" className="voice-stage-hidden-media-show" onClick={onResumeScreenPreview}>
-                    <Eye size={14} />
-                    {isScreenPreviewAutoPaused ? t('Show preview') : t('Resume preview')}
-                  </button>
-                </div>
+                <PausedStreamPreview
+                  track={state.screenStream.getVideoTracks()[0] ?? null}
+                  byUser={!isScreenPreviewAutoPaused}
+                  onShow={onResumeScreenPreview}
+                />
               ) : <><video autoPlay muted playsInline ref={attachScreenPreviewElement} /><StreamPictureNotice key={state.screenStream.id} own /></>}
               {showTheaterStrip && theaterStreamKey !== 'local-screen' && (
                 <button type="button" className="screen-share-strip-focus" aria-label={t('Focus your screen share')} onClick={() => toggleTheaterStream('local-screen')} />

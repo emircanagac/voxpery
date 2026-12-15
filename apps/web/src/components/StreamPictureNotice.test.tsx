@@ -1,6 +1,6 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import StreamPictureNotice from './StreamPictureNotice'
+import StreamPictureNotice, { PausedStreamPreview } from './StreamPictureNotice'
 
 function renderTile(own: boolean, frame: { width: number; height: number }) {
   const result = render(<div><video data-testid="video" /><StreamPictureNotice own={own} /></div>)
@@ -34,5 +34,37 @@ describe('StreamPictureNotice', () => {
     renderTile(false, { width: 1920, height: 1080 })
     act(() => { vi.advanceTimersByTime(10_000) })
     expect(screen.queryByText('No picture')).not.toBeInTheDocument()
+  })
+})
+
+describe('PausedStreamPreview', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('warns the sharer while the capture gives placeholder frames, although nothing is drawn', () => {
+    vi.useFakeTimers()
+    let size: MediaTrackSettings = { width: 1920, height: 1080 }
+    const onShow = vi.fn()
+    const track = { getSettings: () => size } as MediaStreamTrack
+    const { container } = render(<PausedStreamPreview track={track} byUser={false} onShow={onShow} />)
+    expect(container.querySelector('video')).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Your stream is still running')
+
+    size = { width: 1, height: 1 }
+    act(() => { vi.advanceTimersByTime(600) })
+    expect(screen.getByRole('status')).toHaveTextContent('Viewers see no picture')
+
+    size = { width: 1920, height: 1080 }
+    act(() => { vi.advanceTimersByTime(600) })
+    expect(screen.getByRole('status')).toHaveTextContent('Your stream is still running')
+    fireEvent.click(screen.getByRole('button', { name: 'Show preview' }))
+    expect(onShow).toHaveBeenCalledTimes(1)
+  })
+
+  it('claims nothing while the browser does not say the frame size', () => {
+    vi.useFakeTimers()
+    render(<PausedStreamPreview track={{ getSettings: () => ({}) } as unknown as MediaStreamTrack} byUser onShow={() => {}} />)
+    act(() => { vi.advanceTimersByTime(10_000) })
+    expect(screen.getByRole('status')).toHaveTextContent('Your stream is still running')
+    expect(screen.getByRole('button', { name: 'Resume preview' })).toBeInTheDocument()
   })
 })
