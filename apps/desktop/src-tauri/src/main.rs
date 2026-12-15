@@ -17,6 +17,18 @@ mod secure_storage;
 #[cfg(target_os = "windows")]
 mod webview_visibility;
 
+/// Engine flags of the Windows webview. Setting any replaces wry's own list, so the first two repeat
+/// wry's defaults (no "mini menu" or SmartScreen; sound may start without a click).
+///
+/// The last one turns off WebRTC's frame dropper. It does not trust the rate control of graphics card
+/// encoders: when a game's picture changes suddenly and the encoder briefly sends more than its
+/// target, it throws frames away before encoding until the excess is paid back, which froze a screen
+/// share at 2-3 fps for several seconds even on a free line. WebRTC still lowers the bitrate on a busy line.
+#[cfg(target_os = "windows")]
+const WEBVIEW2_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+    --autoplay-policy=no-user-gesture-required \
+    --force-fieldtrials=WebRTC-FrameDropper/Disabled/";
+
 struct DesktopRuntimeState {
     minimize_to_tray_on_close: AtomicBool,
     allow_close_for_update: AtomicBool,
@@ -527,6 +539,10 @@ fn main() {
                     .cloned()
                     .ok_or("main window configuration is missing")?;
                 let mut main_builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &main_config)?;
+                #[cfg(target_os = "windows")]
+                {
+                    main_builder = main_builder.additional_browser_args(WEBVIEW2_ARGS);
+                }
                 if let Some(server) = custom {
                     main_builder = main_builder
                         .initialization_script(custom_server::initialization_script(&server))
