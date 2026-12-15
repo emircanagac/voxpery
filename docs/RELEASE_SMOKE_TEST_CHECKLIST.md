@@ -26,13 +26,31 @@ For releases that touch voice, WebRTC, LiveKit, service workers, build output, o
 
 ## Release Candidate Info
 
-### v0.8.0 preparation (not release sign-off)
+### v0.9.0 preparation (not release sign-off)
 
-Version metadata is prepared for `0.8.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
+Version metadata is prepared for `0.9.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
 
 Record real desktop smoke results, two-user voice/screen-share and moderation/reconnect checks, real-device mobile results, required CI/security/build results, and any platform limitations before publishing. Confirm that the glib 0.18 advisory (#242) still stays out of every shipped build (see `docs/DESKTOP_RELEASE_HARDENING.md`, Upstream issues tracked).
 
-For the final tag build, verify Docker images `voxpery/voxpery-server:v0.8.0` and `voxpery/voxpery-web:v0.8.0`, the embedded web badge/build tag, desktop version `0.8.0`, the `Voxpery_0.8.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version and .deb SHA-256) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+For the final tag build, verify Docker images `voxpery/voxpery-server:v0.9.0` and `voxpery/voxpery-web:v0.9.0`, the embedded web badge/build tag, desktop version `0.9.0`, the `Voxpery_0.9.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version and .deb SHA-256) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+
+### v0.9.0 checks
+
+This release has no database migration. Take a fresh database backup before the deploy anyway, and copy every new setting from `.env.example` into the production `.env`; `REDIS_PASSWORD` is new and the server log asks for it while it is missing.
+
+- [ ] voxpery.com `/version.json` reports `v0.9.0` after the deploy, the header badge shows `v0.9.0`, and the server starts without errors. Signed-in users stay signed in after Redis gets its password.
+- [ ] `docker buildx imagetools inspect voxpery/voxpery-server:v0.9.0` and the same for `voxpery/voxpery-web:v0.9.0` list `linux/amd64` and `linux/arm64`; the `docker_arm64_smoke` job of the tag run passed.
+- [ ] Windows desktop, sharing a game window at 1080p 60 to a real viewer for a few minutes: the sent 1080p layer stays near 60 fps with no second below 30 through sudden scene changes, the encoder is the graphics card's H.264, and Voxpery's own CPU and GPU use is recorded.
+- [ ] The same with the entire screen, and with 1080p 30 and 720p 60. Changing the quality from the stream tile does not restart the share.
+- [ ] Every share starts with the sharer's own preview off. Minimizing the shared game says "Viewers see no picture" on the sharer's tile although the preview is off, and the viewers see the notice too; restoring the game brings the picture back.
+- [ ] A viewer in Chrome, Edge and Firefox sees the share, in a small tile, focus view and fullscreen, without a drop in resolution on a good connection.
+- [ ] Linux desktop: the share picker offers "Share system audio" for a window and the entire screen, the viewer hears it, and the call's own voices do not come back as an echo. If it fails, the release must not claim it.
+- [ ] Windows desktop, half an hour in voice while watching a share: memory use levels off. While minimized, incoming video stops, voice continues, and voice activity does not open on background noise.
+- [ ] Push-to-talk on a letter key: the letter can be typed in other programs, the microphone opens in a game, and a mouse side button works. Outside a voice channel the key does nothing.
+- [ ] Quitting from the tray during a call removes the user from the channel within a couple of seconds. Ending the app in Task Manager during a call and starting it again within three minutes does too.
+- [ ] voxpery.com in a computer's browser: the "Get the desktop app" button sits above the user panel without covering the last channel, and downloads the installer for that system in a new tab without leaving the call. It does not appear on a phone or in the desktop app.
+- [ ] Voice works in Chrome, Firefox, Brave and Opera: voice activity, noise suppression, speaking rings, sound cues and notifications.
+- [ ] A tab opened before the deploy reloads once, or says a new version is ready during a call, when it needs a file of the old version.
 
 ### v0.8.0 checks
 

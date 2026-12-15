@@ -5,37 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.9.0] - Unreleased
+## [0.9.0] - 2026-12-16
 
 ### Security
 - Security updates.
 
+### Added
+- Using Voxpery in a computer's browser: a small button above your name offers the desktop app and downloads the right installer.
+- Linux desktop: windows and the entire screen can be shared with their sound ("Share system audio" in the picker). Where a screen share cannot carry sound at all (the macOS app, Safari, Firefox), Voxpery now says so when sharing starts and on your stream tile.
+
 ### Changed
 - Starting a screen share asks only for the stream quality (Auto, 1080p 60, 1080p 30 or 720p 60; your last choice is selected), then opens the system's screen and window picker. Auto sends 1080p at 60 fps and up to 8 Mbit/s where the graphics card encodes the share, 1080p at 30 fps otherwise. You can also change the quality from the menu on your own stream tile while sharing; the change applies without restarting the share and is remembered. The old Presentation, Video and Gaming choices are gone.
+- Every screen share now starts with your own preview off (Show preview turns it on, at 30 fps, or 15 while another program is in front; viewers still get the full frame rate), which saves CPU next to a game and keeps the preview from appearing again and again inside a shared screen. Your tile still tells you when viewers get no picture because the shared window is minimized. A preview you turned off also stays off when you turn on your camera.
 - Screen shares that are not 16:9 (a 16:10 screen, a narrow window) sit in a 16:9 tile the same size as everyone else's, with dark bars, instead of a tile of their own shape, so the voice stage stays even. The picture is never cropped.
-- Self-hosting: add `REDIS_PASSWORD` to `.env` before updating (`echo "REDIS_PASSWORD=$(openssl rand -hex 32)" >> .env`); see [DEPLOYMENT.md](DEPLOYMENT.md#6-updating). Without it the update still runs and the server log asks for it.
-- Settings > Appearance starts with Language, and its sections (Language, Theme, Accent color, Message text size) share one layout: the same spacing and divider between them, with each choice in a single switch.
 - Every Settings tab now has the Appearance layout: no box around each setting, the same title style, spacing and divider between settings. Voice & Microphone lists Activation mode first in Input tuning, then Input sensitivity, Noise suppression and the mute shortcut; Settings > Desktop starts with Launch on startup and Keep running in tray, whose switches now read On and Off like the others.
+- Settings > Appearance starts with Language, and its sections (Language, Theme, Accent color, Message text size) share one layout: the same spacing and divider between them, with each choice in a single switch.
 - Settings > Voice & Audio is now called Voice & Microphone (Ses ve Mikrofon in Turkish), and Settings no longer shows the background log of the last call (Voice & Microphone) or how long the last start took (Desktop); what they had stored on the device is deleted.
-- Desktop: when the app is closed by force during a call (an installer replacing it, a crash, Task Manager) and started again within a few minutes, you leave the channel at once instead of staying in it for up to a minute.
+- Self-hosting: add `REDIS_PASSWORD` to `.env` before updating (`echo "REDIS_PASSWORD=$(openssl rand -hex 32)" >> .env`); see [DEPLOYMENT.md](DEPLOYMENT.md#6-updating). Without it the update still runs and the server log asks for it.
 
 ### Fixed
-- Voice activity: background noise is no longer let through while the Voxpery tab is hidden or the window is minimized, and speech detection and noise cleanup now run in the audio thread instead of on every screen refresh, which lowers CPU use during calls (most on high-refresh-rate displays).
-- Windows desktop: while Voxpery is minimized or in the tray it no longer keeps drawing the app or downloading a watched screen share; voice continues, and the picture returns when you open the window.
 - Screen sharing uses the graphics card's video encoder (H.264) on Windows and macOS, so sharing a game takes far less CPU and leaves the game more frames; computers without one keep using VP9. Every share now also sends a 360p layer, which viewers get only when their connection cannot carry the full picture; the size of the tile they watch in no longer lowers the quality.
+- Windows desktop: sharing a game no longer freezes the stream for a few seconds when the picture changes suddenly, and a share on a slow connection stays much smoother.
 - Windows: a screen share set to 60 fps (Auto with a graphics card, 1080p 60, 720p 60) now captures about 60 pictures a second; it used to get only about 32.
 - A screen share gets its full quality back within a few seconds after the sharer's connection was busy for a moment; viewers used to see a blurry, stuttering picture for up to 20 seconds.
-- Windows desktop: sharing a game no longer freezes the stream for a few seconds when the picture changes suddenly, and a share on a slow connection stays much smoother.
-- When you show it, your own preview of a screen share runs at 30 fps, and at 15 while another program such as a game is in front. Viewers still get the full frame rate.
-- A watched screen share without sound no longer shows a volume button and slider; they appear when the stream carries sound (and go away when it stops).
-- Using Voxpery in a computer's browser: a small button above your name offers the desktop app and downloads the right installer.
-- Every screen share now starts with your own preview off (Show preview turns it on), which saves CPU next to a game and keeps the preview from appearing again and again inside a shared screen. Your tile still tells you when viewers get no picture because the shared window is minimized. A preview you turned off also stays off when you turn on your camera.
 - The camera also uses the graphics card's H.264 encoder on Windows and macOS instead of software VP8.
-- Voice: Voxpery now runs call audio, sound cues and notifications in one audio engine instead of up to four, and stops it shortly after a call, sound or notification ends, so an idle page and a quiet call no longer keep audio output threads busy. A muted microphone also stops noise suppression from processing silence.
+- Windows desktop: while Voxpery is minimized or in the tray it no longer keeps drawing the app or downloading a watched screen share; voice continues, and the picture returns when you open the window.
+- Voice activity: background noise is no longer let through while the Voxpery tab is hidden or the window is minimized, and speech detection and noise cleanup now run in the audio thread instead of on every screen refresh, which lowers CPU use during calls (most on high-refresh-rate displays).
 - Voice: someone starting or stopping speaking no longer redraws the channel list, call bar and voice stage; only that person's ring changes, and the ring fades without repainting, so a lively call costs much less CPU. Other participants' speaking is detected in the audio thread, and the ping no longer redraws the call bar every second. The rings look the same.
-- Linux desktop: windows and the entire screen can be shared with their sound ("Share system audio" in the picker). Where a screen share cannot carry sound at all (the macOS app, Safari, Firefox), Voxpery now says so when sharing starts and on your stream tile.
-- Desktop: quitting from the tray, closing the window, switching servers and installing an update now leave the voice channel first, so the others see you leave at once instead of after a delay. Closing a tab on a mobile browser leaves the channel at once too.
+- Voice: Voxpery now runs call audio, sound cues and notifications in one audio engine instead of up to four, and stops it shortly after a call, sound or notification ends, so an idle page and a quiet call no longer keep audio output threads busy. A muted microphone also stops noise suppression from processing silence.
 - Desktop push-to-talk and microphone shortcut: the assigned key now keeps working in other apps (with push-to-talk on U you can still type "u" everywhere), and a mouse side button can be used for push-to-talk. Both work in other apps only while you are in a voice channel. On Linux with Wayland they work while Voxpery is focused; on macOS, after you allow Voxpery under Input Monitoring.
+- Desktop: quitting from the tray, closing the window, switching servers and installing an update now leave the voice channel first, so the others see you leave at once instead of after a delay. Closing a tab on a mobile browser leaves the channel at once too.
+- Desktop: when the app is closed by force during a call (an installer replacing it, a crash, Task Manager) and started again within a few minutes, you leave the channel at once instead of staying in it for up to a minute.
+- A watched screen share without sound no longer shows a volume button and slider; they appear when the stream carries sound (and go away when it stops).
 - "Mark unread" on a channel opened a moment earlier no longer turns read again by itself, and the channel stays unread while it stays open, also after you switch windows or a new message arrives.
 - Pressing Back right after opening a channel now opens the previous channel too; on a slow computer the address could change while the old channel stayed on screen.
 - A tab left open during an update no longer falls to the error screen when it opens an invite link, a legal page or the emoji picker: it reloads once to get the new version, or, in a voice call, says a new version is ready and leaves the reload to you. The browser now keeps only the current version's files instead of every version's.
