@@ -1187,7 +1187,7 @@ test.describe('mocked core UI smoke', () => {
     }
   })
 
-  test('opens Voice & Audio settings without overflowing the settings modal', { tag: '@core' }, async ({ page }) => {
+  test('opens Voice & Microphone settings without overflowing the settings modal', { tag: '@core' }, async ({ page }) => {
     const state = createMockCoreState({ friends: buildFriends(3) })
     await installMockCoreApi(page, state)
     await page.setViewportSize({ width: 1366, height: 768 })
@@ -1196,7 +1196,7 @@ test.describe('mocked core UI smoke', () => {
     await page.getByRole('button', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Voice & Audio' }).click()
+    await page.getByRole('button', { name: 'Voice & Microphone' }).click()
     const modal = page.locator('.user-settings-modal')
     await expect(modal).toHaveClass(/user-settings-modal--voice/)
     await expect(page.getByText('Audio devices')).toBeVisible()

@@ -481,7 +481,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] Voice join and leave cues are distinct enough to tell whether a member entered or left the channel.
 - [ ] While already in a voice channel, remote camera and screen-share starts play distinct media cues; stopping camera or screen share stays silent, and joining a channel with existing remote media does not replay old media-start cues.
 - [ ] Reconnecting state shows a clear one-time warning without disconnecting the user from the channel.
-- [ ] Denying desktop microphone permission shows recovery guidance, opens OS privacy settings from Voice & Audio, and succeeds after permission is restored and retried.
+- [ ] Denying desktop microphone permission shows recovery guidance, opens OS privacy settings from Voice & Microphone, and succeeds after permission is restored and retried.
 - [ ] Denying desktop camera permission shows OS-specific recovery guidance, opens OS privacy settings when supported, and succeeds after permission is restored and retried.
 - [ ] Voice settings mic test with noise suppression on and `Noisy room` selected does not pass normal keyboard, mouse, fan, or breath noise as speech.
 - [ ] Real production voice call with noise suppression on and `Noisy room` selected suppresses clap, keyboard, and room-noise bursts similarly to the local Docker build.

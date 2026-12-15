@@ -1,6 +1,5 @@
 import { t } from '../i18n'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { formatStartupReport, getLastStartupReport } from '../startupTiming'
 import {
   ChevronsUpDown,
   Download,
@@ -42,7 +41,6 @@ import type { DesktopInputListenerStatus } from '../desktopInputListener'
 import type { ToastItem } from '../stores/toast'
 import CustomServerPanel from './CustomServerPanel'
 import BrowserPushSetting from './BrowserPushSetting'
-import VoiceBackgroundLogSetting from './VoiceBackgroundLogSetting'
 import {
   getInitial,
   INPUT_VOL_KEY,
@@ -306,7 +304,6 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     completePhotoLeave,
     saveAndCompletePhotoLeave,
   } = props
-  const lastStartup = activeSettingsSection === 'desktop' ? getLastStartupReport() : null
   return (
     <div className="modal-overlay" onMouseDown={requestCloseSettings}>
       <div
@@ -343,7 +340,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   <option value="profile">{t('Profile')}</option>
                   <option value="appearance">{t('Appearance')}</option>
                   <option value="communication">{t('Communication')}</option>
-                  <option value="voice">{t('Voice & Audio')}</option>
+                  <option value="voice">{t('Voice & Microphone')}</option>
                   <option value="privacy">{t('Privacy & Data')}</option>
                   {desktopRuntime && <option value="desktop">{t('Desktop')}</option>}
                 </select>
@@ -389,7 +386,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               onClick={() => changeSettingsSection('voice')}
             >
               <Mic size={16} />
-              <span>{t('Voice & Audio')}</span>
+              <span>{t('Voice & Microphone')}</span>
             </button>
             <button
               type="button"
@@ -551,7 +548,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
           )}
           {activeSettingsSection === 'voice' && (
           <section className="user-settings-section user-settings-section--voice">
-            <h3 className="user-settings-section-title">{t('Voice & Audio')}</h3>
+            <h3 className="user-settings-section-title">{t('Voice & Microphone')}</h3>
             <div className="voice-settings-block">
               <div className="voice-settings-block__title">{t('Audio devices')}</div>
               {!microphoneAccessAllowed && (
@@ -816,7 +813,6 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 </div>
               </div>
             </div>
-            <VoiceBackgroundLogSetting />
           </section>
           )}
           {activeSettingsSection === 'desktop' && isTauri() && (
@@ -917,14 +913,6 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     <CustomServerPanel variant="settings" />
                   </div>
                 </div>
-                {lastStartup && (
-                <div className="user-setting-row">
-                  <div>
-                    <div className="user-setting-title">{t('Last start')}</div>
-                    <div className="user-setting-desc">{formatStartupReport(lastStartup)}</div>
-                  </div>
-                </div>
-                )}
               </>
             )}
           </section>

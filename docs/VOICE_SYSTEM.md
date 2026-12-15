@@ -100,7 +100,6 @@ While the user is in voice and the browser reports itself online, the client sen
 - Recovery is coalesced per room and discarded after leave, channel change, or teardown. Replacement tracks stay disabled until current self-mute, self-deafen, and server moderation controls are reapplied. Stale device requests are stopped rather than cached into a later session.
 - A foreground/network-return event retries a disconnected application WebSocket even if its bounded background retry budget was exhausted. Healthy/connecting sockets are not duplicated; logout and auth-expired closure prohibit this retry. The existing reconnect callback resynchronizes active voice presence and controls.
 - On phones the published microphone normally passes through Web Audio for the input volume. A phone browser may suspend Web Audio in the background, which would silence that track although the microphone keeps running, so while the page is hidden the phone publishes the microphone as captured (browser echo cancellation and noise suppression still apply, the input volume does not) and switches back to the processed track when the page is shown again (`createBackgroundMicrophoneSwitch`).
-- Settings > Voice & Audio shows a background log of the last call: the page hiding and showing, the WebSocket, the LiveKit connection, Web Audio and microphone state changes, with local times. It holds event names only and stays in the browser (`voiceBackgroundLog`); it is there to tell from a real phone why a call dropped.
 - Android browsers can still suspend capture, networking, or the page itself while another app is foregrounded or the screen is locked (for example in battery saver). The web/PWA client cannot guarantee uninterrupted background microphone access. No timer, silent-audio, or wake-lock workaround is introduced.
 - v0.5.2 shipped a Media Session anchor (an inaudible looping audio file meant to give Android calls a system media notification); v0.5.3 removed it because it showed no notification on a real Android phone in Chrome or Firefox and only kept audio playing. A persistent "in a voice channel" notification and surviving the background need a native Android app.
 - Autoplay/permission failures remain visible as voice errors. A subsequent gesture retries audio recovery; platform behavior must be verified on the affected physical device. Mobile viewport emulation is not background-audio validation.
@@ -216,7 +215,7 @@ Two modes:
 
 ### Microphone Mute Shortcut
 
-- Users can assign a single letter, digit, function key, or modifier combination from `Settings -> Voice & Audio`.
+- Users can assign a single letter, digit, function key, or modifier combination from `Settings -> Voice & Microphone`.
 - On web, the shortcut works only while the Voxpery tab is focused, as required by browser security restrictions.
 - In the desktop app, the shortcut also works in other applications, minimized or in the tray included, while the user is in a voice channel; it is watched like push-to-talk and never blocks its key there.
 - The shortcut dispatches through the same mute control used by the call bar, so microphone tracks, LiveKit state, realtime voice control state, and local cues stay synchronized.
@@ -407,7 +406,7 @@ Every share goes out in two layers: the full picture and 360p (30 fps for motion
 
 ### Mic, camera, or screen-recording permission denied on desktop
 
-1. Open User Settings -> Voice & Audio.
+1. Open User Settings -> Voice & Microphone.
 2. On Windows or macOS, click `Open settings` when microphone access is blocked, then allow Voxpery or desktop apps to use the microphone in OS privacy settings. On Linux, retry access and respond to the native Voxpery prompt.
 3. For camera denial, open the OS camera privacy settings, allow Voxpery or desktop apps to use the camera, then retry the camera toggle.
 4. On macOS, allow Voxpery under Privacy & Security -> Screen & System Audio Recording before retrying screen share.

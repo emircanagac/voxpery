@@ -34,7 +34,7 @@ export function keyboardShortcutSections(mac: boolean, muteShortcut: string | nu
       shortcuts: [
         {
           keys: muteShortcut ? formatGlobalMuteShortcut(muteShortcut).split('+') : [t('Not assigned')],
-          action: t('Mute or unmute the microphone (set in Settings > Voice & Audio)'),
+          action: t('Mute or unmute the microphone (set in Settings > Voice & Microphone)'),
         },
       ],
     },

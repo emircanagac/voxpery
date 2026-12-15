@@ -925,7 +925,7 @@ test.describe('mocked release and settings regressions', () => {
         await expect(modal.getByRole('combobox', { name: 'Settings section' })).toBeFocused()
         await expect(modal.getByRole('button', { name: 'About Voxpery', exact: true })).toBeVisible()
       }
-      for (const tab of ['Appearance', 'Communication', 'Voice & Audio', 'Privacy & Data', 'Profile']) {
+      for (const tab of ['Appearance', 'Communication', 'Voice & Microphone', 'Privacy & Data', 'Profile']) {
         if (viewport.width < 960) {
           await modal.getByRole('combobox', { name: 'Settings section' }).selectOption({ label: tab })
         } else await modal.getByRole('button', { name: tab, exact: true }).click()
@@ -1086,7 +1086,7 @@ test.describe('mocked release and settings regressions', () => {
     })
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.getByRole('button', { name: 'Voice & Audio', exact: true }).click()
+    await page.getByRole('button', { name: 'Voice & Microphone', exact: true }).click()
     const modal = page.locator('.user-settings-modal')
     const row = modal.locator('.user-setting-row', { hasText: 'Toggle microphone mute' })
     await expect(row).toContainText('Also works in other apps while you are in a voice channel.')
@@ -1121,7 +1121,7 @@ test.describe('mocked release and settings regressions', () => {
     await expect(modal.locator('.user-settings-subtitle')).not.toContainText('desktop')
     await page.getByRole('button', { name: 'Communication' }).click()
     await expect(modal.getByText('Browser notifications', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Voice & Audio' }).click()
+    await page.getByRole('button', { name: 'Voice & Microphone' }).click()
     await expect(modal.getByText('Benchmark diagnostics', { exact: true })).toHaveCount(0)
   })
 
@@ -1129,7 +1129,7 @@ test.describe('mocked release and settings regressions', () => {
     await installMockCoreApi(page, createMockCoreState())
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.getByRole('button', { name: 'Voice & Audio' }).click()
+    await page.getByRole('button', { name: 'Voice & Microphone' }).click()
     const modal = page.locator('.user-settings-modal')
 
     await modal.getByRole('button', { name: 'Set shortcut' }).click()

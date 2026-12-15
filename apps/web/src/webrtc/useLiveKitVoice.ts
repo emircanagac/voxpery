@@ -30,7 +30,6 @@ import { useToastStore } from '../stores/toast'
 import { useFeatureStore } from '../stores/features'
 import { startRemoteSpeakingMonitor } from './audioLevelMonitor'
 import { createBackgroundMicrophoneSwitch } from './backgroundMicrophone'
-import { noteVoiceBackgroundEvent, startVoiceBackgroundLog, stopVoiceBackgroundLog } from './voiceBackgroundLog'
 import {
   resumeVoiceAudioContext,
   shouldUseLightweightMobileVoicePipeline,
@@ -1008,7 +1007,6 @@ export function useLiveKitVoice() {
   useEffect(() => {
     const onVisibilityChange = () => {
       const hidden = document.visibilityState === 'hidden'
-      noteVoiceBackgroundEvent(hidden ? 'page hidden' : 'page shown')
       if (!mobileOptimizedVoice) return
       const published = localAudioTrackRef.current
       if (!joinedChannelIdRef.current || !published) {
@@ -1019,32 +1017,18 @@ export function useLiveKitVoice() {
         const raw = rawMicTrackRef.current
         if (!raw || !inputGainNodeRef.current) return
         void backgroundMicSwitch.publishCaptured(published, raw).then((switched) => {
-          if (!switched) return
-          noteVoiceBackgroundEvent('microphone published without Web Audio')
-          refreshLocalStreams()
-        }).catch(() => noteVoiceBackgroundEvent('microphone switch failed'))
+          if (switched) refreshLocalStreams()
+        }).catch(() => undefined)
         return
       }
       void backgroundMicSwitch.restoreProcessed(published, desiredMicMutedRef.current).then((result) => {
-        if (result === 'restored') {
-          noteVoiceBackgroundEvent('microphone processing restored')
-          refreshLocalStreams()
-        } else if (result === 'rebuild') {
-          noteVoiceBackgroundEvent('microphone processing rebuilt')
-          void rebuildPublishedMicrophoneTrack()
-        }
-      }).catch(() => noteVoiceBackgroundEvent('microphone switch failed'))
+        if (result === 'restored') refreshLocalStreams()
+        else if (result === 'rebuild') void rebuildPublishedMicrophoneTrack()
+      }).catch(() => undefined)
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
   }, [backgroundMicSwitch, mobileOptimizedVoice, rebuildPublishedMicrophoneTrack, refreshLocalStreams])
-
-  const loggedSocketConnectedRef = useRef(isConnected)
-  useEffect(() => {
-    if (loggedSocketConnectedRef.current === isConnected) return
-    loggedSocketConnectedRef.current = isConnected
-    noteVoiceBackgroundEvent(isConnected ? 'WebSocket connected' : 'WebSocket closed')
-  }, [isConnected])
 
   const switchMicrophoneDevice = useCallback(async () => {
     await rebuildPublishedMicrophoneTrack({ forceNewDeviceStream: true })
@@ -1654,7 +1638,6 @@ export function useLiveKitVoice() {
         })
         .on(RoomEvent.SignalReconnecting, suspendParticipantCues)
         .on(RoomEvent.Reconnecting, () => {
-          noteVoiceBackgroundEvent('LiveKit reconnecting')
           suspendParticipantCues()
           reportObservabilityEvent('livekit_reconnect_started')
           console.warn('[useLiveKitVoice] LiveKit Room reconnecting...')
@@ -1662,7 +1645,6 @@ export function useLiveKitVoice() {
         })
         .on(RoomEvent.Reconnected, () => {
           if (roomRef.current !== room) return
-          noteVoiceBackgroundEvent('LiveKit reconnected')
           hydrateParticipantCues()
           reportObservabilityEvent('livekit_reconnect_succeeded')
           updateRoomStats()
@@ -1689,7 +1671,6 @@ export function useLiveKitVoice() {
           }
         })
         .on(RoomEvent.Disconnected, (reason) => {
-          if (roomRef.current === room) noteVoiceBackgroundEvent(`LiveKit disconnected (${reason ?? 'unknown'})`)
           suspendParticipantCues()
           if (roomRef.current === room) {
             reportObservabilityEvent('livekit_disconnected')
@@ -1776,7 +1757,6 @@ export function useLiveKitVoice() {
       ensureCurrentJoin()
 
       joinedChannelIdRef.current = channelId
-      startVoiceBackgroundLog()
       reconcileLiveKitVoicePresence(userId, channelId, true)
       send('JoinVoice', {
         channel_id: channelId,
@@ -1878,7 +1858,6 @@ export function useLiveKitVoice() {
     setLastError(null)
     if (!options?.skipServerLeave) send('LeaveVoice', null)
     joinedChannelIdRef.current = null
-    if (departingChannelId) stopVoiceBackgroundLog()
     backgroundMicSwitch.reset()
     remoteMediaStartCueReadyRef.current = false
     remoteMediaStartCueKeysRef.current.clear()

@@ -25,7 +25,6 @@ import {
     toVoiceTrackSettingsDiagnostics,
     updateVoiceDiagnostics,
 } from '../voiceDiagnostics'
-import { observeVoiceAudioContext, observeVoiceMicrophone } from '../voiceBackgroundLog'
 
 const SOUND_KEY = 'voxpery-settings-sound-enabled'
 
@@ -287,10 +286,8 @@ export function useAudioEngine() {
         rawTrack.enabled = !muted
         noiseSuppressionEnabledRef.current = noiseSuppressionEnabled
         micProcessingPausedRef.current = muted
-        observeVoiceMicrophone(rawTrack)
 
         const ctx = getAudioContext()
-        if (ctx) observeVoiceAudioContext(ctx)
         if (!ctx) {
             return {
                 track: rawTrack,

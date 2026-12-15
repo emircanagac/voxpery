@@ -648,6 +648,8 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     }
     try {
       localStorage.removeItem('voxpery-settings-voice-join-confirm')
+      // The background log of the last call that Settings > Voice & Microphone used to show.
+      localStorage.removeItem('voxpery-voice-background-log')
     } catch {
       // ignore storage errors
     }
