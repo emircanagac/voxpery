@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Screen sharing uses the graphics card's video encoder (H.264) on Windows and macOS, so sharing a game takes far less CPU and leaves the game more frames; computers without one keep using VP9. Every share now also sends a 360p layer, which viewers get only when their connection cannot carry the full picture; the size of the tile they watch in no longer lowers the quality.
 - Windows: a screen share set to 60 fps (Auto with a graphics card, 1080p 60, 720p 60) now captures about 60 pictures a second; it used to get only about 32.
 - A screen share gets its full quality back within a few seconds after the sharer's connection was busy for a moment; viewers used to see a blurry, stuttering picture for up to 20 seconds.
+- Your own preview of a screen share runs at 30 fps, and at 15 while another program such as a game is in front, which saves CPU on the sharer's computer. Viewers still get the full frame rate.
 - A watched screen share without sound no longer shows a volume button and slider; they appear when the stream carries sound (and go away when it stops).
 - Sharing your entire screen starts with your own preview paused (Show preview turns it on), so the preview no longer appears again and again inside your shared screen and a still desktop costs far less to send. A paused preview also stays paused when you turn on your camera.
 - The camera also uses the graphics card's H.264 encoder on Windows and macOS instead of software VP8.
