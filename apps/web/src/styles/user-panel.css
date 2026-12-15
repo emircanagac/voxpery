@@ -505,9 +505,33 @@
 /* Appearance sections: Language, Theme, Accent color and Message text size, each a group with
    the same title style, the same spacing and the same divider between them. */
 .appearance-group + .appearance-group {
-  margin-top: 16px;
-  padding-top: 16px;
+  margin-top: 12px;
+  padding-top: 12px;
   border-top: 1px solid rgba(var(--ui-contrast-rgb), 0.12);
+}
+
+/* Every other settings tab uses the same layout: no card per setting, one divider between them. */
+.user-settings-section .user-setting-row + .user-setting-row,
+.user-settings-section--voice > .voice-settings-block + .voice-settings-block {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(var(--ui-contrast-rgb), 0.12);
+}
+
+/* Profile fits a 768 px high window: its card is already framed, and its rows sit a little closer. */
+.user-settings-section--profile > .user-profile-preview-card + .user-setting-row {
+  margin-top: 12px;
+}
+
+.user-settings-section--profile > .user-setting-row + .user-setting-row {
+  margin-top: 10px;
+  padding-top: 10px;
+}
+
+.user-settings-section .voice-settings-grid--two > .user-setting-row + .user-setting-row {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
 /* A setting with one choice: its title and description, then the choice (beside them when wide). */
@@ -926,7 +950,7 @@
 .user-settings-section--voice {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
   align-items: stretch;
 }
 
@@ -936,7 +960,6 @@
 
 .user-settings-section--voice .user-setting-row {
   margin-bottom: 0;
-  padding: 8px 12px;
 }
 
 .user-settings-section--voice .user-setting-title {
@@ -967,18 +990,10 @@
   white-space: nowrap;
 }
 
-.user-settings-section--voice .user-setting-row.user-setting-row-full {
-  padding: 8px 12px;
-}
-
 .voice-settings-block {
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--bg-input) 26%, transparent);
-  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
 }
 
 .voice-settings-block__title {
@@ -1011,17 +1026,17 @@
 .voice-settings-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 6px;
+  gap: 0;
 }
 
 .voice-settings-grid--two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
 }
 
 .voice-settings-grid--audio .user-setting-row {
-  min-height: 56px;
+  min-height: 36px;
   align-items: stretch;
-  padding: 4px 10px;
 }
 
 .voice-settings-grid--audio .user-setting-row > div {
@@ -1369,11 +1384,6 @@
 
 .user-settings-section--profile {
   margin-bottom: 0;
-}
-
-.user-settings-section--profile > .user-setting-row {
-  margin-bottom: 5px;
-  padding: 6px 12px;
 }
 
 .profile-status-btn {
