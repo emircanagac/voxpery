@@ -942,21 +942,19 @@ describe('ChatArea regressions', () => {
       .toHaveAttribute('data-message-id', 'message-unread')
   })
 
-  it('groups emoji, GIF, and sticker selection beside the attachment action', async () => {
+  it('groups emoji and GIF selection beside the attachment action', async () => {
     renderChatArea()
 
-    const pickerButton = screen.getByRole('button', { name: 'Emoji, GIFs and stickers' })
+    const pickerButton = screen.getByRole('button', { name: 'Emoji and GIFs' })
     expect(screen.getByRole('button', { name: 'Attach files' }).nextElementSibling?.nextElementSibling).toBe(pickerButton)
     expect(screen.queryByRole('button', { name: 'Browse GIFs' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Browse stickers' })).not.toBeInTheDocument()
     fireEvent.click(pickerButton)
     fireEvent.click(await screen.findByRole('tab', { name: 'GIF' }))
     expect(await screen.findByPlaceholderText('Search GIFs')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: 'Sticker' }))
-    expect(await screen.findByPlaceholderText('Search stickers')).toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Emoji', 'GIF'])
   })
 
-  it('renders inline stickers and GIFs as chat media instead of text links', () => {
+  it('renders GIFs, and stickers sent before 0.9.0, as chat media instead of text links', () => {
     const stickerUrl = 'https://media.example.test/sticker.png'
     const gifUrl = 'https://media.example.test/reaction.gif'
 

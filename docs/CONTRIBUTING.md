@@ -124,7 +124,7 @@ Error messages the server sends are English sentences too and are translated whe
 ## Current Priority Areas
 
 - Desktop release hardening and updater readiness
-- Media parity work (GIF/sticker/custom emoji, image previews)
+- Media parity work (GIF/custom emoji, image previews)
 - Scaling/self-host operations docs
 - Public contributor onboarding and issue quality
 

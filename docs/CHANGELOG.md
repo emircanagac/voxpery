@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every Settings tab now has the Appearance layout: no box around each setting, the same title style, spacing and divider between settings. Voice & Microphone lists Activation mode first in Input tuning, then Input sensitivity, Noise suppression and the mute shortcut; Settings > Desktop starts with Launch on startup and Keep running in tray, whose switches now read On and Off like the others.
 - Settings > Appearance starts with Language, and its sections (Language, Theme, Accent color, Message text size) share one layout: the same spacing and divider between them, with each choice in a single switch.
 - Settings > Voice & Audio is now called Voice & Microphone (Ses ve Mikrofon in Turkish), and Settings no longer shows the background log of the last call (Voice & Microphone) or how long the last start took (Desktop); what they had stored on the device is deleted.
+- The message box's picker has two tabs, Emoji and GIF; the Sticker tab, a small set of enlarged emoji, is gone. Stickers sent earlier still show in their messages.
 - Self-hosting: add `REDIS_PASSWORD` to `.env` before updating (`echo "REDIS_PASSWORD=$(openssl rand -hex 32)" >> .env`); see [DEPLOYMENT.md](DEPLOYMENT.md#6-updating). Without it the update still runs and the server log asks for it.
 
 ### Fixed

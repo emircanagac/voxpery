@@ -1788,7 +1788,7 @@
 
 .chat-emoji-mode-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   flex: 1;
   min-width: 0;
@@ -1846,8 +1846,8 @@
   justify-content: center;
   gap: 6px;
   border-radius: 6px;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.14);
+  background: rgba(var(--ui-contrast-rgb), 0.04);
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 600;
@@ -2043,9 +2043,7 @@
 }
 
 .chat-gif-card:hover .chat-media-favorite,
-.chat-sticker-card:hover .chat-media-favorite,
 .chat-gif-card:has(:focus-visible) .chat-media-favorite,
-.chat-sticker-card:has(:focus-visible) .chat-media-favorite,
 .chat-media-favorite:focus-visible {
   opacity: 1;
   pointer-events: auto;
@@ -2130,55 +2128,6 @@
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-}
-
-.chat-sticker-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
-  grid-auto-rows: max-content;
-  gap: 7px;
-  max-height: none;
-  min-height: 0;
-  flex: 1;
-  overflow-y: auto;
-  align-content: start;
-  align-items: start;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
-.chat-sticker-card {
-  position: relative;
-  min-width: 0;
-}
-
-.chat-sticker-item {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  aspect-ratio: 1;
-  padding: 8px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  align-self: start;
-  width: 100%;
-}
-
-.chat-sticker-item:hover {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--text-primary);
-}
-
-.chat-sticker-image {
-  width: min(64px, 100%);
-  height: auto;
-  aspect-ratio: 1;
-  object-fit: contain;
-  image-rendering: -webkit-optimize-contrast;
 }
 
 .chat-inline-gif-list {

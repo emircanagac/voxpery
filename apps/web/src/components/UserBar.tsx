@@ -650,6 +650,9 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       localStorage.removeItem('voxpery-settings-voice-join-confirm')
       // The background log of the last call that Settings > Voice & Microphone used to show.
       localStorage.removeItem('voxpery-voice-background-log')
+      // Recent and favorite stickers of the sticker tab removed in 0.9.0.
+      localStorage.removeItem('voxpery-expression-recent-sticker-v1')
+      localStorage.removeItem('voxpery-expression-favorite-sticker-v1')
     } catch {
       // ignore storage errors
     }

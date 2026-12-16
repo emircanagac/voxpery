@@ -1704,10 +1704,6 @@ textarea {
     grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
   }
 
-  .chat-sticker-grid {
-    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
-  }
-
   .chat-inline-gif-link {
     max-width: min(280px, 100%);
   }

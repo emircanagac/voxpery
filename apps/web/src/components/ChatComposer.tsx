@@ -18,7 +18,7 @@ export type MentionUser = {
     status?: string | null
 }
 
-export type MessagePickerMode = 'emoji' | 'gif' | 'sticker'
+export type MessagePickerMode = 'emoji' | 'gif'
 
 function mentionStatusTone(status?: string | null): 'online' | 'dnd' | 'offline' {
   const normalized = (status ?? 'offline').toLowerCase()
@@ -235,8 +235,8 @@ export default function ChatComposer({
                   type="button"
                   className="chat-emoji-btn"
                   disabled={!canSendMessages}
-                  title={t('Emoji, GIFs and stickers')}
-                  aria-label={t('Emoji, GIFs and stickers')}
+                  title={t('Emoji and GIFs')}
+                  aria-label={t('Emoji and GIFs')}
                   aria-expanded={emojiOpen}
                   aria-controls={emojiOpen ? 'message-expression-picker' : undefined}
                   aria-haspopup="dialog"
@@ -253,7 +253,7 @@ export default function ChatComposer({
                       ref={emojiPickerRef}
                       id="message-expression-picker"
                       role="dialog"
-                      aria-label={t('Emoji, GIFs and stickers')}
+                      aria-label={t('Emoji and GIFs')}
                       className="chat-emoji-picker-shell chat-emoji-picker-portal"
                       style={{
                           top: emojiPickerPosition.top,

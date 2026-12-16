@@ -1,36 +1,29 @@
 import { t } from '../i18n'
-import { Clock3, Images, LoaderCircle, Search, Smile, Star, Sticker, X } from 'lucide-react'
+import { Clock3, Images, LoaderCircle, Search, Smile, Star, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
   dedupeEmojiOptions,
   EMOJI_REACTION_OPTIONS,
   filterGifOptions,
-  filterStickerOptions,
   type EmojiOption,
   type GifOption,
-  type StickerOption,
 } from '../emoji'
 import { searchEmojiOptions, useEmojiCatalog } from '../emojiCatalog'
 import {
   getFavoriteGifs,
-  getFavoriteStickers,
   getRecentEmojis,
   getRecentGifs,
-  getRecentStickers,
   recordRecentEmoji,
   recordRecentGif,
-  recordRecentSticker,
   toggleFavoriteGif,
-  toggleFavoriteSticker,
 } from '../expressionPreferences'
 import { fetchGiphyGifs, isGiphyConfigured } from '../giphy'
 import InlineMediaImage from './InlineMediaImage'
 
-type PickerMode = 'emoji' | 'gif' | 'sticker'
+type PickerMode = 'emoji' | 'gif'
 
 const EMOJI_RENDER_STEP = 240
 type GifView = 'browse' | 'recent' | 'favorites'
-type StickerView = 'browse' | 'recent' | 'favorites'
 
 type EmojiPickerProps = {
   onSelect: (emoji: string) => void
@@ -54,13 +47,6 @@ function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
   tabs[next]?.click()
 }
 
-function mediaMatchesQuery(entry: GifOption | StickerOption, query: string): boolean {
-  const normalized = query.trim().toLowerCase()
-  if (!normalized) return true
-  return entry.label.toLowerCase().includes(normalized)
-    || entry.keywords.some((keyword) => keyword.toLowerCase().includes(normalized))
-}
-
 export default function EmojiPicker({
   onSelect,
   compact = false,
@@ -76,12 +62,9 @@ export default function EmojiPicker({
   const [activeCategory, setActiveCategory] = useState<string>('all')
   const [mode, setMode] = useState<PickerMode>(initialMode)
   const [gifView, setGifView] = useState<GifView>('browse')
-  const [stickerView, setStickerView] = useState<StickerView>('browse')
   const [recentEmojis, setRecentEmojis] = useState(() => getRecentEmojis())
   const [recentGifs, setRecentGifs] = useState(() => getRecentGifs())
-  const [recentStickers, setRecentStickers] = useState(() => getRecentStickers())
   const [favoriteGifs, setFavoriteGifs] = useState(() => getFavoriteGifs())
-  const [favoriteStickers, setFavoriteStickers] = useState(() => getFavoriteStickers())
   const [remoteGifs, setRemoteGifs] = useState<GifOption[]>([])
   const [remoteOffset, setRemoteOffset] = useState(0)
   const [remoteHasMore, setRemoteHasMore] = useState(false)
@@ -95,7 +78,6 @@ export default function EmojiPicker({
     setQuery('')
     setActiveCategory('all')
     setGifView('browse')
-    setStickerView('browse')
   }, [initialMode, reactionMode])
 
   useEffect(() => {
@@ -166,21 +148,7 @@ export default function EmojiPicker({
     return giphyConfigured && !remoteError ? remoteGifs : filterGifOptions('')
   }, [favoriteGifs, gifView, giphyConfigured, mode, query, reactionMode, recentGifs, remoteError, remoteGifs])
 
-  const visibleStickers = useMemo(() => {
-    if (reactionMode || mode !== 'sticker') return []
-    const source = !query.trim() && stickerView === 'favorites'
-      ? favoriteStickers
-      : stickerView === 'recent' && !query.trim()
-        ? recentStickers
-        : filterStickerOptions(query)
-    return query.trim() ? source.filter((entry) => mediaMatchesQuery(entry, query)) : source
-  }, [favoriteStickers, mode, query, reactionMode, recentStickers, stickerView])
-
   const favoriteUrls = useMemo(() => new Set(favoriteGifs.map((entry) => entry.url)), [favoriteGifs])
-  const favoriteStickerUrls = useMemo(
-    () => new Set(favoriteStickers.map((entry) => entry.imageUrl)),
-    [favoriteStickers],
-  )
   const gifColumns = useMemo(() => {
     const columns: GifOption[][] = [[], []]
     const columnWeights = [0, 0]
@@ -204,11 +172,6 @@ export default function EmojiPicker({
     onSelect(`![gif](${entry.url})`)
   }
 
-  const selectSticker = (entry: StickerOption) => {
-    setRecentStickers(recordRecentSticker(entry))
-    onSelect(`![sticker](${entry.imageUrl})`)
-  }
-
   const loadMoreGifs = () => {
     if (!giphyConfigured || remoteLoading || !remoteHasMore) return
     const controller = new AbortController()
@@ -230,16 +193,14 @@ export default function EmojiPicker({
     ? t('Search reactions')
     : mode === 'gif'
       ? giphyConfigured ? t('Search GIPHY') : t('Search GIFs')
-      : mode === 'sticker'
-        ? t('Search stickers')
-        : t('Search emoji')
+      : t('Search emoji')
 
   return (
     <div className={`chat-emoji-picker${compact ? ' compact' : ''}`}>
       {!reactionMode && (
         <div className="chat-expression-header">
           <div className="chat-emoji-mode-tabs" role="tablist" aria-label={t('Expression types')} onKeyDown={navigateTabs}>
-            {(['emoji', 'gif', 'sticker'] as PickerMode[]).map((entryMode) => (
+            {(['emoji', 'gif'] as PickerMode[]).map((entryMode) => (
               <button
                 key={entryMode}
                 type="button"
@@ -257,8 +218,7 @@ export default function EmojiPicker({
               >
                 {entryMode === 'emoji' && <Smile size={16} aria-hidden="true" />}
                 {entryMode === 'gif' && <Images size={16} aria-hidden="true" />}
-                {entryMode === 'sticker' && <Sticker size={16} aria-hidden="true" />}
-                <span>{entryMode === 'gif' ? 'GIF' : `${entryMode[0].toUpperCase()}${entryMode.slice(1)}`}</span>
+                <span>{entryMode === 'gif' ? 'GIF' : 'Emoji'}</span>
               </button>
             ))}
           </div>
@@ -397,50 +357,6 @@ export default function EmojiPicker({
                     {remoteLoading ? t('Loading...') : t('Load more')}
                   </button>
                 )}
-              </div>
-            )}
-          </>
-        )}
-        {!reactionMode && mode === 'sticker' && (
-          <>
-            {!query.trim() && (
-              <div className="chat-expression-filter-tabs" role="group" aria-label={t('Sticker collections')}>
-                <button type="button" aria-pressed={stickerView === 'browse'} className={stickerView === 'browse' ? 'active' : ''} onClick={() => setStickerView('browse')}><Images size={14} aria-hidden="true" />{t('Browse')}</button>
-                <button type="button" aria-pressed={stickerView === 'recent'} className={stickerView === 'recent' ? 'active' : ''} onClick={() => setStickerView('recent')} disabled={recentStickers.length === 0}><Clock3 size={14} aria-hidden="true" />{t('Recent')}</button>
-                <button type="button" aria-pressed={stickerView === 'favorites'} className={stickerView === 'favorites' ? 'active' : ''} onClick={() => setStickerView('favorites')}><Star size={14} aria-hidden="true" />{t('Favorites')}</button>
-              </div>
-            )}
-            <div className="chat-sticker-grid">
-              {visibleStickers.map((entry) => {
-                const favorite = favoriteStickerUrls.has(entry.imageUrl)
-                return (
-                  <div key={`${entry.id}-${entry.imageUrl}`} className="chat-sticker-card">
-                    <button
-                      type="button"
-                      className="chat-sticker-item"
-                      onClick={() => selectSticker(entry)}
-                      title={entry.label}
-                      aria-label={t('Send {{label}}', { label: entry.label })}
-                    >
-                      <InlineMediaImage src={entry.previewUrl ?? entry.imageUrl} alt={entry.label} className="chat-sticker-image" loading="lazy" />
-                    </button>
-                    <button
-                      type="button"
-                      className={`chat-media-favorite${favorite ? ' active' : ''}`}
-                      onClick={() => setFavoriteStickers(toggleFavoriteSticker(entry))}
-                      title={favorite ? t('Remove from favorites') : t('Add to favorites')}
-                      aria-label={favorite ? t('Remove {{label}} from favorites', { label: entry.label }) : t('Add {{label}} to favorites', { label: entry.label })}
-                      aria-pressed={favorite}
-                    >
-                      <Star size={14} fill={favorite ? 'currentColor' : 'none'} />
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-            {visibleStickers.length === 0 && (
-              <div className="chat-emoji-empty">
-                {stickerView === 'favorites' ? t('Favorite stickers appear here.') : stickerView === 'recent' ? t('Recently used stickers appear here.') : t('No sticker found.')}
               </div>
             )}
           </>

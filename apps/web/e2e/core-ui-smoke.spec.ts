@@ -779,7 +779,7 @@ test.describe('mocked core UI smoke', () => {
     await page.setViewportSize({ width: 1366, height: 768 })
     await page.goto('/servers')
 
-    await page.getByRole('button', { name: 'Emoji, GIFs and stickers' }).click()
+    await page.getByRole('button', { name: 'Emoji and GIFs' }).click()
     await page.getByRole('tab', { name: 'GIF', exact: true }).click()
     const picker = page.locator('.chat-emoji-picker')
     await expect(picker).toBeVisible()
@@ -823,7 +823,7 @@ test.describe('mocked core UI smoke', () => {
     })).toEqual({ fit: 'contain', usesNaturalRatio: true })
     expect(state.messagesByChannelId[general.id]?.some((message) => message.content.startsWith('![gif]('))).toBe(true)
 
-    await page.getByRole('button', { name: 'Emoji, GIFs and stickers' }).click()
+    await page.getByRole('button', { name: 'Emoji and GIFs' }).click()
     await expect(page.getByRole('tab', { name: 'GIF', exact: true })).toHaveAttribute('aria-selected', 'true')
     await page.getByRole('tab', { name: 'Emoji', exact: true }).click()
     // Recently used, All and the nine Unicode groups of the full emoji list.
@@ -833,43 +833,40 @@ test.describe('mocked core UI smoke', () => {
     ))).toBe(10)
     await page.keyboard.press('Escape')
 
-    await page.getByRole('button', { name: 'Emoji, GIFs and stickers' }).click()
+    await page.getByRole('button', { name: 'Emoji and GIFs' }).click()
     await page.getByRole('tab', { name: 'GIF', exact: true }).click()
     await page.getByRole('button', { name: 'Favorites', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Remove Celebration from favorites' })).toBeVisible()
 
-    await page.getByRole('tab', { name: 'Sticker' }).click()
-    const stickerCollections = page.getByRole('group', { name: 'Sticker collections' })
-    await expect(stickerCollections.getByRole('button')).toHaveCount(3)
-    await expect(stickerCollections.getByRole('button').allTextContents()).resolves.toEqual(['Browse', 'Recent', 'Favorites'])
-    await expect(stickerCollections.getByRole('button', { name: 'Browse' })).toHaveAttribute('aria-pressed', 'true')
-    const sticker = picker.locator('.chat-sticker-card').first()
-    const stickerSize = (await sticker.boundingBox())!
-    await sticker.hover()
-    await sticker.getByRole('button', { name: /^Add .* to favorites$/ }).click()
-    await stickerCollections.getByRole('button', { name: 'Favorites', exact: true }).click()
-    await expect(picker.locator('.chat-sticker-card')).toHaveCount(1)
-    const favoriteSize = (await picker.locator('.chat-sticker-card').boundingBox())!
-    expect(favoriteSize.width).toBeCloseTo(stickerSize.width, 1)
-    expect(favoriteSize.height).toBeCloseTo(stickerSize.height, 1)
+    await expect(picker.getByRole('tab')).toHaveText(['Emoji', 'GIF'])
+    // The two tabs share the whole row evenly.
+    const tabRow = (await picker.getByRole('tablist').boundingBox())!
+    const [emojiTab, gifTab] = await picker.getByRole('tab').evaluateAll((tabs) => tabs.map((tab) => {
+      const { left, right, width } = tab.getBoundingClientRect()
+      return { left, right, width }
+    }))
+    expect(emojiTab.width).toBeCloseTo(gifTab.width, 0)
+    expect(emojiTab.left).toBeCloseTo(tabRow.x, 0)
+    expect(gifTab.right).toBeCloseTo(tabRow.x + tabRow.width, 0)
+    const gifCollections = page.getByRole('group', { name: 'GIF collections' })
+    await expect(gifCollections.getByRole('button')).toHaveText(['Browse', 'Recent', 'Favorites'])
+    await expect(picker.locator('.chat-gif-card')).toHaveCount(1)
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 568 })
-      const favorite = (await picker.locator('.chat-sticker-card').boundingBox())!
-      expect(favorite.width).toBeLessThanOrEqual(110)
-      expect(favorite.height).toBeCloseTo(favorite.width, 1)
       await expect.poll(() => picker.locator('.chat-expression-filter-tabs button').evaluateAll(elements => elements.every(element => {
         const rect = element.getBoundingClientRect()
         const content = document.querySelector('.chat-emoji-content')!.getBoundingClientRect()
         return rect.left >= content.left && rect.right <= content.right + 1 && element.scrollWidth <= element.clientWidth + 1
       }))).toBe(true)
     }
-    await stickerCollections.getByRole('button', { name: 'Browse', exact: true }).click()
+    await gifCollections.getByRole('button', { name: 'Browse', exact: true }).click()
+    await expect(gifCollections.getByRole('button', { name: 'Browse' })).toHaveAttribute('aria-pressed', 'true')
     const beforeScroll = await picker.getByRole('tablist').boundingBox()
-    await page.locator('.chat-sticker-grid').evaluate(element => { element.scrollTop = element.scrollHeight })
+    await page.locator('.chat-gif-grid').evaluate(element => { element.scrollTop = element.scrollHeight })
     expect(await picker.getByRole('tablist').boundingBox()).toEqual(beforeScroll)
     await page.getByRole('button', { name: 'Close expression picker' }).click()
     await expect(picker).toBeHidden()
-    await expect(page.getByRole('button', { name: 'Emoji, GIFs and stickers' })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Emoji and GIFs' })).toBeFocused()
   })
 
   test('keeps first-message text fixed while optimistic delivery is confirmed', async ({ page }) => {

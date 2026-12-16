@@ -1473,7 +1473,7 @@ export default function ChatArea({
 
     const insertEmoji = (emoji: string) => {
         if (!canSendMessages) return
-        const isInstantMedia = /^!\[(gif|sticker)\]\(https?:\/\/[^\s)]+\)$/i.test(emoji.trim())
+        const isInstantMedia = /^!\[gif\]\(https?:\/\/[^\s)]+\)$/i.test(emoji.trim())
         if (isInstantMedia) {
             submitMessage(emoji.trim())
             setEmojiOpen(false)
