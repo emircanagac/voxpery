@@ -1,4 +1,4 @@
-import type { UserPublic } from './api'
+import type { UserPublic } from './api/contracts'
 import { googleOAuthErrorMessage, resolvePostAuthRoute, safeRedirectPath } from './authRedirect'
 import { ROUTES } from './routes'
 import type { ObservabilityEventCode } from './observability'

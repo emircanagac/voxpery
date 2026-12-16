@@ -34,6 +34,8 @@ describe('CustomServerPanel', () => {
       address: 'https://chat.example.org',
       trusted: true,
     }))
+    // The app restarts once voice is left; the button stays busy until then.
+    expect(connect).toBeDisabled()
   })
 
   it('warns about unencrypted servers and shows checking errors', async () => {

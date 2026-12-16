@@ -35,6 +35,8 @@ Startup uses the authenticated, non-cacheable `/api/auth/session` snapshot. User
 - Production desktop HTTP access is scoped to the official API origin.
 - Desktop URL opening uses Tauri's default `http(s)`, `mailto`, and `tel` URL scope instead of an unscoped opener command.
 - No production `fs:*` or `shell:*` capability is granted to the main window.
+- Of Tauri's core permissions the main window gets only the sets the page uses (`app`, `event`, `path`, `window`); menus, the tray and images are built in Rust, so `core:menu`, `core:tray`, `core:image`, `core:resources` and `core:webview` are not granted (checked by `validate-security-policies.mjs`).
+- Push-to-talk and the microphone shortcut are watched in other applications only while the user is in a voice channel, without taking the keys from them. The listener compares each key with the assigned bindings and stores, logs or sends nothing else; the page receives only presses and releases of those bindings (`docs/DESKTOP_RELEASE_HARDENING.md` 2.2).
 
 ### Password Hashing
 
@@ -342,6 +344,12 @@ CI validates the nginx and Tauri policy files statically. Release smoke validate
 - Inject secrets at runtime (environment variables or mounted files)
 - Never log secrets
 
+### Container Isolation (Docker Compose)
+
+- The server connects to PostgreSQL as the non-superuser `POSTGRES_APP_USER`. Compose blanks `POSTGRES_USER` and `POSTGRES_PASSWORD` in the server container, so the superuser password from `.env` is not in its environment.
+- Redis requires `REDIS_PASSWORD` (`--requirepass`); the server adds it to `REDIS_URL` and LiveKit reads it from its config. An installation whose `.env` has no `REDIS_PASSWORD` keeps running without one, and the server logs a warning in production.
+- Each service is on the networks it needs only: PostgreSQL (`db`) with the server and the role setup, Redis (`cache`) with the server and LiveKit, ClamAV (`scan`) with the server. ClamAV, which reads uploaded files, cannot reach the database or Redis.
+
 ## Log Hygiene
 
 - Sensitive fields are not exposed in serialized user output (`password_hash` is skipped).
@@ -349,6 +357,7 @@ CI validates the nginx and Tauri policy files statically. Release smoke validate
 - OAuth failure paths avoid logging raw state/cookie nonce values, PKCE challenges, full email addresses, and third-party token bodies.
 - Server logs never contain usernames or full user ids; WebSocket, voice and attachment log lines identify the account only by `ShortId` (the first eight hex digits of its id), which is enough to follow one session but not to look the account up.
 - Third-party service failures log status and safe metadata instead of raw response bodies.
+- SMTP failures log only the failure kind and reply code (for example `permanent SMTP error (550)`), never the mail server's reply text, which often quotes the recipient address.
 
 ### Pending Google Registration
 
@@ -386,6 +395,7 @@ Newer desktop builds register inside the app. Turnstile runs in `/api/auth/captc
 - [ ] Firewall configured (only 80/443 open)
 - [ ] If using LiveKit, allow only required RTC ports (`7881/tcp`, `7882/udp`, `50000-50200/udp`)
 - [ ] Database not exposed to internet
+- [ ] `REDIS_PASSWORD` set in `.env` (no Redis password warning in the server log)
 - [ ] Backend binds to localhost (if behind reverse proxy)
 - [ ] Secrets rotated after initial setup
 - [ ] Logs sanitized (no passwords/tokens)

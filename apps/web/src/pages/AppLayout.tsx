@@ -40,7 +40,7 @@ import {
     saveMessageDraft,
 } from '../messageDrafts'
 import { isAppBackgrounded } from '../pushNotifications'
-import { loadNotificationState, scheduleChannelRead, startMuteSync } from '../notificationSync'
+import { isChannelKeptUnread, keepChannelUnread, loadNotificationState, releaseChannelUnread, scheduleChannelRead, startMuteSync } from '../notificationSync'
 import { adjacentId, sidebarTextChannelIds } from '../channelNavigation'
 import { isEditableShortcutTarget } from '../globalMuteShortcut'
 import { getMemberPanelOpen, setMemberPanelOpen } from '../memberPanelPreference'
@@ -975,6 +975,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 clearServerMention(channelId)
                 setChannelUnreadDividerCount(0)
                 setUnreadDividerResetKey((key) => key + 1)
+                releaseChannelUnread(channelId)
                 scheduleChannelRead(channelId, tokenRef.current ?? null)
             }
         }
@@ -987,7 +988,14 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const handleMarkUnread = useCallback(async (messageId: string) => {
         if (!activeChannelId) return
         const channelId = activeChannelId
-        const result = await notificationApi.markChannelUnread(channelId, messageId, tokenRef.current ?? null)
+        keepChannelUnread(channelId)
+        let result: Awaited<ReturnType<typeof notificationApi.markChannelUnread>>
+        try {
+            result = await notificationApi.markChannelUnread(channelId, messageId, tokenRef.current ?? null)
+        } catch (error) {
+            releaseChannelUnread(channelId)
+            throw error
+        }
         useAppStore.setState((state) => ({
             serverUnreadByChannel: { ...state.serverUnreadByChannel, [channelId]: result.unread_count },
         }))
@@ -1028,8 +1036,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
         // Messages that arrived while the app was in the background stay unread until the
         // user returns; then they get the divider and are marked read.
+        // A channel the user marked unread stays unread until they leave it (or mark it read).
         const syncReadOnReturn = () => {
-            if (isAppBackgrounded()) return
+            if (isAppBackgrounded() || isChannelKeptUnread(activeChannelId)) return
             const pendingUnread = useAppStore.getState().serverUnreadByChannel[activeChannelId] ?? 0
             if (pendingUnread <= 0 && !readMarkOwed) return
             readMarkOwed = false
@@ -1043,6 +1052,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         return () => {
             window.removeEventListener('focus', syncReadOnReturn)
             document.removeEventListener('visibilitychange', syncReadOnReturn)
+            releaseChannelUnread(activeChannelId)
         }
     }, [activeChannelId, clearServerMention, clearServerUnread, isViewActive])
 

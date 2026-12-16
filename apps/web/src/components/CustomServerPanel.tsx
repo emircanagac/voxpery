@@ -36,15 +36,16 @@ export default function CustomServerPanel({ variant }: Props) {
     }
   }, [])
 
-  const run = async (task: () => Promise<void>) => {
+  // A server switch restarts the app once it has left voice, so its buttons stay busy until then.
+  const run = async (task: () => Promise<void>, restartsApp = false) => {
     if (busy) return
     setBusy(true)
     setError('')
     try {
       await task()
+      if (!restartsApp) setBusy(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Something went wrong.'))
-    } finally {
       setBusy(false)
     }
   }
@@ -54,8 +55,8 @@ export default function CustomServerPanel({ variant }: Props) {
     setTrusted(false)
     setChecked(await checkDesktopServer(address))
   })
-  const connect = () => run(() => switchDesktopServer(checked?.apiOrigin ?? null, trusted))
-  const backToOfficial = () => run(() => switchDesktopServer(null, false))
+  const connect = () => run(() => switchDesktopServer(checked?.apiOrigin ?? null, trusted), true)
+  const backToOfficial = () => run(() => switchDesktopServer(null, false), true)
 
   // The field may sit inside the sign-in form: Enter checks the server, not the password form.
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {

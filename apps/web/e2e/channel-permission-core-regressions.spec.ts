@@ -133,7 +133,7 @@ test.describe('mocked channel permission regressions', () => {
     await expect(input).toBeVisible()
     await expect(input).toBeDisabled()
     await expect(page.locator('.message-input-wrapper input[type="file"]')).toBeDisabled()
-    await expect(page.getByTitle('Emoji, GIFs and stickers')).toBeDisabled()
+    await expect(page.getByTitle('Emoji and GIFs')).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Attach files' })).toBeDisabled()
 
     const remoteRow = page.locator('[data-message-id="remote-message"]')

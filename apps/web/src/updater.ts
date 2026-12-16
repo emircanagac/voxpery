@@ -6,6 +6,7 @@ import { t } from './i18n'
 import type { DownloadEvent } from '@tauri-apps/plugin-updater'
 import { isTauri } from './secureStorage'
 import { getDesktopUpdateChannel, prepareDesktopForUpdateInstall } from './desktopSettings'
+import { leaveVoiceBeforeExit } from './voiceExit'
 
 export type ExternalUpdateChannel = 'flatpak' | 'pacman'
 
@@ -39,6 +40,8 @@ type DesktopUpdaterRuntime = {
   externalUpdateChannel?: () => Promise<ExternalUpdateChannel | null>
   check: () => Promise<DesktopUpdate | null>
   prepareForInstall: () => Promise<void>
+  /** Leaves the voice channel before the installer closes the app. */
+  leaveVoice?: () => Promise<void>
   relaunch: () => Promise<void>
 }
 
@@ -71,6 +74,7 @@ async function defaultRuntime(): Promise<DesktopUpdaterRuntime> {
     externalUpdateChannel,
     check,
     prepareForInstall: prepareDesktopForUpdateInstall,
+    leaveVoice: () => leaveVoiceBeforeExit(),
     relaunch,
   }
 }
@@ -145,6 +149,7 @@ export async function downloadAndInstallUpdateWithRuntime(
     // after a failed one, closing the window must still keep Voxpery in the tray.
     await update.download(downloadProgressReporter(onProgress))
     onProgress?.({ phase: 'installing' })
+    await runtime.leaveVoice?.()
     await runtime.prepareForInstall()
     await update.install()
     await runtime.relaunch()

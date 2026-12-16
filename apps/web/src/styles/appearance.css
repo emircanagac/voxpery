@@ -193,7 +193,6 @@
 }
 
 .chat-gif-item:hover,
-.chat-sticker-item:hover,
 .dm-draft-attachment.is-uploading,
 .remote-screen-preview::after {
   border-color: var(--accent-border);

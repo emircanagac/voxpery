@@ -171,6 +171,7 @@ Optional integrations note:
   unauthenticated event endpoint's per-network-fingerprint limit. Defaults are `120` and `60`.
 - Email delivery is disabled unless `SMTP_HOST`, `SMTP_USER`, and `SMTP_PASSWORD` are all set.
 - SMTP delivery uses STARTTLS on submission port 587 and forces an IPv4 outbound connection, matching hosts that do not provide Docker IPv6 routing.
+- Failed deliveries are logged by kind and reply code only (for example `permanent SMTP error (550)`); the mail server's reply text is not logged because it often contains the recipient address. Look it up in the mail provider's logs.
 - Password reset and email verification depend on email delivery.
 - Redis 8 reads the data of existing Redis 7.4 installations without a migration step. Data written by Redis 8 cannot be loaded by Redis 7.4, so back up the `redis_data` volume before upgrading if you may need to roll back. Sign-outs are stored there, so do not start with an empty volume.
 - Set `FRONTEND_URL` to the public web origin, for example `https://voxpery.com`, so email links do not depend on `CORS_ORIGINS` ordering.
@@ -251,6 +252,9 @@ Default ports:
 Security defaults in compose:
 
 - `web`, `server`, `postgres`, `redis`, `livekit:7880` bind to `127.0.0.1` only
+- Redis requires `REDIS_PASSWORD` from `.env` (`scripts/ops/init_env.sh` generates it); the server adds it to `REDIS_URL`, and LiveKit and the health checks use it too. Use letters and digits only, for example `openssl rand -hex 32`.
+- The services share only the networks they need: PostgreSQL (`db`) with the server and `postgres-app-role`, Redis (`cache`) with the server and LiveKit, ClamAV (`scan`) with the server, the server and LiveKit (`app`) with each other. The web container serves static files on the default network.
+- The server container does not get the database superuser's `POSTGRES_USER` and `POSTGRES_PASSWORD`; it connects as `POSTGRES_APP_USER`.
 - Local compose passes `APP_ENV=development` and builds the web image with `apps/web/nginx.development.conf` so localhost API and LiveKit smoke tests work. Public production images pass `APP_ENV=production` in CI and use `apps/web/nginx.production.conf`, which omits browser loopback `connect-src` allowances.
 - The web image uses unprivileged nginx and listens on container port `8080`; Compose maps it to `127.0.0.1:${WEB_PORT:-5173}`.
 - Production web responses include HSTS, CSP, frame denial, MIME sniffing protection, a no-referrer policy, and media-aware Permissions Policy. API responses apply the corresponding API-safe policy in Axum, including error and CORS preflight responses.
@@ -321,6 +325,21 @@ the restart because the media runs through LiveKit; clients rejoin when they rec
 60 seconds after startup the server removes the participants that did not come back. The
 bundled Compose file sets `stop_grace_period: 30s` for this. If you run the server another
 way, give it at least 30 seconds between `SIGTERM` and `SIGKILL`.
+
+Upgrading from 0.8 or earlier: add a Redis password to `.env`, then run the update above.
+
+```bash
+echo "REDIS_PASSWORD=$(openssl rand -hex 32)" >> .env
+docker compose up -d --build
+```
+
+The update recreates the containers on their new networks and starts Redis with the
+password; sessions and sign-outs stay in the `redis_data` volume. Without `REDIS_PASSWORD`
+Redis keeps running without a password and the server logs
+`Redis has no password; set REDIS_PASSWORD in .env`. If `REDIS_URL` in `.env` already
+carries a password (`redis://:password@host:6379`), the server uses that one. The
+`postgres` port published on `127.0.0.1` and backups through `docker compose exec` work as
+before.
 
 Upgrading an installation created before the separate database role: add
 `POSTGRES_APP_PASSWORD` (and optionally `POSTGRES_APP_USER`) to `.env`, then run the update
@@ -451,6 +470,17 @@ build produces new URLs. Do not override the entry-point headers with a CDN
 browser-cache rule: the release smoke workflow verifies that the app shell,
 service worker, and release metadata return a revalidation policy, preventing
 stale releases from requiring `Ctrl+F5`.
+
+A new image does not keep the previous build's `/assets/` files, so a tab opened
+before a deploy cannot load the code it has not loaded yet (a page or the emoji
+list it opens later). The web app treats such a failed load as a new release
+(`apps/web/src/staleBuild.ts`): outside a voice call the page reloads once
+(guarded in `sessionStorage`, so a chunk that still fails after the reload shows
+the error instead of reloading again); during a call it shows "A new version of
+Voxpery is ready" with a Reload button and leaves the call running. The service
+worker's cache is named after the build (`public/sw.js`, stamped by
+`vite.config.ts`), so the new worker deletes the previous build's cached files
+when it takes over. The desktop app carries its files and is not affected.
 
 For Cloudflare, set Browser Cache TTL to `Respect existing headers` and do not
 apply an Edge Cache TTL override to `/`, `/index.html`, `/sw.js`,

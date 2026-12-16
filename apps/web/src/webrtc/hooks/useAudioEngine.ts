@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react'
 import { createRnnoiseNode, type RnnoiseNode } from '../rnnoise'
-import { getOrCreateAudioContext, playVoiceCueStack, type VoiceCueKind } from '../../audioCues'
+import { playVoiceCueStack, type VoiceCueKind } from '../../audioCues'
+import { getSharedAudioContext } from '../../sharedAudioContext'
 import {
     getSliderFromStorage,
     getStoredSpeakingPreset,
@@ -11,8 +12,12 @@ import {
     shouldUseAggressiveVoiceIsolation,
     type VoiceSuppressionTuning,
 } from '../voiceInputProfile'
+import { pickSuppressionValue, type LiveSuppressionConfig } from '../micSuppression'
+import type { MicSuppressionInit } from '../voiceProcessing'
+import { createMicSuppressionNode, loadVoiceProcessingWorklet, type MicSuppressionNode } from '../voiceProcessingWorklet'
 import { buildMicProcessingConstraints } from '../../voiceDevices'
 import {
+    isVoiceDiagnosticsEnabled,
     linearToDbDiagnostic,
     roundVoiceDiagnosticNumber,
     toVoiceAudioContextDiagnostics,
@@ -20,10 +25,8 @@ import {
     toVoiceTrackSettingsDiagnostics,
     updateVoiceDiagnostics,
 } from '../voiceDiagnostics'
-import { observeVoiceAudioContext, observeVoiceMicrophone } from '../voiceBackgroundLog'
 
 const SOUND_KEY = 'voxpery-settings-sound-enabled'
-const NOISE_SUPPRESSION_KEY = 'voxpery-settings-noise-suppression'
 
 export function shouldUseLightweightMobileVoicePipeline(
     navigatorTarget: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> | undefined = typeof navigator === 'undefined' ? undefined : navigator,
@@ -51,167 +54,8 @@ function dbToLinear(db: number): number {
     return Math.pow(10, db / 20)
 }
 
-function pickSuppressionValue<T>(
-    tuning: VoiceSuppressionTuning,
-    values: { off: T; balanced: T; high: T },
-): T {
-    return values[tuning]
-}
-
 function thresholdDbFromSlider(slider: number): number {
     return Math.max(-100, Math.min(0, Math.round(slider - 100)))
-}
-
-function getBandAverageDb(
-    frequencyData: Float32Array,
-    sampleRate: number,
-    fftSize: number,
-    minHz: number,
-    maxHz: number,
-): number {
-    if (!Number.isFinite(sampleRate) || sampleRate <= 0 || fftSize <= 0 || maxHz <= minHz) return -100
-    const nyquist = sampleRate / 2
-    const clampedMin = Math.max(0, Math.min(minHz, nyquist))
-    const clampedMax = Math.max(clampedMin, Math.min(maxHz, nyquist))
-    const binWidth = sampleRate / fftSize
-    const start = Math.max(0, Math.floor(clampedMin / binWidth))
-    const end = Math.min(frequencyData.length - 1, Math.ceil(clampedMax / binWidth))
-    let sum = 0
-    let count = 0
-    for (let i = start; i <= end; i++) {
-        const value = frequencyData[i]
-        if (!Number.isFinite(value)) continue
-        sum += value
-        count++
-    }
-    return count > 0 ? sum / count : -100
-}
-
-function getSpeechIsolationTarget(
-    frequencyData: Float32Array,
-    sampleRate: number,
-    fftSize: number,
-    rms: number,
-    lowFloorThr: number,
-    openFloorThr: number,
-    aggressiveIsolation: boolean,
-    suppressionTuning: VoiceSuppressionTuning,
-): number {
-    const presenceDb = getBandAverageDb(frequencyData, sampleRate, fftSize, 220, 1500)
-    const bodyDb = getBandAverageDb(frequencyData, sampleRate, fftSize, 180, 2400)
-    const upperSpeechDb = getBandAverageDb(frequencyData, sampleRate, fftSize, 1600, 3400)
-    const highNoiseDb = getBandAverageDb(frequencyData, sampleRate, fftSize, 3400, 7200)
-    const lowNoiseDb = getBandAverageDb(frequencyData, sampleRate, fftSize, 0, 140)
-
-    const speechLike =
-        (presenceDb >= highNoiseDb - 3 && bodyDb >= highNoiseDb - 5)
-        || upperSpeechDb >= highNoiseDb - 3.5
-    const quietish = rms < openFloorThr * 1.35
-    const boomyNoise = lowNoiseDb > bodyDb + 2.5
-    const clickyNoise = highNoiseDb > presenceDb + 2.5
-
-    if (aggressiveIsolation && clickyNoise && !speechLike) {
-        return quietish
-            ? pickSuppressionValue(suppressionTuning, { off: 0.86, balanced: 0.5, high: 0.3 })
-            : pickSuppressionValue(suppressionTuning, { off: 0.92, balanced: 0.68, high: 0.42 })
-    }
-    if (aggressiveIsolation && boomyNoise && quietish) {
-        return pickSuppressionValue(suppressionTuning, { off: 0.86, balanced: 0.52, high: 0.34 })
-    }
-
-    if (!speechLike) {
-        if (rms <= lowFloorThr || quietish) {
-            return aggressiveIsolation
-                ? pickSuppressionValue(suppressionTuning, { off: 0.16, balanced: 0.16, high: 0.07 })
-                : 0.16
-        }
-        return clickyNoise || boomyNoise
-            ? (aggressiveIsolation
-                ? pickSuppressionValue(suppressionTuning, { off: 0.24, balanced: 0.24, high: 0.12 })
-                : 0.24)
-            : (aggressiveIsolation
-                ? pickSuppressionValue(suppressionTuning, { off: 0.3, balanced: 0.34, high: 0.22 })
-                : 0.3)
-    }
-
-    if (rms <= lowFloorThr) {
-        return aggressiveIsolation
-            ? pickSuppressionValue(suppressionTuning, { off: 0.28, balanced: 0.48, high: 0.3 })
-            : 0.28
-    }
-    if (rms < openFloorThr) {
-        const ratio = (rms - lowFloorThr) / Math.max(1e-6, openFloorThr - lowFloorThr)
-        const eased = ratio * ratio * (3 - 2 * ratio)
-        if (!aggressiveIsolation) return 0.42 + eased * 0.5
-        const closedGain = pickSuppressionValue(suppressionTuning, { off: 0.42, balanced: 0.64, high: 0.46 })
-        const openGain = pickSuppressionValue(suppressionTuning, { off: 0.92, balanced: 0.98, high: 0.96 })
-        return closedGain + eased * (openGain - closedGain)
-    }
-
-    if (clickyNoise && quietish) {
-        return aggressiveIsolation
-            ? pickSuppressionValue(suppressionTuning, { off: 0.86, balanced: 0.88, high: 0.8 })
-            : 0.86
-    }
-    return 1
-}
-
-function isLikelySpeechFrame(
-    frequencyData: Float32Array,
-    sampleRate: number,
-    fftSize: number,
-    aggressiveIsolation: boolean,
-    suppressionTuning: VoiceSuppressionTuning,
-): boolean {
-    const presenceDb = getBandAverageDb(frequencyData, sampleRate, fftSize, 220, 1400)
-    const speechBodyDb = getBandAverageDb(frequencyData, sampleRate, fftSize, 180, 2200)
-    const upperSpeechDb = getBandAverageDb(frequencyData, sampleRate, fftSize, 1600, 3200)
-    const highNoiseDb = getBandAverageDb(frequencyData, sampleRate, fftSize, 2800, 7200)
-    const lowNoiseDb = getBandAverageDb(frequencyData, sampleRate, fftSize, 0, 140)
-    const score = Math.max(
-        presenceDb - highNoiseDb,
-        speechBodyDb - highNoiseDb + 0.8,
-        upperSpeechDb - highNoiseDb - 0.6,
-    )
-    const clicky =
-        highNoiseDb > presenceDb + 3.2
-        && highNoiseDb > speechBodyDb + 4.2
-        && lowNoiseDb < speechBodyDb - 6
-    const noiseDominant =
-        highNoiseDb > presenceDb + 2.2
-        && highNoiseDb > speechBodyDb + 2.8
-        && upperSpeechDb < highNoiseDb + 1.2
-    const boomy =
-        lowNoiseDb > speechBodyDb + 2.5
-        && lowNoiseDb > upperSpeechDb + 3
-    const scoreThreshold = aggressiveIsolation
-        ? pickSuppressionValue(suppressionTuning, { off: -2.8, balanced: -2, high: -1.8 })
-        : -2.8
-    return score >= scoreThreshold
-        && !clicky
-        && !boomy
-        && (!aggressiveIsolation || suppressionTuning !== 'high' || !noiseDominant)
-}
-
-export interface LiveSuppressionConfig {
-    aggressiveIsolation: boolean
-    suppressionTuning: VoiceSuppressionTuning
-    lowFloorThr: number
-    openFloorThr: number
-    minFloorGain: number
-    floorReleaseAlpha: number
-    floorReleaseTime: number
-    speechSafeFloorGain: number
-    isolationAttenuationAlpha: number
-    isolationRecoveryAlpha: number
-    isolationAttenuationTime: number
-    isolationRecoveryTime: number
-}
-
-export interface SuppressionFrameEvaluation {
-    targetFloorGain: number
-    targetIsolationGain: number
-    likelySpeech: boolean
 }
 
 interface LiveSuppressionNodes {
@@ -221,6 +65,14 @@ interface LiveSuppressionNodes {
     deClickFilter: BiquadFilterNode
     speechPresenceFilter: BiquadFilterNode
     transientCompressor: DynamicsCompressorNode
+    suppressionGate: MicSuppressionNode | null
+}
+
+function micSuppressionInit(config: LiveSuppressionConfig, noiseSuppressionEnabled: boolean): MicSuppressionInit {
+    return {
+        settings: { config, refinementEnabled: noiseSuppressionEnabled },
+        diagnostics: isVoiceDiagnosticsEnabled(),
+    }
 }
 
 export interface LiveSuppressionFilterConfig {
@@ -326,47 +178,6 @@ export function buildSuppressionConfig(
     }
 }
 
-export function evaluateSuppressionFrame(
-    frequencyData: Float32Array,
-    sampleRate: number,
-    fftSize: number,
-    rms: number,
-    config: LiveSuppressionConfig,
-): SuppressionFrameEvaluation {
-    let targetFloorGain = 1
-    if (rms <= config.lowFloorThr) {
-        targetFloorGain = config.minFloorGain
-    } else if (rms < config.openFloorThr) {
-        const ratio = (rms - config.lowFloorThr) / Math.max(1e-6, config.openFloorThr - config.lowFloorThr)
-        const eased = ratio * ratio * (3 - 2 * ratio)
-        targetFloorGain = config.minFloorGain + eased * (1 - config.minFloorGain)
-    }
-
-    const targetIsolationGain = getSpeechIsolationTarget(
-        frequencyData,
-        sampleRate,
-        fftSize,
-        rms,
-        config.lowFloorThr,
-        config.openFloorThr,
-        config.aggressiveIsolation,
-        config.suppressionTuning,
-    )
-    const likelySpeech = isLikelySpeechFrame(
-        frequencyData,
-        sampleRate,
-        fftSize,
-        config.aggressiveIsolation,
-        config.suppressionTuning,
-    )
-
-    if (likelySpeech) {
-        targetFloorGain = Math.max(targetFloorGain, config.speechSafeFloorGain)
-    }
-
-    return { targetFloorGain, targetIsolationGain, likelySpeech }
-}
-
 function applySuppressionConfig(
     nodes: LiveSuppressionNodes,
     config: LiveSuppressionConfig,
@@ -418,17 +229,17 @@ export function useAudioEngine() {
 
     const isSoundEnabled = useCallback(() => localStorage.getItem(SOUND_KEY) !== '0', [])
 
+    // The page's one AudioContext (sharedAudioContext.ts); the call holds it running while it lasts.
     const getAudioContext = useCallback((): AudioContext | null => {
-        return getOrCreateAudioContext(audioCtxRef)
+        const ctx = getSharedAudioContext()
+        audioCtxRef.current = ctx
+        return ctx
     }, [])
 
     const playVoiceCue = useCallback((kind: VoiceCueKind) => {
         if (!isSoundEnabled()) return
-        const ctx = getAudioContext()
-        if (!ctx) return
-
-        playVoiceCueStack(ctx, kind)
-    }, [getAudioContext, isSoundEnabled])
+        playVoiceCueStack(kind)
+    }, [isSoundEnabled])
 
     const disconnectAudioContext = useCallback(() => {
         if (audioCtxRef.current) {
@@ -442,6 +253,17 @@ export function useAudioEngine() {
     // Build the mic send pipeline:
     // source -> speech-focused filtering -> [RNNoise] -> keyboard transient tamer -> noise floor tamer -> volume -> destination.
     const rnnoiseRef = useRef<RnnoiseNode | null>(null)
+    const noiseSuppressionEnabledRef = useRef(true)
+    // While the microphone is muted RNNoise passes audio through instead of denoising silence.
+    const micProcessingPausedRef = useRef(false)
+    const applyRnnoiseEnabled = useCallback(() => {
+        rnnoiseRef.current?.setEnabled(noiseSuppressionEnabledRef.current && !micProcessingPausedRef.current)
+    }, [])
+    const setMicProcessingPaused = useCallback((paused: boolean) => {
+        if (micProcessingPausedRef.current === paused) return
+        micProcessingPausedRef.current = paused
+        applyRnnoiseEnabled()
+    }, [applyRnnoiseEnabled])
 
     const buildMicSendTrack = useCallback(async (
         sourceStream: MediaStream,
@@ -462,10 +284,10 @@ export function useAudioEngine() {
 
         rawMicTrackRef.current = rawTrack
         rawTrack.enabled = !muted
-        observeVoiceMicrophone(rawTrack)
+        noiseSuppressionEnabledRef.current = noiseSuppressionEnabled
+        micProcessingPausedRef.current = muted
 
         const ctx = getAudioContext()
-        if (ctx) observeVoiceAudioContext(ctx)
         if (!ctx) {
             return {
                 track: rawTrack,
@@ -547,6 +369,9 @@ export function useAudioEngine() {
         const speechIsolationGainNode = ctx.createGain()
         speechIsolationGainNode.gain.value = 1
 
+        // The noise tamer runs on the audio thread; load it while RNNoise starts.
+        const suppressionWorkletReady = loadVoiceProcessingWorklet(ctx).then(() => true, () => false)
+
         // RNNoise ML denoiser (bypasses transparently when disabled)
         rnnoiseRef.current?.destroy()
         const rnnoise = await createRnnoiseNode(ctx, noiseSuppressionEnabled)
@@ -558,6 +383,9 @@ export function useAudioEngine() {
         if (noiseSuppressionEnabled) {
             await rnnoise.waitUntilReady()
         }
+        // Loaded enabled so unmuting needs no WASM load; a muted microphone passes through.
+        applyRnnoiseEnabled()
+        const suppressionWorkletLoaded = await suppressionWorkletReady
         if (!isCurrent()) {
             rnnoise.destroy()
             if (rnnoiseRef.current === rnnoise) rnnoiseRef.current = null
@@ -576,15 +404,35 @@ export function useAudioEngine() {
         // VAD tap: post-RNNoise, pre-volume — speaking indicator reflects
         // the denoised signal so background noise won't light up the ring.
         const vadDestination = ctx.createMediaStreamDestination()
-        const refinementAnalyser = ctx.createAnalyser()
-        refinementAnalyser.fftSize = 256
-        refinementAnalyser.smoothingTimeConstant = 0.88
+
+        // Without the worklet both gains stay at 1: the microphone works, only the tamer is off.
+        let suppressionGate: MicSuppressionNode | null = null
+        if (suppressionWorkletLoaded) {
+            try {
+                suppressionGate = createMicSuppressionNode(ctx, micSuppressionInit(suppressionConfig, noiseSuppressionEnabled))
+            } catch {
+                suppressionGate = null
+            }
+        }
 
         source.connect(highPassFilter)
         highPassFilter.connect(rnnoise.node)
         rnnoise.node.connect(lowPassFilter)
         lowPassFilter.connect(deClickFilter)
-        deClickFilter.connect(refinementAnalyser)
+        if (suppressionGate) {
+            deClickFilter.connect(suppressionGate.node)
+            suppressionGate.connectGains(speechIsolationGainNode.gain, noiseFloorGainNode.gain)
+            suppressionGate.onReport((report) => {
+                updateVoiceDiagnostics({
+                    liveProcessing: {
+                        rmsDb: linearToDbDiagnostic(report.rms),
+                        floorGain: roundVoiceDiagnosticNumber(report.floorGain, 3),
+                        isolationGain: roundVoiceDiagnosticNumber(report.isolationGain, 3),
+                        likelySpeech: report.likelySpeech,
+                    },
+                })
+            })
+        }
         deClickFilter.connect(speechPresenceFilter)
         speechPresenceFilter.connect(speechIsolationGainNode)
         speechIsolationGainNode.connect(transientCompressor)
@@ -601,6 +449,7 @@ export function useAudioEngine() {
             deClickFilter,
             speechPresenceFilter,
             transientCompressor,
+            suppressionGate,
         }
         applySuppressionConfig(liveSuppressionNodes, suppressionConfig)
         liveSuppressionNodesRef.current = liveSuppressionNodes
@@ -622,20 +471,10 @@ export function useAudioEngine() {
         })
 
         inputGainNodeRef.current = volumeGainNode
-        const analyserBuffer = new Float32Array(Math.max(128, refinementAnalyser.frequencyBinCount, refinementAnalyser.fftSize))
-        const frequencyBuffer = new Float32Array(Math.max(32, refinementAnalyser.frequencyBinCount))
-        let rafId: number | null = null
-        let currentFloorGain = 1
-        let currentIsolationGain = 1
-        let lastProcessingDiagnosticsAt = 0
 
         const cancelGate = () => {
-            if (rafId != null) {
-                cancelAnimationFrame(rafId)
-                rafId = null
-            }
-            currentFloorGain = 1
-            currentIsolationGain = 1
+            // Detach the processor from both gains before they return to 1.
+            suppressionGate?.destroy()
             if (liveSuppressionNodesRef.current === liveSuppressionNodes) {
                 liveSuppressionNodesRef.current = null
                 liveSuppressionConfigRef.current = null
@@ -660,11 +499,6 @@ export function useAudioEngine() {
             }
             try {
                 highPassFilter.disconnect()
-            } catch {
-                // ignore
-            }
-            try {
-                deClickFilter.disconnect(refinementAnalyser)
             } catch {
                 // ignore
             }
@@ -730,81 +564,17 @@ export function useAudioEngine() {
             }
         }
 
-        const tickNoiseFloor = () => {
-            try {
-                refinementAnalyser.getFloatTimeDomainData(analyserBuffer)
-                refinementAnalyser.getFloatFrequencyData(frequencyBuffer)
-                let sum = 0
-                for (let i = 0; i < analyserBuffer.length; i++) sum += analyserBuffer[i] * analyserBuffer[i]
-                const rms = Math.sqrt(sum / analyserBuffer.length)
-                const refinementEnabled = localStorage.getItem(NOISE_SUPPRESSION_KEY) !== '0'
-                const liveSuppressionConfig = liveSuppressionConfigRef.current ?? suppressionConfig
-                let targetGain = 1
-                let targetIsolationGain = 1
-                let likelySpeech = false
-
-                if (refinementEnabled) {
-                    const evaluation = evaluateSuppressionFrame(
-                        frequencyBuffer,
-                        ctx.sampleRate,
-                        refinementAnalyser.fftSize,
-                        rms,
-                        liveSuppressionConfig,
-                    )
-                    targetGain = evaluation.targetFloorGain
-                    targetIsolationGain = evaluation.targetIsolationGain
-                    likelySpeech = evaluation.likelySpeech
-                }
-
-                const alpha = targetGain > currentFloorGain ? 0.38 : liveSuppressionConfig.floorReleaseAlpha
-                currentFloorGain = alpha * targetGain + (1 - alpha) * currentFloorGain
-                noiseFloorGainNode.gain.setTargetAtTime(
-                    currentFloorGain,
-                    ctx.currentTime,
-                    targetGain > currentFloorGain ? 0.016 : liveSuppressionConfig.floorReleaseTime,
-                )
-                const recoveringIsolation = targetIsolationGain > currentIsolationGain
-                const isolationAlpha = recoveringIsolation
-                    ? liveSuppressionConfig.isolationRecoveryAlpha
-                    : liveSuppressionConfig.isolationAttenuationAlpha
-                currentIsolationGain = isolationAlpha * targetIsolationGain + (1 - isolationAlpha) * currentIsolationGain
-                speechIsolationGainNode.gain.setTargetAtTime(
-                    currentIsolationGain,
-                    ctx.currentTime,
-                    recoveringIsolation
-                        ? liveSuppressionConfig.isolationRecoveryTime
-                        : liveSuppressionConfig.isolationAttenuationTime,
-                )
-                const nowMs = Date.now()
-                if (nowMs - lastProcessingDiagnosticsAt >= 750) {
-                    lastProcessingDiagnosticsAt = nowMs
-                    updateVoiceDiagnostics({
-                        liveProcessing: {
-                            rmsDb: linearToDbDiagnostic(rms),
-                            floorGain: roundVoiceDiagnosticNumber(currentFloorGain, 3),
-                            isolationGain: roundVoiceDiagnosticNumber(currentIsolationGain, 3),
-                            likelySpeech,
-                        },
-                    })
-                }
-            } catch {
-                // ignore
-            }
-            rafId = requestAnimationFrame(tickNoiseFloor)
-        }
-
-        rafId = requestAnimationFrame(tickNoiseFloor)
-
         return {
             track: processedTrack,
             vadStream: vadDestination.stream,
             cancelGate,
             source: 'processed-webaudio',
         }
-    }, [getAudioContext])
+    }, [applyRnnoiseEnabled, getAudioContext])
 
     const updateMicProcessingSettings = useCallback((noiseSuppressionEnabled: boolean) => {
-        rnnoiseRef.current?.setEnabled(noiseSuppressionEnabled)
+        noiseSuppressionEnabledRef.current = noiseSuppressionEnabled
+        applyRnnoiseEnabled()
 
         const nodes = liveSuppressionNodesRef.current
         if (!nodes) return false
@@ -816,10 +586,11 @@ export function useAudioEngine() {
         }
 
         applySuppressionConfig(nodes, nextConfig)
+        nodes.suppressionGate?.update(micSuppressionInit(nextConfig, noiseSuppressionEnabled))
         liveSuppressionConfigRef.current = nextConfig
         liveSuppressionSignatureRef.current = nextSignature
         return true
-    }, [])
+    }, [applyRnnoiseEnabled])
 
     const destroyRnnoise = useCallback(() => {
         rnnoiseRef.current?.destroy()
@@ -829,5 +600,5 @@ export function useAudioEngine() {
         liveSuppressionSignatureRef.current = null
     }, [])
 
-    return { getAudioContext, playVoiceCue, disconnectAudioContext, buildMicSendTrack, updateMicProcessingSettings, destroyRnnoise }
+    return { getAudioContext, playVoiceCue, disconnectAudioContext, buildMicSendTrack, updateMicProcessingSettings, setMicProcessingPaused, destroyRnnoise }
 }

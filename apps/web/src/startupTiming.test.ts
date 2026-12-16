@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  formatStartupReport,
-  getLastStartupReport,
   markStartup,
   noteStartupRequest,
   resetStartupTimingForTests,
@@ -20,7 +18,7 @@ describe('startup timing', () => {
     vi.restoreAllMocks()
   })
 
-  it('records each step once, counts requests and stores the finished start', () => {
+  it('records each step once, counts requests and logs the finished start once', () => {
     clock = 120
     markStartup('keyring')
     clock = 400
@@ -38,25 +36,15 @@ describe('startup timing', () => {
     // After the first messages nothing more belongs to the start.
     noteStartupRequest('/api/friends')
 
-    const result = getLastStartupReport()!
-    expect(result.requests).toBe(5)
-    expect(result.totalMs).toBe(1500)
-    expect(result.steps.map((step) => [step.step, step.atMs])).toEqual([
-      ['keyring', 120],
-      ['session', 400],
-      ['servers', 650],
-      ['channels', 900],
-      ['firstMessages', 1500],
-    ])
-    expect(formatStartupReport(result)).toBe(
-      '1.5 s in total, 5 requests (saved sign-in read 0.1 s, session checked 0.4 s, server list 0.7 s, first channel list 0.9 s, first messages 1.5 s)',
-    )
     expect(console.info).toHaveBeenCalledTimes(1)
+    expect(console.info).toHaveBeenCalledWith(
+      '[startup] 1.5 s in total, 5 requests (saved sign-in read 0.1 s, session checked 0.4 s, server list 0.7 s, first channel list 0.9 s, first messages 1.5 s)',
+    )
   })
 
-  it('reads nothing when no start finished or the stored value is broken', () => {
-    expect(getLastStartupReport()).toBeNull()
-    localStorage.setItem('voxpery-last-startup', '{"steps":"no"}')
-    expect(getLastStartupReport()).toBeNull()
+  it('deletes the last start an older version kept for Settings', () => {
+    localStorage.setItem('voxpery-last-startup', '{"steps":[]}')
+    markStartup('firstMessages')
+    expect(localStorage.getItem('voxpery-last-startup')).toBeNull()
   })
 })

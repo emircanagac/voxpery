@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { conversationPath, parseConversationPath, type ConversationTarget } from '../conversationPaths'
 import { ROUTES } from '../routes'
@@ -33,6 +33,17 @@ export function useConversationUrl({ active, activeServerId, activeChannelId, se
     // The address being opened, until the state reaches it or it turns out unavailable.
     const pendingRef = useRef<ConversationTarget | null>(null)
     const lastPathRef = useRef<string | null>(null)
+    // Back / Forward. The router applies address changes as transitions, so a Back pressed while
+    // the address of a just-opened channel is still pending merges with it: the location React
+    // commits is then the one it already had, and `location.pathname` never changes. Counting
+    // history steps lets the effects below compare that location with the channel on screen.
+    const [historyStep, setHistoryStep] = useState(0)
+    useEffect(() => {
+        if (!active) return
+        const onPopState = () => setHistoryStep((step) => step + 1)
+        window.addEventListener('popstate', onPopState)
+        return () => window.removeEventListener('popstate', onPopState)
+    }, [active])
 
     const refuse = (fallback: string) => {
         pendingRef.current = null
@@ -57,7 +68,7 @@ export function useConversationUrl({ active, activeServerId, activeChannelId, se
         }
         pendingRef.current = target
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [active, location.pathname])
+    }, [active, location.pathname, historyStep])
 
     // A pending address once its server's channels are known: open the channel or refuse it.
     useEffect(() => {
@@ -86,7 +97,7 @@ export function useConversationUrl({ active, activeServerId, activeChannelId, se
         pendingRef.current = null
         if (target.messageId) openMessage({ channelId: target.channelId, messageId: target.messageId })
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [active, activeChannelId, activeServerId, channelsByServerId, servers, location.pathname])
+    }, [active, activeChannelId, activeServerId, channelsByServerId, servers, location.pathname, historyStep])
 
     // State -> address: a channel opened in the app gets its address and a history entry.
     useEffect(() => {

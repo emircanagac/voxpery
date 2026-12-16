@@ -1,6 +1,5 @@
 import { t } from '../i18n'
-import { tRich } from '../i18nRich'
-import { ChevronRight, PhoneOff, Mic, MicOff, Monitor, Volume2, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff, Wifi } from 'lucide-react'
+import { ChevronRight, PhoneOff, Mic, MicOff, Monitor, Volume2, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isBrowserSupported } from 'livekit-client'
@@ -22,14 +21,14 @@ import {
   isMediaPermissionDeniedError,
   openDesktopMediaPermissionSettings,
 } from '../desktopMediaPermissions'
-import {
-  classifyVoiceError,
-  formatMetric,
-  getVoicePingLevel,
-} from '../webrtc/voiceDiagnostics'
+import { classifyVoiceError } from '../webrtc/voiceDiagnostics'
+import VoiceNetworkProbe from '../webrtc/VoiceNetworkProbe'
+import VoicePingChip from './VoicePingChip'
+import { screenShareAudioSupported } from '../webrtc/screenShareAudioSupport'
 import { ROUTES } from '../routes'
-import { attachMediaStreamPreview } from '../mediaStreamPreview'
+import { attachMediaStreamPreview, attachScreenSharePreview } from '../mediaStreamPreview'
 import { resolveAvatarUrl } from '../api'
+import { getSharedAudioContext, holdSharedAudioContext } from '../sharedAudioContext'
 import {
   createRemoteAudioKindPlaybackStream,
   remoteMediaVisibilityKey,
@@ -44,7 +43,14 @@ import {
 import { isTauri } from '../secureStorage'
 import { syncDesktopWindowFullscreen } from '../desktopFullscreen'
 import ModalSurface from './ModalSurface'
-import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitMediaFrame, fitStageGrid, stageGridStyle, stripVisibleCount, useStageBox, useStageMediaAspects, voiceStageTileSizes } from './voiceStageLayout'
+import {
+  readScreenShareQuality,
+  SCREEN_SHARE_QUALITIES,
+  screenShareQualityLabel,
+  storeScreenShareQuality,
+  type ScreenShareQuality,
+} from '../webrtc/screenShareQuality'
+import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
 import {
   getStoredGlobalMuteShortcut,
   GLOBAL_MUTE_SHORTCUT_EVENT,
@@ -52,6 +58,7 @@ import {
   keyboardEventMatchesShortcut,
   muteShortcutConflictsWithPushToTalk,
 } from '../globalMuteShortcut'
+import { desktopBindingsNeedFocusedHandling } from '../desktopInputListener'
 import {
   getRemotePlaybackVolume,
   readRemotePlaybackVolumes,
@@ -102,14 +109,6 @@ interface ActiveCallBarProps {
   activeChannelId: string | null
 }
 
-type ScreenShareQuality = 'auto' | 'presentation' | 'video' | 'gaming'
-
-function readScreenShareQuality(): ScreenShareQuality {
-  const raw = localStorage.getItem('voxpery-settings-screen-share-quality')
-  if (raw === 'presentation' || raw === 'video' || raw === 'gaming') return raw
-  return 'auto'
-}
-
 const THEATER_STRIP_VISIBLE_KEY = 'voxpery-focus-strip-visible'
 
 /** Whether the focus view shows its participant strip; remembered across focuses and reloads. */
@@ -127,13 +126,6 @@ function writeTheaterStripVisible(visible: boolean) {
   } catch {
     // Storage can be unavailable (private mode); the choice then lasts for this session only.
   }
-}
-
-function screenShareQualitySummary(mode: ScreenShareQuality) {
-  if (mode === 'presentation') return '1080p30 · 4 Mbps · detail'
-  if (mode === 'video') return '1080p60 · 8 Mbps · motion'
-  if (mode === 'gaming') return '1080p60 · 12 Mbps · high motion'
-  return t('Auto uses an adaptive profile up to 1080p60 · 8 Mbps.')
 }
 
 const RemoteAudioPlaybackLayer = memo(function RemoteAudioPlaybackLayer({
@@ -163,6 +155,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     leaveVoice,
     startScreenShare,
     stopScreenShare,
+    setScreenShareQuality,
     startCamera,
     stopCamera,
     switchCamera,
@@ -171,9 +164,10 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
     playVoiceCue,
+    networkProbe,
   } = useLiveKitVoice()
   const { user } = useAuthStore()
-  const { members, voiceStates, channels, channelsByServerId, servers, setActiveServer, setActiveChannel, voiceSpeakingUserIds, voiceLocalSpeaking, voiceControls, screenShareViewerIdsByPublisherId } = useAppStore(
+  const { members, voiceStates, channels, channelsByServerId, servers, setActiveServer, setActiveChannel, voiceControls, screenShareViewerIdsByPublisherId } = useAppStore(
     useShallow((s) => ({
       members: s.members,
       voiceStates: s.voiceStates,
@@ -182,8 +176,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       servers: s.servers,
       setActiveServer: s.setActiveServer,
       setActiveChannel: s.setActiveChannel,
-      voiceSpeakingUserIds: s.voiceSpeakingUserIds,
-      voiceLocalSpeaking: s.voiceLocalSpeaking,
       voiceControls: s.voiceControls,
       screenShareViewerIdsByPublisherId: s.screenShareViewerIdsByPublisherId,
     }))
@@ -274,9 +266,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const serverMuted = !!state.joinedChannelId && !!localControl?.serverMuted
   const serverDeafened = !!state.joinedChannelId && !!localControl?.serverDeafened
   const [blockedAutoJoinChannelId, setBlockedAutoJoinChannelId] = useState<string | null>(null)
-  const [showScreenShareConfirm, setShowScreenShareConfirm] = useState(false)
-  const [screenShareQuality, setScreenShareQuality] = useState<ScreenShareQuality>(() => readScreenShareQuality())
   const [showCameraConfirm, setShowCameraConfirm] = useState(false)
+  /** The quality picked in the dialog that opens before the system's screen picker; null while it is closed. */
+  const [screenShareSetupQuality, setScreenShareSetupQuality] = useState<ScreenShareQuality | null>(null)
   const [isSwitchingCamera, setIsSwitchingCamera] = useState(false)
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches : false
@@ -295,7 +287,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const [fullscreenTileKey, setFullscreenTileKey] = useState<string | null>(null)
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null)
   const stageBox = useStageBox(stageElement)
-  const stageMediaAspects = useStageMediaAspects(stageElement)
   const [theaterStreamKey, setTheaterStreamKey] = useState<string | null>(null)
   const [theaterStripVisible, setTheaterStripVisible] = useState(readTheaterStripVisible)
   useEffect(() => { writeTheaterStripVisible(theaterStripVisible) }, [theaterStripVisible])
@@ -332,6 +323,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const remoteAudioRetryTimerRef = useRef<Map<string, number>>(new Map())
   const remoteAudioPlaybackAttemptsRef = useRef<Map<string, RemoteAudioPlaybackAttempt>>(new Map())
   const remoteAudioContextRef = useRef<AudioContext | null>(null)
+  // Holds the shared AudioContext running while any remote playback graph exists.
+  const remotePlaybackHoldRef = useRef<(() => void) | null>(null)
   const remotePlaybackGraphsRef = useRef<Map<string, RemoteAudioPlaybackGraph>>(new Map())
   const localStreamRef = useRef<MediaStream | null>(null)
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -357,15 +350,27 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     if (!video || !state.cameraStream) return
     cameraKeepaliveCleanupRef.current = attachMediaStreamPreview(video, state.cameraStream)
   }, [state.cameraStream])
-  // Keeps the stream, not a flag, so the next share starts with its preview on again.
-  const [pausedPreviewStream, setPausedPreviewStream] = useState<MediaStream | null>(null)
-  const isScreenPreviewPaused = !!state.screenStream && pausedPreviewStream === state.screenStream
+  // Every share starts with the sharer's own preview off: drawing it costs CPU next to a game, and the
+  // preview of an entire screen would appear in the share again and again (a mirror), which keeps the
+  // encoder busy even on a still desktop. Keyed by the capture track, so each share starts afresh.
+  const screenTrack = state.screenStream?.getVideoTracks()[0] ?? null
+  const screenTrackId = screenTrack?.id ?? null
+  const [previewChoice, setPreviewChoice] = useState<{ trackId: string; paused: boolean } | null>(null)
+  const userChosePreview = !!screenTrackId && previewChoice?.trackId === screenTrackId
+  const isScreenPreviewPaused = !!screenTrackId && (!userChosePreview || !!previewChoice?.paused)
+  const isScreenPreviewAutoPaused = isScreenPreviewPaused && !userChosePreview
+  const pauseScreenPreview = () => {
+    if (screenTrackId) setPreviewChoice({ trackId: screenTrackId, paused: true })
+  }
+  const resumeScreenPreview = () => {
+    if (screenTrackId) setPreviewChoice({ trackId: screenTrackId, paused: false })
+  }
   const attachScreenPreviewElement = useCallback((video: HTMLVideoElement | null) => {
     screenPreviewCleanupRef.current?.()
     screenPreviewCleanupRef.current = null
     screenPreviewVideoRef.current = video
     if (!video || !state.screenStream) return
-    screenPreviewCleanupRef.current = attachMediaStreamPreview(video, state.screenStream)
+    screenPreviewCleanupRef.current = attachScreenSharePreview(video, state.screenStream)
   }, [state.screenStream])
   useEffect(() => {
     const video = cameraVideoRef.current
@@ -394,7 +399,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     const stream = state.screenStream
     if (!video || !stream) return
     screenPreviewCleanupRef.current?.()
-    screenPreviewCleanupRef.current = attachMediaStreamPreview(video, stream)
+    screenPreviewCleanupRef.current = attachScreenSharePreview(video, stream)
     return () => {
       screenPreviewCleanupRef.current?.()
       screenPreviewCleanupRef.current = null
@@ -430,21 +435,17 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     graph.destination.disconnect()
     graph.destination.stream.getTracks().forEach((track) => track.stop())
     remotePlaybackGraphsRef.current.delete(playbackKey)
+    if (remotePlaybackGraphsRef.current.size === 0) {
+      remotePlaybackHoldRef.current?.()
+      remotePlaybackHoldRef.current = null
+    }
   }, [])
 
+  // Received audio is mixed in the page's one AudioContext (sharedAudioContext.ts).
   const getRemoteAudioContext = useCallback((): AudioContext | null => {
-    const current = remoteAudioContextRef.current
-    if (current && current.state !== 'closed') return current
-    const AudioCtor = window.AudioContext
-      || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!AudioCtor) return null
-    try {
-      const context = new AudioCtor()
-      remoteAudioContextRef.current = context
-      return context
-    } catch {
-      return null
-    }
+    const context = getSharedAudioContext()
+    remoteAudioContextRef.current = context
+    return context
   }, [])
 
   const attachRemoteAudioPlaybackStream = useCallback((
@@ -519,6 +520,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       }
       const graph = { trackIds, source, gain, limiter, destination }
       remotePlaybackGraphsRef.current.set(playbackKey, graph)
+      remotePlaybackHoldRef.current ??= holdSharedAudioContext().release
       element.srcObject = destination.stream
       element.muted = shouldMuteRemoteAudioPlayback(kind, deafenedRef.current)
       element.__voxpery_trackIds = trackIds
@@ -658,7 +660,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     applyOutputDeviceToElements()
 
     const audioContext = remoteAudioContextRef.current
-    if (audioContext?.state === 'suspended') void audioContext.resume().catch(() => {})
+    if (audioContext?.state === 'suspended' && remotePlaybackGraphsRef.current.size > 0) {
+      void audioContext.resume().catch(() => {})
+    }
     for (const [playbackKey, element] of remoteAudioRefsRef.current.entries()) {
       const { kind } = parseRemoteAudioPlaybackKey(playbackKey)
       if (shouldMuteRemoteAudioPlayback(kind, deafenedRef.current)) continue
@@ -920,10 +924,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       const { peerId } = parseRemoteAudioPlaybackKey(playbackKey)
       if (!state.remoteStreams.has(peerId)) disposeRemotePlaybackGraph(playbackKey)
     }
-    if (remotePlaybackGraphsRef.current.size === 0) {
-      const context = remoteAudioContextRef.current
-      if (context?.state === 'running') void context.suspend().catch(() => {})
-    }
     applyOutputVolumeToElements(outputVolumeRef.current / 100)
   }, [applyOutputVolumeToElements, attachRemoteAudioPlaybackStream, desktopRuntime, disposeRemotePlaybackGraph, getPlaybackVolumeFactor, lightweightMobileVoice, parseRemoteAudioPlaybackKey, watchedRemoteScreenPeerIds, remoteAudioPlaybackKey, stablePeerIds, remoteAudioTrackCount, ensureRemoteAudioPlayback, state.remoteStreams])
 
@@ -940,9 +940,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       for (const playbackKey of playbackGraphs.keys()) {
         disposeRemotePlaybackGraph(playbackKey)
       }
-      const context = remoteAudioContextRef.current
       remoteAudioContextRef.current = null
-      if (context && context.state !== 'closed') void context.close().catch(() => {})
+      remotePlaybackHoldRef.current?.()
+      remotePlaybackHoldRef.current = null
     }
   }, [disposeRemotePlaybackGraph])
 
@@ -1311,8 +1311,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   }, [toggleMute])
 
   useEffect(() => {
-    if (isTauri()) return
     const onKeyDown = (event: KeyboardEvent) => {
+      // The desktop shell reports the shortcut itself, unless it cannot see keys outside Voxpery.
+      if (isTauri() && !desktopBindingsNeedFocusedHandling()) return
       if (event.defaultPrevented || isEditableShortcutTarget(event.target)) return
       const shortcut = getStoredGlobalMuteShortcut()
       if (muteShortcutConflictsWithPushToTalk(shortcut) || !keyboardEventMatchesShortcut(event, shortcut)) return
@@ -1434,21 +1435,23 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       playVoiceCue('screen-stop')
       return
     }
-    setScreenShareQuality(readScreenShareQuality())
-    setShowScreenShareConfirm(true)
+    // The quality is picked first, then the system's screen and window picker opens.
+    setScreenShareSetupQuality(readScreenShareQuality())
   }
 
-  const confirmScreenShare = async () => {
-    setShowScreenShareConfirm(false)
-    try {
-      localStorage.setItem('voxpery-settings-screen-share-quality', screenShareQuality)
-      window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
-    } catch {
-      void 0
-    }
+  const beginScreenShare = async (quality: ScreenShareQuality) => {
+    setScreenShareSetupQuality(null)
+    storeScreenShareQuality(quality)
     try {
       await startScreenShare()
       playVoiceCue('screen-start')
+      if (!screenShareAudioSupported()) {
+        pushToast({
+          level: 'info',
+          title: t('Screen share has no sound'),
+          message: t("This system can't add sound to a screen share. Viewers see your screen without its audio."),
+        })
+      }
     } catch (e) {
       const permissionDenied = isMediaPermissionDeniedError(e, 'screen')
       const message = permissionDenied
@@ -1492,21 +1495,19 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   }, [deafened, muted, serverDeafened, serverMuted, state.localStream])
 
   useEffect(() => {
-    if (!showScreenShareConfirm && !showCameraConfirm) return
+    if (!state.joinedChannelId || state.isScreenSharing) setScreenShareSetupQuality(null)
+  }, [state.isScreenSharing, state.joinedChannelId])
+
+  useEffect(() => {
+    if (!showCameraConfirm) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
-      if (showCameraConfirm) {
-        setShowCameraConfirm(false)
-        return
-      }
-      if (showScreenShareConfirm) {
-        setShowScreenShareConfirm(false)
-      }
+      setShowCameraConfirm(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [showScreenShareConfirm, showCameraConfirm])
+  }, [showCameraConfirm])
 
   const confirmCamera = async () => {
     setShowCameraConfirm(false)
@@ -1580,17 +1581,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     ? stripVisibleCount(stripTileCount, stageBox.width, stripTile.width, stageBox.gap)
     : stripTileCount
   const stripHiddenCount = showTheaterStrip ? stripTileCount - stripShownCount : 0
-  // Screen tiles are keyed 'screen' (local) or by track (remote); focus keys add a prefix.
-  const focusedMediaKey = theaterStreamKey === 'local-screen'
-    ? 'screen'
-    : theaterStreamKey === 'local-camera'
-      ? 'camera'
-      : theaterStreamKey && /^(screen|camera)-/.test(theaterStreamKey)
-        ? theaterStreamKey.slice(theaterStreamKey.indexOf('-') + 1)
-        : null
-  const focusedMediaAspect = focusedMediaKey ? stageMediaAspects[focusedMediaKey] : undefined
-  // Focus view keeps a strip of the other participants under the focused stream, like Discord,
-  // and frames the stream at its own aspect so a window or taskbar-less screen is not letterboxed.
+  // Focus view keeps a strip of the other participants under the focused stream, like Discord.
+  // Every tile, a stream included, is 16:9 in the grid and in focus; a stream of another shape
+  // (a 16:10 screen, a narrow window) fits inside its tile with dark bars and is never cropped.
   const stageFit = stageBox
     ? fitStageGrid(
       hasTheaterFocus ? 1 : totalStageTiles,
@@ -1598,16 +1591,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         ? { ...stageBox, height: Math.max(0, stageBox.height - stripTile.height - stageBox.gap) }
         : stageBox,
       isMobileViewport ? 140 : 180,
-      hasTheaterFocus ? focusedMediaAspect : undefined,
     )
     : null
-  // In the grid every cell stays 16:9; a screen share shrinks inside its cell to its own aspect.
-  const screenTileFrameStyle = (key: string): CSSProperties | undefined => {
-    const aspect = stageMediaAspects[key]
-    if (hasTheaterFocus || !stageFit || !aspect) return undefined
-    const frame = fitMediaFrame(aspect, stageFit.tileWidth, stageFit.tileHeight)
-    return { width: `${frame.width}px`, height: `${frame.height}px`, justifySelf: 'center', alignSelf: 'center' }
-  }
   const stageColumns = stageFit && !hasTheaterFocus ? stageFit.columns : getStageColumns(totalStageTiles)
   // Media tiles keep a 16:9 frame; before the stage is measured the grid falls back to equal cells.
   const stageStyle: CSSProperties | undefined = hasTheaterFocus
@@ -1647,23 +1632,10 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const hasActiveVoiceSession = !!(state.joinedChannelId || joiningTargetChannelId)
   const isDisconnectVisualActive = hasActiveVoiceSession
   const isDisconnectPendingVisual = hasActiveVoiceSession && !roomConnected
-  const pingLevel = getVoicePingLevel(hasActiveVoiceSession, state.pingMs)
-  const pingStateClass =
-    pingLevel === 'good'
-      ? 'is-good'
-      : pingLevel === 'fair'
-        ? 'is-mid'
-        : pingLevel === 'poor'
-          ? 'is-bad'
-          : 'is-unknown'
-  const pingDisplay = formatMetric(state.pingMs, 'ms', '...')
   // How long the join took stays readable for the call, so slow joins can be reported.
   const joinTimeText = state.joinedChannelId && state.lastJoinMs !== null
     ? ' ' + t('Joined in {{seconds}} s.', { seconds: (state.lastJoinMs / 1000).toFixed(1) })
     : ''
-  const pingAriaLabel = !hasActiveVoiceSession
-    ? t('Voice ping: not in voice')
-    : t('Voice ping: {{ping}}.', { ping: pingDisplay }) + joinTimeText
   const micControlLabel = muted
     ? t('Unmute microphone')
     : (serverMuted || serverDeafened)
@@ -1730,30 +1702,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     })
   }, [hasActiveVoiceSession, pushToast, roomReconnecting])
 
-  const screenShareModal = showScreenShareConfirm && (
-    <div className="modal-overlay modal-overlay--compact" onClick={() => setShowScreenShareConfirm(false)}>
-      <ModalSurface name="Share your screen" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setShowScreenShareConfirm(false)}>
-        <h3>{t('Share your screen')}</h3>
-        <p>{t("Only share content you're comfortable with. Everyone in this channel will see your screen.")}</p>
-        <p className="screen-share-confirm-hint">{tRich('Sharing a game? Choose {{option}} in the next window: a game or other window that is minimized or behind another one may reach viewers as a black picture.', { option: <strong>{t('Entire Screen')}</strong> })}</p>
-        <div className="screen-share-quality-picker">
-          <label htmlFor="screen-share-quality-select">{t('Screen share quality')}</label>
-          <select id="screen-share-quality-select" className="user-select" value={screenShareQuality} onChange={(e) => setScreenShareQuality(e.target.value as ScreenShareQuality)}>
-            <option value="auto">{t('Auto')}</option>
-            <option value="presentation">{t('Presentation')}</option>
-            <option value="video">{t('Video')}</option>
-            <option value="gaming">{t('Gaming')}</option>
-          </select>
-          <div className="screen-share-quality-summary">{screenShareQualitySummary(screenShareQuality)}</div>
-        </div>
-        <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setShowScreenShareConfirm(false)}>{t('Cancel')}</button>
-          <button type="button" className="btn btn-primary" onClick={() => void confirmScreenShare()}>{t('Share screen')}</button>
-        </div>
-      </ModalSurface>
-    </div>
-  )
-
   const cameraModal = showCameraConfirm && (
     <div className="modal-overlay modal-overlay--compact" onClick={() => setShowCameraConfirm(false)}>
       <ModalSurface name="Turn on camera" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setShowCameraConfirm(false)}>
@@ -1762,6 +1710,36 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         <div className="modal-actions">
           <button type="button" className="btn btn-secondary" onClick={() => setShowCameraConfirm(false)}>{t('Cancel')}</button>
           <button type="button" className="btn btn-primary" onClick={() => void confirmCamera()}>{t('Turn on camera')}</button>
+        </div>
+      </ModalSurface>
+    </div>
+  )
+
+  const screenShareModal = screenShareSetupQuality && (
+    <div className="modal-overlay modal-overlay--compact" onClick={() => setScreenShareSetupQuality(null)}>
+      <ModalSurface name="Share screen" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setScreenShareSetupQuality(null)}>
+        <h3>{t('Share screen')}</h3>
+        <div className="screen-share-start-quality">
+          <strong id="screen-share-start-quality-title">{t('Stream quality')}</strong>
+          <div className="theme-mode-control" role="radiogroup" aria-labelledby="screen-share-start-quality-title">
+            {SCREEN_SHARE_QUALITIES.map((quality) => (
+              <button
+                key={quality}
+                type="button"
+                role="radio"
+                aria-checked={quality === screenShareSetupQuality}
+                aria-pressed={quality === screenShareSetupQuality}
+                onClick={() => setScreenShareSetupQuality(quality)}
+              >
+                {screenShareQualityLabel(quality)}
+              </button>
+            ))}
+          </div>
+          <span>{t('You can change it while sharing from your stream tile.')}</span>
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="btn btn-secondary" onClick={() => setScreenShareSetupQuality(null)}>{t('Cancel')}</button>
+          <button type="button" className="btn btn-primary" onClick={() => void beginScreenShare(screenShareSetupQuality)}>{t('Start sharing')}</button>
         </div>
       </ModalSurface>
     </div>
@@ -1810,8 +1788,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
           style={{ position: 'fixed', width: 1, height: 1, opacity: 0, pointerEvents: 'none', left: -9999, top: -9999 }}
         />
       )}
-      {typeof document !== 'undefined' && createPortal(screenShareModal, document.body)}
       {typeof document !== 'undefined' && createPortal(cameraModal, document.body)}
+      {typeof document !== 'undefined' && createPortal(screenShareModal, document.body)}
+      {networkProbe && <VoiceNetworkProbe {...networkProbe} />}
       {showActiveCallBar && (
         <>
           <FloatingScreenShare
@@ -1854,6 +1833,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             isMobileViewport={isMobileViewport}
             isRemoteMediaHidden={isRemoteMediaHidden}
             isScreenPreviewPaused={isScreenPreviewPaused}
+            isScreenPreviewAutoPaused={isScreenPreviewAutoPaused}
             isSwitchingCamera={isSwitchingCamera}
             localFallbackTileCount={localFallbackTileCount}
             localInitial={localInitial}
@@ -1867,10 +1847,11 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             remoteShareOwner={remoteShareOwner}
             remoteVideoTrackEntries={remoteVideoTrackEntries}
             resolvePeerVolumeKey={resolvePeerVolumeKey}
-            screenTileFrameStyle={screenTileFrameStyle}
             serverDeafened={serverDeafened}
             serverMuted={serverMuted}
-            setPausedPreviewStream={setPausedPreviewStream}
+            onPauseScreenPreview={pauseScreenPreview}
+            onScreenShareQualityChange={setScreenShareQuality}
+            onResumeScreenPreview={resumeScreenPreview}
             setPeerVolumeByUserId={setPeerVolumeByUserId}
             setRemoteMediaHidden={setRemoteMediaHidden}
             setRemoteMediaSubscribed={setRemoteMediaSubscribed}
@@ -1891,8 +1872,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             totalStageTiles={totalStageTiles}
             user={user}
             voiceControls={voiceControls}
-            voiceLocalSpeaking={voiceLocalSpeaking}
-            voiceSpeakingUserIds={voiceSpeakingUserIds}
             watchedRemoteScreenPeerIds={watchedRemoteScreenPeerIds}
           />
           <div className="callbar-wrap">
@@ -1928,12 +1907,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
               </div>
               <div className="callbar-controls-right">
                 <span className="callbar-connection-inline">
-                  <span className={`callbar-ping-chip ${pingStateClass}`} role="status" aria-label={pingAriaLabel} title={pingAriaLabel}>
-                    <span className="callbar-ping-inline-icon" aria-hidden="true">
-                      <Wifi size={14} />
-                    </span>
-                    <span className="callbar-ping-value">{pingDisplay}</span>
-                  </span>
+                  <VoicePingChip active={hasActiveVoiceSession} joinTimeText={joinTimeText} />
                 </span>
                 <button onClick={handleJoinLeave} className={`callbar-control-btn callbar-control-btn-disconnect danger ${isDisconnectVisualActive ? 'is-live is-disconnect-state' : ''} ${isDisconnectPendingVisual ? 'is-disconnect-pending' : ''}`} aria-label={disconnectControlLabel} title={disconnectControlLabel}>
                   <PhoneOff size={16} style={{ transform: isDisconnectVisualActive ? 'none' : 'rotate(135deg)' }} />

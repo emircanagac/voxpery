@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Server, Channel, MemberInfo, Friend, DmChannel } from '../api'
+import type { Server, Channel, MemberInfo, Friend, DmChannel } from '../api/contracts'
 import type { VoiceJoinStage } from '../webrtc/voiceJoinTiming'
 
 export type ServerSettingsTab = 'overview' | 'roles' | 'audit' | 'reports' | 'automod' | 'bans' | 'safety' | 'danger'

@@ -20,7 +20,7 @@ function chooseLanguage(next: Language) {
 export default function LanguageSetting() {
   const current = getLanguage()
   return (
-    <div className="language-setting">
+    <div className="appearance-group appearance-setting-row language-setting">
       <div className="theme-settings-copy">
         <strong id="language-setting-title">{t('Language')}</strong>
         <span>{t('Menus, buttons and notices. Messages stay as they were written. The page reloads; saved on this device.')}</span>

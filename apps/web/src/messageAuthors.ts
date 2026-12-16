@@ -28,6 +28,39 @@ export function withUpdatedAuthor<T extends AuthoredMessage>(messages: T[], prof
   return changed ? next : messages
 }
 
+/** Profile changes received in this tab, oldest first, numbered in arrival order. */
+const receivedProfileUpdates = new Map<string, { order: number; profile: AuthorProfileUpdate }>()
+let profileUpdateCount = 0
+const MAX_REMEMBERED_PROFILE_UPDATES = 500
+
+/**
+ * Remembers a `UserUpdated` profile, so a message page that was requested before it and
+ * arrives after it gets the new name and avatar as well (see `withCurrentAuthors`).
+ */
+export function rememberProfileUpdate(profile: AuthorProfileUpdate): void {
+  profileUpdateCount += 1
+  receivedProfileUpdates.delete(profile.id)
+  receivedProfileUpdates.set(profile.id, { order: profileUpdateCount, profile })
+  if (receivedProfileUpdates.size > MAX_REMEMBERED_PROFILE_UPDATES) {
+    const oldest = receivedProfileUpdates.keys().next().value
+    if (oldest !== undefined) receivedProfileUpdates.delete(oldest)
+  }
+}
+
+/**
+ * Loads a page of messages and applies the profile changes that arrived while it was on the
+ * way. The server may have read the page before the change, and the page must not bring the
+ * old name or avatar back over the one the event already showed.
+ */
+export async function withCurrentAuthors<T extends AuthoredMessage>(load: () => Promise<T[]>): Promise<T[]> {
+  const requestedAfter = profileUpdateCount
+  let messages = await load()
+  receivedProfileUpdates.forEach(({ order, profile }) => {
+    if (order > requestedAfter) messages = withUpdatedAuthor(messages, profile)
+  })
+  return messages
+}
+
 /**
  * Gives cached older messages the author details from a freshly loaded page, so history kept
  * from before a profile change does not show the old name or avatar next to new messages.

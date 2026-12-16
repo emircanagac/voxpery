@@ -3300,6 +3300,23 @@
   line-height: 1.35;
 }
 
+.toast-action {
+  margin-top: 8px;
+  border: 1px solid var(--btn-primary-border);
+  border-radius: 6px;
+  padding: 4px 12px;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toast-action:hover {
+  background: var(--btn-primary-bg-hover);
+  border-color: var(--btn-primary-border-hover);
+}
+
 .toast-close {
   border: none;
   background: transparent;

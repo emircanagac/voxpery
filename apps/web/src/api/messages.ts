@@ -1,25 +1,27 @@
 import { apiFetch } from './client'
 import type { AuthToken, MessageWithAuthor } from './contracts'
 import { buildMessageSearchQuery } from '../searchFilters'
+import { withCurrentAuthors } from '../messageAuthors'
 
 export const messageApi = {
+    // Message lists keep profile changes that arrive while they load (withCurrentAuthors).
     list: (channelId: string, token: AuthToken, before?: string, limit = 50) =>
-        apiFetch<MessageWithAuthor[]>(
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
             `/api/messages/${channelId}?limit=${limit}${before ? `&before=${before}` : ''}`,
             { token }
-        ),
+        )),
 
     search: (channelId: string, q: string, token: AuthToken, limit = 100) =>
-        apiFetch<MessageWithAuthor[]>(
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
             `/api/messages/${channelId}/search?${buildMessageSearchQuery(q, limit)}`,
             { token },
-        ),
+        )),
 
     around: (channelId: string, messageId: string, token: AuthToken, limit = 50) =>
-        apiFetch<MessageWithAuthor[]>(
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
             `/api/messages/${channelId}?around=${encodeURIComponent(messageId)}&limit=${limit}`,
             { token },
-        ),
+        )),
 
     send: (
         channelId: string,
@@ -64,7 +66,7 @@ export const messageApi = {
         ),
 
     listPins: (channelId: string, token: AuthToken) =>
-        apiFetch<MessageWithAuthor[]>(`/api/messages/${channelId}/pins`, { token }),
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(`/api/messages/${channelId}/pins`, { token })),
 
     pinMessage: (channelId: string, messageId: string, token: AuthToken) =>
         apiFetch<MessageWithAuthor>(`/api/messages/${channelId}/pins`, {

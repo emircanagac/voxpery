@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getOrCreateAudioContext, playCueStack } from './audioCues'
+import { playSharedCueStack } from './audioCues'
 import { MESSAGE_NOTIFICATION_TONES, playMessageNotificationSound, shouldPlayNotificationSound } from './notificationSound'
 
 vi.mock('./audioCues', async (importOriginal) => ({
   ...await importOriginal<typeof import('./audioCues')>(),
-  getOrCreateAudioContext: vi.fn(),
-  playCueStack: vi.fn(),
+  playSharedCueStack: vi.fn(),
 }))
 
 describe('message notification sound', () => {
@@ -41,16 +40,8 @@ describe('message notification sound', () => {
     }
   })
 
-  it('plays the same catalog through the shared renderer', () => {
-    const ctx = {} as AudioContext
-    vi.mocked(getOrCreateAudioContext).mockReturnValue(ctx)
+  it('plays the same catalog through the shared renderer and AudioContext', () => {
     playMessageNotificationSound()
-    expect(playCueStack).toHaveBeenCalledExactlyOnceWith(ctx, [...MESSAGE_NOTIFICATION_TONES])
-  })
-
-  it('does not try to play when Web Audio is unavailable', () => {
-    vi.mocked(getOrCreateAudioContext).mockReturnValue(null)
-    playMessageNotificationSound()
-    expect(playCueStack).not.toHaveBeenCalled()
+    expect(playSharedCueStack).toHaveBeenCalledExactlyOnceWith(MESSAGE_NOTIFICATION_TONES)
   })
 })

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  cueStackDuration,
   getPreferredVoiceAudioContextOptions,
   playCueStack,
   playVoiceCueStack,
@@ -7,6 +8,12 @@ import {
   VOICE_CUE_TONES,
   type VoiceCueKind,
 } from './audioCues'
+import { holdSharedAudioContextFor } from './sharedAudioContext'
+
+vi.mock('./sharedAudioContext', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./sharedAudioContext')>(),
+  holdSharedAudioContextFor: vi.fn(),
+}))
 
 const cueKinds = Object.keys(VOICE_CUE_TONES) as VoiceCueKind[]
 
@@ -128,7 +135,10 @@ function mockAudioContext() {
 describe('cue synthesis', () => {
   it.each(cueKinds)('schedules %s envelopes inside their tone and disconnects completed nodes', (kind) => {
     const { ctx, gains, oscillators, filters } = mockAudioContext()
-    playVoiceCueStack(ctx, kind)
+    vi.mocked(holdSharedAudioContextFor).mockReturnValueOnce(ctx)
+    playVoiceCueStack(kind)
+    // The shared context runs exactly as long as the cue sounds.
+    expect(holdSharedAudioContextFor).toHaveBeenLastCalledWith(cueStackDuration(VOICE_CUE_TONES[kind]))
     expect(oscillators).toHaveLength(VOICE_CUE_TONES[kind].length * 2)
 
     VOICE_CUE_TONES[kind].forEach((tone, index) => {
@@ -152,6 +162,13 @@ describe('cue synthesis', () => {
       expect(gains[index * 2 + 1].disconnect).toHaveBeenCalledOnce()
       expect(filters[index].disconnect).toHaveBeenCalledOnce()
     })
+  })
+
+  it('measures a cue up to the end of its last tone and skips playback without Web Audio', () => {
+    expect(cueStackDuration(VOICE_CUE_TONES['screen-start'])).toBeCloseTo(0.27 + 0.085, 6)
+    expect(cueStackDuration([{ from: 440, durationSec: 0.3 }, { from: 880, offsetSec: 0.1, durationSec: 0.1 }])).toBeCloseTo(0.3, 6)
+    vi.mocked(holdSharedAudioContextFor).mockReturnValueOnce(null)
+    expect(() => playVoiceCueStack('join')).not.toThrow()
   })
 
   it.each([0.002, 0.026])('does not schedule release before attack for a %s-second tone', (durationSec) => {

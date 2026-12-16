@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { withAuthorsFrom, withUpdatedAuthor } from './messageAuthors'
+import { rememberProfileUpdate, withAuthorsFrom, withCurrentAuthors, withUpdatedAuthor } from './messageAuthors'
 import type { Message } from './types'
 
 function message(id: string, userId: string, avatarUrl?: string): Message {
@@ -43,5 +43,24 @@ describe('withAuthorsFrom', () => {
     expect(next[0].author.avatar_url).toBe('/a/new.png')
     expect(next[1]).toBe(cached[1])
     expect(withAuthorsFrom(cached, [])).toBe(cached)
+  })
+})
+
+describe('withCurrentAuthors', () => {
+  it('applies a profile change that arrives while the page is loading', async () => {
+    let respond: (messages: Message[]) => void = () => {}
+    const page = withCurrentAuthors(() => new Promise<Message[]>((resolve) => { respond = resolve }))
+    rememberProfileUpdate({ id: 'carol', username: 'carol', avatar_url: '/c/new.png' })
+    rememberProfileUpdate({ id: 'carol', username: 'carol', avatar_url: null })
+    respond([message('m1', 'carol', '/c/old.png'), message('m2', 'dave', '/d.png')])
+    const [first, second] = await page
+    expect(first.author.avatar_url).toBeUndefined()
+    expect(second.author.avatar_url).toBe('/d.png')
+  })
+
+  it('leaves a page alone when the change came before it was requested', async () => {
+    rememberProfileUpdate({ id: 'erin', username: 'erin', avatar_url: '/e/new.png' })
+    const fresh = [message('m1', 'erin', '/e/newer.png')]
+    expect(await withCurrentAuthors(async () => fresh)).toBe(fresh)
   })
 })

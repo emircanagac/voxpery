@@ -354,7 +354,8 @@ pub async fn desktop_probe_custom_server(address: String) -> Result<ServerView, 
 }
 
 /// Stores the server (checked again here) after the user confirmed they trust it, or returns
-/// to voxpery.com with `None`, then restarts so the new scope and CSP apply.
+/// to voxpery.com with `None`, then restarts so the new scope and CSP apply (after the page has
+/// left its voice channel).
 #[tauri::command]
 pub async fn desktop_set_custom_server<R: Runtime>(
     app: AppHandle<R>,
@@ -372,7 +373,8 @@ pub async fn desktop_set_custom_server<R: Runtime>(
         None => None,
     };
     store(&app, server.as_ref())?;
-    app.restart();
+    crate::app_exit::leave_voice_then(&app, crate::app_exit::ExitAction::Restart);
+    Ok(())
 }
 
 #[cfg(test)]

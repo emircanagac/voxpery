@@ -2,15 +2,12 @@ import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { getPreferredMicrophoneStream } from '../../voiceDevices'
 import {
-  normalizeScreenShareQuality,
-  resolveScreenShareProfileForMode,
-  SCREEN_SHARE_PRESET_PROFILE,
   SCREEN_SHARE_CAPTURE_READY_EVENT,
   toScreenShareDisplayMediaOptions,
   toScreenShareCaptureDiagnostics,
-  toScreenShareConstraintsForProfile,
   useLocalMedia,
 } from './useLocalMedia'
+import { SCREEN_SHARE_PRESET_PROFILE, toScreenShareConstraintsForProfile } from '../screenShareQuality'
 
 vi.mock('../../voiceDevices', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../voiceDevices')>(),
@@ -54,62 +51,9 @@ describe('microphone capture lifecycle', () => {
   })
 })
 
-describe('screen share quality profiles', () => {
-  it('normalizes unknown and legacy values to auto', () => {
-    expect(normalizeScreenShareQuality('presentation')).toBe('presentation')
-    expect(normalizeScreenShareQuality('video')).toBe('video')
-    expect(normalizeScreenShareQuality('gaming')).toBe('gaming')
-    expect(normalizeScreenShareQuality('manual')).toBe('auto')
-    expect(normalizeScreenShareQuality('unknown')).toBe('auto')
-    expect(normalizeScreenShareQuality(null)).toBe('auto')
-  })
-
-  it('maps explicit presets to their release smoke expectations', () => {
-    expect(resolveScreenShareProfileForMode('presentation')).toEqual({
-      resolution: '1080p',
-      framerate: 30,
-      bitrate: 4_000_000,
-      contentHint: 'detail',
-      degradationPreference: 'maintain-resolution',
-    })
-    expect(resolveScreenShareProfileForMode('video')).toEqual({
-      resolution: '1080p',
-      framerate: 60,
-      bitrate: 8_000_000,
-      contentHint: 'motion',
-      degradationPreference: 'maintain-framerate',
-    })
-    expect(resolveScreenShareProfileForMode('gaming')).toEqual({
-      resolution: '1080p',
-      framerate: 60,
-      bitrate: 12_000_000,
-      contentHint: 'motion',
-      degradationPreference: 'maintain-framerate',
-    })
-  })
-
-  it('selects auto profile by shared surface', () => {
-    expect(resolveScreenShareProfileForMode('auto', 'monitor')).toEqual(SCREEN_SHARE_PRESET_PROFILE.video)
-    expect(resolveScreenShareProfileForMode('auto', 'browser')).toEqual(SCREEN_SHARE_PRESET_PROFILE.video)
-    expect(resolveScreenShareProfileForMode('auto', 'window')).toEqual(SCREEN_SHARE_PRESET_PROFILE.presentation)
-    expect(resolveScreenShareProfileForMode('auto')).toEqual(SCREEN_SHARE_PRESET_PROFILE.presentation)
-  })
-
-  it('keeps 1080p frame constraints aligned with the selected profile', () => {
-    expect(toScreenShareConstraintsForProfile(SCREEN_SHARE_PRESET_PROFILE.presentation)).toEqual({
-      width: { ideal: 1920, max: 1920 },
-      height: { ideal: 1080, max: 1080 },
-      frameRate: { ideal: 30, max: 30 },
-    })
-    expect(toScreenShareConstraintsForProfile(SCREEN_SHARE_PRESET_PROFILE.gaming)).toEqual({
-      width: { ideal: 1920, max: 1920 },
-      height: { ideal: 1080, max: 1080 },
-      frameRate: { ideal: 60, max: 60 },
-    })
-  })
-
+describe('screen share capture options', () => {
   it('keeps call playback audible while the screen picker changes focus', () => {
-    const video = toScreenShareConstraintsForProfile(SCREEN_SHARE_PRESET_PROFILE.presentation)
+    const video = toScreenShareConstraintsForProfile(SCREEN_SHARE_PRESET_PROFILE['1080p30'])
 
     expect(toScreenShareDisplayMediaOptions(video)).toEqual({
       video,
@@ -146,7 +90,7 @@ describe('screen share quality profiles', () => {
     } as unknown as MediaStreamTrack
 
     expect(toScreenShareCaptureDiagnostics(
-      SCREEN_SHARE_PRESET_PROFILE.video,
+      SCREEN_SHARE_PRESET_PROFILE['1080p60'],
       videoTrack,
       true,
       true,
@@ -178,7 +122,7 @@ describe('screen share quality profiles', () => {
     } as unknown as MediaStreamTrack
 
     expect(toScreenShareCaptureDiagnostics(
-      SCREEN_SHARE_PRESET_PROFILE.presentation,
+      SCREEN_SHARE_PRESET_PROFILE['1080p30'],
       track,
       false,
       false,

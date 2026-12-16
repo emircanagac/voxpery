@@ -20,6 +20,11 @@ export default function ToastViewport() {
             <div className="toast-title">{t(toast.title)}</div>
             {/* Server error messages arrive in English and are translated here. */}
             <div className="toast-message">{t(toast.message)}</div>
+            {toast.action && (
+              <button type="button" className="toast-action" onClick={toast.action.onSelect}>
+                {t(toast.action.label)}
+              </button>
+            )}
           </div>
           <button
             type="button"

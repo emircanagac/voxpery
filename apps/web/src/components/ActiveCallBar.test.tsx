@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MemberInfo } from '../api'
@@ -19,6 +19,7 @@ import ActiveCallBar from './ActiveCallBar'
 import { SCREEN_SHARE_CAPTURE_READY_EVENT } from '../webrtc/hooks/useLocalMedia'
 import * as voiceDevices from '../voiceDevices'
 import { isBrowserSupported } from 'livekit-client'
+import { useVoiceNetworkStore } from '../webrtc/voiceNetworkStore'
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
 afterEach(() => {
@@ -193,7 +194,6 @@ function voiceState(overrides?: Record<string, unknown>): UseLiveKitVoiceState {
     remoteStreams: new Map<string, MediaStream>(),
     remoteScreenTrackIds: new Set<string>(),
     watchedRemoteScreenPeerIds: new Set<string>(),
-    pingMs: 7,
     lastJoinMs: null,
     lastError: null,
     livekit: {
@@ -204,11 +204,6 @@ function voiceState(overrides?: Record<string, unknown>): UseLiveKitVoiceState {
     diagnostics: {
       enabled: false,
       voiceMode: 'voice_activity',
-      wsPingMs: null,
-      rtcPingMs: null,
-      packetLossPct: null,
-      jitterMs: null,
-      pingJitterMs: null,
     },
     ...overrides,
   }
@@ -226,6 +221,7 @@ function renderActiveCallBar(
     leaveVoice: vi.fn(),
     startScreenShare: vi.fn().mockResolvedValue({ hasAudio: true, audioPublished: true }),
     stopScreenShare: vi.fn(),
+    setScreenShareQuality: vi.fn().mockResolvedValue(undefined),
     startCamera: vi.fn(),
     stopCamera: vi.fn(),
     switchCamera: vi.fn().mockResolvedValue(undefined),
@@ -294,8 +290,17 @@ describe('ActiveCallBar regressions', () => {
   )
 
   it('shows how long the join took next to the ping during the call', () => {
+    useVoiceNetworkStore.getState().setPingMs(7.4)
     renderActiveCallBar({ lastJoinMs: 1340 })
     expect(screen.getByRole('status', { name: /Voice ping/ })).toHaveAttribute('title', 'Voice ping: 7ms. Joined in 1.3 s.')
+
+    // A new sample redraws the chip; a sample that shows the same value changes nothing.
+    act(() => useVoiceNetworkStore.getState().setPingMs(42.2))
+    expect(screen.getByRole('status', { name: /Voice ping/ })).toHaveAttribute('title', 'Voice ping: 42ms. Joined in 1.3 s.')
+    const state = useVoiceNetworkStore.getState()
+    state.setPingMs(41.8)
+    expect(useVoiceNetworkStore.getState()).toBe(state)
+    act(() => useVoiceNetworkStore.getState().setPingMs(null))
   })
 
   it('cancels a connecting join from the voice channel view', () => {
@@ -564,12 +569,14 @@ describe('ActiveCallBar regressions', () => {
 
   it('shows a reused track as what it carries now after camera and screen switches', () => {
     const reused = mediaTrack('video', 'reused-track', { label: 'video' })
+    const screenAudio = mediaTrack('audio', 'reused-screen-audio')
+    markRemoteAudioTrackSource(screenAudio, 'screen')
     markRemoteVideoTrackSource(reused, 'camera')
     markRemoteVideoTrackSource(reused, 'screen')
     useAppStore.getState().setVoiceControl('peer-1', false, false, true)
 
     const { container, unmount } = renderActiveCallBar({
-      remoteStreams: new Map([['peer-1', new MediaStream([reused])]]),
+      remoteStreams: new Map([['peer-1', new MediaStream([reused, screenAudio])]]),
       remoteScreenTrackIds: new Set(['reused-track']),
       watchedRemoteScreenPeerIds: new Set(['peer-1']),
     })
@@ -589,6 +596,33 @@ describe('ActiveCallBar regressions', () => {
 
     expect(cameraView.querySelector('.screen-share-info-text')?.textContent).toContain('Camera')
     expect(cameraView.querySelector('.screen-share-volume-container')).toBeNull()
+  })
+
+  it('shows the stream volume control only while the watched stream carries sound', () => {
+    const screenVideo = mediaTrack('video', 'silent-screen')
+    const micTrack = mediaTrack('audio', 'peer-mic')
+    markRemoteAudioTrackSource(micTrack, 'voice')
+    const watching = (tracks: MediaStreamTrack[]) => ({
+      remoteStreams: new Map([['peer-1', new MediaStream(tracks)]]),
+      remoteScreenTrackIds: new Set(['silent-screen']),
+      watchedRemoteScreenPeerIds: new Set(['peer-1']),
+    })
+    const { container, voice, rerender } = renderActiveCallBar(watching([screenVideo, micTrack]))
+    const renderAgain = () => rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
+
+    // A silent share (the microphone is not stream sound): no volume control.
+    expect(container.querySelector('.remote-screen-preview')).not.toBeNull()
+    expect(container.querySelector('.screen-share-volume-container')).toBeNull()
+
+    const screenAudio = mediaTrack('audio', 'late-screen-audio')
+    markRemoteAudioTrackSource(screenAudio, 'screen')
+    voice.state = voiceState(watching([screenVideo, micTrack, screenAudio])) as typeof voice.state
+    renderAgain()
+    expect(container.querySelector('.screen-share-volume-container')).not.toBeNull()
+
+    Object.defineProperty(screenAudio, 'readyState', { configurable: true, value: 'ended' })
+    renderAgain()
+    expect(container.querySelector('.screen-share-volume-container')).toBeNull()
   })
 
   it('requires an explicit action before subscribing to an available screen share', () => {
@@ -711,6 +745,7 @@ describe('ActiveCallBar regressions', () => {
     const screenStream = new MediaStream([mediaTrack('video', 'local-screen')])
     const { container } = renderActiveCallBar({ isScreenSharing: true, screenStream })
     const tile = () => container.querySelector('.voice-stage-share-tile')!
+    fireEvent.click(screen.getByRole('button', { name: 'Show preview' }))
     expect(tile().querySelector('video')).not.toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Pause preview' }))
@@ -723,6 +758,35 @@ describe('ActiveCallBar regressions', () => {
 
     expect(tile().querySelector('video')).not.toBeNull()
     expect(screen.queryByText('Your stream is still running')).toBeNull()
+  })
+
+  it.each(['monitor', 'window'])('starts a %s share with the preview off, and keeps the choice across stream refreshes', (displaySurface) => {
+    const capture = (id: string) => mediaTrack('video', id, {
+      getSettings: () => ({ displaySurface, width: 1920, height: 1080 }),
+    } as Partial<MediaStreamTrack>)
+    const firstCapture = capture('capture-1')
+    const { container, voice, rerender } = renderActiveCallBar({ isScreenSharing: true, screenStream: new MediaStream([firstCapture]) })
+    const tile = () => container.querySelector('.voice-stage-share-tile')!
+    const showCapture = (track: MediaStreamTrack) => {
+      voice.state = voiceState({ isScreenSharing: true, screenStream: new MediaStream([track]) }) as typeof voice.state
+      rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
+    }
+
+    expect(tile().querySelector('video')).toBeNull()
+    expect(screen.getByText('Your preview is off to save resources. Viewers see your stream as usual.')).toBeInTheDocument()
+
+    // The hook wraps the same capture in a new stream whenever it refreshes; the preview stays off.
+    showCapture(firstCapture)
+    expect(tile().querySelector('video')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show preview' }))
+    expect(tile().querySelector('video')).not.toBeNull()
+    showCapture(firstCapture)
+    expect(tile().querySelector('video')).not.toBeNull()
+
+    // The choice belongs to this share; the next one starts with the preview off again.
+    showCapture(capture('capture-2'))
+    expect(tile().querySelector('video')).toBeNull()
   })
 
   it('removes the mini player immediately when the viewer stops watching', () => {
@@ -829,7 +893,7 @@ describe('ActiveCallBar regressions', () => {
     }
   })
 
-  it('frames a screen share that is not 16:9 at its own aspect in the grid and focus view', () => {
+  it('keeps a screen share that is not 16:9 in a 16:9 tile like the others, in the grid and focus view', () => {
     const observers: Array<() => void> = []
     vi.stubGlobal('ResizeObserver', class {
       constructor(callback: () => void) { observers.push(callback) }
@@ -854,23 +918,22 @@ describe('ActiveCallBar regressions', () => {
       act(() => observers.forEach((measure) => measure()))
       const cellWidth = parseFloat(stage.style.gridTemplateColumns.match(/(\d+)px/)![1])
       const cellHeight = parseFloat(stage.style.gridAutoRows)
-      expect(tile().style.width).toBe('')
+      expect(cellWidth / cellHeight).toBeCloseTo(16 / 9, 1)
 
-      // A browser window shared without the taskbar: 1920x1032 instead of 1920x1080.
+      // A 16:10 screen: the tile keeps its 16:9 cell, and the picture fits inside it uncropped.
       const video = tile().querySelector('video')!
       Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1920 })
-      Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1032 })
+      Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1200 })
       act(() => { video.dispatchEvent(new Event('loadedmetadata')) })
-      expect(parseFloat(tile().style.width)).toBe(cellWidth)
-      expect(parseFloat(tile().style.height)).toBe(Math.floor(cellWidth / 1.86))
-      expect(parseFloat(tile().style.height)).toBeLessThan(cellHeight)
+      expect(tile().style.width).toBe('')
+      expect(tile().style.height).toBe('')
 
       fireEvent.click(screen.getByRole('button', { name: 'Focus stream' }))
       fireEvent.click(screen.getByRole('button', { name: 'Hide participants' }))
       act(() => observers.forEach((measure) => measure()))
       expect(tile().style.width).toBe('')
-      expect(stage.style.getPropertyValue('--stage-tile-width')).toBe('1287px')
-      expect(stage.style.getPropertyValue('--stage-tile-aspect')).toMatch(/^1287 \/ 69[12]$/)
+      expect(stage.style.getPropertyValue('--stage-tile-width')).toBe('1230px')
+      expect(stage.style.getPropertyValue('--stage-tile-aspect')).toBe('1230 / 692')
     } finally {
       width.mockRestore()
       height.mockRestore()
@@ -1052,6 +1115,7 @@ describe('ActiveCallBar regressions', () => {
       screenStream: localScreen,
       isScreenSharing: true,
     })
+    fireEvent.click(screen.getByRole('button', { name: 'Show preview' }))
 
     const preview = container.querySelector('[data-fullscreen-key="screen"] video') as HTMLVideoElement
     expect(preview.srcObject).toBeInstanceOf(MediaStream)
@@ -1085,7 +1149,7 @@ describe('ActiveCallBar regressions', () => {
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('camera-start'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Share screen' }).at(-1)!)
+    fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('screen-start'))
   })
 
@@ -1094,10 +1158,76 @@ describe('ActiveCallBar regressions', () => {
     voice.startScreenShare.mockResolvedValueOnce({ hasAudio: false, audioPublished: false })
 
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Share screen' }).at(-1)!)
+    fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
 
     await waitFor(() => expect(voice.startScreenShare).toHaveBeenCalledOnce())
     expect(useToastStore.getState().toasts).toEqual([])
+  })
+
+  it('says when this system cannot add sound to a screen share, at the start and on the sharer\'s tile', async () => {
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:144.0) Gecko/20100101 Firefox/144.0')
+    try {
+      const { voice } = renderActiveCallBar()
+      voice.startScreenShare.mockResolvedValueOnce({ hasAudio: false, audioPublished: false })
+      fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
+      await waitFor(() => expect(useToastStore.getState().toasts).toHaveLength(1))
+      expect(useToastStore.getState().toasts[0]).toMatchObject({ level: 'info', title: 'Screen share has no sound' })
+      act(() => useToastStore.getState().dismissToast(useToastStore.getState().toasts[0].id))
+
+      const screenStream = new MediaStream([mediaTrack('video', 'local-screen', { label: 'screen' })])
+      renderActiveCallBar({ isScreenSharing: true, screenStream })
+      expect(screen.getByText('No screen audio on this system')).toBeInTheDocument()
+    } finally {
+      userAgent.mockRestore()
+    }
+    cleanup()
+    // Chromium engines can add sound, so neither appears there.
+    const screenStream = new MediaStream([mediaTrack('video', 'local-screen-2', { label: 'screen' })])
+    renderActiveCallBar({ isScreenSharing: true, screenStream })
+    expect(screen.queryByText('No screen audio on this system')).not.toBeInTheDocument()
+  })
+
+  it('asks for the stream quality before the system picker and remembers it', async () => {
+    localStorage.setItem('voxpery-settings-screen-share-quality', 'gaming')
+    const { voice } = renderActiveCallBar()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
+
+    expect(voice.startScreenShare).not.toHaveBeenCalled()
+    const dialog = screen.getByRole('dialog', { name: 'Share screen' })
+    expect(within(dialog).getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(dialog).getByRole('radio', { name: '1080p 30' }))
+    expect(within(dialog).getByRole('radio', { name: '1080p 30' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start sharing' }))
+
+    expect(voice.startScreenShare).toHaveBeenCalledOnce()
+    expect(localStorage.getItem('voxpery-screen-share-quality')).toBe('1080p30')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('screen-start'))
+
+    cleanup()
+    renderActiveCallBar()
+    fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
+    expect(screen.getByRole('radio', { name: '1080p 30' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('lets the sharer change the stream quality from their tile and remembers it', async () => {
+    const { voice } = renderActiveCallBar({ isScreenSharing: true, screenStream: new MediaStream([mediaTrack('video', 'window-capture')]) })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stream quality' }))
+    expect(screen.getByRole('menuitemradio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '720p 60' }))
+
+    expect(voice.setScreenShareQuality).toHaveBeenCalledWith('720p60')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Stream quality' }))
+    expect(screen.getByRole('menuitemradio', { name: '720p 60' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
   it('plays separate confirmations when local camera and screen sharing stop', () => {
@@ -1273,6 +1403,25 @@ describe('ActiveCallBar regressions', () => {
 
     expect(container.querySelector('.voice-stage-avatar.is-speaking')).not.toBeNull()
     expect(remoteTile?.querySelector('.voice-stage-name')).toHaveClass('is-speaking')
+  })
+
+  it('rings a speaking camera tile and redraws only the speaker when speaking changes', () => {
+    const cameraTrack = mediaTrack('video', 'peer-camera', { label: 'video' })
+    markRemoteVideoTrackSource(cameraTrack, 'camera')
+    const { container } = renderActiveCallBar({ remoteStreams: new Map([['peer-1', new MediaStream([cameraTrack])]]) })
+    const ring = () => container.querySelector('.remote-screen-preview .voice-stage-camera-ring')!
+    const tile = container.querySelector('.remote-screen-preview')!
+    const localTile = screen.getByText(localUser.username).closest('.voice-stage-tile')!
+
+    expect(ring()).not.toHaveClass('is-speaking')
+    act(() => useAppStore.getState().setVoiceSpeaking(['peer-1'], false))
+    expect(ring()).toHaveClass('is-speaking')
+    expect(tile).not.toHaveClass('is-speaking')
+    // The tiles themselves stay the same elements: only the ring and the speaker's tile changed.
+    expect(container.querySelector('.remote-screen-preview')).toBe(tile)
+    expect(screen.getByText(localUser.username).closest('.voice-stage-tile')).toBe(localTile)
+    act(() => useAppStore.getState().setVoiceSpeaking([], false))
+    expect(ring()).not.toHaveClass('is-speaking')
   })
 
   it('uses a stable scrollable grid for crowded voice stages', () => {

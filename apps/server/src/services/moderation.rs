@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use crate::timestamp::Timestamp;
-use redis::AsyncCommands;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -63,17 +62,17 @@ async fn try_mark_raid_cooldown(
             .map(|id| id.to_string())
             .unwrap_or_else(|| "server".to_string())
     ));
-    let marked: bool = conn
-        .set_nx(&key, "1")
+    // One command, so the cooldown key can never be left without its expiry.
+    let marked: Option<String> = redis::cmd("SET")
+        .arg(&key)
+        .arg("1")
+        .arg("NX")
+        .arg("EX")
+        .arg(ttl_secs.max(1))
+        .query_async(&mut conn)
         .await
         .map_err(|e| AppError::Internal(format!("Moderation cooldown set failed: {e}")))?;
-    if marked {
-        let _: () = conn
-            .expire(&key, ttl_secs as i64)
-            .await
-            .map_err(|e| AppError::Internal(format!("Moderation cooldown expire failed: {e}")))?;
-    }
-    Ok(marked)
+    Ok(marked.is_some())
 }
 
 async fn count_sliding_window(
@@ -345,5 +344,35 @@ mod tests {
         assert!(has_invite_link("join discord.gg/abc"));
         assert!(has_invite_link("https://discord.com/invite/abc"));
         assert!(!has_invite_link("https://example.com"));
+    }
+
+    #[tokio::test]
+    async fn raid_cooldown_is_marked_once_with_an_expiry() {
+        use redis::AsyncCommands;
+
+        let Ok(url) = std::env::var("TEST_REDIS_URL") else {
+            return;
+        };
+        let redis = SharedRedis::new(
+            redis::Client::open(url).expect("TEST_REDIS_URL must be a valid Redis URL"),
+        );
+        let server_id = Uuid::new_v4();
+
+        let first = try_mark_raid_cooldown(&redis, server_id, "join_burst", None, 300)
+            .await
+            .unwrap();
+        let second = try_mark_raid_cooldown(&redis, server_id, "join_burst", None, 300)
+            .await
+            .unwrap();
+        assert!(first);
+        assert!(!second);
+
+        let key = moderation_key(&format!(
+            "raid_event_cooldown:{server_id}:join_burst:server"
+        ));
+        let mut conn = redis.connection().await.unwrap();
+        let ttl: i64 = conn.ttl(&key).await.unwrap();
+        assert!((1..=300).contains(&ttl), "ttl {ttl}");
+        let _: () = conn.del(&key).await.unwrap();
     }
 }

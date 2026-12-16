@@ -1,9 +1,12 @@
 import { t } from './i18n'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { useAppStore } from './stores/app'
 import { useAuthStore } from './stores/auth'
-import { authApi, clearStoredDesktopOAuthVerifier, getStoredDesktopOAuthVerifier, setAuthFailureHandler } from './api'
+// The first screen imports the API modules it uses, not the ./api barrel, so the rest of the API
+// loads with the screens that use it (scripts/check-initial-bundle.mjs).
+import { authApi, clearStoredDesktopOAuthVerifier, getStoredDesktopOAuthVerifier } from './api/auth'
+import { setAuthFailureHandler } from './api/client'
 import { isTauri } from './secureStorage'
 import ToastViewport from './components/ToastViewport'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -19,18 +22,19 @@ import { THEME_CHANGED_EVENT, applyThemeForPath } from './theme'
 import { rememberExpiredSession, safeRedirectPath } from './authRedirect'
 import { setPersistedSocialView } from './socialView'
 import { AboutPage, ComparePage } from './pages/publicPageModules'
+import { lazyPage } from './staleBuild'
 
-const AppShell = lazy(() => import('./pages/AppShell'))
-const UnifiedLayout = lazy(() => import('./pages/UnifiedLayout'))
-const LoginPage = lazy(() => import('./pages/LoginPage'))
-const RegisterPage = lazy(() => import('./pages/RegisterPage'))
-const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'))
-const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
-const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'))
-const InvitePage = lazy(() => import('./pages/InvitePage'))
-const LegalPage = lazy(() => import('./pages/LegalPage'))
-const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
-const LegalConsentBoundary = lazy(() => import('./components/LegalConsentBoundary'))
+const AppShell = lazyPage(() => import('./pages/AppShell'))
+const UnifiedLayout = lazyPage(() => import('./pages/UnifiedLayout'))
+const LoginPage = lazyPage(() => import('./pages/LoginPage'))
+const RegisterPage = lazyPage(() => import('./pages/RegisterPage'))
+const ForgotPasswordPage = lazyPage(() => import('./pages/ForgotPasswordPage'))
+const ResetPasswordPage = lazyPage(() => import('./pages/ResetPasswordPage'))
+const VerifyEmailPage = lazyPage(() => import('./pages/VerifyEmailPage'))
+const InvitePage = lazyPage(() => import('./pages/InvitePage'))
+const LegalPage = lazyPage(() => import('./pages/LegalPage'))
+const NotFoundPage = lazyPage(() => import('./pages/NotFoundPage'))
+const LegalConsentBoundary = lazyPage(() => import('./components/LegalConsentBoundary'))
 
 function RedirectDmToSocial() {
   const { userId } = useParams<{ userId?: string }>()

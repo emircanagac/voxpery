@@ -2,6 +2,7 @@ import { t } from '../i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AudioPresets,
+  BackupCodecPolicy,
   ConnectionError,
   ConnectionErrorReason,
   DisconnectReason,
@@ -12,7 +13,6 @@ import {
   RoomEvent,
   ScreenSharePresets,
   setLogLevel,
-  supportsVP9,
   Track,
   VideoPreset,
   type Participant,
@@ -28,25 +28,38 @@ import { useAppStore } from '../stores/app'
 import { setVoiceSessionActive, useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
 import { useFeatureStore } from '../stores/features'
-import { startAudioLevelMonitor } from './audioLevelMonitor'
+import { startRemoteSpeakingMonitor } from './audioLevelMonitor'
 import { createBackgroundMicrophoneSwitch } from './backgroundMicrophone'
-import { noteVoiceBackgroundEvent, startVoiceBackgroundLog, stopVoiceBackgroundLog } from './voiceBackgroundLog'
 import {
   resumeVoiceAudioContext,
   shouldUseLightweightMobileVoicePipeline,
   useAudioEngine,
 } from './hooks/useAudioEngine'
 import { useLocalMedia, type ScreenShareCaptureResult } from './hooks/useLocalMedia'
+import { watchShareBandwidth } from './screenShareBandwidth'
+import { storeScreenShareQuality, type ScreenShareQuality } from './screenShareQuality'
+import { forgetVoiceCall, rememberVoiceCall, takeAbandonedVoiceCall, VOICE_CALL_BEAT_MS } from './abandonedVoiceCall'
+import { isTauri } from '../secureStorage'
 import { useVoiceActivity } from './hooks/useVoiceActivity'
 import { useVoiceForegroundRecovery } from './hooks/useVoiceForegroundRecovery'
-import { useWebrtcDiagnostics } from './hooks/useWebrtcDiagnostics'
+import type { VoiceNetworkProbeProps } from './VoiceNetworkProbe'
 import { getStoredVoiceInputDeviceId, VOICE_SETTINGS_CHANGED_EVENT } from '../voiceDevices'
 import {
   getStoredVoiceInputProfile,
   getStoredVoiceSuppressionTuning,
   shouldRebuildSuppressionPipeline,
 } from './voiceInputProfile'
-import { updateVoiceDiagnostics } from './voiceDiagnostics'
+import { getVoiceDiagnosticsSnapshot, updateVoiceDiagnostics } from './voiceDiagnostics'
+import {
+  chooseVideoCodec,
+  detectVideoEncoder,
+  preferH264HighProfile,
+  preferredVideoCodec,
+  rememberSoftwareH264,
+  type VideoCodecEnvironment,
+  type VideoEncoderKind,
+  type VideoSourceKind,
+} from './hardwareVideoCodec'
 import { createVoiceJoinTiming, type VoiceJoinStage } from './voiceJoinTiming'
 import { rememberLivekitUrl } from './voiceConnectionPrewarm'
 import {
@@ -61,6 +74,8 @@ import {
 import { reportObservabilityEvent } from '../observability'
 import { associateLiveKitVideoTrack } from './livekitVideoAttachment'
 import { MicrophoneBlockedError } from './microphoneBlocked'
+import { LEAVE_VOICE_FOR_EXIT_EVENT, type LeaveVoiceForExitDetail } from '../voiceExit'
+import { holdSharedAudioContext } from '../sharedAudioContext'
 
 if (import.meta.env.PROD) {
   setLogLevel('silent')
@@ -79,6 +94,13 @@ class VoiceJoinStalledError extends Error {}
 
 /** A join step (other than the microphone prompt) that makes no progress for this long is stuck. */
 const VOICE_JOIN_STALL_MS = 20_000
+/**
+ * Adaptive stream asks the server for a video's tile size times this density. Eight lifts even a
+ * 160 px mini player above the largest layer a share or camera sends, so viewers get the
+ * publisher's top layer whatever the size of their tile; the server still lowers it when a viewer's
+ * connection cannot carry it, and video that is off screen or in a background page still pauses.
+ */
+const VIEWER_PIXEL_DENSITY = 8
 const VOICE_JOIN_STALLED_MESSAGE = t('Joining voice stopped responding. Try again.')
 
 /** A connection that timed out or dropped while joining; a refusal or a removal is final. */
@@ -219,12 +241,67 @@ export interface ScreenShareStartResult {
 }
 
 const SCREEN_SHARE_MOTION_360P = new VideoPreset(640, 360, 1_000_000, 30)
-const SCREEN_SHARE_MOTION_720P = new VideoPreset(1280, 720, 4_000_000, 60)
 
-export function getPreferredScreenShareCodec(vp9Supported = supportsVP9()): VideoCodec {
-  return vp9Supported ? 'vp9' : 'vp8'
+/** The 360p layer next to the full picture: 30 fps for a 60 fps share, 15 fps otherwise. */
+function screenShareSmallLayer(maxFramerate: number): VideoPreset {
+  return maxFramerate >= 50 ? SCREEN_SHARE_MOTION_360P : ScreenSharePresets.h360fps15
 }
 
+/**
+ * Sets a running share's sender to a new quality without publishing it again: the full layer gets
+ * the new bitrate and frame rate cap, the small layer stays 360p for the new capture size (sized
+ * the way LiveKit sizes it on publish). LiveKit orders the layers from small to full and its
+ * dynacast only switches them on and off, so these values stay. On Firefox, which cannot switch a
+ * layer off, LiveKit parks an unwatched layer at a tiny size instead (`keepInactiveLayers`): that
+ * layer is left parked, and LiveKit restores it from its own copy of the encodings.
+ */
+export function applyScreenShareSenderEncoding(
+  encodings: RTCRtpEncodingParameters[],
+  encoding: Pick<ScreenShareEncoding, 'maxBitrate' | 'maxFramerate'>,
+  capture: { width: number; height: number },
+  { keepInactiveLayers = false }: { keepInactiveLayers?: boolean } = {},
+): RTCRtpEncodingParameters[] {
+  const small = screenShareSmallLayer(encoding.maxFramerate)
+  const smallFramerate = Math.min(encoding.maxFramerate, small.encoding.maxFramerate ?? encoding.maxFramerate)
+  return encodings.map((item, index) => {
+    if (keepInactiveLayers && item.active === false) return item
+    if (index === encodings.length - 1) return { ...item, maxBitrate: encoding.maxBitrate, maxFramerate: encoding.maxFramerate }
+    return {
+      ...item,
+      scaleResolutionDownBy: Math.max(1, Math.min(capture.width, capture.height) / Math.min(small.width, small.height)),
+      maxBitrate: small.encoding.maxBitrate,
+      maxFramerate: smallFramerate,
+    }
+  })
+}
+
+/** H.264 where the graphics card can encode it, otherwise VP9 or VP8 (see hardwareVideoCodec.ts). */
+export function getPreferredScreenShareCodec(env?: VideoCodecEnvironment): VideoCodec {
+  return env ? chooseVideoCodec('screen', env) : preferredVideoCodec('screen')
+}
+
+/** H.264 where the graphics card can encode it, otherwise VP8 (see hardwareVideoCodec.ts). */
+export function getPreferredCameraCodec(env?: VideoCodecEnvironment): VideoCodec {
+  return env ? chooseVideoCodec('camera', env) : preferredVideoCodec('camera')
+}
+
+/** The camera keeps LiveKit's three simulcast layers (720p, 360p and 180p) in either codec. */
+export function getCameraPublishOptions(codec: VideoCodec = getPreferredCameraCodec()): TrackPublishOptions {
+  return {
+    source: Track.Source.Camera,
+    videoEncoding: { maxBitrate: 3_000_000, maxFramerate: 30 },
+    videoCodec: codec,
+    // Viewers that cannot decode H.264 get VP8 while the others keep H.264 (see the screen share).
+    backupCodec: codec === 'h264',
+    backupCodecPolicy: codec === 'h264' ? BackupCodecPolicy.SIMULCAST : undefined,
+  }
+}
+
+/**
+ * Every share goes out in two layers: the full picture and a 360p one. Viewers get the one that
+ * fits their tile and connection, and dynacast stops a layer nobody watches. VP9 sends one L1T3
+ * stream per layer; where the browser or the LiveKit server cannot, LiveKit sends a single one.
+ */
 export function getScreenSharePublishOptions(
   encoding: ScreenShareEncoding,
   codec: VideoCodec = getPreferredScreenShareCodec(),
@@ -236,16 +313,17 @@ export function getScreenSharePublishOptions(
       maxBitrate: encoding.maxBitrate,
       maxFramerate: encoding.maxFramerate,
     },
-    screenShareSimulcastLayers: usesSvc
-      ? undefined
-      : encoding.maxFramerate >= 50
-        ? [SCREEN_SHARE_MOTION_360P, SCREEN_SHARE_MOTION_720P]
-        : [ScreenSharePresets.h360fps15, ScreenSharePresets.h720fps30],
+    screenShareSimulcastLayers: [screenShareSmallLayer(encoding.maxFramerate)],
     degradationPreference: encoding.degradationPreference,
     videoCodec: codec,
-    backupCodec: usesSvc,
-    scalabilityMode: usesSvc ? 'L3T3_KEY' : undefined,
-    simulcast: !usesSvc,
+    // Viewers that cannot decode the codec (such as a browser built without H.264) get VP8. The
+    // server asks for it only while such a viewer watches.
+    backupCodec: codec !== 'vp8',
+    // Hardware H.264 goes on for the other viewers meanwhile; a software VP9 share switches to the
+    // cheaper VP8 for everyone instead.
+    backupCodecPolicy: codec === 'h264' ? BackupCodecPolicy.SIMULCAST : undefined,
+    scalabilityMode: usesSvc ? 'L1T3' : undefined,
+    simulcast: true,
   }
 }
 
@@ -416,7 +494,6 @@ export interface UseLiveKitVoiceState {
   remoteStreams: Map<PeerId, MediaStream>
   remoteScreenTrackIds: Set<string>
   watchedRemoteScreenPeerIds: Set<PeerId>
-  pingMs: number | null
   /** How long the last successful join took, in milliseconds, while that call lasts. */
   lastJoinMs: number | null
   lastError: string | null
@@ -428,11 +505,6 @@ export interface UseLiveKitVoiceState {
   diagnostics: {
     enabled: boolean
     voiceMode: 'voice_activity' | 'push_to_talk'
-    wsPingMs: number | null
-    rtcPingMs: number | null
-    packetLossPct: number | null
-    jitterMs: number | null
-    pingJitterMs: number | null
   }
 }
 
@@ -451,6 +523,10 @@ export function useLiveKitVoice() {
   const listenOnlyRef = useRef(false)
   const localCameraTrackRef = useRef<MediaStreamTrack | null>(null)
   const localScreenTracksRef = useRef<MediaStreamTrack[]>([])
+  /** Change with every share or camera start and stop, so a late encoder check leaves a newer one alone. */
+  const screenShareRunRef = useRef(0)
+  const cameraRunRef = useRef(0)
+  const stopCameraRef = useRef<() => void>(() => {})
 
   const rawMicTrackRef = useRef<MediaStreamTrack | null>(null)
   const inputGainNodeRef = useRef<GainNode | null>(null)
@@ -629,9 +705,18 @@ export function useLiveKitVoice() {
     disconnectAudioContext,
     buildMicSendTrack,
     updateMicProcessingSettings,
+    setMicProcessingPaused,
     destroyRnnoise,
   } = useAudioEngine()
-  const { applyLocalMicSettings, getMicrophoneStream, getCameraStream, getScreenStream, getScreenShareEncoding, getInputVolumeFactor, cleanupLocalMedia } = useLocalMedia()
+
+  // The page's one AudioContext runs for the whole call, joining included, and is suspended
+  // shortly after it ends (sharedAudioContext.ts).
+  const callHoldsAudio = !!joinedChannelId || isJoining
+  useEffect(() => {
+    if (!callHoldsAudio) return
+    return holdSharedAudioContext().release
+  }, [callHoldsAudio])
+  const { applyLocalMicSettings, applyScreenShareTrackProfile, getMicrophoneStream, getCameraStream, getScreenStream, getScreenShareEncoding, getInputVolumeFactor, cleanupLocalMedia } = useLocalMedia()
 
   const updateRoomStats = useCallback(() => {
     const room = roomRef.current
@@ -669,6 +754,7 @@ export function useLiveKitVoice() {
     const publishedMediaTrack = track?.mediaStreamTrack
     const rawTrack = rawMicTrackRef.current
 
+    setMicProcessingPaused(effectiveMuted)
     if (effectiveMuted) {
       try {
         if (track) await track.mute()
@@ -687,7 +773,7 @@ export function useLiveKitVoice() {
     } catch {
       // ignore; media track has already been re-enabled
     }
-  }, [userId])
+  }, [setMicProcessingPaused, userId])
 
   const { voiceMode, startLocalSpeakingMonitor, stopLocalSpeakingMonitor } = useVoiceActivity({
     userId,
@@ -697,15 +783,17 @@ export function useLiveKitVoice() {
     setLocalMicMuted,
   })
 
-  const { pingMs, wsPingMs, rtcPingMs, packetLossPct, jitterMs, pingJitterMs } = useWebrtcDiagnostics({
+  // Ping and connection statistics are sampled by <VoiceNetworkProbe> in the call bar, so their
+  // updates do not redraw the call bar and the stage (voiceNetworkStore.ts).
+  const networkProbe = useMemo<VoiceNetworkProbeProps>(() => ({
     joinedChannelId,
     isConnected,
     roomRef,
     roomState,
     remoteStreamsVersion,
     send,
-    subscribe
-  })
+    subscribe,
+  }), [isConnected, joinedChannelId, remoteStreamsVersion, roomState, send, subscribe])
 
   const refreshLocalStreams = useCallback(() => {
     const room = roomRef.current
@@ -922,7 +1010,6 @@ export function useLiveKitVoice() {
   useEffect(() => {
     const onVisibilityChange = () => {
       const hidden = document.visibilityState === 'hidden'
-      noteVoiceBackgroundEvent(hidden ? 'page hidden' : 'page shown')
       if (!mobileOptimizedVoice) return
       const published = localAudioTrackRef.current
       if (!joinedChannelIdRef.current || !published) {
@@ -933,32 +1020,39 @@ export function useLiveKitVoice() {
         const raw = rawMicTrackRef.current
         if (!raw || !inputGainNodeRef.current) return
         void backgroundMicSwitch.publishCaptured(published, raw).then((switched) => {
-          if (!switched) return
-          noteVoiceBackgroundEvent('microphone published without Web Audio')
-          refreshLocalStreams()
-        }).catch(() => noteVoiceBackgroundEvent('microphone switch failed'))
+          if (switched) refreshLocalStreams()
+        }).catch(() => undefined)
         return
       }
       void backgroundMicSwitch.restoreProcessed(published, desiredMicMutedRef.current).then((result) => {
-        if (result === 'restored') {
-          noteVoiceBackgroundEvent('microphone processing restored')
-          refreshLocalStreams()
-        } else if (result === 'rebuild') {
-          noteVoiceBackgroundEvent('microphone processing rebuilt')
-          void rebuildPublishedMicrophoneTrack()
-        }
-      }).catch(() => noteVoiceBackgroundEvent('microphone switch failed'))
+        if (result === 'restored') refreshLocalStreams()
+        else if (result === 'rebuild') void rebuildPublishedMicrophoneTrack()
+      }).catch(() => undefined)
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
   }, [backgroundMicSwitch, mobileOptimizedVoice, rebuildPublishedMicrophoneTrack, refreshLocalStreams])
 
-  const loggedSocketConnectedRef = useRef(isConnected)
+  // The desktop app keeps the call it is in fresh, so that after being killed it can tell a call
+  // it just dropped from an old one.
   useEffect(() => {
-    if (loggedSocketConnectedRef.current === isConnected) return
-    loggedSocketConnectedRef.current = isConnected
-    noteVoiceBackgroundEvent(isConnected ? 'WebSocket connected' : 'WebSocket closed')
-  }, [isConnected])
+    if (!joinedChannelId || !userId || !isTauri()) return
+    const beat = window.setInterval(() => {
+      const channelId = joinedChannelIdRef.current
+      if (channelId) rememberVoiceCall(userId, channelId)
+    }, VOICE_CALL_BEAT_MS)
+    return () => window.clearInterval(beat)
+  }, [joinedChannelId, userId])
+
+  // A desktop app killed in a call left the user in the channel; its first connection after the
+  // start ends that call, unless the app is in a call again by then.
+  const abandonedCallCheckedRef = useRef(false)
+  useEffect(() => {
+    if (!isConnected || !userId || abandonedCallCheckedRef.current || !isTauri()) return
+    abandonedCallCheckedRef.current = true
+    if (joinedChannelIdRef.current) return
+    if (takeAbandonedVoiceCall(userId)) send('LeaveVoice', null)
+  }, [isConnected, send, userId])
 
   const switchMicrophoneDevice = useCallback(async () => {
     await rebuildPublishedMicrophoneTrack({ forceNewDeviceStream: true })
@@ -1090,13 +1184,13 @@ export function useLiveKitVoice() {
       .filter((track) => track.readyState === 'live')
     if (voiceTracks.length === 0) return
     const voiceOnlyStream = new MediaStream(voiceTracks)
-    const cleanup = startAudioLevelMonitor(voiceOnlyStream, (speaking) => {
+    const cleanup = startRemoteSpeakingMonitor(voiceOnlyStream, (speaking) => {
       const store = useAppStore.getState()
       const next = new Set(store.voiceSpeakingUserIds)
       if (speaking) next.add(peerId)
       else next.delete(peerId)
       store.setVoiceSpeaking(Array.from(next), store.voiceLocalSpeaking)
-    }, { forRemote: true })
+    })
     remoteMonitorCleanupsRef.current.set(peerId, cleanup)
   }, [])
 
@@ -1296,9 +1390,10 @@ export function useLiveKitVoice() {
       ensureCurrentJoin()
       useAppStore.getState().setVoiceControl(userId, joinControl.muted, joinControl.deafened, false, !!server_muted, !!server_deafened)
 
+      preferH264HighProfile()
       const room = new Room({
         adaptiveStream: {
-          pixelDensity: 'screen',
+          pixelDensity: VIEWER_PIXEL_DENSITY,
           pauseVideoInBackground: true,
         },
         dynacast: true,
@@ -1567,7 +1662,6 @@ export function useLiveKitVoice() {
         })
         .on(RoomEvent.SignalReconnecting, suspendParticipantCues)
         .on(RoomEvent.Reconnecting, () => {
-          noteVoiceBackgroundEvent('LiveKit reconnecting')
           suspendParticipantCues()
           reportObservabilityEvent('livekit_reconnect_started')
           console.warn('[useLiveKitVoice] LiveKit Room reconnecting...')
@@ -1575,7 +1669,6 @@ export function useLiveKitVoice() {
         })
         .on(RoomEvent.Reconnected, () => {
           if (roomRef.current !== room) return
-          noteVoiceBackgroundEvent('LiveKit reconnected')
           hydrateParticipantCues()
           reportObservabilityEvent('livekit_reconnect_succeeded')
           updateRoomStats()
@@ -1602,7 +1695,6 @@ export function useLiveKitVoice() {
           }
         })
         .on(RoomEvent.Disconnected, (reason) => {
-          if (roomRef.current === room) noteVoiceBackgroundEvent(`LiveKit disconnected (${reason ?? 'unknown'})`)
           suspendParticipantCues()
           if (roomRef.current === room) {
             reportObservabilityEvent('livekit_disconnected')
@@ -1689,7 +1781,7 @@ export function useLiveKitVoice() {
       ensureCurrentJoin()
 
       joinedChannelIdRef.current = channelId
-      startVoiceBackgroundLog()
+      if (userId && isTauri()) rememberVoiceCall(userId, channelId)
       reconcileLiveKitVoicePresence(userId, channelId, true)
       send('JoinVoice', {
         channel_id: channelId,
@@ -1791,7 +1883,7 @@ export function useLiveKitVoice() {
     setLastError(null)
     if (!options?.skipServerLeave) send('LeaveVoice', null)
     joinedChannelIdRef.current = null
-    if (departingChannelId) stopVoiceBackgroundLog()
+    forgetVoiceCall()
     backgroundMicSwitch.reset()
     remoteMediaStartCueReadyRef.current = false
     remoteMediaStartCueKeysRef.current.clear()
@@ -1950,6 +2042,7 @@ export function useLiveKitVoice() {
   }, [leaveVoice])
 
   const stopScreenShare = useCallback(() => {
+    screenShareRunRef.current += 1
     const room = roomRef.current
     if (!room) return
     const pubs = room.localParticipant.trackPublications
@@ -1965,10 +2058,52 @@ export function useLiveKitVoice() {
     send('SetVoiceControl', { muted: selfMutedRef.current, deafened: selfDeafenedRef.current, screen_sharing: false, camera_on: !!control?.cameraOn })
   }, [refreshLocalStreams, send, userId])
 
+  // A share or camera whose H.264 encoder turns out to be software goes on with VP9 (share) or VP8
+  // (camera), and this device keeps that codec for it (hardwareVideoCodec.ts). Viewers see the
+  // video restart once. Resolves with the encoder kind and, after a switch, the new codec.
+  const replaceSoftwareH264Video = useCallback(async ({ room, kind, isCurrent, prepare, publishOptions, onFailed }: {
+    room: Room
+    kind: VideoSourceKind
+    isCurrent: () => boolean
+    /** Runs once the device is known to encode in software, before the video is published again. */
+    prepare?: (mediaTrack: MediaStreamTrack) => Promise<void>
+    publishOptions: (codec: VideoCodec) => TrackPublishOptions
+    onFailed: () => void
+  }): Promise<{ encoder: VideoEncoderKind; codec?: VideoCodec; options?: TrackPublishOptions }> => {
+    const source = kind === 'screen' ? Track.Source.ScreenShare : Track.Source.Camera
+    const findTrack = () => room.localParticipant.getTrackPublication(source)?.videoTrack
+    const encoder = await detectVideoEncoder(async () => {
+      const sender = findTrack()?.sender
+      return sender ? [...(await sender.getStats()).values()] : null
+    }, isCurrent)
+    const track = findTrack()
+    if (encoder !== 'software' || !isCurrent() || !track) return { encoder }
+
+    rememberSoftwareH264(kind)
+    const mediaTrack = track.mediaStreamTrack
+    await prepare?.(mediaTrack).catch(() => undefined)
+    if (!isCurrent()) return { encoder }
+    const codec = kind === 'screen' ? getPreferredScreenShareCodec() : getPreferredCameraCodec()
+    const options = publishOptions(codec)
+    try {
+      await room.localParticipant.unpublishTrack(track, false)
+      if (!isCurrent()) return { encoder }
+      await room.localParticipant.publishTrack(mediaTrack, options)
+      refreshLocalStreams()
+      return { encoder, codec, options }
+    } catch {
+      // The picture is gone for the viewers: end it as if it had stopped.
+      if (isCurrent()) onFailed()
+      return { encoder }
+    }
+  }, [refreshLocalStreams])
+
   const startScreenShare = useCallback(async (): Promise<ScreenShareStartResult> => {
     const room = roomRef.current
     if (!room) throw new Error('Join a voice channel before sharing your screen')
     stopScreenShare()
+    const shareRun = screenShareRunRef.current + 1
+    screenShareRunRef.current = shareRun
 
     const capture: ScreenShareCaptureResult = await getScreenStream()
     const { stream, diagnostics } = capture
@@ -1990,7 +2125,7 @@ export function useLiveKitVoice() {
 
     try {
       for (const track of tracks) {
-        const screenVideo = track.kind === 'video' ? getScreenShareEncoding(track) : undefined
+        const screenVideo = track.kind === 'video' ? getScreenShareEncoding() : undefined
         if (track.kind === 'video' && screenVideo && 'contentHint' in track) {
           try { track.contentHint = screenVideo.contentHint } catch { /* ignore */ }
         }
@@ -2046,8 +2181,40 @@ export function useLiveKitVoice() {
       },
     })
     const videoTrack = stream.getVideoTracks()[0]
+    if (videoTrack && publishedCodec === 'h264') {
+      void replaceSoftwareH264Video({
+        room,
+        kind: 'screen',
+        isCurrent: () => (
+          screenShareRunRef.current === shareRun && roomRef.current === room && videoTrack.readyState === 'live'
+        ),
+        // Auto quality drops to 30 fps on a software encoder (screenShareQuality.ts).
+        prepare: async (mediaTrack) => { await applyScreenShareTrackProfile(mediaTrack) },
+        publishOptions: (codec) => getScreenSharePublishOptions(getScreenShareEncoding(), codec),
+        onFailed: stopScreenShare,
+      }).then(({ encoder, codec, options }) => {
+        if (screenShareRunRef.current !== shareRun) return
+        updateVoiceDiagnostics({
+          screenShare: {
+            ...getVoiceDiagnosticsSnapshot()?.screenShare,
+            encoder,
+            ...(codec && options ? {
+              codec,
+              codecFallbackFrom: 'h264',
+              scalabilityMode: options.scalabilityMode,
+              simulcast: options.simulcast !== false,
+            } : {}),
+          },
+        })
+      })
+    }
     if (videoTrack) {
+      void watchShareBandwidth(
+        () => room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.videoTrack?.sender,
+        () => screenShareRunRef.current === shareRun && roomRef.current === room && videoTrack.readyState === 'live',
+      )
       videoTrack.onended = () => {
+        screenShareRunRef.current += 1
         const currentRoom = roomRef.current
         if (!currentRoom) return
         currentRoom.localParticipant.trackPublications.forEach((pub) => {
@@ -2074,7 +2241,57 @@ export function useLiveKitVoice() {
       hasAudio: diagnostics.audioCaptured === true,
       audioPublished,
     }
-  }, [getScreenShareEncoding, getScreenStream, refreshLocalStreams, send, stopScreenShare, userId])
+  }, [applyScreenShareTrackProfile, getScreenShareEncoding, getScreenStream, refreshLocalStreams, replaceSoftwareH264Video, send, stopScreenShare, userId])
+
+  // A quality the sharer picks while sharing applies without restarting the share: the capture gets
+  // the new size and frame rate, the sender the new bitrate and frame rate caps.
+  const setScreenShareQuality = useCallback(async (quality: ScreenShareQuality) => {
+    storeScreenShareQuality(quality)
+    const track = roomRef.current?.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.videoTrack
+    if (!track) return
+    const { profile, constraintsApplied } = await applyScreenShareTrackProfile(track.mediaStreamTrack)
+    const encoding = getScreenShareEncoding()
+    if (track.publishOptions) {
+      track.publishOptions = {
+        ...track.publishOptions,
+        screenShareEncoding: { maxBitrate: encoding.maxBitrate, maxFramerate: encoding.maxFramerate },
+        screenShareSimulcastLayers: [screenShareSmallLayer(encoding.maxFramerate)],
+      }
+    }
+    const sender = track.sender
+    if (sender) {
+      const settings = track.mediaStreamTrack.getSettings()
+      const capture = {
+        width: settings.width ?? (profile.resolution === '720p' ? 1280 : 1920),
+        height: settings.height ?? (profile.resolution === '720p' ? 720 : 1080),
+      }
+      const keepInactiveLayers = typeof navigator !== 'undefined' && /firefox/i.test(navigator.userAgent)
+      // A dynacast layer switch may change the parameters meanwhile: read them again and retry once.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const params = sender.getParameters()
+        params.encodings = applyScreenShareSenderEncoding(params.encodings ?? [], encoding, capture, { keepInactiveLayers })
+        try {
+          await sender.setParameters(params)
+          // LiveKit keeps its own copy of the encodings to restore a layer it parked on Firefox;
+          // keep that copy in step so a restored layer gets the new values.
+          const internal = track as unknown as { encodings?: RTCRtpEncodingParameters[] }
+          if (internal.encodings) internal.encodings = applyScreenShareSenderEncoding(internal.encodings, encoding, capture)
+          break
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+      }
+    }
+    updateVoiceDiagnostics({
+      screenShare: {
+        ...getVoiceDiagnosticsSnapshot()?.screenShare,
+        quality,
+        requestedFramerate: profile.framerate,
+        requestedHeight: profile.resolution === '720p' ? 720 : 1080,
+        constraintsApplied,
+      },
+    })
+  }, [applyScreenShareTrackProfile, getScreenShareEncoding])
 
   const startCamera = useCallback(async () => {
     const room = roomRef.current
@@ -2090,14 +2307,23 @@ export function useLiveKitVoice() {
     if ('contentHint' in track) {
       try { track.contentHint = 'motion' } catch { /* ignore */ }
     }
+    const cameraRun = cameraRunRef.current + 1
+    cameraRunRef.current = cameraRun
+    const cameraOptions = getCameraPublishOptions()
     try {
-      await room.localParticipant.publishTrack(track, {
-        source: Track.Source.Camera,
-        videoEncoding: { maxBitrate: 3_000_000, maxFramerate: 30 },
-      })
+      await room.localParticipant.publishTrack(track, cameraOptions)
     } catch (err) {
       track.stop()
       throw err
+    }
+    if (cameraOptions.videoCodec === 'h264') {
+      void replaceSoftwareH264Video({
+        room,
+        kind: 'camera',
+        isCurrent: () => cameraRunRef.current === cameraRun && roomRef.current === room,
+        publishOptions: getCameraPublishOptions,
+        onFailed: () => stopCameraRef.current(),
+      })
     }
     setCameraFacingMode(cameraFacingModeFromTrack(track, 'user'))
     void refreshCameraSwitchAvailability()
@@ -2107,7 +2333,7 @@ export function useLiveKitVoice() {
       const c = useAppStore.getState().voiceControls[userId]
       send('SetVoiceControl', { muted: selfMutedRef.current, deafened: selfDeafenedRef.current, screen_sharing: !!c?.screenSharing, camera_on: true })
     }
-  }, [cameraStream, getCameraStream, refreshCameraSwitchAvailability, refreshLocalStreams, send, userId])
+  }, [cameraStream, getCameraStream, refreshCameraSwitchAvailability, refreshLocalStreams, replaceSoftwareH264Video, send, userId])
 
   const switchCamera = useCallback(async () => {
     const room = roomRef.current
@@ -2158,6 +2384,7 @@ export function useLiveKitVoice() {
   }, [cameraFacingMode, refreshCameraSwitchAvailability])
 
   const stopCamera = useCallback(() => {
+    cameraRunRef.current += 1
     const room = roomRef.current
     if (!room) return
     const pubs = room.localParticipant.trackPublications
@@ -2177,6 +2404,9 @@ export function useLiveKitVoice() {
       send('SetVoiceControl', { muted: selfMutedRef.current, deafened: selfDeafenedRef.current, screen_sharing: !!c?.screenSharing, camera_on: false })
     }
   }, [refreshLocalStreams, send, userId])
+  useEffect(() => {
+    stopCameraRef.current = stopCamera
+  }, [stopCamera])
 
   const setVoiceControls = useCallback(async (muted: boolean, deafened: boolean, screenSharing: boolean, cameraOn?: boolean) => {
     selfMutedRef.current = muted
@@ -2313,6 +2543,8 @@ export function useLiveKitVoice() {
 
   // F5/Reload handling: If we are in a voice channel, aggressively tell the backend we are leaving
   // before the websocket is destroyed. This prevents ghost users from lingering in the UI.
+  // `beforeunload` does not fire on every close (mobile browsers, a discarded tab), `pagehide`
+  // does; the server ignores a second leave. LiveKit disconnects itself when the page goes away.
   useEffect(() => {
     const handleBeforeUnload = () => {
       const channelId = joinedChannelIdRef.current
@@ -2321,10 +2553,25 @@ export function useLiveKitVoice() {
       }
     }
     window.addEventListener('beforeunload', handleBeforeUnload)
+    window.addEventListener('pagehide', handleBeforeUnload)
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload)
+      window.removeEventListener('pagehide', handleBeforeUnload)
     }
   }, [send])
+
+  // Quitting or restarting the desktop app and installing an update leave voice first, so the
+  // others see the user leave at once instead of after the reconnect grace period (voiceExit.ts).
+  useEffect(() => {
+    const onLeaveForExit = (event: Event) => {
+      if (!joinedChannelIdRef.current && !isJoiningRef.current && !roomRef.current) return
+      const room = roomRef.current
+      leaveVoiceRef.current({ skipLeaveSound: true, skipRoomDisconnect: true })
+      ;(event as CustomEvent<LeaveVoiceForExitDetail>).detail.waitUntil(room ? room.disconnect() : Promise.resolve())
+    }
+    window.addEventListener(LEAVE_VOICE_FOR_EXIT_EVENT, onLeaveForExit)
+    return () => window.removeEventListener(LEAVE_VOICE_FOR_EXIT_EVENT, onLeaveForExit)
+  }, [])
 
   useEffect(() => {
     if (userId) return
@@ -2400,7 +2647,6 @@ export function useLiveKitVoice() {
     remoteStreams,
     remoteScreenTrackIds,
     watchedRemoteScreenPeerIds,
-    pingMs,
     lastJoinMs,
     lastError,
     livekit: {
@@ -2411,11 +2657,6 @@ export function useLiveKitVoice() {
     diagnostics: {
       enabled: true,
       voiceMode,
-      wsPingMs,
-      rtcPingMs,
-      packetLossPct,
-      jitterMs,
-      pingJitterMs,
     },
   }
 
@@ -2426,6 +2667,7 @@ export function useLiveKitVoice() {
     leaveVoice,
     startScreenShare,
     stopScreenShare,
+    setScreenShareQuality,
     startCamera,
     stopCamera,
     switchCamera,
@@ -2435,5 +2677,6 @@ export function useLiveKitVoice() {
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
     playVoiceCue,
+    networkProbe,
   }
 }

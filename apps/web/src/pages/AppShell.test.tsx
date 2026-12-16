@@ -1,5 +1,6 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useLayoutEffect } from 'react'
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DmChannel, Friend, User, WsEvent } from '../api'
 import { useAppStore } from '../stores/app'
@@ -34,6 +35,10 @@ vi.mock('../api', () => ({
   friendApi: {
     list: apiMocks.listFriends,
   },
+}))
+// The socket store imports the WebSocket module directly, not the ../api barrel.
+vi.mock('../api/websocket', () => ({
+  createWebSocket: apiMocks.createWebSocket,
 }))
 
 vi.mock('../components/ActiveCallBar', () => ({
@@ -181,6 +186,43 @@ describe('AppShell social refresh', () => {
     await waitFor(() => expect(apiMocks.listServers).toHaveBeenCalledTimes(1))
     act(() => useSocketStore.getState().reconnectListeners.forEach(listener => listener()))
     await waitFor(() => expect(apiMocks.listServers).toHaveBeenCalledTimes(2))
+  })
+
+  it('keeps the channel drawer that opened while the address of the new view was being applied', async () => {
+    function OpenDrawerOnArrival() {
+      useLayoutEffect(() => useAppStore.getState().setMobileSidebarPanel('channels'), [])
+      return <div data-testid="server-view" />
+    }
+    render(
+      <MemoryRouter initialEntries={['/social']}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/social" element={<Link to="/servers">Open server</Link>} />
+            <Route path="/servers" element={<OpenDrawerOnArrival />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'Open server' }))
+    await screen.findByTestId('server-view')
+    expect(useAppStore.getState().mobileSidebarPanel).toBe('channels')
+  })
+
+  it('closes a drawer that does not belong to the new view', async () => {
+    render(
+      <MemoryRouter initialEntries={['/social']}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/social" element={<Link to="/servers">Open server</Link>} />
+            <Route path="/servers" element={<div data-testid="server-view" />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+    act(() => useAppStore.getState().setMobileSidebarPanel('social'))
+    fireEvent.click(screen.getByRole('link', { name: 'Open server' }))
+    await screen.findByTestId('server-view')
+    await waitFor(() => expect(useAppStore.getState().mobileSidebarPanel).toBe('none'))
   })
 
   it('updates the current profile from another session without losing private account fields', () => {

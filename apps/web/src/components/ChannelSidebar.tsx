@@ -8,7 +8,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
 import { useSocketStore } from '../stores/socket'
-import { friendApi, resolveAvatarUrl, serverApi, type Channel } from '../api'
+import { friendApi, serverApi, type Channel } from '../api'
 import { useToastStore } from '../stores/toast'
 import { preloadRnnoiseWorklet } from '../webrtc/rnnoise'
 import { prewarmVoiceConnection } from '../webrtc/voiceConnectionPrewarm'
@@ -27,6 +27,7 @@ import {
 import MemberProfileDialog, { type MemberProfileMember } from './MemberProfileDialog'
 import { orderChannelsForSidebar } from '../channelNavigation'
 import { joinVoiceChannelFromNavigation } from './voiceChannelNavigation'
+import { VoiceParticipantIdentity } from './VoiceSpeaking'
 
 const PERM_CONNECT_VOICE = 1 << 10
 
@@ -88,7 +89,7 @@ export default function ChannelSidebar({
     loading = false,
 }: ChannelSidebarProps) {
     const { user, token } = useAuthStore()
-    const { servers, activeServerId, activeChannelId, channels, members, membersByServerId, friends, voiceStates, voiceStateServerIds, voiceChannelActiveSince, voiceSpeakingUserIds, voiceLocalSpeaking, mutedChannelIds, setActiveChannel, toggleMutedChannel, closeMobileSidebar, setFriends } = useAppStore(
+    const { servers, activeServerId, activeChannelId, channels, members, membersByServerId, friends, voiceStates, voiceStateServerIds, voiceChannelActiveSince, mutedChannelIds, setActiveChannel, toggleMutedChannel, closeMobileSidebar, setFriends } = useAppStore(
         useShallow((s) => ({
             servers: s.servers,
             activeServerId: s.activeServerId,
@@ -100,8 +101,6 @@ export default function ChannelSidebar({
             voiceStates: s.voiceStates,
             voiceStateServerIds: s.voiceStateServerIds,
             voiceChannelActiveSince: s.voiceChannelActiveSince,
-            voiceSpeakingUserIds: s.voiceSpeakingUserIds,
-            voiceLocalSpeaking: s.voiceLocalSpeaking,
             mutedChannelIds: s.mutedChannelIds,
             setActiveChannel: s.setActiveChannel,
             toggleMutedChannel: s.toggleMutedChannel,
@@ -179,7 +178,6 @@ export default function ChannelSidebar({
     // Channels by category, in the order the list shows them (shared with keyboard navigation).
     const orderedCategories = orderChannelsForSidebar(visibleChannels, channelCategories)
 
-    const getInitial = (name: string) => name.charAt(0).toUpperCase()
     const closeAllContextMenus = () => {
         setContextMenu(null)
         setCategoryMenu(null)
@@ -647,9 +645,9 @@ export default function ChannelSidebar({
                                                 const isMuted = !!(control?.muted || control?.serverMuted)
                                                 const isServerMuted = !!control?.serverMuted
                                                 const isServerDeafened = !!control?.serverDeafened
-                                                const isSpeaking = (
-                                                    isSelf ? voiceLocalSpeaking : voiceSpeakingUserIds.includes(vm.user_id)
-                                                ) && !isMuted && !isDeafened && !isServerMuted && !isServerDeafened && (isSelf || !localPlaybackDeafened)
+                                                // Speaking is read per participant (VoiceParticipantIdentity), so a
+                                                // speaking change redraws one row instead of this whole list.
+                                                const quiet = isMuted || isDeafened || isServerMuted || isServerDeafened || (!isSelf && localPlaybackDeafened)
                                                 return (
                                                     <div
                                                         key={vm.user_id}
@@ -669,14 +667,13 @@ export default function ChannelSidebar({
                                                             openParticipantMenu(vm.user_id, vm.username, ch.id, e.currentTarget.getBoundingClientRect().bottom, e.currentTarget, true)
                                                         }}
                                                     >
-                                                        <div className={`voice-participant-avatar ${isSpeaking ? 'is-speaking' : ''}`}>
-                                                            {vm.avatar_url ? (
-                                                                <img src={resolveAvatarUrl(vm.avatar_url) ?? ''} alt="" />
-                                                            ) : (
-                                                                getInitial(vm.username)
-                                                            )}
-                                                        </div>
-                                                        <span title={vm.username} className={`voice-participant-name${isSpeaking ? ' is-speaking' : ''}`}>{vm.username}</span>
+                                                        <VoiceParticipantIdentity
+                                                            userId={vm.user_id}
+                                                            isLocal={isSelf}
+                                                            quiet={quiet}
+                                                            avatarUrl={vm.avatar_url}
+                                                            username={vm.username}
+                                                        />
                                                         {(isCameraOn || isScreenSharing) && (
                                                             <span className="voice-participant-media" aria-label={t('{{username}} live media', { username: vm.username })}>
                                                                 {isCameraOn && (

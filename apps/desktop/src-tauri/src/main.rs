@@ -7,11 +7,27 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::Manager;
 
+mod app_exit;
 mod custom_server;
+mod input_hook;
 #[cfg(target_os = "linux")]
 mod linux_focus;
 mod notifications;
 mod secure_storage;
+#[cfg(target_os = "windows")]
+mod webview_visibility;
+
+/// Engine flags of the Windows webview. Setting any replaces wry's own list, so the first two repeat
+/// wry's defaults (no "mini menu" or SmartScreen; sound may start without a click).
+///
+/// The last one turns off WebRTC's frame dropper. It does not trust the rate control of graphics card
+/// encoders: when a game's picture changes suddenly and the encoder briefly sends more than its
+/// target, it throws frames away before encoding until the excess is paid back, which froze a screen
+/// share at 2-3 fps for several seconds even on a free line. WebRTC still lowers the bitrate on a busy line.
+#[cfg(target_os = "windows")]
+const WEBVIEW2_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+    --autoplay-policy=no-user-gesture-required \
+    --force-fieldtrials=WebRTC-FrameDropper/Disabled/";
 
 struct DesktopRuntimeState {
     minimize_to_tray_on_close: AtomicBool,
@@ -98,6 +114,8 @@ fn show_main_window(app: &tauri::AppHandle) {
         let _ = w.maximize();
         let _ = w.show();
         let _ = w.set_focus();
+        #[cfg(target_os = "windows")]
+        webview_visibility::set_page_visible(&w, true);
         #[cfg(target_os = "linux")]
         redraw_linux_webview_after_show(&w);
     }
@@ -411,7 +429,13 @@ fn main() {
     let builder = {
         use tauri::webview::{PermissionKind, PermissionResponse};
         builder
-            .runtime(tauri_runtime_cef::Cef::default())
+            // Chromium can add the system's sound to a screen share on Linux through a PulseAudio
+            // (or PipeWire-Pulse) loopback, but the feature is off by default; it is what offers
+            // "Share system audio" for windows and the entire screen in the share picker.
+            .runtime(
+                tauri_runtime_cef::Cef::default()
+                    .enable_features(["PulseaudioLoopbackForScreenShare"]),
+            )
             // CEF calls this on its UI thread: it must not block, so it cannot ask the webview
             // for its URL (that waits on the same thread and freezes the app). The main window
             // only loads the app's own origin (external links open in the system browser), and
@@ -425,6 +449,8 @@ fn main() {
     let mut builder = builder
         .manage(DesktopRuntimeState::default())
         .manage(notifications::NotificationTargets::default())
+        .manage(input_hook::InputHookState::default())
+        .manage(app_exit::ExitState::default())
         .invoke_handler(tauri::generate_handler![
             desktop_set_minimize_to_tray_on_close,
             desktop_prepare_for_update_install,
@@ -436,7 +462,9 @@ fn main() {
             custom_server::desktop_custom_server,
             custom_server::desktop_probe_custom_server,
             custom_server::desktop_set_custom_server,
-            notifications::desktop_show_notification
+            notifications::desktop_show_notification,
+            input_hook::desktop_set_input_bindings,
+            app_exit::desktop_ready_to_quit
         ]);
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -482,7 +510,6 @@ fn main() {
             .plugin(tauri_plugin_notification::init())
             .plugin(tauri_plugin_process::init())
             .plugin(tauri_plugin_updater::Builder::new().build())
-            .plugin(tauri_plugin_global_shortcut::Builder::new().build())
             .plugin(tauri_plugin_deep_link::init())
             .plugin(
                 tauri_plugin_window_state::Builder::default()
@@ -515,6 +542,10 @@ fn main() {
                     .cloned()
                     .ok_or("main window configuration is missing")?;
                 let mut main_builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &main_config)?;
+                #[cfg(target_os = "windows")]
+                {
+                    main_builder = main_builder.additional_browser_args(WEBVIEW2_ARGS);
+                }
                 if let Some(server) = custom {
                     main_builder = main_builder
                         .initialization_script(custom_server::initialization_script(&server))
@@ -553,7 +584,7 @@ fn main() {
                             show_main_window(app);
                         }
                         "quit" => {
-                            app.exit(0);
+                            app_exit::leave_voice_then(app, app_exit::ExitAction::Quit);
                         }
                         _ => {}
                     })
@@ -602,6 +633,8 @@ fn main() {
                             let _ = main_win.set_skip_taskbar(true);
                             let _ = main_win.hide();
                         }
+                        #[cfg(target_os = "windows")]
+                        webview_visibility::set_page_visible(&main_win, false);
                     }
 
                     let main_win_clone = main_win.clone();
@@ -613,11 +646,14 @@ fn main() {
                             let minimize_to_tray =
                                 state.minimize_to_tray_on_close.load(Ordering::Relaxed);
 
-                            if allow_close || !minimize_to_tray {
+                            if allow_close || app_handle.state::<app_exit::ExitState>().is_exiting() {
                                 return;
                             }
-
                             api.prevent_close();
+                            if !minimize_to_tray {
+                                app_exit::leave_voice_then(&app_handle, app_exit::ExitAction::Quit);
+                                return;
+                            }
                             // On Linux, hide the window so the tray icon is the way back, like
                             // on the other platforms. Minimizing is not enough: tiling Wayland
                             // compositors (Hyprland, sway) have no minimized state, so the window
@@ -635,6 +671,14 @@ fn main() {
                             }
                             #[cfg(not(target_os = "linux"))]
                             let _ = main_win_clone.hide();
+                            #[cfg(target_os = "windows")]
+                            webview_visibility::set_page_visible(&main_win_clone, false);
+                        }
+                        // WebView2 does not notice a minimized window on its own (see
+                        // webview_visibility.rs); minimizing and restoring arrive as resizes.
+                        #[cfg(target_os = "windows")]
+                        WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
+                            webview_visibility::sync_with_window(&main_win_clone);
                         }
                         // CEF on Linux can leave X11 keyboard focus outside the browser after
                         // the window is shown or reactivated; typing then never reaches the page.

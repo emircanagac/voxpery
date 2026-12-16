@@ -23,6 +23,8 @@ fn main() {
                 "desktop_probe_custom_server",
                 "desktop_set_custom_server",
                 "desktop_show_notification",
+                "desktop_set_input_bindings",
+                "desktop_ready_to_quit",
             ])),
     )
     .expect("failed to run tauri-build");

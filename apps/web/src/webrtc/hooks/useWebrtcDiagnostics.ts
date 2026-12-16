@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createScreenAudioPcmMonitor } from '../screenAudioPcmMonitor'
+import { getSharedAudioContext } from '../../sharedAudioContext'
 import { Room, Track } from 'livekit-client'
 import {
     isVoiceDiagnosticsEnabled,
@@ -55,6 +56,8 @@ export function extractScreenShareOutboundSample(
             trackId?: string
             trackIdentifier?: string
             qualityLimitationReason?: string
+            encoderImplementation?: string
+            powerEfficientEncoder?: boolean
             isRemote?: boolean
         }
         if ((outbound.kind ?? outbound.mediaType) !== 'video' || outbound.isRemote) continue
@@ -81,11 +84,14 @@ export function extractScreenShareOutboundSample(
             packetsSent: finiteNumber(outbound.packetsSent),
             packetsLost: finiteNumber(remoteInbound?.packetsLost),
             qualityLimitationReason: outbound.qualityLimitationReason,
+            encoderImplementation: outbound.encoderImplementation,
+            powerEfficientEncoder: outbound.powerEfficientEncoder,
             bytesSent: finiteNumber(outbound.bytesSent),
             timestamp: finiteNumber(outbound.timestamp),
         })
     }
     if (matches.length === 0) return null
+    const powerEfficient = matches.map((match) => match.powerEfficientEncoder).filter((value) => value != null)
 
     const sum = (key: 'bytesSent' | 'packetsSent' | 'packetsLost') => {
         const values = matches.map((match) => match[key]).filter((value): value is number => value != null)
@@ -107,6 +113,9 @@ export function extractScreenShareOutboundSample(
         packetsSent: sum('packetsSent'),
         packetsLost: sum('packetsLost'),
         qualityLimitationReason: limitation,
+        encoderImplementation: matches.find((match) => match.encoderImplementation)?.encoderImplementation,
+        // A simulcast share is hardware-encoded only when every layer is.
+        powerEfficientEncoder: powerEfficient.length > 0 ? powerEfficient.every(Boolean) : undefined,
         bytesSent: sum('bytesSent'),
         timestamp: max('timestamp'),
     }
@@ -397,10 +406,12 @@ export function useWebrtcDiagnostics(options: {
             monitor: ReturnType<typeof createScreenAudioPcmMonitor>
             epoch: number
         }>()
+        // The opt-in PCM measurement reads the page's one AudioContext (sharedAudioContext.ts) without
+        // holding it: it measures only while the call keeps that context running and never wakes it,
+        // so diagnostics cannot keep a suspended context rendering.
         const disposePcm = () => {
             for (const { monitor } of pcmMonitors.values()) monitor.dispose()
             pcmMonitors.clear()
-            if (pcmContext && pcmContext.state !== 'closed') void pcmContext.close().catch(() => {})
             pcmContext = null
         }
 
@@ -448,7 +459,8 @@ export function useWebrtcDiagnostics(options: {
                 }
                 for (const { track, direction, slot } of pcmTracks) {
                     try {
-                        pcmContext ??= new AudioContext()
+                        pcmContext ??= getSharedAudioContext()
+                        if (!pcmContext) continue
                         let entry = pcmMonitors.get(track)
                         if (!entry) {
                             entry = { monitor: createScreenAudioPcmMonitor(track, pcmContext), epoch: ++pcmEpoch }
@@ -501,6 +513,8 @@ export function useWebrtcDiagnostics(options: {
                                     packetsSent: sample.packetsSent,
                                     packetsLost: sample.packetsLost,
                                     qualityLimitationReason: sample.qualityLimitationReason,
+                                    encoderImplementation: sample.encoderImplementation,
+                                    powerEfficientEncoder: sample.powerEfficientEncoder,
                                 },
                             })
                         }

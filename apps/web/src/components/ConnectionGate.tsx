@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
-import { checkHealth } from '../api'
+import { checkHealth } from '../api/client'
 
 const RETRY_INTERVAL_MS = 5000
 

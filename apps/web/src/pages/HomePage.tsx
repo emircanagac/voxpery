@@ -35,7 +35,7 @@ import {
   type DraftAttachmentItem,
 } from '../draftAttachments'
 import { applyIncomingMessage, enqueueMessageSend, mergeLatestPageWithHistory, reconcileConfirmedMessage, withoutFailedDuplicates } from '../messageResilience'
-import { withAuthorsFrom, withUpdatedAuthor, type AuthorProfileUpdate } from '../messageAuthors'
+import { rememberProfileUpdate, withAuthorsFrom, withUpdatedAuthor, type AuthorProfileUpdate } from '../messageAuthors'
 import {
   clearMessageDraftIfUnchanged,
   readMessageDraft,
@@ -822,6 +822,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       const e = evt as { type?: string; data?: { user?: AuthorProfileUpdate } }
       const profile = e?.type === 'UserUpdated' ? e.data?.user : undefined
       if (!profile?.id) return
+      rememberProfileUpdate(profile)
       setDmMessages((prev) => withUpdatedAuthor(prev, profile))
       Object.entries(dmMessagesByChannelRef.current).forEach(([cachedChannelId, cached]) => {
         dmMessagesByChannelRef.current[cachedChannelId] = withUpdatedAuthor(cached, profile)

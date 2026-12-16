@@ -11,6 +11,7 @@ import { useAppStore } from '../stores/app'
 import ActiveCallBar from '../components/ActiveCallBar'
 import QuickSwitcher, { type QuickSwitcherItem } from '../components/QuickSwitcher'
 import { channelSwitcherItem } from '../components/quickSwitcherItems'
+import DesktopAppPrompt from '../components/DesktopAppPrompt'
 import KeyboardShortcutsDialog from '../components/KeyboardShortcutsDialog'
 import UserBar from '../components/UserBar'
 import { ProjectSupportLink } from '../components/SocialInfoPanel'
@@ -29,6 +30,7 @@ import {
   showPushNotification,
 } from '../pushNotifications'
 import type { DmNotificationLocationState } from '../dmNotificationNavigation'
+import { listenForDesktopQuit } from '../voiceExit'
 import { isSocialDmViewVisible } from '../socialView'
 import { isTauri } from '../secureStorage'
 import {
@@ -82,7 +84,6 @@ export default function AppShell() {
     incrementDmUnread,
     clearDmUnread,
     setActiveDmChannelId,
-    mobileSidebarPanel,
     closeMobileSidebar,
   } = useAppStore(
     useShallow((s) => ({
@@ -105,7 +106,6 @@ export default function AppShell() {
       incrementDmUnread: s.incrementDmUnread,
       clearDmUnread: s.clearDmUnread,
       setActiveDmChannelId: s.setActiveDmChannelId,
-      mobileSidebarPanel: s.mobileSidebarPanel,
       closeMobileSidebar: s.closeMobileSidebar,
     }))
   )
@@ -138,8 +138,10 @@ export default function AppShell() {
       navigate(ROUTES.dm, { state })
     })
     const stopListening = listenForNotificationClicks()
+    const stopQuitListener = listenForDesktopQuit()
     return () => {
       stopListening()
+      stopQuitListener()
       removeHandler()
     }
   }, [navigate])
@@ -741,6 +743,9 @@ export default function AppShell() {
 
     previousPathnameRef.current = location.pathname
 
+    // Read now, not from the last render: the drawer may have opened since, as when the address of
+    // the server's channel follows right after the server was picked.
+    const { mobileSidebarPanel } = useAppStore.getState()
     const isMatchingMobilePanel =
       (isFriendsOrDm && mobileSidebarPanel === 'social') ||
       (isServerView && mobileSidebarPanel === 'channels')
@@ -750,7 +755,7 @@ export default function AppShell() {
     }
 
     closeMobileSidebar()
-  }, [closeMobileSidebar, isFriendsOrDm, isServerView, location.pathname, mobileSidebarPanel])
+  }, [closeMobileSidebar, isFriendsOrDm, isServerView, location.pathname])
 
   return (
     <div className={`shell-layout${isFriendsOrDm ? ' shell-layout-social' : ''}`}>
@@ -822,6 +827,7 @@ export default function AppShell() {
             </button>
           </div>
         )}
+        {!IS_DESKTOP_WINDOW && <DesktopAppPrompt />}
         <UserBar compactSettingsTarget={compactSettingsTarget} />
       </div>
       {showKeyboardShortcuts && <KeyboardShortcutsDialog onClose={() => setShowKeyboardShortcuts(false)} />}

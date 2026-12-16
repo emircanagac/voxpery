@@ -308,6 +308,33 @@ pub fn database_url_has_placeholder(database_url: &str) -> bool {
     has_env_example_placeholder(database_url)
 }
 
+/// The Redis connection: `REDIS_URL`, with `REDIS_PASSWORD` added when the URL carries no
+/// password of its own. Docker Compose gives the bundled Redis the same `REDIS_PASSWORD`, so an
+/// existing `.env` keeps its `REDIS_URL=redis://redis:6379`.
+pub fn redis_connection_info(
+    redis_url: &str,
+    redis_password: Option<&str>,
+) -> redis::RedisResult<redis::ConnectionInfo> {
+    let mut info = redis::IntoConnectionInfo::into_connection_info(redis_url)?;
+    if info.redis.password.is_none() {
+        info.redis.password = redis_password
+            .filter(|password| !password.is_empty())
+            .map(str::to_owned);
+    }
+    Ok(info)
+}
+
+/// Why the server's Redis connection is weak, if it is: no password, or the `.env.example` one.
+pub fn redis_password_warning(info: &redis::ConnectionInfo) -> Option<&'static str> {
+    match info.redis.password.as_deref() {
+        None => Some("Redis has no password; set REDIS_PASSWORD in .env (see docs/DEPLOYMENT.md)"),
+        Some(password) if has_env_example_placeholder(password) => Some(
+            "REDIS_PASSWORD is still the .env.example value; change it (see docs/DEPLOYMENT.md)",
+        ),
+        Some(_) => None,
+    }
+}
+
 /// True when a seed admin password must not be used: the placeholder, or under 12 characters.
 pub fn is_weak_seed_admin_password(password: &str) -> bool {
     password.chars().count() < 12 || has_env_example_placeholder(password)
@@ -446,9 +473,36 @@ pub fn build_app(state: Arc<AppState>, cors_origins: Vec<String>) -> Router {
 mod tests {
     use super::{
         config::Config, database_url_has_placeholder, is_weak_seed_admin_password,
-        should_sanitize_client_error, validate_optional_integration_config, validate_secret_config,
-        validate_security_config,
+        redis_connection_info, redis_password_warning, should_sanitize_client_error,
+        validate_optional_integration_config, validate_secret_config, validate_security_config,
     };
+
+    #[test]
+    fn adds_the_redis_password_only_when_the_url_has_none() {
+        let info = redis_connection_info("redis://redis:6379", Some("k8Hq2pX9")).unwrap();
+        assert_eq!(info.redis.password.as_deref(), Some("k8Hq2pX9"));
+        assert!(redis_password_warning(&info).is_none());
+
+        let own = redis_connection_info("redis://:fromurl@redis:6379/1", Some("k8Hq2pX9")).unwrap();
+        assert_eq!(own.redis.password.as_deref(), Some("fromurl"));
+        assert_eq!(own.redis.db, 1);
+
+        for password in [None, Some("")] {
+            let open = redis_connection_info("redis://redis:6379", password).unwrap();
+            assert!(open.redis.password.is_none());
+            assert!(redis_password_warning(&open)
+                .unwrap()
+                .contains("no password"));
+        }
+
+        let placeholder = redis_connection_info(
+            "redis://redis:6379",
+            Some("CHANGE_ME_TO_A_STRONG_REDIS_PASSWORD"),
+        )
+        .unwrap();
+        let warning = redis_password_warning(&placeholder).unwrap();
+        assert!(warning.contains(".env.example") && !warning.contains("CHANGE_ME"));
+    }
 
     #[test]
     fn refuses_placeholder_empty_and_short_secrets() {
@@ -571,6 +625,7 @@ mod tests {
             db_idle_timeout_secs: 600,
             db_max_lifetime_secs: 1800,
             redis_url: "redis://localhost:6379".into(),
+            redis_password: None,
             jwt_secret: "test-secret".into(),
             jwt_expiration: 3600,
             server_host: "127.0.0.1".into(),

@@ -67,4 +67,9 @@ if [ -f "$data_dir/dump.rdb" ] && [ ! -d "$data_dir/appendonlydir" ]; then
   fi
 fi
 
+# REDIS_PASSWORD (from .env through docker-compose.yml) makes Redis refuse clients without it.
+if [ -n "${REDIS_PASSWORD:-}" ]; then
+  set -- "$@" --requirepass "$REDIS_PASSWORD"
+fi
+
 exec docker-entrypoint.sh redis-server "$@" --appendonly yes --appendfsync everysec

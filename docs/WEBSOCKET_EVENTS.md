@@ -104,7 +104,7 @@ Authorization:
 { "type": "LeaveVoice", "data": null }
 ```
 
-Only the connection that holds the user's voice session (the one whose `JoinVoice` was accepted last) can end it; a `LeaveVoice` from another tab or device of the same account is ignored. When that connection closes without `LeaveVoice`, the session survives for 10 seconds: a `JoinVoice` for the same channel from a new connection in that time continues it without any departure event. After the grace the session goes on while LiveKit still has the participant (a phone browser in the background), and a later `JoinVoice` for the same channel continues it the same way; the departure is published when LiveKit no longer has the participant, a session or access check fails, or right when the grace ends if LiveKit is not configured (see `docs/VOICE_SYSTEM.md`, Short Connection Drops).
+Only the connection that holds the user's voice session (the one whose `JoinVoice` was accepted last) can end it; a `LeaveVoice` from another tab or device of the same account is ignored. Once no connection holds it any more (its connection closed), a `LeaveVoice` from any of the user's connections ends it at once; the desktop app sends one after a restart when it was killed in a call. When that connection closes without `LeaveVoice`, the session survives for 10 seconds: a `JoinVoice` for the same channel from a new connection in that time continues it without any departure event. After the grace the session goes on while LiveKit still has the participant (a phone browser in the background), and a later `JoinVoice` for the same channel continues it the same way; the departure is published when LiveKit no longer has the participant, a session or access check fails, or right when the grace ends if LiveKit is not configured (see `docs/VOICE_SYSTEM.md`, Short Connection Drops).
 
 ### `SetVoiceControl`
 
@@ -181,6 +181,7 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - Payload: `channel_id`, `user_id`, and `last_read_at` (creation time of the last message read). Sent only when the read mark moved.
   - Missed `ChannelRead` events need no replay: clients reload `GET /api/notifications/state` after reconnecting, and when a page hidden for at least 15 seconds is shown again (a background tab or phone can miss events without its connection dropping). DM unread counts come back with the DM list, which reloads on the same occasions.
   - A client sends the read mark for an open channel only while its window has focus; a channel opened without focus (a clicked system notification, a return from the tray) is marked read as soon as the window gets focus.
+  - After "Mark unread" the open channel sends no read mark until the user leaves it or marks it read (Shift+Esc): a mark scheduled just before (a channel opened less than a second earlier) is dropped, and a return to the window or a new message does not mark it read.
 - `MessageUpdated`
 - `MessageDeleted`
   - For server channels, delivered to sessions subscribed to the channel. For DMs and group DMs, delivered to every member's sessions, including the author's other sessions.

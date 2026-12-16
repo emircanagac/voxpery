@@ -158,6 +158,22 @@ struct LivekitVideoGrant {
     room_join: bool,
     can_publish: bool,
     can_subscribe: bool,
+    can_publish_data: bool,
+}
+
+/// Voxpery sends no LiveKit data messages, so no grant allows publishing them (LiveKit allows it
+/// when the claim is missing).
+fn livekit_video_grant(
+    room: String,
+    moderation: voice_moderation::ServerVoiceModeration,
+) -> LivekitVideoGrant {
+    LivekitVideoGrant {
+        room,
+        room_join: true,
+        can_publish: moderation.can_publish(),
+        can_subscribe: moderation.can_subscribe(),
+        can_publish_data: false,
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -404,7 +420,6 @@ async fn livekit_token(
     let moderation = voice_moderation::for_channel(&state.db, claims.sub, channel_id)
         .await?
         .ok_or_else(|| AppError::Forbidden("Voice access denied".into()))?;
-    let can_publish = moderation.can_publish();
 
     let key = EncodingKey::from_secret(api_secret.as_bytes())
         .map_err(|e| AppError::Internal(format!("Failed to sign LiveKit token: {e}")))?;
@@ -416,12 +431,7 @@ async fn livekit_token(
             name: current_username,
             nbf,
             exp,
-            video: LivekitVideoGrant {
-                room: room.clone(),
-                room_join: true,
-                can_publish,
-                can_subscribe: moderation.can_subscribe(),
-            },
+            video: livekit_video_grant(room.clone(), moderation),
         },
         &key,
     )
@@ -439,7 +449,8 @@ async fn livekit_token(
 
 #[cfg(test)]
 mod tests {
-    use super::{verify_livekit_webhook, webhook_matches_active_participant};
+    use super::{livekit_video_grant, verify_livekit_webhook, webhook_matches_active_participant};
+    use crate::services::voice_moderation::ServerVoiceModeration;
     use base64::Engine;
     use jsonwebtoken::{encode, EncodingKey, Header};
     use serde::Serialize;
@@ -528,5 +539,20 @@ mod tests {
             Some("PA_current"),
             None
         ));
+    }
+
+    #[test]
+    fn livekit_grant_never_allows_data_messages() {
+        for (muted, deafened) in [(false, false), (true, false), (false, true), (true, true)] {
+            let moderation = ServerVoiceModeration { muted, deafened };
+            let grant =
+                serde_json::to_value(livekit_video_grant("room-1".into(), moderation)).unwrap();
+
+            assert_eq!(grant["room"], "room-1");
+            assert_eq!(grant["roomJoin"], true);
+            assert_eq!(grant["canPublish"], moderation.can_publish());
+            assert_eq!(grant["canSubscribe"], moderation.can_subscribe());
+            assert_eq!(grant["canPublishData"], false);
+        }
     }
 }

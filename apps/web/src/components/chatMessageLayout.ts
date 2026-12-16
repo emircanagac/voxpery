@@ -64,6 +64,7 @@ export function extractEmbeddedMediaMarkdown(content: string): { text: string; g
         gifUrls.push(url)
         return ''
     })
+        // Stickers can no longer be picked (0.9.0), but messages that carry one still show it.
         .replace(/!\[sticker\]\((https?:\/\/[^\s)]+)\)/gi, (_match, url: string) => {
             stickerUrls.push(url)
             return ''

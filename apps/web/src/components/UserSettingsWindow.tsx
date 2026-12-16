@@ -1,6 +1,5 @@
 import { t } from '../i18n'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { formatStartupReport, getLastStartupReport } from '../startupTiming'
 import {
   ChevronsUpDown,
   Download,
@@ -37,10 +36,11 @@ import {
 } from '../notificationPreferences'
 import type { VoiceDeviceOption } from '../voiceDevices'
 import { formatGlobalMuteShortcut } from '../globalMuteShortcut'
+import { formatPushToTalkKey } from '../globalPushToTalk'
+import type { DesktopInputListenerStatus } from '../desktopInputListener'
 import type { ToastItem } from '../stores/toast'
 import CustomServerPanel from './CustomServerPanel'
 import BrowserPushSetting from './BrowserPushSetting'
-import VoiceBackgroundLogSetting from './VoiceBackgroundLogSetting'
 import {
   getInitial,
   INPUT_VOL_KEY,
@@ -118,8 +118,8 @@ export type UserSettingsWindowProps = {
   globalMuteShortcutError: string | null
   setGlobalMuteShortcutError: Dispatch<SetStateAction<string | null>>
   setCapturingGlobalMuteShortcut: Dispatch<SetStateAction<boolean>>
-  globalMuteShortcutSaving: boolean
-  saveGlobalMuteShortcut: (shortcut: string | null) => Promise<void>
+  desktopInputStatus: DesktopInputListenerStatus | null
+  saveGlobalMuteShortcut: (shortcut: string | null) => void
   desktopAppVersion: string | null
   updateChecked: boolean
   updateInfo: UpdateResult | null
@@ -243,7 +243,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     globalMuteShortcutError,
     setGlobalMuteShortcutError,
     setCapturingGlobalMuteShortcut,
-    globalMuteShortcutSaving,
+    desktopInputStatus,
     saveGlobalMuteShortcut,
     desktopAppVersion,
     updateChecked,
@@ -304,7 +304,6 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     completePhotoLeave,
     saveAndCompletePhotoLeave,
   } = props
-  const lastStartup = activeSettingsSection === 'desktop' ? getLastStartupReport() : null
   return (
     <div className="modal-overlay" onMouseDown={requestCloseSettings}>
       <div
@@ -341,7 +340,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   <option value="profile">{t('Profile')}</option>
                   <option value="appearance">{t('Appearance')}</option>
                   <option value="communication">{t('Communication')}</option>
-                  <option value="voice">{t('Voice & Audio')}</option>
+                  <option value="voice">{t('Voice & Microphone')}</option>
                   <option value="privacy">{t('Privacy & Data')}</option>
                   {desktopRuntime && <option value="desktop">{t('Desktop')}</option>}
                 </select>
@@ -387,7 +386,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               onClick={() => changeSettingsSection('voice')}
             >
               <Mic size={16} />
-              <span>{t('Voice & Audio')}</span>
+              <span>{t('Voice & Microphone')}</span>
             </button>
             <button
               type="button"
@@ -549,7 +548,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
           )}
           {activeSettingsSection === 'voice' && (
           <section className="user-settings-section user-settings-section--voice">
-            <h3 className="user-settings-section-title">{t('Voice & Audio')}</h3>
+            <h3 className="user-settings-section-title">{t('Voice & Microphone')}</h3>
             <div className="voice-settings-block">
               <div className="voice-settings-block__title">{t('Audio devices')}</div>
               {!microphoneAccessAllowed && (
@@ -671,8 +670,54 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
 
             <div className="voice-settings-block">
               <div className="voice-settings-block__title">{t('Input tuning')}</div>
-              <div className="voice-settings-block__desc">{t('Tune sensitivity and suppression for clearer voice pickup.')}</div>
+              <div className="voice-settings-block__desc">{t('Choose how your microphone turns on, then tune it for clearer voice pickup.')}</div>
               <div className="voice-settings-grid">
+                <div className="user-setting-row user-setting-row--span-two">
+                  <div>
+                    <div className="user-setting-title">{t('Activation mode')}</div>
+                    <div className="user-setting-desc">{t('Choose between automatic voice pickup and manual push-to-talk.')}</div>
+                  </div>
+                  <select
+                    className="user-select"
+                    value={voiceMode}
+                    aria-label={t('Activation mode')}
+                    onChange={(e) => {
+                      const next = e.target.value === 'push_to_talk' ? 'push_to_talk' : 'voice_activity'
+                      setVoiceMode(next)
+                      localStorage.setItem(VOICE_MODE_KEY, next)
+                      markVoiceProfileCustom()
+                      window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
+                    }}
+                  >
+                    <option value="voice_activity">{t('Voice Activity')}</option>
+                    <option value="push_to_talk">{t('Push to Talk')}</option>
+                  </select>
+                </div>
+                {voiceMode === 'push_to_talk' && (
+                  <div className="user-setting-row user-setting-row--span-two">
+                    <div>
+                      <div className="user-setting-title">{t('Push-to-talk key')}</div>
+                      <div className="user-setting-desc">
+                        {t('Current key:')}{' '}{formatPushToTalkKey(pttKey)}. {isTauri()
+                          ? t('Also works in other apps while you are in a voice channel.')
+                          : t('Works while this Voxpery tab is focused.')}
+                      </div>
+                      {pttShortcutError && (
+                        <div className="pw-hint pw-hint-warn">{pttShortcutError && t(pttShortcutError)}</div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className={`user-toggle ${capturingPtt ? 'active' : ''}`}
+                      onClick={() => {
+                        setPttShortcutError(null)
+                        setCapturingPtt((v) => !v)
+                      }}
+                    >
+                      {capturingPtt ? t('Press key...') : t('Rebind')}
+                    </button>
+                  </div>
+                )}
                 <div className="user-setting-row user-setting-row-full user-setting-row--span-two">
                   <SensitivityBar
                     threshold={speakingThreshold}
@@ -723,64 +768,25 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 </div>
                 <div className="user-setting-row user-setting-row--span-two">
                   <div>
-                    <div className="user-setting-title">{t('Activation mode')}</div>
-                    <div className="user-setting-desc">{t('Choose between automatic voice pickup and manual push-to-talk.')}</div>
-                  </div>
-                  <select
-                    className="user-select"
-                    value={voiceMode}
-                    aria-label={t('Activation mode')}
-                    onChange={(e) => {
-                      const next = e.target.value === 'push_to_talk' ? 'push_to_talk' : 'voice_activity'
-                      setVoiceMode(next)
-                      localStorage.setItem(VOICE_MODE_KEY, next)
-                      markVoiceProfileCustom()
-                      window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
-                    }}
-                  >
-                    <option value="voice_activity">{t('Voice Activity')}</option>
-                    <option value="push_to_talk">{t('Push to Talk')}</option>
-                  </select>
-                </div>
-                {voiceMode === 'push_to_talk' && (
-                  <div className="user-setting-row user-setting-row--span-two">
-                    <div>
-                      <div className="user-setting-title">{t('Push-to-talk key')}</div>
-                      <div className="user-setting-desc">
-                        {t('Current key:')}{' '}{pttKey}. {isTauri()
-                          ? t('Works system-wide while Voxpery is running.')
-                          : t('Works while this Voxpery tab is focused.')}
-                      </div>
-                      {pttShortcutError && (
-                        <div className="pw-hint pw-hint-warn">{pttShortcutError && t(pttShortcutError)}</div>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      className={`user-toggle ${capturingPtt ? 'active' : ''}`}
-                      onClick={() => {
-                        setPttShortcutError(null)
-                        setCapturingPtt((v) => !v)
-                      }}
-                    >
-                      {capturingPtt ? t('Press key...') : t('Rebind')}
-                    </button>
-                  </div>
-                )}
-                <div className="user-setting-row user-setting-row--span-two">
-                  <div>
                     <div className="user-setting-title">{t('Toggle microphone mute')}</div>
                     <div className="user-setting-desc">
                       {capturingGlobalMuteShortcut
                         ? t('Press a key. Press Escape to cancel.')
                         : `${formatGlobalMuteShortcut(globalMuteShortcut)}. ${
                           isTauri()
-                            ? t('Keyboard shortcuts work system-wide while Voxpery is running.')
+                            ? t('Also works in other apps while you are in a voice channel.')
                             : t('Works while this Voxpery tab is focused.')
                         }`}
                     </div>
                     {globalMuteShortcutError && (
                       <div className="pw-hint pw-hint-warn">{globalMuteShortcutError && t(globalMuteShortcutError)}</div>
+                    )}
+                    {desktopInputStatus && !desktopInputStatus.systemWide && (
+                      <div className="pw-hint">
+                        {desktopInputStatus.needsPermission
+                          ? t('To use these keys in other apps, allow Voxpery under System Settings > Privacy & Security > Input Monitoring, then restart Voxpery.')
+                          : t('On this system, Voxpery sees these keys only while its window is focused.')}
+                      </div>
                     )}
                   </div>
                   <div className="user-setting-actions">
@@ -791,7 +797,6 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                         setGlobalMuteShortcutError(null)
                         setCapturingGlobalMuteShortcut((current) => !current)
                       }}
-                      disabled={globalMuteShortcutSaving}
                     >
                       {capturingGlobalMuteShortcut ? t('Press keys…') : globalMuteShortcut ? t('Rebind') : t('Set shortcut')}
                     </button>
@@ -799,8 +804,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       <button
                         type="button"
                         className="user-toggle account-action-btn"
-                        onClick={() => void saveGlobalMuteShortcut(null)}
-                        disabled={globalMuteShortcutSaving}
+                        onClick={() => saveGlobalMuteShortcut(null)}
                       >
                         {t('Clear')}
                       </button>
@@ -809,7 +813,6 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 </div>
               </div>
             </div>
-            <VoiceBackgroundLogSetting />
           </section>
           )}
           {activeSettingsSection === 'desktop' && isTauri() && (
@@ -817,6 +820,40 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             <h3 className="user-settings-section-title">{t('Desktop')}</h3>
             {isTauri() && (
               <>
+                {desktopAutostartSupported && (
+                <div className="user-setting-row">
+                  <div>
+                    <div className="user-setting-title">{t('Launch on startup')}</div>
+                    <div className="user-setting-desc">{t('Open Voxpery automatically when {{system}} starts.', { system: desktopStartupTargetLabel })}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`user-toggle account-action-btn ${desktopAutostartEnabled ? 'active' : ''}`}
+                    aria-label={t('Launch on startup')}
+                    aria-pressed={desktopAutostartEnabled}
+                    onClick={() => void toggleDesktopAutostart()}
+                    disabled={desktopAutostartLoading}
+                  >
+                    {desktopAutostartLoading ? t('Saving…') : desktopAutostartEnabled ? t('On') : t('Off')}
+                  </button>
+                </div>
+                )}
+                <div className="user-setting-row">
+                  <div>
+                    <div className="user-setting-title">{t('Keep running in tray on close')}</div>
+                    <div className="user-setting-desc">{t('When disabled, closing the window fully exits the app and avoids installer file locks.')}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`user-toggle account-action-btn ${minimizeToTrayOnCloseEnabled ? 'active' : ''}`}
+                    aria-label={t('Keep running in tray on close')}
+                    aria-pressed={minimizeToTrayOnCloseEnabled}
+                    onClick={() => void toggleMinimizeToTrayOnClose()}
+                    disabled={minimizeToTrayLoading}
+                  >
+                    {minimizeToTrayLoading ? t('Saving…') : minimizeToTrayOnCloseEnabled ? t('On') : t('Off')}
+                  </button>
+                </div>
                 <div className="user-setting-row">
                   <div>
                     <div className="user-setting-title">{t('App updates')}</div>
@@ -875,44 +912,6 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     </div>
                     <CustomServerPanel variant="settings" />
                   </div>
-                </div>
-                {lastStartup && (
-                <div className="user-setting-row">
-                  <div>
-                    <div className="user-setting-title">{t('Last start')}</div>
-                    <div className="user-setting-desc">{formatStartupReport(lastStartup)}</div>
-                  </div>
-                </div>
-                )}
-                {desktopAutostartSupported && (
-                <div className="user-setting-row">
-                  <div>
-                    <div className="user-setting-title">{t('Launch on startup')}</div>
-                    <div className="user-setting-desc">{t('Open Voxpery automatically when {{system}} starts.', { system: desktopStartupTargetLabel })}</div>
-                  </div>
-                  <button
-                    type="button"
-                    className={`user-toggle account-action-btn ${desktopAutostartEnabled ? 'active' : ''}`}
-                    onClick={() => void toggleDesktopAutostart()}
-                    disabled={desktopAutostartLoading}
-                  >
-                    {desktopAutostartLoading ? t('Saving…') : desktopAutostartEnabled ? t('Enabled') : t('Disabled')}
-                  </button>
-                </div>
-                )}
-                <div className="user-setting-row">
-                  <div>
-                    <div className="user-setting-title">{t('Keep running in tray on close')}</div>
-                    <div className="user-setting-desc">{t('When disabled, closing the window fully exits the app and avoids installer file locks.')}</div>
-                  </div>
-                  <button
-                    type="button"
-                    className={`user-toggle account-action-btn ${minimizeToTrayOnCloseEnabled ? 'active' : ''}`}
-                    onClick={() => void toggleMinimizeToTrayOnClose()}
-                    disabled={minimizeToTrayLoading}
-                  >
-                    {minimizeToTrayLoading ? t('Saving…') : minimizeToTrayOnCloseEnabled ? t('Enabled') : t('Disabled')}
-                  </button>
                 </div>
               </>
             )}

@@ -1,12 +1,5 @@
 /* Profile photo: current avatar + Upload/Remove links */
 
-.user-settings-section .user-setting-row {
-  margin-bottom: 6px;
-}
-
-.user-settings-section .user-setting-row:last-child {
-  margin-bottom: 0;
-}
 
 @media (max-width: 820px) {
   .modal.user-settings-modal {
@@ -345,12 +338,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  border: var(--border-subtle);
-  border-radius: 8px;
-  background: rgba(var(--ui-contrast-rgb), 0.03);
-  padding: 10px 12px;
-  margin-bottom: 8px;
+  gap: 16px;
 }
 
 .user-setting-title {

@@ -33,19 +33,35 @@ textarea {
   color: var(--user-accent-contrast);
 }
 
+/* One segmented control: the options sit in a single track and the chosen one is filled. */
 .theme-mode-control {
   display: inline-flex;
   gap: 2px;
   margin-top: 6px;
+  padding: 2px;
+  border: var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-input);
 }
 
 .theme-mode-control button {
   padding: 4px 10px;
-  background: var(--bg-input);
+  background: transparent;
   color: var(--text-secondary);
-  border: var(--border-subtle);
+  border: 0;
   border-radius: 4px;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.theme-mode-control button:hover:not([aria-pressed='true']) {
+  background: rgba(var(--ui-contrast-rgb), 0.06);
+  color: var(--text-primary);
+}
+
+.theme-mode-control button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
 }
 
 .theme-mode-control button[aria-pressed='true'] {
@@ -1688,10 +1704,6 @@ textarea {
     grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
   }
 
-  .chat-sticker-grid {
-    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
-  }
-
   .chat-inline-gif-link {
     max-width: min(280px, 100%);
   }
@@ -1818,22 +1830,6 @@ textarea {
     font-size: 13px;
     line-height: 1.45;
     margin-bottom: 10px;
-  }
-
-  .screen-share-confirm-modal .screen-share-quality-picker {
-    margin-top: 10px;
-    margin-bottom: 10px;
-    gap: 6px;
-  }
-
-  .screen-share-confirm-modal .screen-share-quality-picker .user-select {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .screen-share-confirm-modal .screen-share-quality-summary {
-    font-size: 11px;
-    line-height: 1.4;
   }
 
   .screen-share-confirm-modal .modal-actions {

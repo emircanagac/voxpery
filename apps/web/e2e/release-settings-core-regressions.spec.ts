@@ -345,14 +345,14 @@ test.describe('mocked release and settings regressions', () => {
       expect(geometry.ratio).toBeCloseTo(1, 2)
       expect(geometry.inside).toBe(true)
       const attach = page.getByRole('button', { name: 'Attach files' })
-      const expressions = page.getByRole('button', { name: 'Emoji, GIFs and stickers' })
+      const expressions = page.getByRole('button', { name: 'Emoji and GIFs' })
       expect((await attach.boundingBox())!.x).toBeLessThan((await expressions.boundingBox())!.x)
       expect((await expressions.boundingBox())!.x).toBeLessThan((await composer.boundingBox())!.x)
       await expressions.press('Enter')
-      const picker = page.getByRole('dialog', { name: 'Emoji, GIFs and stickers' })
+      const picker = page.getByRole('dialog', { name: 'Emoji and GIFs' })
       await expect(picker).toBeInViewport()
       await expect(picker.getByPlaceholder('Search emoji')).toBeFocused()
-      for (const mode of ['GIF', 'Sticker', 'Emoji']) {
+      for (const mode of ['GIF', 'Emoji']) {
         await picker.getByRole('tab', { name: mode, exact: true }).click()
         await expect(picker).toBeInViewport()
       }
@@ -364,11 +364,10 @@ test.describe('mocked release and settings regressions', () => {
       await page.keyboard.press('Escape')
       await expressions.click()
       await expect(picker.getByRole('tab', { name: 'GIF', exact: true })).toHaveAttribute('aria-selected', 'true')
-      await picker.getByRole('tab', { name: 'Sticker', exact: true }).click()
       await page.keyboard.press('Escape')
       await page.reload()
       await expressions.click()
-      await expect(picker.getByRole('tab', { name: 'Sticker', exact: true })).toHaveAttribute('aria-selected', 'true')
+      await expect(picker.getByRole('tab', { name: 'GIF', exact: true })).toHaveAttribute('aria-selected', 'true')
       await picker.getByRole('tab', { name: 'Emoji', exact: true }).click()
       await page.keyboard.press('Escape')
       await composer.fill('A draft that survives layout changes')
@@ -925,7 +924,7 @@ test.describe('mocked release and settings regressions', () => {
         await expect(modal.getByRole('combobox', { name: 'Settings section' })).toBeFocused()
         await expect(modal.getByRole('button', { name: 'About Voxpery', exact: true })).toBeVisible()
       }
-      for (const tab of ['Appearance', 'Communication', 'Voice & Audio', 'Privacy & Data', 'Profile']) {
+      for (const tab of ['Appearance', 'Communication', 'Voice & Microphone', 'Privacy & Data', 'Profile']) {
         if (viewport.width < 960) {
           await modal.getByRole('combobox', { name: 'Settings section' }).selectOption({ label: tab })
         } else await modal.getByRole('button', { name: tab, exact: true }).click()
@@ -1063,30 +1062,19 @@ test.describe('mocked release and settings regressions', () => {
     })
   }
 
-  test('serializes captured desktop shortcut saves and retains the previous key on failure', async ({ page }) => {
+  test('stores captured desktop shortcuts and leaves other apps their keys outside voice', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState())
     await page.addInitScript(() => {
-      const registered = new Set<string>()
-      const calls: string[] = []
-      Reflect.set(window, '__shortcutCalls', calls)
+      const calls: Array<{ pushToTalk: string | null; muteShortcut: string | null }> = []
+      Reflect.set(window, '__inputBindingCalls', calls)
       Reflect.set(window, '__TAURI_INTERNALS__', {
-        invoke: async (command: string, args?: { shortcut?: string; shortcuts?: string[]; payload?: { prefixedKey?: string } }) => {
+        invoke: async (command: string, args?: { pushToTalk?: string | null; muteShortcut?: string | null; payload?: { prefixedKey?: string } }) => {
           if (command === 'plugin:app|version') return '0.3.0'
           if (command === 'plugin:autostart|is_enabled') return true
           if (command === 'plugin:secure-storage|get_item' && args?.payload?.prefixedKey === 'voxpery-auth-token') return 'mock-token'
-          if (command === 'plugin:global-shortcut|is_registered') return registered.has(args?.shortcut ?? '')
-          if (command === 'plugin:global-shortcut|unregister') {
-            args?.shortcuts?.forEach(key => registered.delete(key))
-          }
-          if (command === 'plugin:global-shortcut|register') {
-            const key = args!.shortcuts![0]
-            calls.push(key)
-            if (Reflect.get(window, '__rejectNextShortcut')) {
-              Reflect.set(window, '__rejectNextShortcut', false)
-              throw new Error('Shortcut occupied')
-            }
-            if (calls.length === 1) await new Promise<void>(resolve => Reflect.set(window, '__releaseShortcut', resolve))
-            registered.add(key)
+          if (command === 'desktop_set_input_bindings') {
+            calls.push({ pushToTalk: args?.pushToTalk ?? null, muteShortcut: args?.muteShortcut ?? null })
+            return { systemWide: true, needsPermission: false }
           }
           return null
         },
@@ -1097,27 +1085,24 @@ test.describe('mocked release and settings regressions', () => {
     })
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.getByRole('button', { name: 'Voice & Audio', exact: true }).click()
+    await page.getByRole('button', { name: 'Voice & Microphone', exact: true }).click()
     const modal = page.locator('.user-settings-modal')
     const row = modal.locator('.user-setting-row', { hasText: 'Toggle microphone mute' })
-    await expect(row).toContainText('system-wide while Voxpery is running')
+    await expect(row).toContainText('Also works in other apps while you are in a voice channel.')
     await row.getByRole('button', { name: 'Set shortcut' }).click()
     await page.keyboard.down('F5')
-    await expect.poll(() => page.evaluate(() => Reflect.get(window, '__shortcutCalls'))).toEqual(['F5'])
-    await page.keyboard.down('F5')
-    await page.keyboard.press('G')
-    await page.keyboard.up('F5')
-    expect(await page.evaluate(() => Reflect.get(window, '__shortcutCalls'))).toEqual(['F5'])
-    await page.evaluate(() => Reflect.get(window, '__releaseShortcut')())
-    await expect(row.getByRole('button', { name: 'Rebind' })).toBeEnabled()
     await expect.poll(() => page.evaluate(() => localStorage.getItem('voxpery-settings-global-mute-shortcut'))).toBe('F5')
-    await page.evaluate(() => Reflect.set(window, '__rejectNextShortcut', true))
+    await page.keyboard.up('F5')
+    await expect(row).toContainText('F5.')
     await row.getByRole('button', { name: 'Rebind' }).click()
     await page.keyboard.press('Control+Shift+M')
-    await expect(row).toContainText('This shortcut is unavailable')
-    expect(await page.evaluate(() => localStorage.getItem('voxpery-settings-global-mute-shortcut'))).toBe('F5')
-    expect(await page.evaluate(() => Reflect.get(window, '__shortcutCalls'))).toEqual(['F5', 'CommandOrControl+Shift+M', 'F5'])
-    await page.keyboard.press('Escape')
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('voxpery-settings-global-mute-shortcut')))
+      .toBe('CommandOrControl+Shift+M')
+    await expect(row).toContainText('Ctrl/Cmd+Shift+M.')
+    // Outside a voice channel the desktop shell is never asked to watch any key.
+    const calls = await page.evaluate(() => Reflect.get(window, '__inputBindingCalls') as Array<{ pushToTalk: string | null; muteShortcut: string | null }>)
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.every(call => call.pushToTalk === null && call.muteShortcut === null)).toBe(true)
     await row.getByRole('button', { name: 'Clear', exact: true }).click()
     await expect.poll(() => page.evaluate(() => localStorage.getItem('voxpery-settings-global-mute-shortcut'))).toBeNull()
   })
@@ -1135,7 +1120,7 @@ test.describe('mocked release and settings regressions', () => {
     await expect(modal.locator('.user-settings-subtitle')).not.toContainText('desktop')
     await page.getByRole('button', { name: 'Communication' }).click()
     await expect(modal.getByText('Browser notifications', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Voice & Audio' }).click()
+    await page.getByRole('button', { name: 'Voice & Microphone' }).click()
     await expect(modal.getByText('Benchmark diagnostics', { exact: true })).toHaveCount(0)
   })
 
@@ -1143,7 +1128,7 @@ test.describe('mocked release and settings regressions', () => {
     await installMockCoreApi(page, createMockCoreState())
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.getByRole('button', { name: 'Voice & Audio' }).click()
+    await page.getByRole('button', { name: 'Voice & Microphone' }).click()
     const modal = page.locator('.user-settings-modal')
 
     await modal.getByRole('button', { name: 'Set shortcut' }).click()

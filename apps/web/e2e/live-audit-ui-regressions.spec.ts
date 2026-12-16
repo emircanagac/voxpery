@@ -127,7 +127,7 @@ for (const width of [320, 390, 844]) {
       expect(await channels.evaluate(el => ({ inDrawer: el.contains(document.activeElement), active: document.activeElement?.outerHTML.slice(0, 200), visibility: document.activeElement ? getComputedStyle(document.activeElement).visibility : null }))).toMatchObject({ inDrawer: false })
       await page.keyboard.press('Tab')
     }
-    for (const name of ['Attach files', 'Emoji, GIFs and stickers', 'Send message']) {
+    for (const name of ['Attach files', 'Emoji and GIFs', 'Send message']) {
       const button = page.getByRole('button', { name, exact: true })
       const box = (await button.boundingBox())!
       expect(box.width).toBeGreaterThanOrEqual(44)
@@ -205,53 +205,51 @@ for (const viewport of [{ width: 1920, height: 1080 }, { width: 1024, height: 60
   }
 }
 
-for (const mode of ['GIF', 'Sticker']) {
-  for (const touch of [false, true]) {
-    test(`reveals ${mode} favorite stars only during interaction with touch=${touch}`, async ({ browser }) => {
-      const context = await browser.newContext({ viewport: { width: touch ? 390 : 1920, height: 844 }, hasTouch: touch, isMobile: touch })
-      try {
-        const page = await context.newPage()
-        await installMockCoreApi(page, stateWithImage())
-        await page.route('https://media.giphy.com/**', route => route.fulfill({
-          contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
-        }))
-        await page.goto('/servers')
-        await page.getByRole('button', { name: 'Emoji, GIFs and stickers' }).click()
-        await page.getByRole('tab', { name: mode, exact: true }).click()
-        const picker = page.locator('.chat-emoji-picker')
-        const card = picker.locator(mode === 'GIF' ? '.chat-gif-card' : '.chat-sticker-card').first()
-        const star = card.locator('.chat-media-favorite')
-        const search = picker.getByRole('textbox')
-        await expect(star).toHaveCSS('opacity', touch ? '1' : '0')
-        if (!touch) {
-          await expect(star).toHaveCSS('pointer-events', 'none')
-          await card.hover()
-          await expect(star).toHaveCSS('opacity', '1')
-        }
-        await star.click()
-        await expect(star).toHaveAttribute('aria-pressed', 'true')
-        await expect(star.locator('svg')).toHaveAttribute('fill', 'currentColor')
-        if (!touch) {
-          await search.hover()
-          await expect(star).toHaveCSS('opacity', '0')
-        }
-        await picker.getByRole('button', { name: 'Favorites', exact: true }).click()
-        await expect(picker.locator(mode === 'GIF' ? '.chat-gif-card' : '.chat-sticker-card')).toHaveCount(1)
-        await expect(star).toHaveCSS('opacity', touch ? '1' : '0')
-        if (!touch) {
-          await page.keyboard.press('Tab')
-          await expect(card.getByRole('button', { name: /^Send / })).toBeFocused()
-          await expect(star).toHaveCSS('opacity', '1')
-          await page.keyboard.press('Tab')
-          await expect(star).toBeFocused()
-          await page.keyboard.press('Space')
-        } else {
-          await star.click()
-        }
-        await expect(picker.locator(mode === 'GIF' ? '.chat-gif-card' : '.chat-sticker-card')).toHaveCount(0)
-      } finally {
-        await context.close()
+for (const touch of [false, true]) {
+  test(`reveals GIF favorite stars only during interaction with touch=${touch}`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: touch ? 390 : 1920, height: 844 }, hasTouch: touch, isMobile: touch })
+    try {
+      const page = await context.newPage()
+      await installMockCoreApi(page, stateWithImage())
+      await page.route('https://media.giphy.com/**', route => route.fulfill({
+        contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+      }))
+      await page.goto('/servers')
+      await page.getByRole('button', { name: 'Emoji and GIFs' }).click()
+      await page.getByRole('tab', { name: 'GIF', exact: true }).click()
+      const picker = page.locator('.chat-emoji-picker')
+      const card = picker.locator('.chat-gif-card').first()
+      const star = card.locator('.chat-media-favorite')
+      const search = picker.getByRole('textbox')
+      await expect(star).toHaveCSS('opacity', touch ? '1' : '0')
+      if (!touch) {
+        await expect(star).toHaveCSS('pointer-events', 'none')
+        await card.hover()
+        await expect(star).toHaveCSS('opacity', '1')
       }
-    })
-  }
+      await star.click()
+      await expect(star).toHaveAttribute('aria-pressed', 'true')
+      await expect(star.locator('svg')).toHaveAttribute('fill', 'currentColor')
+      if (!touch) {
+        await search.hover()
+        await expect(star).toHaveCSS('opacity', '0')
+      }
+      await picker.getByRole('button', { name: 'Favorites', exact: true }).click()
+      await expect(picker.locator('.chat-gif-card')).toHaveCount(1)
+      await expect(star).toHaveCSS('opacity', touch ? '1' : '0')
+      if (!touch) {
+        await page.keyboard.press('Tab')
+        await expect(card.getByRole('button', { name: /^Send / })).toBeFocused()
+        await expect(star).toHaveCSS('opacity', '1')
+        await page.keyboard.press('Tab')
+        await expect(star).toBeFocused()
+        await page.keyboard.press('Space')
+      } else {
+        await star.click()
+      }
+      await expect(picker.locator('.chat-gif-card')).toHaveCount(0)
+    } finally {
+      await context.close()
+    }
+  })
 }

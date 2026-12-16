@@ -328,6 +328,7 @@ async fn voice_moderation_is_audited_and_queryable_with_permission_and_paginatio
     assert_eq!(updates.len(), 1);
     assert_eq!(updates[0]["permission"]["canPublish"], false);
     assert_eq!(updates[0]["permission"]["canSubscribe"], false);
+    assert_eq!(updates[0]["permission"]["canPublishData"], false);
     drop(updates);
 
     let joined_webhook = json!({
@@ -368,6 +369,7 @@ async fn voice_moderation_is_audited_and_queryable_with_permission_and_paginatio
     assert_eq!(response["server_deafened"], true);
     assert_eq!(grant["video"]["canPublish"], false);
     assert_eq!(grant["video"]["canSubscribe"], false);
+    assert_eq!(grant["video"]["canPublishData"], false);
 
     target_ws
         .send(WsMessage::Text(
@@ -547,6 +549,7 @@ async fn voice_moderation_is_audited_and_queryable_with_permission_and_paginatio
     assert_eq!(response["server_deafened"], false);
     assert_eq!(grant["video"]["canPublish"], true);
     assert_eq!(grant["video"]["canSubscribe"], true);
+    assert_eq!(grant["video"]["canPublishData"], false);
     let final_audit_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM audit_log WHERE server_id = $1 AND resource_id = $2 AND action LIKE 'voice_member_%'",
     )
@@ -566,6 +569,7 @@ async fn voice_moderation_is_audited_and_queryable_with_permission_and_paginatio
     assert_eq!(updates.len(), 4);
     assert_eq!(updates[3]["permission"]["canPublish"], true);
     assert_eq!(updates[3]["permission"]["canSubscribe"], true);
+    assert_eq!(updates[3]["permission"]["canPublishData"], false);
     drop(updates);
 
     server_handle.abort();

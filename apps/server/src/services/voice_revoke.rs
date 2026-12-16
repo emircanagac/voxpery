@@ -55,6 +55,18 @@ struct LivekitParticipantPermission {
     can_publish_data: bool,
 }
 
+/// Matches the token grant (`livekit_video_grant`): Voxpery sends no LiveKit data messages, so a
+/// permission update never turns data publishing on.
+fn livekit_participant_permission(
+    moderation: ServerVoiceModeration,
+) -> LivekitParticipantPermission {
+    LivekitParticipantPermission {
+        can_publish: moderation.can_publish(),
+        can_subscribe: moderation.can_subscribe(),
+        can_publish_data: false,
+    }
+}
+
 #[derive(Debug, Serialize)]
 struct ListParticipantsRequest<'a> {
     room: &'a str,
@@ -678,11 +690,7 @@ pub(crate) async fn update_livekit_voice_permissions(
         .json(&UpdateParticipantRequest {
             room: &room,
             identity: &identity,
-            permission: LivekitParticipantPermission {
-                can_publish: moderation.can_publish(),
-                can_subscribe: moderation.can_subscribe(),
-                can_publish_data: true,
-            },
+            permission: livekit_participant_permission(moderation),
         })
         .send()
         .await
@@ -974,7 +982,20 @@ pub async fn revoke_active_voice_session(
 
 #[cfg(test)]
 mod tests {
-    use super::livekit_http_base_url;
+    use super::{livekit_http_base_url, livekit_participant_permission, ServerVoiceModeration};
+
+    #[test]
+    fn permission_updates_never_allow_data_messages() {
+        for (muted, deafened) in [(false, false), (true, false), (false, true), (true, true)] {
+            let moderation = ServerVoiceModeration { muted, deafened };
+            let permission =
+                serde_json::to_value(livekit_participant_permission(moderation)).unwrap();
+
+            assert_eq!(permission["canPublish"], moderation.can_publish());
+            assert_eq!(permission["canSubscribe"], moderation.can_subscribe());
+            assert_eq!(permission["canPublishData"], false);
+        }
+    }
 
     #[test]
     fn derives_livekit_http_base_url_from_websocket_url() {

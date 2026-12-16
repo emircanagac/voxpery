@@ -8,10 +8,13 @@ export interface ToastItem {
   title: string
   message: string
   level: ToastLevel
+  /** A button in the notification (for example Reload). */
+  action?: { label: string; onSelect: () => void }
 }
 
 interface ToastState {
   toasts: ToastItem[]
+  /** `ttlMs` Infinity keeps the notification until it is dismissed. */
   pushToast: (toast: Omit<ToastItem, 'id'>, ttlMs?: number) => void
   dismissToast: (id: string) => void
 }
@@ -25,6 +28,7 @@ function toastMatches(first: Omit<ToastItem, 'id'>, second: ToastItem): boolean 
 }
 
 function scheduleDismiss(id: string, ttlMs: number, dismiss: (toastId: string) => void): void {
+  if (!Number.isFinite(ttlMs)) return
   const current = toastTimers.get(id)
   if (current != null) window.clearTimeout(current)
   const timer = window.setTimeout(() => dismiss(id), ttlMs)

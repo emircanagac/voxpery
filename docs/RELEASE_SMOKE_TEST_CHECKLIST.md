@@ -26,13 +26,36 @@ For releases that touch voice, WebRTC, LiveKit, service workers, build output, o
 
 ## Release Candidate Info
 
-### v0.8.0 preparation (not release sign-off)
+### v0.9.0 preparation (not release sign-off)
 
-Version metadata is prepared for `0.8.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
+Version metadata is prepared for `0.9.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
 
 Record real desktop smoke results, two-user voice/screen-share and moderation/reconnect checks, real-device mobile results, required CI/security/build results, and any platform limitations before publishing. Confirm that the glib 0.18 advisory (#242) still stays out of every shipped build (see `docs/DESKTOP_RELEASE_HARDENING.md`, Upstream issues tracked).
 
-For the final tag build, verify Docker images `voxpery/voxpery-server:v0.8.0` and `voxpery/voxpery-web:v0.8.0`, the embedded web badge/build tag, desktop version `0.8.0`, the `Voxpery_0.8.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version and .deb SHA-256) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+For the final tag build, verify Docker images `voxpery/voxpery-server:v0.9.0` and `voxpery/voxpery-web:v0.9.0`, the embedded web badge/build tag, desktop version `0.9.0`, the `Voxpery_0.9.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version and .deb SHA-256) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+
+### v0.9.0 checks
+
+This release has no database migration. Take a fresh database backup before the deploy anyway, and copy every new setting from `.env.example` into the production `.env`; `REDIS_PASSWORD` is new and the server log asks for it while it is missing.
+
+- [ ] voxpery.com `/version.json` reports `v0.9.0` after the deploy, the header badge shows `v0.9.0`, and the server starts without errors. Signed-in users stay signed in after Redis gets its password.
+- [ ] `docker buildx imagetools inspect voxpery/voxpery-server:v0.9.0` and the same for `voxpery/voxpery-web:v0.9.0` list `linux/amd64` and `linux/arm64`; the `docker_arm64_smoke` job of the tag run passed.
+- [ ] Windows desktop, sharing a game window at 1080p 60 to a real viewer for a few minutes: the sent 1080p layer stays near 60 fps with no second below 30 through sudden scene changes, the encoder is the graphics card's H.264, and Voxpery's own CPU and GPU use is recorded.
+- [ ] The same with the entire screen, and with 1080p 30 and 720p 60. Changing the quality from the stream tile does not restart the share.
+- [ ] Every share starts with the sharer's own preview off.
+- [ ] A viewer in Chrome, Edge and Firefox sees the share, in a small tile, focus view and fullscreen, without a drop in resolution on a good connection.
+- [ ] Linux desktop: the share picker offers "Share system audio" for a window and the entire screen, the viewer hears it, and the call's own voices do not come back as an echo. The maintainer tests this on the live release (2026-12-16), so the release notes call it experimental; if it fails, turn it off in the next patch.
+- [ ] Windows desktop, half an hour in voice while watching a share: memory use levels off. While minimized, incoming video stops, voice continues, and voice activity does not open on background noise.
+- [ ] Push-to-talk on a letter key: the letter can be typed in other programs, the microphone opens in a game, and a mouse side button works. Outside a voice channel the key does nothing.
+- [ ] Quitting from the tray during a call removes the user from the channel within a couple of seconds.
+- [ ] voxpery.com in a computer's browser: the "Get the desktop app" button sits above the user panel without covering the last channel, and downloads the installer for that system in a new tab without leaving the call. It does not appear on a phone or in the desktop app.
+- [ ] Voice works in Chrome, Firefox, Brave and Opera: voice activity, noise suppression, speaking rings, sound cues and notifications.
+- [ ] A tab opened before the deploy reloads once, or says a new version is ready during a call, when it needs a file of the old version.
+
+Known issues, accepted for 0.9.0 after the maintainer's test on Windows (2026-12-16); the release notes must not claim them:
+
+- The "Viewers see no picture" notice does not work reliably when the shared game window is minimized.
+- Ending the desktop app in Task Manager during a call and starting it again does not reliably remove the user from the channel at once.
 
 ### v0.8.0 checks
 
@@ -178,7 +201,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 ### v0.4.8 checks
 
 - [ ] Two users in voice: when one closes their browser or tab, the other sees the stream tile, the leave sound and the channel list change together within a few seconds, and the leave sound plays once. A short network drop does not end the call.
-- [ ] A shared window or a screen without its taskbar (not 16:9) shows no black bars above and below it, in the voice grid or in focus view.
+- [ ] A shared window, a 16:10 screen or a screen without its taskbar (not 16:9) sits in a 16:9 tile the size of the other tiles, uncropped with dark bars, in the voice grid and in focus view (v0.9.0).
 - [ ] Desktop (Windows, installed release build): fullscreen from a maximized window on the screen with the taskbar covers the whole screen, and the window is maximized again afterwards.
 - [ ] Focus view: the strip of other participants sits under the focused stream, picking a tile there focuses it, and the strip can be hidden and shown (desktop and phone).
 - [ ] The voice channel timer shows three green bars and the time without shifting, and is readable in Voxpery Blue, Dark, Light and Custom.
@@ -286,7 +309,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] At 1920x1080 on web and desktop, rapidly switch cached/uncached channels and DMs, including while an older request is pending. Load a delayed GIF/photo, refresh content without changing the message count, and expand the composer: latest mode stays at the bottom without an unsolicited Newest action.
 - [ ] Read history using wheel, touch, scrollbar, and PageUp/Home; load older pages and allow media/reactions to resize. The visible message remains anchored rather than snapping to latest. Verify pinned/search/notification targets remain visible after delayed measurements. The small bottom-right latest arrow has an accessible name/tooltip, does not reserve a full-width strip or change chat height, and restores latest mode when clicked. Repeat at a narrow desktop and mobile viewport. The automated Chromium tests do not replace a real Tauri check.
 - [ ] Check 1920x1080, 1024px, 1023px, 800x600, and mobile: desktop panels remain at 240px; below 1024px drawers/member sheets remain reachable. Type messages, view square/portrait/wide photos, open search, and resize with a draft and while reading history. No clipping or unwanted scroll jump occurs.
-- [ ] Open the shared emoji/GIF/sticker picker beside Attach files using pointer and keyboard; all tabs remain usable without covering the composer. Reopening, switching conversations, and reloading remember the selected tab. Escape returns to the trigger. The right side contains only the character counter and Send; the attachment button works from the keyboard and read-only controls stay disabled.
+- [ ] Open the shared emoji/GIF picker beside Attach files using pointer and keyboard; all tabs remain usable without covering the composer. Reopening, switching conversations, and reloading remember the selected tab. Escape returns to the trigger. The right side contains only the character counter and Send; the attachment button works from the keyboard and read-only controls stay disabled.
 - [ ] Scroll slightly upward: the latest arrow stays hidden without forcing the chat downward. Scroll further: the arrow appears inset from the scrollbar, without resizing chat/composer; click it to return to latest.
 - [ ] Attach a photo and ZIP: preview cards show filename, size, and honest upload activity, then become ready without changing height. Sending stays disabled while uploads are pending/failed; remove and failed-upload retry work. Reduced motion disables animation; narrow layouts do not overflow.
 - [ ] Open Settings: initial focus, dialog name, Tab/Shift+Tab containment, inert background, Escape, and focus return work on web and desktop. Repeat account subdialogs and the voice-device listbox without submitting sensitive changes. The app remains interactive after closing.
@@ -365,8 +388,8 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] With enough servers to overflow the rail, move the pointer outside it: the scrollbar thumb is hidden. Hover, keyboard-focus an icon or drag a server: the thin thumb appears without moving icons. Wheel/keyboard scrolling, first/last reorder slots, active-voice outlines and fixed Social/Create/Join controls remain usable. A short server list has no unnecessary scrollbar.
 - [ ] Right-click a member, a DM and a voice participant, including your own voice row. Member/DM menus share a 224 px preferred width; voice menus start at the avatar and fit the remaining sidebar width. Menus open below the row when space permits, otherwise flip/scroll without covering it. Check long names, volume/move controls, permissions and Escape/focus restoration in short desktop and compact mobile layouts.
 - [ ] At 1920x1080 and 1024x600, Social's 240 px information sidebar shows Friend Activity above Community, Star on GitHub, and About Voxpery, with no redundant brand heading. Social, DM, and server views each show one Support Voxpery link in the separate footer, with no GitHub feedback box or bug/feature buttons anywhere. Check Tab/Shift+Tab, Enter, visible focus, long labels and dark/light/custom themes without clipping or footer overlap. Below 1024 px the information panel/support footer remain hidden. Community opens or joins the official server through the existing flow; repository/support/About open outside the active app view. Repeat while connected to voice and watching a stream: playback and connection continue. Server member lists stay unchanged.
-- [ ] In the expression panel, scroll results without moving the tabs/search/filters; use ArrowLeft/Right, Home/End, clear a no-results query, and close using the Close button or Escape. Emoji categories, GIF/sticker collections and favorites expose their selected state. Check all three modes at 1920x1080, 800x600, 390x844 and 320x568 without clipped labels or controls; reopening retains the last mode.
-- [ ] With a mouse, empty/filled GIF and sticker favorite stars stay hidden while idle, including the Favorites collection, and appear when hovering a tile. Leaving after clicking a star hides it again. Tab navigation reveals the control and allows toggling; touch devices retain direct favorite access.
+- [ ] In the expression panel, scroll results without moving the tabs/search/filters; use ArrowLeft/Right, Home/End, clear a no-results query, and close using the Close button or Escape. Emoji categories, GIF collections and favorites expose their selected state. Check both modes at 1920x1080, 800x600, 390x844 and 320x568 without clipped labels or controls; reopening retains the last mode.
+- [ ] With a mouse, empty/filled GIF favorite stars stay hidden while idle, including the Favorites collection, and appear when hovering a tile. Leaving after clicking a star hides it again. Tab navigation reveals the control and allows toggling; touch devices retain direct favorite access.
 - [ ] At 1366x768 and 800x600, login and registration keep the submit button, Google sign-in, and account-switch link reachable through vertical scrolling when necessary; the same controls remain reachable on mobile and in a resized desktop window.
 - [ ] From Settings, About Voxpery opens `/about` in a new web tab or `https://voxpery.com/about` in the desktop system browser without leaving the active app session.
 - [ ] At 1920px, 1100px, 390px and 320px, Friends has a fixed header/filter/search toolbar, unframed rows and separate profile, message and more-actions buttons. Search is case-insensitive and literal, respects Online/All and clears via Escape or Clear; no-results and no-friends states remain usable. Scroll a long list to its last row without moving the toolbar or covering the account dock. Check long names, offline/DND labels, dark/light/custom themes and keyboard focus. Add friend clears search and focuses the username; Enter sends once, disables pending controls, retains the draft after failure and permits retry. Search both request lists, then accept/reject/cancel and verify the original actions still work.
@@ -407,7 +430,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] While self-deafened or server-deafened, remote participant speaking rings stay hidden in both the channel sidebar and voice stage; undeafening restores current speaking feedback without reconnecting.
 - [ ] Sharing a window requests only that selected window's audio and excludes Voxpery's own browser surface; runtimes without selected-window audio support fall back to a silent window share rather than broadcasting unrelated system/call audio.
 - [ ] Adding reactions to three consecutive messages keeps every reaction row below its own message on desktop and mobile; a user reading history keeps the same scroll anchor while a bottom-anchored user remains at the latest message.
-- [ ] Screen share quality presets match the UI summary: Presentation uses 1080p30 at 4 Mbps, Video uses 1080p60 at 6 Mbps, Gaming uses 1080p60 at 8 Mbps, and Auto does not promote monitor sharing to Gaming.
+- [ ] Screen share starts with one click (straight to the system picker) in Auto quality, and the sharer's tile menu switches between Auto, 1080p 60, 1080p 30 and 720p 60 without restarting the share; the upload stays within 8 Mbit/s.
 - [ ] Hiding or minimizing the app pauses incoming remote video subscriptions while voice audio continues, and restoring visibility resumes video without replaying media-start cues.
 - [ ] Moderation flows (kick/ban/timeout/clear-timeout) work.
 - [ ] Timed-out members cannot send/edit server-channel messages or add new reactions until cleared or expired.
@@ -430,6 +453,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] Open Settings > Communication and explicitly enable Browser/Desktop notifications. Only this action requests permission; opt-in persists after reload, opt-out disables delivery, and blocked/unsupported states remain accurate. Foreground and DND delivery guards are preserved. Repeat in the desktop app.
 - [ ] On Android Chrome (real device or emulator) with notifications enabled, put Voxpery in the background and receive a direct message and a server mention: each shows a notification, the chat still receives the message, and tapping the notification opens that DM or channel. Repeat with every Voxpery tab closed: tapping opens a new window at the target.
 - [ ] Web app is installable as a PWA; a normal reload (without `Ctrl+F5`) discovers the current release; the app shell and `/sw.js` require revalidation; and the service worker does not cache API, auth, WebSocket, or navigation responses.
+- [ ] A tab opened before the deploy: after the deploy, opening an invite link, a legal page or an unknown address in it and opening the emoji picker work without the error screen (one automatic reload at most); in a voice call it shows "A new version of Voxpery is ready" instead and the call continues. Afterwards the browser's Cache Storage holds one `voxpery-static-<build>` cache.
 - [ ] Production voice call with noise suppression on does not reuse a stale cached RNNoise worklet after deploy.
 - [ ] Uploaded chat image attachments render inline after channel/server navigation and open only in the in-app preview modal on web and desktop, with no external tab/browser navigation.
 - [ ] On web and desktop, clicking a ZIP attachment in chat starts a download with the expected filename; the saved archive opens and its contents match the uploaded file.
@@ -480,7 +504,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] Voice join and leave cues are distinct enough to tell whether a member entered or left the channel.
 - [ ] While already in a voice channel, remote camera and screen-share starts play distinct media cues; stopping camera or screen share stays silent, and joining a channel with existing remote media does not replay old media-start cues.
 - [ ] Reconnecting state shows a clear one-time warning without disconnecting the user from the channel.
-- [ ] Denying desktop microphone permission shows recovery guidance, opens OS privacy settings from Voice & Audio, and succeeds after permission is restored and retried.
+- [ ] Denying desktop microphone permission shows recovery guidance, opens OS privacy settings from Voice & Microphone, and succeeds after permission is restored and retried.
 - [ ] Denying desktop camera permission shows OS-specific recovery guidance, opens OS privacy settings when supported, and succeeds after permission is restored and retried.
 - [ ] Voice settings mic test with noise suppression on and `Noisy room` selected does not pass normal keyboard, mouse, fan, or breath noise as speech.
 - [ ] Real production voice call with noise suppression on and `Noisy room` selected suppresses clap, keyboard, and room-noise bursts similarly to the local Docker build.

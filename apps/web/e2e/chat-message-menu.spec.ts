@@ -80,6 +80,12 @@ test.describe('message menu', () => {
     await expect(page.locator('.message-unread-divider')).toHaveCount(1)
     expect(await page.evaluate(() => document.querySelector('.message-unread-divider')?.closest('[data-message-id]')?.getAttribute('data-message-id'))).toBe('m-2')
     await expect.poll(() => state.notificationState.channels.find((entry) => entry.channel_id === general.id)?.unread_count).toBe(2)
+    // The mark stays while the channel is open: neither the read mark the channel scheduled when it
+    // opened (sent 800 ms later) nor a return to the window undoes it.
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.waitForTimeout(1200)
+    expect(state.notificationState.channels.find((entry) => entry.channel_id === general.id)?.unread_count).toBe(2)
+    await expect(page.locator('.message-unread-divider')).toHaveCount(1)
   })
 
   test('edits the last own message with the up arrow in an empty box', { tag: '@core' }, async ({ page }) => {

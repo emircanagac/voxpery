@@ -1,7 +1,10 @@
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { applySharedHtml } from './src/seo/sharedHtml'
+import { serviceWorkerBuildId, stampServiceWorker } from './src/serviceWorkerBuild'
 
 const packageVersion: string = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 
@@ -72,6 +75,23 @@ function rnnoiseProdStripPlugin() {
   }
 }
 
+// The service worker's cache is named after the build (public/sw.js), so a new build's worker
+// deletes the files of the previous one instead of keeping every build's files.
+function serviceWorkerBuildPlugin(): Plugin {
+  let buildId = ''
+  return {
+    name: 'service-worker-build',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      buildId = serviceWorkerBuildId(Object.keys(bundle), (text) => createHash('sha256').update(text).digest('hex'))
+    },
+    writeBundle(options) {
+      const file = path.join(options.dir ?? 'dist', 'sw.js')
+      writeFileSync(file, stampServiceWorker(readFileSync(file, 'utf8'), buildId))
+    },
+  }
+}
+
 // https://vite.dev/config/
 const RNNOISE_WORKLET_URL = `/assets/rnnoise-worklet.js?v=${Date.now().toString(36)}`
 
@@ -86,6 +106,7 @@ export default defineConfig(({ mode }) => {
       sharedHtmlPlugin(),
       releaseMetadataPlugin(appVersion),
       serverDiscoveryPlugin(env.VITE_API_URL),
+      serviceWorkerBuildPlugin(),
       mode === 'production' ? rnnoiseProdStripPlugin() : null,
     ].filter(Boolean),
     define: {

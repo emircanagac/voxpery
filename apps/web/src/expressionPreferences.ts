@@ -1,18 +1,16 @@
-import type { GifOption, StickerOption } from './emoji'
+import type { GifOption } from './emoji'
 
 const RECENT_EMOJI_KEY = 'voxpery-expression-recent-emoji-v1'
 const RECENT_GIF_KEY = 'voxpery-expression-recent-gif-v1'
-const RECENT_STICKER_KEY = 'voxpery-expression-recent-sticker-v1'
 const FAVORITE_GIF_KEY = 'voxpery-expression-favorite-gif-v1'
-const FAVORITE_STICKER_KEY = 'voxpery-expression-favorite-sticker-v1'
 const PICKER_MODE_KEY = 'voxpery-expression-picker-mode-v1'
 
-export type ExpressionMode = 'emoji' | 'gif' | 'sticker'
+export type ExpressionMode = 'emoji' | 'gif'
 
 export function getLastExpressionMode(fallback: ExpressionMode = 'emoji'): ExpressionMode {
   try {
     const mode = window.localStorage.getItem(PICKER_MODE_KEY)
-    return mode === 'emoji' || mode === 'gif' || mode === 'sticker' ? mode : fallback
+    return mode === 'emoji' || mode === 'gif' ? mode : fallback
   } catch {
     return fallback
   }
@@ -29,7 +27,6 @@ export function setLastExpressionMode(mode: ExpressionMode): void {
 const MAX_RECENT_EMOJI = 24
 const MAX_RECENT_MEDIA = 16
 const MAX_FAVORITE_GIFS = 50
-const MAX_FAVORITE_STICKERS = 50
 
 function storageAvailable(): boolean {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
@@ -80,21 +77,6 @@ function normalizeGif(value: unknown): GifOption | null {
   }
 }
 
-function normalizeSticker(value: unknown): StickerOption | null {
-  if (!value || typeof value !== 'object') return null
-  const item = value as Partial<StickerOption>
-  if (typeof item.id !== 'string' || typeof item.label !== 'string' || !isHttpsUrl(item.imageUrl)) return null
-  return {
-    id: item.id.slice(0, 160),
-    label: item.label.slice(0, 160),
-    imageUrl: item.imageUrl,
-    previewUrl: isHttpsUrl(item.previewUrl) ? item.previewUrl : undefined,
-    keywords: Array.isArray(item.keywords)
-      ? item.keywords.filter((entry): entry is string => typeof entry === 'string').slice(0, 12)
-      : [],
-  }
-}
-
 function putFirst<T>(values: T[], item: T, identity: (value: T) => string, limit: number): T[] {
   const key = identity(item)
   return [item, ...values.filter((value) => identity(value) !== key)].slice(0, limit)
@@ -124,18 +106,6 @@ export function recordRecentGif(gif: GifOption): GifOption[] {
   return next
 }
 
-export function getRecentStickers(): StickerOption[] {
-  return readArray<unknown>(RECENT_STICKER_KEY).map(normalizeSticker).filter((value): value is StickerOption => value !== null).slice(0, MAX_RECENT_MEDIA)
-}
-
-export function recordRecentSticker(sticker: StickerOption): StickerOption[] {
-  const normalized = normalizeSticker(sticker)
-  if (!normalized) return getRecentStickers()
-  const next = putFirst(getRecentStickers(), normalized, (value) => value.imageUrl, MAX_RECENT_MEDIA)
-  writeArray(RECENT_STICKER_KEY, next)
-  return next
-}
-
 export function getFavoriteGifs(): GifOption[] {
   return readArray<unknown>(FAVORITE_GIF_KEY).map(normalizeGif).filter((value): value is GifOption => value !== null).slice(0, MAX_FAVORITE_GIFS)
 }
@@ -149,24 +119,5 @@ export function toggleFavoriteGif(gif: GifOption): GifOption[] {
     ? current.filter((value) => value.url !== normalized.url)
     : putFirst(current, normalized, (value) => value.url, MAX_FAVORITE_GIFS)
   writeArray(FAVORITE_GIF_KEY, next)
-  return next
-}
-
-export function getFavoriteStickers(): StickerOption[] {
-  return readArray<unknown>(FAVORITE_STICKER_KEY)
-    .map(normalizeSticker)
-    .filter((value): value is StickerOption => value !== null)
-    .slice(0, MAX_FAVORITE_STICKERS)
-}
-
-export function toggleFavoriteSticker(sticker: StickerOption): StickerOption[] {
-  const normalized = normalizeSticker(sticker)
-  if (!normalized) return getFavoriteStickers()
-  const current = getFavoriteStickers()
-  const exists = current.some((value) => value.imageUrl === normalized.imageUrl)
-  const next = exists
-    ? current.filter((value) => value.imageUrl !== normalized.imageUrl)
-    : putFirst(current, normalized, (value) => value.imageUrl, MAX_FAVORITE_STICKERS)
-  writeArray(FAVORITE_STICKER_KEY, next)
   return next
 }

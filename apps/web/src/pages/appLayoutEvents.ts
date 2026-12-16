@@ -5,7 +5,7 @@ import { useAppStore } from '../stores/app'
 import { serverApi, channelApi, type Channel, type MessageWithAuthor, type WsEvent } from '../api'
 import { useToastStore } from '../stores/toast'
 import { scheduleChannelRead } from '../notificationSync'
-import { withUpdatedAuthor } from '../messageAuthors'
+import { rememberProfileUpdate, withUpdatedAuthor } from '../messageAuthors'
 import { applyMessageUpdate } from '../messageUpdates'
 import { applyIncomingMessage } from '../messageResilience'
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
@@ -241,6 +241,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 // Messages carry a copy of their author; refresh it in the open channel,
                 // every cached channel and the pinned list.
                 const profile = { id: user_id, username: updated.username, avatar_url: updated.avatar_url ?? null }
+                rememberProfileUpdate(profile)
                 setMessages((prev) => withUpdatedAuthor(prev, profile))
                 Object.entries(messagesByChannelRef.current).forEach(([cachedChannelId, cached]) => {
                     messagesByChannelRef.current[cachedChannelId] = withUpdatedAuthor(cached, profile)

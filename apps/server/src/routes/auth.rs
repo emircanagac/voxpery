@@ -42,7 +42,9 @@ use crate::{
         validate_current_legal_documents, DATA_EXPORT_MAX_ARCHIVE_BYTES, DATA_EXPORT_MESSAGE_LIMIT,
         DATA_EXPORT_REAUTH_MAX_AGE_SECS,
     },
-    services::rate_limit::enforce_rate_limit,
+    services::rate_limit::{
+        enforce_rate_limit, increment_fixed_window_counter, read_fixed_window_counter,
+    },
     services::registration::{
         self, is_valid_email, validate_username, NewAccount, PasswordSignup, MAX_EMAIL_LEN,
         RESERVED_SYSTEM_EMAIL_DOMAIN,
@@ -271,7 +273,12 @@ async fn ensure_login_not_temporarily_locked(
         .await
         .map_err(|e| AppError::Internal(format!("Redis connection failed: {e}")))?;
 
-    let user_failures: i64 = conn.get(user_key).await.unwrap_or(0);
+    // Reading also restores a missing expiry: a counter past the limit is never incremented
+    // again, so without this a counter that lost its expiry would lock the login for good.
+    let window = Duration::from_secs(state.login_failure_window_secs);
+    let user_failures = read_fixed_window_counter(&mut conn, user_key, window)
+        .await
+        .unwrap_or(0);
     if user_failures >= state.login_failure_max_attempts as i64 {
         return Err(AppError::TooManyRequests(
             "Too many login attempts. Please wait and try again.".into(),
@@ -280,7 +287,9 @@ async fn ensure_login_not_temporarily_locked(
 
     if let Some(ip) = client_ip {
         let ip_key = login_failure_ip_key(ip);
-        let ip_failures: i64 = conn.get(&ip_key).await.unwrap_or(0);
+        let ip_failures = read_fixed_window_counter(&mut conn, &ip_key, window)
+            .await
+            .unwrap_or(0);
         if ip_failures >= state.login_failure_ip_max_attempts as i64 {
             return Err(AppError::TooManyRequests(
                 "Too many login attempts. Please wait and try again.".into(),
@@ -302,29 +311,16 @@ async fn record_login_failure(
         .await
         .map_err(|e| AppError::Internal(format!("Redis connection failed: {e}")))?;
 
-    let user_failures: i64 = conn
-        .incr(user_key, 1)
+    let window = Duration::from_secs(state.login_failure_window_secs);
+    increment_fixed_window_counter(&mut conn, user_key, window)
         .await
         .map_err(|e| AppError::Internal(format!("Redis increment failed: {e}")))?;
-    if user_failures == 1 {
-        let _: bool = conn
-            .expire(user_key, state.login_failure_window_secs as i64)
-            .await
-            .map_err(|e| AppError::Internal(format!("Redis expire failed: {e}")))?;
-    }
 
     if let Some(ip) = client_ip {
         let ip_key = login_failure_ip_key(ip);
-        let ip_failures: i64 = conn
-            .incr(&ip_key, 1)
+        increment_fixed_window_counter(&mut conn, &ip_key, window)
             .await
             .map_err(|e| AppError::Internal(format!("Redis increment failed: {e}")))?;
-        if ip_failures == 1 {
-            let _: bool = conn
-                .expire(&ip_key, state.login_failure_window_secs as i64)
-                .await
-                .map_err(|e| AppError::Internal(format!("Redis expire failed: {e}")))?;
-        }
     }
 
     Ok(())

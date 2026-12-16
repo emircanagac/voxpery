@@ -211,6 +211,8 @@ Behavior:
 - Sliding-window rate limit still applies.
 - Repeated failed login attempts trigger temporary lockouts per identifier and per IP.
 - Successful login clears failure counters.
+- Failure counters expire `LOGIN_FAILURE_WINDOW_SECS` after the first failure in a window;
+  further failures do not extend it.
 - Forwarded client-IP headers are ignored unless the direct peer matches
   `TRUSTED_PROXY_CIDRS`. The resolver walks `X-Forwarded-For` from the trusted edge
   and uses the first untrusted address, preventing a client-supplied leftmost value
