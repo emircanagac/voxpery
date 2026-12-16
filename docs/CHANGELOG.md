@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Using Voxpery in a computer's browser: a small button above your name offers the desktop app and downloads the right installer.
-- Linux desktop: windows and the entire screen can be shared with their sound ("Share system audio" in the picker). Where a screen share cannot carry sound at all (the macOS app, Safari, Firefox), Voxpery now says so when sharing starts and on your stream tile.
+- Linux desktop (experimental): the share picker can offer "Share system audio" for windows and the entire screen. It has not been tested on many systems yet, and viewers may hear the call itself as an echo; leave it off if they do. Where a screen share cannot carry sound at all (the macOS app, Safari, Firefox), Voxpery now says so when sharing starts and on your stream tile.
 
 ### Changed
 - Starting a screen share asks only for the stream quality (Auto, 1080p 60, 1080p 30 or 720p 60; your last choice is selected), then opens the system's screen and window picker. Auto sends 1080p at 60 fps and up to 8 Mbit/s where the graphics card encodes the share, 1080p at 30 fps otherwise. You can also change the quality from the menu on your own stream tile while sharing; the change applies without restarting the share and is remembered. The old Presentation, Video and Gaming choices are gone.
