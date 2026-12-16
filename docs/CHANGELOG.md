@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Desktop: when the app is closed by force during a call (an installer replacing it, a crash, Task Manager) and started again within a few minutes, you leave the channel at once instead of staying in it for up to a minute.
 - A watched screen share without sound no longer shows a volume button and slider; they appear when the stream carries sound (and go away when it stops).
 - "Mark unread" on a channel opened a moment earlier no longer turns read again by itself, and the channel stays unread while it stays open, also after you switch windows or a new message arrives.
+- On a phone, tapping a server now always opens its channel list; it sometimes closed again at once, so the server had to be tapped a second time.
 - Pressing Back right after opening a channel now opens the previous channel too; on a slow computer the address could change while the old channel stayed on screen.
 - A tab left open during an update no longer falls to the error screen when it opens an invite link, a legal page or the emoji picker: it reloads once to get the new version, or, in a voice call, says a new version is ready and leaves the reload to you. The browser now keeps only the current version's files instead of every version's.
 - When someone changed or removed their profile photo while a channel or DM was still loading, their messages could keep showing the old photo; they now show the new one.

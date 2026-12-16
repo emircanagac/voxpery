@@ -84,7 +84,6 @@ export default function AppShell() {
     incrementDmUnread,
     clearDmUnread,
     setActiveDmChannelId,
-    mobileSidebarPanel,
     closeMobileSidebar,
   } = useAppStore(
     useShallow((s) => ({
@@ -107,7 +106,6 @@ export default function AppShell() {
       incrementDmUnread: s.incrementDmUnread,
       clearDmUnread: s.clearDmUnread,
       setActiveDmChannelId: s.setActiveDmChannelId,
-      mobileSidebarPanel: s.mobileSidebarPanel,
       closeMobileSidebar: s.closeMobileSidebar,
     }))
   )
@@ -745,6 +743,9 @@ export default function AppShell() {
 
     previousPathnameRef.current = location.pathname
 
+    // Read now, not from the last render: the drawer may have opened since, as when the address of
+    // the server's channel follows right after the server was picked.
+    const { mobileSidebarPanel } = useAppStore.getState()
     const isMatchingMobilePanel =
       (isFriendsOrDm && mobileSidebarPanel === 'social') ||
       (isServerView && mobileSidebarPanel === 'channels')
@@ -754,7 +755,7 @@ export default function AppShell() {
     }
 
     closeMobileSidebar()
-  }, [closeMobileSidebar, isFriendsOrDm, isServerView, location.pathname, mobileSidebarPanel])
+  }, [closeMobileSidebar, isFriendsOrDm, isServerView, location.pathname])
 
   return (
     <div className={`shell-layout${isFriendsOrDm ? ' shell-layout-social' : ''}`}>
