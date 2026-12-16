@@ -17,7 +17,7 @@ Open-source and self-hosted, with web and desktop apps for Windows, macOS and Li
 
 <img
   src="apps/web/src/assets/voxpery.png"
-  alt="Voxpery voice channel interface on desktop and mobile"
+  alt="Voxpery voice channel interface"
   width="900"
 />
 

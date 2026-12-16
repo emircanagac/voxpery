@@ -112,7 +112,7 @@ export default function AboutPage() {
 
           <div className="about-product-previews" aria-label="Voxpery app preview">
             <figure className="about-product-preview about-product-preview--desktop">
-              <img src={productPreviewUrl} alt="Voxpery voice channel interface" width={1918} height={950} />
+              <img src={productPreviewUrl} alt="Voxpery voice channel interface" width={1920} height={1080} />
             </figure>
           </div>
 
