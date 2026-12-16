@@ -42,15 +42,20 @@ This release has no database migration. Take a fresh database backup before the 
 - [ ] `docker buildx imagetools inspect voxpery/voxpery-server:v0.9.0` and the same for `voxpery/voxpery-web:v0.9.0` list `linux/amd64` and `linux/arm64`; the `docker_arm64_smoke` job of the tag run passed.
 - [ ] Windows desktop, sharing a game window at 1080p 60 to a real viewer for a few minutes: the sent 1080p layer stays near 60 fps with no second below 30 through sudden scene changes, the encoder is the graphics card's H.264, and Voxpery's own CPU and GPU use is recorded.
 - [ ] The same with the entire screen, and with 1080p 30 and 720p 60. Changing the quality from the stream tile does not restart the share.
-- [ ] Every share starts with the sharer's own preview off. Minimizing the shared game says "Viewers see no picture" on the sharer's tile although the preview is off, and the viewers see the notice too; restoring the game brings the picture back.
+- [ ] Every share starts with the sharer's own preview off.
 - [ ] A viewer in Chrome, Edge and Firefox sees the share, in a small tile, focus view and fullscreen, without a drop in resolution on a good connection.
 - [ ] Linux desktop: the share picker offers "Share system audio" for a window and the entire screen, the viewer hears it, and the call's own voices do not come back as an echo. If it fails, the release must not claim it.
 - [ ] Windows desktop, half an hour in voice while watching a share: memory use levels off. While minimized, incoming video stops, voice continues, and voice activity does not open on background noise.
 - [ ] Push-to-talk on a letter key: the letter can be typed in other programs, the microphone opens in a game, and a mouse side button works. Outside a voice channel the key does nothing.
-- [ ] Quitting from the tray during a call removes the user from the channel within a couple of seconds. Ending the app in Task Manager during a call and starting it again within three minutes does too.
+- [ ] Quitting from the tray during a call removes the user from the channel within a couple of seconds.
 - [ ] voxpery.com in a computer's browser: the "Get the desktop app" button sits above the user panel without covering the last channel, and downloads the installer for that system in a new tab without leaving the call. It does not appear on a phone or in the desktop app.
 - [ ] Voice works in Chrome, Firefox, Brave and Opera: voice activity, noise suppression, speaking rings, sound cues and notifications.
 - [ ] A tab opened before the deploy reloads once, or says a new version is ready during a call, when it needs a file of the old version.
+
+Known issues, accepted for 0.9.0 after the maintainer's test on Windows (2026-12-16); the release notes must not claim them:
+
+- The "Viewers see no picture" notice does not work reliably when the shared game window is minimized.
+- Ending the desktop app in Task Manager during a call and starting it again does not reliably remove the user from the channel at once.
 
 ### v0.8.0 checks
 
