@@ -454,7 +454,10 @@ body:has(.desktop-window-strip):not(:has(.shell-topbar)) #root {
 .shell-update-dock {
   display: flex;
   justify-content: center;
-  padding: 0 12px 8px;
+  /* The list ends at the dock, clear of the sidebar's border, instead of showing around the button. */
+  margin-right: 1px;
+  padding: 8px 12px;
+  background: var(--bg-surface);
 }
 
 .shell-update-btn--dock {
@@ -492,11 +495,11 @@ body:has(.desktop-window-strip):not(:has(.shell-topbar)) #root {
   text-overflow: ellipsis;
 }
 
-/* The dock floats over the sidebar's last rows: leave room for it under the list, as for the user panel. */
+/* The dock covers the sidebar's last rows: leave room for it under the list, as for the user panel. */
 @media (min-width: 960px) and (min-height: 600px) {
   .shell-layout:has(> .left-bottom-panel > .shell-update-dock) .channel-sidebar,
   .shell-layout:has(> .left-bottom-panel > .shell-update-dock) .unified-content-friends .social-sidebar {
-    padding-bottom: 122px;
+    padding-bottom: 138px;
   }
 }
 

@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The message menu (three dots) can be used with the keyboard alone: arrow keys move through it, and Escape or Tab closes it and returns to the message.
 - Phones: the report buttons in Server Settings and the message text size choices no longer run off a narrow screen.
 - Settings: Escape while choosing the push-to-talk key or resetting the invite link cancels only that, instead of closing the settings.
+- Browser: direct messages no longer show through and around the "Get the desktop app" link.
 - Turkish: dialog names read by screen readers, emoji categories, the presence on profile cards, and permission names and voice moves in the Audit Log are no longer in English, and an open report now reads "Açık".
 - Turkish: server messages such as rate limits, validation errors and the password reset result are now in Turkish too.
 - When the server cannot be reached, every screen says so in plain words instead of showing a technical error.
