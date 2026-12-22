@@ -260,7 +260,7 @@ jobs:
           envs: DEPLOY_RELEASE_CHANNEL,DEPLOY_IMAGE_TAG,DEPLOY_GIT_REF
           command_timeout: 25m
           script: |
-            cd ~/voxpery
+            cd /opt/voxpery || exit 1
             RELEASE_CHANNEL="${DEPLOY_RELEASE_CHANNEL:-latest-release}"
             IMAGE_TAG="${DEPLOY_IMAGE_TAG}"
             GIT_REF="${DEPLOY_GIT_REF}"
@@ -329,11 +329,11 @@ jobs:
             fi
 
             docker compose --profile security config >/dev/null
+            PREVIOUS_IMAGE="$(docker inspect --format '{{.Config.Image}}' voxpery-server 2>/dev/null || true)"
             export VOXPERY_SERVER_IMAGE="voxpery/voxpery-server:${IMAGE_TAG}"
             export VOXPERY_WEB_IMAGE="voxpery/voxpery-web:${IMAGE_TAG}"
             docker compose --profile security pull server web clamav
             docker compose --profile security up -d --no-build --remove-orphans
-            docker image prune -f
 
             stable_health_passes=0
             for attempt in $(seq 1 18); do
@@ -357,6 +357,10 @@ jobs:
               docker compose --profile security ps
               exit 1
             fi
+
+            # Keeps the deployed and the previous release; a failure here never fails the deploy.
+            ./scripts/ops/prune_release_images.sh "${IMAGE_TAG}" "${PREVIOUS_IMAGE##*:}" \
+              || echo "Some old release images were not deleted."
 
             echo "Deploy complete: release_channel=${RELEASE_CHANNEL} git_ref=${GIT_REF} commit=$(git rev-parse HEAD) image_tag=${IMAGE_TAG}"
 

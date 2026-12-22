@@ -401,12 +401,21 @@ job succeeds. The deploy gate retries both backend and frontend immutable image
 lookups before touching production and fails closed if either tag never becomes
 visible. Manual and automatic deploys use this same registry guard.
 
+The workflow deploys the repository checkout at `/opt/voxpery` on the deploy host
+and stops when that directory is missing. A fork that keeps its checkout elsewhere
+changes the path in `.github/workflows/deploy.yml`.
+
 The deploy host runs `scripts/ops/stack_healthcheck.sh` until the stack passes
 three consecutive rounds. This verifies that every required Compose service is
 running, the API reports `status=ok`, PostgreSQL and Redis are ready, attachment
 storage is writable, and the web health endpoint responds. A transient
 `docker ps` running state is not accepted because a restart-looping backend can
 briefly appear healthy between crashes.
+Once the health checks pass, `scripts/ops/prune_release_images.sh` deletes old
+`voxpery/voxpery-server` and `voxpery/voxpery-web` images and keeps the deployed
+release and the one before it, so a rollback to the previous release needs no
+download. Images of other applications on the host are not touched, and a failed
+deletion does not fail the deploy.
 The runner then checks out the current `main` deployment tooling before it
 validates the public web health endpoint, security headers, `/version.json`
 release metadata, and stable entry-point cache policy. This keeps smoke

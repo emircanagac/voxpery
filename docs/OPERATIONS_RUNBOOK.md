@@ -109,6 +109,13 @@ script daily as root so no log line is kept longer than `LOG_RETENTION_DAYS` (de
 
 Check what it would remove first with `LOG_PRUNE_DRY_RUN=1 ./scripts/ops/prune_container_logs.sh`.
 
+Each production deploy keeps the deployed Voxpery release images and the previous ones, and
+deletes older ones. Hosts updated by hand can do the same after an update:
+
+```bash
+./scripts/ops/prune_release_images.sh <deployed-tag> [previous-tag]
+```
+
 ## 2) Restore Drill (Mandatory Before Public Releases)
 
 At least once per release cycle:
