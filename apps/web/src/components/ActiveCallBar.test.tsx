@@ -377,7 +377,7 @@ describe('ActiveCallBar regressions', () => {
       await act(async () => { await join('voice-listen') })
       fireEvent.click(screen.getByRole('button', { name: 'Turn on microphone' }))
       await waitFor(() => expect(voice.enableMicrophone).toHaveBeenCalledTimes(1))
-      expect(screen.getByRole('status', { name: 'Joined as a listener' })).toHaveTextContent('You are muted by the server.')
+      await waitFor(() => expect(screen.getByRole('status', { name: 'Joined as a listener' })).toHaveTextContent('You are muted by the server.'))
       expect(voice.setVoiceControls).not.toHaveBeenCalledWith(false, false, false)
     } finally {
       capture.mockRestore()
@@ -395,7 +395,7 @@ describe('ActiveCallBar regressions', () => {
       await act(async () => { await join('voice-listen') })
       fireEvent.click(screen.getByRole('button', { name: 'Turn on microphone' }))
       await waitFor(() => expect(voice.enableMicrophone).toHaveBeenCalledTimes(1))
-      expect(screen.getByRole('status', { name: 'Joined as a listener' })).toHaveTextContent('No microphone device detected')
+      await waitFor(() => expect(screen.getByRole('status', { name: 'Joined as a listener' })).toHaveTextContent('No microphone device detected'))
       expect(voice.setVoiceControls).not.toHaveBeenCalledWith(false, false, false)
     } finally {
       capture.mockRestore()
