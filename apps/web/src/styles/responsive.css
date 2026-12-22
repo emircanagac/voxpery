@@ -1426,6 +1426,7 @@ textarea {
   }
 
   .profile-status-actions {
+    flex-wrap: wrap;
     gap: 4px;
     width: 100%;
   }
@@ -1445,9 +1446,9 @@ textarea {
   }
 
   .profile-status-btn {
-    flex: 1 1 0;
-    padding: 0 6px;
-    font-size: 10px;
+    flex: 1 1 auto;
+    padding: 0 8px;
+    font-size: 11px;
   }
 
   .avatar-drawings {

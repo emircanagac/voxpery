@@ -333,6 +333,28 @@ test.describe('mocked mobile web smoke', () => {
     }
   }
 
+  for (const language of ['en', 'tr'] as const) {
+    test(`keeps the status choices inside their buttons on narrow phones (${language})`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 })
+      await installMockCoreApi(page, createMockCoreState())
+      await page.addInitScript((value) => localStorage.setItem('voxpery-settings-language', value), language)
+      await page.goto('/social')
+      await page.getByRole('button', { name: language === 'tr' ? 'Ayarlar' : 'Settings', exact: true }).click()
+      const buttons = page.locator('.profile-status-btn')
+      await expect(buttons).toHaveCount(3)
+      for (const width of [320, 360, 390, 430]) {
+        await page.setViewportSize({ width, height: 740 })
+        const clipped = await buttons.evaluateAll((all) => all.filter((button) => {
+          const range = document.createRange()
+          range.selectNodeContents(button)
+          const [box, content, group] = [button.getBoundingClientRect(), range.getBoundingClientRect(), button.parentElement!.getBoundingClientRect()]
+          return content.left < box.left + 4 || content.right > box.right - 4 || box.left < group.left - 1 || box.right > group.right + 1
+        }).map((button) => button.textContent))
+        expect(clipped, `${width}px`).toEqual([])
+      }
+    })
+  }
+
   test('keeps profile photo editing usable at phone width without uploading on cancel', async ({ page }, testInfo) => {
     await installMockCoreApi(page, createMockCoreState())
     await page.setViewportSize({ width: 320, height: 700 })

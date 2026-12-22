@@ -1388,7 +1388,7 @@
 }
 
 .user-settings-modal .user-profile-save-button {
-  width: 112px;
+  width: auto;
   min-width: 112px;
   height: 32px;
   padding: 0 11px;
@@ -1397,6 +1397,11 @@
   color: var(--accent-foreground);
   font-size: 12px;
   white-space: nowrap;
+}
+
+/* As wide as the other profile buttons, wider only when a translation needs it. */
+.user-profile-field-footer .user-toggle.user-profile-save-button {
+  min-width: 112px;
 }
 
 .user-settings-modal .user-profile-save-button:hover:not(:disabled) {
