@@ -152,6 +152,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const [addFriendMessage, setAddFriendMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null)
   const [sendingFriendRequest, setSendingFriendRequest] = useState(false)
   const sendingFriendRequestRef = useRef(false)
+  const [pendingRequestIds, setPendingRequestIds] = useState<ReadonlySet<string>>(new Set())
+  const pendingRequestIdsRef = useRef<ReadonlySet<string>>(pendingRequestIds)
   const [removeFriendTarget, setRemoveFriendTarget] = useState<Friend | null>(null)
   const [removingFriend, setRemovingFriend] = useState(false)
   const [openingDmPeerId, setOpeningDmPeerId] = useState<string | null>(null)
@@ -895,33 +897,55 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     }
   }
 
-  const acceptRequest = async (requestId: string) => {
-    if (!user) return
-    await friendApi.acceptRequest(requestId, token)
-    const [friendList] = await Promise.all([
-      friendApi.list(token),
-      refreshFriendRequests(),
-    ])
-    setStoreFriends(friendList)
+  /** Runs one accept, reject or cancel at a time per request; a failure keeps the row and says why. */
+  const runRequestAction = async (requestId: string, failureTitle: string, action: () => Promise<unknown>, refresh: () => Promise<unknown>) => {
+    if (!user || pendingRequestIdsRef.current.has(requestId)) return
+    const setPending = (pending: boolean) => {
+      const next = new Set(pendingRequestIdsRef.current)
+      if (pending) next.add(requestId)
+      else next.delete(requestId)
+      pendingRequestIdsRef.current = next
+      setPendingRequestIds(next)
+    }
+    setPending(true)
+    try {
+      await action()
+      // The request is answered even when the lists cannot be refreshed right now.
+      await refresh().catch((err: unknown) => console.warn('[Voxpery] Friend requests could not be refreshed.', err))
+    } catch (err) {
+      pushToast({
+        level: 'error',
+        title: failureTitle,
+        message: err instanceof Error ? err.message : t('Could not update this friend request.'),
+      })
+    } finally {
+      setPending(false)
+    }
   }
 
-  const rejectRequest = async (requestId: string) => {
-    if (!user) return
-    await friendApi.rejectRequest(requestId, token)
-    const req = await friendApi.requests(token)
-    setIncomingRequests(req.incoming)
-    setIncomingRequestCount(req.incoming.length)
-    setOutgoingRequests(req.outgoing)
-  }
+  const acceptRequest = (requestId: string) => runRequestAction(
+    requestId,
+    t('Could not accept request'),
+    () => friendApi.acceptRequest(requestId, token),
+    async () => {
+      const [friendList] = await Promise.all([friendApi.list(token), refreshFriendRequests()])
+      setStoreFriends(friendList)
+    },
+  )
 
-  const cancelOutgoingRequest = async (requestId: string) => {
-    if (!user) return
-    await friendApi.rejectRequest(requestId, token)
-    const req = await friendApi.requests(token)
-    setIncomingRequests(req.incoming)
-    setIncomingRequestCount(req.incoming.length)
-    setOutgoingRequests(req.outgoing)
-  }
+  const rejectRequest = (requestId: string) => runRequestAction(
+    requestId,
+    t('Could not reject request'),
+    () => friendApi.rejectRequest(requestId, token),
+    refreshFriendRequests,
+  )
+
+  const cancelOutgoingRequest = (requestId: string) => runRequestAction(
+    requestId,
+    t('Could not cancel request'),
+    () => friendApi.rejectRequest(requestId, token),
+    refreshFriendRequests,
+  )
 
   const confirmRemoveFriend = async () => {
     if (!user || !removeFriendTarget || removingFriend) return
@@ -1534,6 +1558,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           openOfficialCommunity={openOfficialCommunity}
           openSocialContextMenu={openSocialContextMenu}
           openingDmPeerId={openingDmPeerId}
+          pendingRequestIds={pendingRequestIds}
           rejectRequest={rejectRequest}
           replyingToDm={replyingToDm}
           requestQuery={requestQuery}

@@ -1104,6 +1104,11 @@
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
+.home-request-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .home-request-btn:hover {
   transform: scale(1.05);
 }
