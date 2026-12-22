@@ -1124,6 +1124,25 @@ test.describe('mocked release and settings regressions', () => {
     await expect(modal.getByText('Benchmark diagnostics', { exact: true })).toHaveCount(0)
   })
 
+  test('cancels only the key capture when Escape is pressed while choosing the push-to-talk key', { tag: '@core' }, async ({ page }) => {
+    await installMockCoreApi(page, createMockCoreState())
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.getByRole('button', { name: 'Voice & Microphone' }).click()
+    const modal = page.locator('.user-settings-modal')
+    await modal.getByRole('combobox', { name: 'Activation mode', exact: true }).selectOption('push_to_talk')
+    const key = modal.locator('.user-setting-row').filter({ hasText: 'Push-to-talk key' }).getByRole('button').first()
+    const label = await key.innerText()
+    await key.click()
+    await expect(key).not.toHaveText(label)
+    await page.keyboard.press('Escape')
+    await expect(key).toHaveText(label)
+    await expect(key).toBeFocused()
+    await expect(modal).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
+  })
+
   test('captures an unmodified mute key without assigning mouse buttons', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState())
     await page.goto('/social')

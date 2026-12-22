@@ -797,13 +797,14 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       setCapturingPtt(false)
     }
     const onKeyDown = (e: KeyboardEvent) => {
+      // Only this capture sees the key: Escape must not close Settings as well.
+      e.preventDefault()
+      e.stopImmediatePropagation()
       if (e.key === 'Escape') {
-        e.preventDefault()
         setPttShortcutError(null)
         setCapturingPtt(false)
         return
       }
-      e.preventDefault()
       const key = e.key?.length === 1 ? e.key.toUpperCase() : e.key
       if (!key) return
       const shortcut = pushToTalkShortcutFromKey(key)
@@ -820,11 +821,11 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       e.preventDefault()
       if (e.type === 'mouseup') assign(shortcut)
     }
-    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('mousedown', onMouseButton)
     window.addEventListener('mouseup', onMouseButton)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('mousedown', onMouseButton)
       window.removeEventListener('mouseup', onMouseButton)
       setGlobalPushToTalkCaptureActive(false)

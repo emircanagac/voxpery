@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { serverApi } from '../api'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
@@ -13,6 +13,29 @@ export default function InviteRotateControl({ serverId }: { serverId: string }) 
   const token = useAuthStore((s) => s.token)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const wasConfirmingRef = useRef(false)
+
+  // The buttons replace each other, so the keyboard focus moves with them.
+  useEffect(() => {
+    if (confirming) cancelRef.current?.focus()
+    else if (wasConfirmingRef.current) triggerRef.current?.focus()
+    wasConfirmingRef.current = confirming
+  }, [confirming])
+
+  useEffect(() => {
+    if (!confirming) return
+    // Escape cancels only this question, not the settings window around it.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (!busy) setConfirming(false)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [busy, confirming])
 
   const rotate = async () => {
     setBusy(true)
@@ -42,7 +65,7 @@ export default function InviteRotateControl({ serverId }: { serverId: string }) 
   if (!confirming) {
     return (
       <div className="invite-rotate">
-        <button type="button" className="copy-btn" onClick={() => setConfirming(true)}>
+        <button ref={triggerRef} type="button" className="copy-btn" onClick={() => setConfirming(true)}>
           {t('Reset invite link')}
         </button>
       </div>
@@ -58,7 +81,7 @@ export default function InviteRotateControl({ serverId }: { serverId: string }) 
         <button type="button" className="copy-btn invite-rotate__confirm" disabled={busy} onClick={() => { void rotate() }}>
           {busy ? t('Resetting…') : t('Reset link')}
         </button>
-        <button type="button" className="copy-btn" disabled={busy} onClick={() => setConfirming(false)}>
+        <button ref={cancelRef} type="button" className="copy-btn" disabled={busy} onClick={() => setConfirming(false)}>
           {t('Cancel')}
         </button>
       </div>
