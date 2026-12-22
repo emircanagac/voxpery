@@ -10,7 +10,7 @@ x-logging: &default-logging
 
 services:
   postgres:
-    image: postgres:16.15-alpine3.24
+    image: postgres:16.16-alpine3.24
     container_name: voxpery-db
     restart: unless-stopped
     environment:
@@ -33,7 +33,7 @@ services:
   # One-shot: creates the non-superuser role the server connects with and gives it the
   # application tables, then exits. Re-runs before every server start.
   postgres-app-role:
-    image: postgres:16.15-alpine3.24
+    image: postgres:16.16-alpine3.24
     container_name: voxpery-db-app-role
     restart: "no"
     entrypoint: ["sh", "/usr/local/bin/db_app_role.sh"]
@@ -54,7 +54,7 @@ services:
     logging: *default-logging
 
   redis:
-    image: redis:8.10.3-alpine
+    image: redis:8.12.2-alpine
     container_name: voxpery-redis
     restart: unless-stopped
     # Bounded memory; noeviction keeps sessions and the token blacklist instead of evicting them.
@@ -84,7 +84,7 @@ services:
       start_period: 120s
 
   clamav:
-    image: clamav/clamav:1.4.6
+    image: clamav/clamav:1.4.7
     container_name: voxpery-clamav
     restart: unless-stopped
     profiles: ["security"]
@@ -95,7 +95,7 @@ services:
 
   # LiveKit runs on bridge networking for cross-platform Docker compatibility.
   livekit:
-    image: livekit/livekit-server:v1.13.11
+    image: livekit/livekit-server:v1.14.1
     container_name: voxpery-livekit
     restart: unless-stopped
     cpus: ${LIVEKIT_CPUS_LIMIT:-2.0}

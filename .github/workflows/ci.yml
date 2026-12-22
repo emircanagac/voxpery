@@ -103,7 +103,7 @@ jobs:
       postgres:
         # Google's Docker Hub mirror: Docker Hub and ECR Public both throttle anonymous pulls
         # from shared GitHub runner addresses.
-        image: mirror.gcr.io/library/postgres:16.15-alpine3.24
+        image: mirror.gcr.io/library/postgres:16.16-alpine3.24
         env:
           POSTGRES_USER: voxpery_test
           POSTGRES_PASSWORD: postgres
@@ -116,7 +116,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: mirror.gcr.io/library/redis:8.10.3-alpine
+        image: mirror.gcr.io/library/redis:8.12.2-alpine
         ports:
           - 6379:6379
         options: >-
@@ -125,7 +125,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       object-storage:
-        image: ghcr.io/rustfs/rustfs:1.0.4
+        image: ghcr.io/rustfs/rustfs:1.0.7
         env:
           RUSTFS_ACCESS_KEY: voxperytest
           RUSTFS_SECRET_KEY: voxperytestsecret
@@ -409,7 +409,7 @@ jobs:
           TAURI_LINUX_AYATANA_APPINDICATOR: '1'
         # Debug profile reuses the test build; updater signatures need the release key, so skip them.
         run: >-
-          npx --yes @tauri-apps/cli@3.0.0-alpha.5 build --ci --debug --no-sign --bundles deb,rpm
+          npx --yes @tauri-apps/cli@3.0.0-alpha.7 build --ci --debug --no-sign --bundles deb,rpm
           --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       - name: Check the packaged CEF files
