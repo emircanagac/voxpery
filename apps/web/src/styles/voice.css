@@ -394,7 +394,13 @@
   font-size: 13px;
 }
 
-.screen-share-stage--strip .voice-stage-hidden-media-tile:has(.voice-stage-hidden-media-show) .voice-stage-hidden-media-title {
+.screen-share-stage--strip .voice-stage-hidden-media-tile:has(> .voice-stage-hidden-media-show) .voice-stage-hidden-media-title {
+  display: none;
+}
+
+/* A stream being connected says so there; only "Try again" stays, and stopping is in the tile. */
+.screen-share-stage--strip .voice-stage-hidden-media-tile:has(> .voice-stage-connecting-actions) .voice-stage-media-avatar,
+.screen-share-stage--strip .voice-stage-connecting-actions > :last-child {
   display: none;
 }
 
@@ -514,6 +520,47 @@
   object-fit: contain;
   display: block;
   background: #000;
+}
+
+/* A watched stream whose picture has not arrived yet: covers its video, which must exist already. */
+.voice-stage-connecting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  background: linear-gradient(180deg, var(--bg-elevated), var(--bg-surface));
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.voice-stage-connecting-actions {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* On screen and never empty, so LiveKit counts the camera as visible and asks for its picture. */
+.voice-stage-pending-camera {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 2px;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.voice-stage-pending-camera video {
+  width: 2px;
+  height: 2px;
 }
 
 /* Over a black screen share tile: why no picture arrives (a minimized or hidden window). */

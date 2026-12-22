@@ -73,6 +73,7 @@ import {
 } from './remoteMediaControls'
 import { reportObservabilityEvent } from '../observability'
 import { associateLiveKitVideoTrack } from './livekitVideoAttachment'
+import { createRemoteScreenWatchdog, type RemoteScreenPicture, type RemoteScreenWatchdog } from './remoteScreenWatchdog'
 import { MicrophoneBlockedError } from './microphoneBlocked'
 import { LEAVE_VOICE_FOR_EXIT_EVENT, type LeaveVoiceForExitDetail } from '../voiceExit'
 import { holdSharedAudioContext } from '../sharedAudioContext'
@@ -87,6 +88,8 @@ type RemoteMediaCuePhase = 'start' | 'stop'
 
 export const LIVEKIT_AUTO_SUBSCRIBE = true
 export const REMOTE_PARTICIPANT_LEAVE_GRACE_MS = 3_000
+/** A share published again this soon (its codec changed, or it was restarted) keeps its viewers. */
+export const SCREEN_REPUBLISH_GRACE_MS = 5_000
 
 /** A join superseded by leave, unmount or a newer join; it releases its own media silently. */
 class VoiceJoinCancelledError extends Error {}
@@ -360,6 +363,19 @@ export function shouldSubscribeRemotePublication(
   return shouldSubscribeRemoteTrack(kind, appVisible, userHidden)
 }
 
+/** Whether the picture of a watched screen share arrives (remoteScreenWatchdog.ts). A remote track is
+ * muted until its first packets arrive. */
+export function remoteScreenPicture(
+  publication: Pick<RemoteTrackPublication, 'track' | 'isEnabled'> | undefined,
+  requested: boolean,
+): RemoteScreenPicture {
+  if (!publication || !requested) return 'paused'
+  if (!publication.track) return 'waiting'
+  if (!publication.track.mediaStreamTrack.muted) return 'playing'
+  // Adaptive stream pauses a video that is not on screen, so nothing is due to arrive.
+  return publication.isEnabled ? 'waiting' : 'paused'
+}
+
 export function remoteMediaKindForSource(source: Track.Source): RemoteMediaKind | null {
   if (source === Track.Source.Camera) return 'camera'
   if (source === Track.Source.ScreenShare || source === Track.Source.ScreenShareAudio) return 'screen'
@@ -494,6 +510,8 @@ export interface UseLiveKitVoiceState {
   remoteStreams: Map<PeerId, MediaStream>
   remoteScreenTrackIds: Set<string>
   watchedRemoteScreenPeerIds: Set<PeerId>
+  /** Watched screen shares whose picture did not arrive, even after the subscription was renewed. */
+  stalledRemoteScreenPeerIds: Set<PeerId>
   /** How long the last successful join took, in milliseconds, while that call lasts. */
   lastJoinMs: number | null
   lastError: string | null
@@ -545,6 +563,8 @@ export function useLiveKitVoice() {
   const remoteSubscriptionRetryTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const userHiddenRemoteMediaKeysRef = useRef<Set<string>>(new Set())
   const watchedRemoteScreenPeerIdsRef = useRef<Set<PeerId>>(new Set())
+  /** Watched shares that were just unpublished: watching goes on if they come back in time. */
+  const screenRepublishTimersRef = useRef<Map<PeerId, ReturnType<typeof setTimeout>>>(new Map())
   const joinedChannelIdRef = useRef<string | null>(null)
   const finalMediaDisconnectReconciledRef = useRef(false)
   const voiceSessionMovedHandlerRef = useRef<() => void>(() => {})
@@ -579,6 +599,7 @@ export function useLiveKitVoice() {
   const [remoteStreamsVersion, setRemoteStreamsVersion] = useState(0)
   const [remoteScreenTrackIds, setRemoteScreenTrackIds] = useState<Set<string>>(new Set())
   const [watchedRemoteScreenPeerIds, setWatchedRemoteScreenPeerIds] = useState<Set<PeerId>>(() => new Set())
+  const [stalledRemoteScreenPeerIds, setStalledRemoteScreenPeerIds] = useState<Set<PeerId>>(() => new Set())
   const bumpRemote = () => {
     setRemoteStreamsVersion((v) => v + 1)
     setRemoteScreenTrackIds(new Set(remoteScreenTrackIdsRef.current))
@@ -613,18 +634,11 @@ export function useLiveKitVoice() {
       explicitlyWatched,
     )
 
-    if (publication.isSubscribed !== shouldSubscribe) {
+    // `isSubscribed` stays false until the media arrives; `isDesired` is what the server was asked.
+    if (publication.isDesired !== shouldSubscribe) {
       publication.setSubscribed(shouldSubscribe)
     }
   }, [remoteMediaSubscriptionKey])
-
-  const syncRemoteSubscriptions = useCallback((room: Room) => {
-    room.remoteParticipants.forEach((participant) => {
-      participant.trackPublications.forEach((publication) => {
-        syncRemotePublicationSubscription(publication, participant.identity)
-      })
-    })
-  }, [syncRemotePublicationSubscription])
 
   const retryRemotePublicationSubscription = useCallback((
     publication: RemoteTrackPublication,
@@ -633,13 +647,64 @@ export function useLiveKitVoice() {
   ) => {
     const retryKey = `${peerId}:${publication.trackSid}`
     if (remoteSubscriptionRetryTimersRef.current.has(retryKey)) return
-    if (publication.isSubscribed) publication.setSubscribed(false)
+    // Always off first: asking again for a pending subscription changes nothing.
+    publication.setSubscribed(false)
     const timer = setTimeout(() => {
       remoteSubscriptionRetryTimersRef.current.delete(retryKey)
       syncRemotePublicationSubscription(publication, peerId)
     }, delayMs)
     remoteSubscriptionRetryTimersRef.current.set(retryKey, timer)
   }, [syncRemotePublicationSubscription])
+
+  const remoteScreenWatchdogRef = useRef<RemoteScreenWatchdog | null>(null)
+  useEffect(() => {
+    const screenPublications = (peerId: string) => (
+      [...roomRef.current?.remoteParticipants.get(peerId)?.trackPublications.values() ?? []]
+        .filter((publication) => remoteMediaKindForSource(publication.source) === 'screen')
+    )
+    const watchdog = createRemoteScreenWatchdog({
+      readPicture: (peerId) => {
+        const video = screenPublications(peerId).find((publication) => publication.source === Track.Source.ScreenShare)
+        const appVisible = document.visibilityState !== 'hidden'
+        return remoteScreenPicture(video, appVisible && roomRef.current?.state === 'connected')
+      },
+      renew: (peerId) => {
+        screenPublications(peerId)
+          // Sound that already plays is left alone.
+          .filter((publication) => publication.source === Track.Source.ScreenShare || !publication.track)
+          .forEach((publication) => retryRemotePublicationSubscription(publication, peerId))
+      },
+      onStalledChange: setStalledRemoteScreenPeerIds,
+    })
+    remoteScreenWatchdogRef.current = watchdog
+    return () => {
+      watchdog.stopAll()
+      if (remoteScreenWatchdogRef.current === watchdog) remoteScreenWatchdogRef.current = null
+    }
+  }, [retryRemotePublicationSubscription])
+  const retryRemoteScreenShare = useCallback((peerId: string) => {
+    remoteScreenWatchdogRef.current?.retry(peerId)
+  }, [])
+
+  const syncRemoteSubscriptions = useCallback((room: Room) => {
+    room.remoteParticipants.forEach((participant) => {
+      participant.trackPublications.forEach((publication) => {
+        syncRemotePublicationSubscription(publication, participant.identity)
+      })
+    })
+    watchedRemoteScreenPeerIdsRef.current.forEach((peerId) => remoteScreenWatchdogRef.current?.watch(peerId))
+  }, [syncRemotePublicationSubscription])
+
+  const clearScreenRepublishTimer = useCallback((peerId: string) => {
+    clearTimeout(screenRepublishTimersRef.current.get(peerId))
+    screenRepublishTimersRef.current.delete(peerId)
+  }, [])
+  const forgetWatchedScreen = useCallback((peerId: string) => {
+    clearScreenRepublishTimer(peerId)
+    remoteScreenWatchdogRef.current?.stop(peerId)
+    if (!watchedRemoteScreenPeerIdsRef.current.delete(peerId)) return
+    setWatchedRemoteScreenPeerIds(new Set(watchedRemoteScreenPeerIdsRef.current))
+  }, [clearScreenRepublishTimer])
 
   const setRemoteMediaSubscribed = useCallback((
     peerId: string,
@@ -648,9 +713,12 @@ export function useLiveKitVoice() {
   ) => {
     const key = remoteMediaSubscriptionKey(peerId, kind)
     if (kind === 'screen') {
-      if (subscribed) watchedRemoteScreenPeerIdsRef.current.add(peerId)
-      else watchedRemoteScreenPeerIdsRef.current.delete(peerId)
-      setWatchedRemoteScreenPeerIds(new Set(watchedRemoteScreenPeerIdsRef.current))
+      if (subscribed) {
+        watchedRemoteScreenPeerIdsRef.current.add(peerId)
+        setWatchedRemoteScreenPeerIds(new Set(watchedRemoteScreenPeerIdsRef.current))
+      } else {
+        forgetWatchedScreen(peerId)
+      }
       userHiddenRemoteMediaKeysRef.current.delete(key)
       send('SetScreenShareWatching', {
         publisher_user_id: peerId,
@@ -667,7 +735,7 @@ export function useLiveKitVoice() {
       if (remoteMediaKindForSource(publication.source) !== kind) return
 
       if (!subscribed) {
-        if (publication.isSubscribed) publication.setSubscribed(false)
+        if (publication.isDesired) publication.setSubscribed(false)
         return
       }
 
@@ -679,11 +747,12 @@ export function useLiveKitVoice() {
         false,
         kind !== 'screen' || watchedRemoteScreenPeerIdsRef.current.has(peerId),
       )
-      if (shouldSubscribe && !publication.isSubscribed) {
+      if (shouldSubscribe && !publication.isDesired) {
         publication.setSubscribed(true)
       }
     })
-  }, [remoteMediaSubscriptionKey, send])
+    if (kind === 'screen' && subscribed) remoteScreenWatchdogRef.current?.watch(peerId)
+  }, [forgetWatchedScreen, remoteMediaSubscriptionKey, send])
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -1539,6 +1608,11 @@ export function useLiveKitVoice() {
           playRemoteMediaStartCue(participant, 'screen')
         }
         syncRemotePublicationSubscription(publication, participant.identity)
+        if (publication.source === Track.Source.ScreenShare && watchedRemoteScreenPeerIdsRef.current.has(participant.identity)) {
+          clearScreenRepublishTimer(participant.identity)
+          remoteScreenWatchdogRef.current?.stop(participant.identity)
+          remoteScreenWatchdogRef.current?.watch(participant.identity)
+        }
         syncParticipantMediaState(participant)
       })
 
@@ -1592,12 +1666,17 @@ export function useLiveKitVoice() {
             }
           }
 
+          const isScreenPicture = pub.source === Track.Source.ScreenShare
           mediaTrack.onmute = () => {
+            // The picture stopped arriving in the middle of a watched stream.
+            if (isScreenPicture && watchedRemoteScreenPeerIdsRef.current.has(peerId)) remoteScreenWatchdogRef.current?.watch(peerId)
             setRemoteMicrophoneTrackPlaybackMuted(mediaTrack, remoteMicrophonePlaybackMutedRef.current)
             syncParticipantMediaState(participant)
             bumpRemote()
           }
+          if (isScreenPicture && !mediaTrack.muted) remoteScreenWatchdogRef.current?.stop(peerId)
           mediaTrack.onunmute = () => {
+            if (isScreenPicture) remoteScreenWatchdogRef.current?.stop(peerId)
             setRemoteMicrophoneTrackPlaybackMuted(mediaTrack, remoteMicrophonePlaybackMutedRef.current)
             syncParticipantMediaState(participant)
             bumpRemote()
@@ -1623,8 +1702,16 @@ export function useLiveKitVoice() {
         .on(RoomEvent.TrackUnpublished, (publication, participant) => {
           if (publication.source === Track.Source.ScreenShare) {
             scheduleRemoteMediaStopCue(participant, 'screen')
-            watchedRemoteScreenPeerIdsRef.current.delete(participant.identity)
-            setWatchedRemoteScreenPeerIds(new Set(watchedRemoteScreenPeerIdsRef.current))
+            const peerId = participant.identity
+            // LiveKit can report the new publication before the end of the old one.
+            const republished = [...participant.trackPublications.values()].some((other) => (
+              other.source === Track.Source.ScreenShare && other.trackSid !== publication.trackSid
+            ))
+            if (watchedRemoteScreenPeerIdsRef.current.has(peerId) && !republished) {
+              clearScreenRepublishTimer(peerId)
+              remoteScreenWatchdogRef.current?.stop(peerId)
+              screenRepublishTimersRef.current.set(peerId, setTimeout(() => forgetWatchedScreen(peerId), SCREEN_REPUBLISH_GRACE_MS))
+            }
           }
           syncParticipantMediaState(participant)
           updateRoomStats()
@@ -1646,8 +1733,7 @@ export function useLiveKitVoice() {
           reconcileLiveKitVoicePresence(participant.identity, channelId, false)
           userHiddenRemoteMediaKeysRef.current.delete(remoteMediaSubscriptionKey(participant.identity, 'camera'))
           userHiddenRemoteMediaKeysRef.current.delete(remoteMediaSubscriptionKey(participant.identity, 'screen'))
-          watchedRemoteScreenPeerIdsRef.current.delete(participant.identity)
-          setWatchedRemoteScreenPeerIds(new Set(watchedRemoteScreenPeerIdsRef.current))
+          forgetWatchedScreen(participant.identity)
           closePeer(participant.identity)
           updateRoomStats()
         })
@@ -1686,7 +1772,7 @@ export function useLiveKitVoice() {
                   setRemoteMicrophoneTrackPlaybackMuted(mediaTrack, remoteMicrophonePlaybackMutedRef.current)
                 }
                 const stream = remoteStreamsRef.current.get(participant.identity)
-                if (publication.isSubscribed && mediaTrack && !stream?.getTrackById(mediaTrack.id)) {
+                if (publication.isDesired && mediaTrack && !stream?.getTrackById(mediaTrack.id)) {
                   retryRemotePublicationSubscription(publication, participant.identity, 50)
                 }
               })
@@ -1860,7 +1946,7 @@ export function useLiveKitVoice() {
         useAppStore.getState().setVoiceJoinStage(null)
       }
     }
-    }, [applyLocalMicSettings, buildMicSendTrack, cleanupLocalMedia, closePeer, destroyRnnoise, getAudioContext, getMicrophoneStream, getScreenShareEncoding, getInputVolumeFactor, mobileOptimizedVoice, playRemoteMediaStartCue, playVoiceCue, publishModeratedMicrophone, recoverForegroundVoice, refreshLocalStreams, rememberExistingRemoteMedia, remoteMediaSubscriptionKey, removeRemoteTrack, restartRemoteSpeakingMonitor, retryRemotePublicationSubscription, scheduleRemoteMediaStopCue, send, setLocalMicMuted, startLocalSpeakingMonitor, stopLocalSpeakingMonitor, syncParticipantMediaState, syncRemotePublicationSubscription, syncRemoteSubscriptions, token, updateRoomStats, userId, voiceMode])
+    }, [applyLocalMicSettings, buildMicSendTrack, cleanupLocalMedia, clearScreenRepublishTimer, closePeer, destroyRnnoise, forgetWatchedScreen, getAudioContext, getMicrophoneStream, getScreenShareEncoding, getInputVolumeFactor, mobileOptimizedVoice, playRemoteMediaStartCue, playVoiceCue, publishModeratedMicrophone, recoverForegroundVoice, refreshLocalStreams, rememberExistingRemoteMedia, remoteMediaSubscriptionKey, removeRemoteTrack, restartRemoteSpeakingMonitor, retryRemotePublicationSubscription, scheduleRemoteMediaStopCue, send, setLocalMicMuted, startLocalSpeakingMonitor, stopLocalSpeakingMonitor, syncParticipantMediaState, syncRemotePublicationSubscription, syncRemoteSubscriptions, token, updateRoomStats, userId, voiceMode])
 
   // `skipServerLeave` is for a session another tab or device took over: the account stays in
   // voice there, so this device neither ends the session nor removes itself from the channel.
@@ -1892,6 +1978,9 @@ export function useLiveKitVoice() {
     remoteSubscriptionRetryTimersRef.current.forEach(clearTimeout)
     remoteSubscriptionRetryTimersRef.current.clear()
     userHiddenRemoteMediaKeysRef.current.clear()
+    screenRepublishTimersRef.current.forEach(clearTimeout)
+    screenRepublishTimersRef.current.clear()
+    remoteScreenWatchdogRef.current?.stopAll()
     watchedRemoteScreenPeerIdsRef.current.clear()
     setWatchedRemoteScreenPeerIds(new Set())
     setJoinedChannelId(null)
@@ -2602,6 +2691,22 @@ export function useLiveKitVoice() {
     if (event?.type === 'VoiceSessionMoved') voiceSessionMovedHandlerRef.current()
   }), [subscribe])
 
+  // A share that ends takes its viewers off the server's list. When it starts again while this user
+  // still watches it (SCREEN_REPUBLISH_GRACE_MS), they are put back once the server knows about it.
+  useEffect(() => {
+    const ended = new Set<string>()
+    return subscribe((evt: unknown) => {
+      const event = evt as { type?: string; data?: { user_id?: string; screen_sharing?: boolean } }
+      const publisherId = event?.type === 'VoiceControlUpdate' ? event.data?.user_id : undefined
+      if (!publisherId) return
+      if (!event.data?.screen_sharing) {
+        if (watchedRemoteScreenPeerIdsRef.current.has(publisherId)) ended.add(publisherId)
+      } else if (ended.delete(publisherId) && watchedRemoteScreenPeerIdsRef.current.has(publisherId)) {
+        send('SetScreenShareWatching', { publisher_user_id: publisherId, watching: true })
+      }
+    })
+  }, [send, subscribe])
+
   // ── WS reconnect → re-sync voice state with backend ──
   // When the WebSocket drops and reconnects, the backend clears our voice_sessions
   // entry (disconnect cleanup). The LiveKit Room may still be alive. We must
@@ -2647,6 +2752,7 @@ export function useLiveKitVoice() {
     remoteStreams,
     remoteScreenTrackIds,
     watchedRemoteScreenPeerIds,
+    stalledRemoteScreenPeerIds,
     lastJoinMs,
     lastError,
     livekit: {
@@ -2676,6 +2782,7 @@ export function useLiveKitVoice() {
     setMemberVoiceControls,
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
+    retryRemoteScreenShare,
     playVoiceCue,
     networkProbe,
   }

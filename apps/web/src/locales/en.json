@@ -3,6 +3,8 @@
   " by {{username}}": " by {{username}}",
   " Create your first text or voice channel.": " Create your first text or voice channel.",
   " in #{{channel_name}}": " in #{{channel_name}}",
+  "The picture is not arriving": "The picture is not arriving",
+  "{{owner}} is still sharing. Try again, or stop watching.": "{{owner}} is still sharing. Try again, or stop watching.",
   "“{{query}}” in {{scope}}": "“{{query}}” in {{scope}}",
   "(edited)": "(edited)",
   "(optional)": "(optional)",

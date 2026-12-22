@@ -1,12 +1,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ConnectionState, DisconnectReason, Room, RoomEvent, type RemoteParticipant } from 'livekit-client'
+import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, type RemoteParticipant } from 'livekit-client'
 import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
 import { useSocketStore } from '../stores/socket'
 import { useFeatureStore } from '../stores/features'
 import type { SystemFeatures } from '../api'
-import { useLiveKitVoice } from './useLiveKitVoice'
+import { remoteScreenPicture, SCREEN_REPUBLISH_GRACE_MS, useLiveKitVoice } from './useLiveKitVoice'
+import { SCREEN_PICTURE_TIMEOUT_MS, SCREEN_RENEWED_PICTURE_TIMEOUT_MS } from './remoteScreenWatchdog'
 
 const mocks = vi.hoisted(() => ({
   cue: vi.fn(),
@@ -334,5 +335,98 @@ describe('LiveKit ICE configuration', () => {
     expect(mocks.connect.mock.calls[0][2].rtcConfig).toEqual({
       iceServers: [{ urls: ['turn:turn.example.test:3478'], username: 'u', credential: 'c' }],
     })
+  })
+})
+
+describe('watched screen shares', () => {
+  function screenPublication(trackSid: string) {
+    const publication = {
+      trackSid,
+      kind: 'video',
+      source: Track.Source.ScreenShare,
+      isDesired: true, // autoSubscribe
+      isSubscribed: false,
+      isEnabled: true,
+      isMuted: false,
+      track: undefined as unknown,
+      setSubscribed: vi.fn((value: boolean) => { publication.isDesired = value }),
+    }
+    return publication
+  }
+  async function publish(publication: ReturnType<typeof screenPublication>) {
+    const publisher = room.remoteParticipants.get('existing-peer')!
+    await act(async () => {
+      publisher.trackPublications.set(publication.trackSid, publication as never)
+      room.emit(RoomEvent.TrackPublished, publication as never, publisher)
+    })
+  }
+  async function unpublish(publication: ReturnType<typeof screenPublication>) {
+    const publisher = room.remoteParticipants.get('existing-peer')!
+    await act(async () => {
+      publisher.trackPublications.delete(publication.trackSid)
+      room.emit(RoomEvent.TrackUnpublished, publication as never, publisher)
+    })
+  }
+
+  it('cancels the pending subscription of a share nobody chose to watch', async () => {
+    await join()
+    const share = screenPublication('TR_1')
+    await publish(share)
+    expect(share.setSubscribed.mock.calls).toEqual([[false]])
+  })
+
+  it('renews a stream without a picture once, then reports it, and tries again on request', async () => {
+    const { result } = await join()
+    const share = screenPublication('TR_1')
+    await publish(share)
+    vi.useFakeTimers()
+    act(() => result.current.setRemoteMediaSubscribed('existing-peer', 'screen', true))
+    share.setSubscribed.mockClear()
+
+    act(() => vi.advanceTimersByTime(SCREEN_PICTURE_TIMEOUT_MS))
+    expect(share.setSubscribed.mock.calls).toEqual([[false]])
+    expect(result.current.state.stalledRemoteScreenPeerIds.size).toBe(0)
+    act(() => vi.advanceTimersByTime(SCREEN_RENEWED_PICTURE_TIMEOUT_MS))
+    expect(share.setSubscribed.mock.calls).toEqual([[false], [true]])
+    expect([...result.current.state.stalledRemoteScreenPeerIds]).toEqual(['existing-peer'])
+
+    act(() => result.current.retryRemoteScreenShare('existing-peer'))
+    expect(result.current.state.stalledRemoteScreenPeerIds.size).toBe(0)
+    act(() => vi.advanceTimersByTime(1000))
+    expect(share.isDesired).toBe(true)
+    expect(share.setSubscribed).toHaveBeenCalledTimes(4)
+  })
+
+  it('goes on watching a share that is published again right away, and only then', async () => {
+    const { result } = await join()
+    const first = screenPublication('TR_1')
+    await publish(first)
+    vi.useFakeTimers()
+    act(() => result.current.setRemoteMediaSubscribed('existing-peer', 'screen', true))
+
+    await unpublish(first)
+    act(() => vi.advanceTimersByTime(SCREEN_REPUBLISH_GRACE_MS - 1000))
+    const second = screenPublication('TR_2')
+    await publish(second)
+    act(() => vi.advanceTimersByTime(2000))
+    expect(second.isDesired).toBe(true)
+    expect(result.current.state.watchedRemoteScreenPeerIds.has('existing-peer')).toBe(true)
+
+    await unpublish(second)
+    act(() => vi.advanceTimersByTime(SCREEN_REPUBLISH_GRACE_MS))
+    expect(result.current.state.watchedRemoteScreenPeerIds.size).toBe(0)
+    const later = screenPublication('TR_3')
+    await publish(later)
+    expect(later.isDesired).toBe(false)
+  })
+
+  it('tells a picture that is late from one that is not asked for', () => {
+    const track = (muted: boolean) => ({ mediaStreamTrack: { muted } }) as never
+    expect(remoteScreenPicture({ track: undefined, isEnabled: true }, true)).toBe('waiting')
+    expect(remoteScreenPicture({ track: track(true), isEnabled: true }, true)).toBe('waiting')
+    expect(remoteScreenPicture({ track: track(true), isEnabled: false }, true)).toBe('paused')
+    expect(remoteScreenPicture({ track: track(false), isEnabled: true }, true)).toBe('playing')
+    expect(remoteScreenPicture({ track: undefined, isEnabled: true }, false)).toBe('paused')
+    expect(remoteScreenPicture(undefined, true)).toBe('paused')
   })
 })
