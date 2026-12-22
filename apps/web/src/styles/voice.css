@@ -563,7 +563,7 @@
   height: 2px;
 }
 
-/* Over a black screen share tile: why no picture arrives (a minimized or hidden window). */
+/* Covers a screen share tile without a picture: why none arrives (a minimized or hidden window). */
 .voice-stage-picture-notice {
   position: absolute;
   inset: 0;
@@ -573,6 +573,7 @@
   justify-content: center;
   gap: 6px;
   padding: 16px;
+  background: var(--bg-surface);
   text-align: center;
   color: var(--text-secondary);
   font-size: 13px;
@@ -604,7 +605,7 @@
   gap: 8px;
   text-align: center;
   color: var(--text-secondary);
-  background: #000;
+  background: var(--bg-surface);
 }
 
 .screen-share-stage--strip .screen-share-preview-paused .voice-stage-hidden-media-sub {
