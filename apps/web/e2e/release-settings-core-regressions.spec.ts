@@ -647,6 +647,27 @@ test.describe('mocked release and settings regressions', () => {
     await expect(profile.locator('.user-profile-preview-avatar img')).toHaveAttribute('src', /still=1$/)
   })
 
+  test('saves a ready-made drawing as the profile photo', async ({ page }) => {
+    const state = createMockCoreState()
+    await installMockCoreApi(page, state)
+    await page.route('**/api/auth/profile', async (route) => {
+      state.user.avatar_url = (route.request().postDataJSON() as { avatar_url?: string }).avatar_url
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state.user) })
+    })
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const profile = page.locator('.user-settings-section--profile')
+    await profile.getByRole('button', { name: 'Drawings', exact: true }).click()
+    const drawings = profile.getByRole('group', { name: 'Drawings to use as your photo' })
+    await expect(drawings.getByRole('button')).toHaveCount(12)
+    await drawings.getByRole('button', { name: 'Use the Fox drawing' }).click()
+    const saved = profile.locator('.user-profile-preview-avatar img')
+    await expect(saved).toHaveAttribute('src', /^data:image\/png;base64,/)
+    expect(await saved.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([256, 256])
+    await profile.getByRole('button', { name: 'Remove', exact: true }).click()
+    await expect(saved).toHaveCount(0)
+  })
+
   test('asks before leaving an unsaved profile photo and can save it from the prompt', async ({ page }) => {
     const state = createMockCoreState()
     await installMockCoreApi(page, state)

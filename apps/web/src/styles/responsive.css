@@ -1450,8 +1450,20 @@ textarea {
     font-size: 10px;
   }
 
+  .avatar-drawings {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .avatar-drawings__choice {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+
   .user-profile-preview-actions {
     width: 100%;
+    max-width: none;
     margin-left: 0;
     justify-content: stretch;
     flex-wrap: wrap;

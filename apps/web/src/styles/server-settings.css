@@ -719,7 +719,10 @@
 .user-profile-preview-actions {
   position: relative;
   margin-left: auto;
+  /* Two buttons per row: three beside each other would squeeze the status choices. */
+  max-width: 232px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;

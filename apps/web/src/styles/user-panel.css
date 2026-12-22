@@ -1265,6 +1265,43 @@
   gap: 12px;
 }
 
+.avatar-drawings {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  /* Kept while the drawings load, so the fields below do not move. */
+  min-height: 48px;
+}
+
+.avatar-drawings__choice {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.avatar-drawings__choice img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.avatar-drawings__choice:hover,
+.avatar-drawings__choice:focus-visible {
+  outline: 2px solid var(--text-link);
+  outline-offset: 2px;
+}
+
+.avatar-drawings__choice[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .user-profile-fields {
   display: grid;
   gap: 10px;

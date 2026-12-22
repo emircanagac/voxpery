@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import type { Dispatch, RefObject, SetStateAction } from 'react'
+import { useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import {
   ChevronsUpDown,
   Download,
@@ -18,6 +18,7 @@ import type { StatusValue } from './StatusIcon'
 import { isTauri } from '../secureStorage'
 import { authApi, type UserPublic } from '../api'
 import AvatarImage from './AvatarImage'
+import AvatarDrawingPicker from './AvatarDrawingPicker'
 import { openExternalUrl } from '../openExternalUrl'
 import { SPEAKING_PRESET_KEY, thresholdByPreset, type SpeakingPreset } from '../webrtc/sensitivityThreshold'
 import SensitivityBar from './SensitivityBar'
@@ -305,6 +306,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     completePhotoLeave,
     saveAndCompletePhotoLeave,
   } = props
+  const [drawingsOpen, setDrawingsOpen] = useState(false)
   return (
     <div className="modal-overlay" onMouseDown={requestCloseSettings}>
       <div
@@ -976,6 +978,11 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     onClick={() => avatarInputRef.current?.click()}>
                     {t('Upload')}
                   </button>
+                  <button type="button" className="user-toggle account-action-btn" aria-expanded={drawingsOpen}
+                    aria-controls={drawingsOpen ? 'profile-avatar-drawings' : undefined}
+                    onClick={() => setDrawingsOpen((open) => !open)}>
+                    {t('Drawings')}
+                  </button>
                   {user?.avatar_url && (
                     <button
                       type="button"
@@ -991,6 +998,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   </div>
                 </div>
               </div>
+              {drawingsOpen && <AvatarDrawingPicker id="profile-avatar-drawings" onSave={updateProfileAvatar} />}
               <div className="user-profile-fields">
                 <div className="user-profile-field">
                   <label className="user-profile-field-label" htmlFor="profile-about-me">{t('About me')}</label>
