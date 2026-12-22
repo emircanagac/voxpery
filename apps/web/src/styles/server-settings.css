@@ -3128,6 +3128,11 @@
   cursor: pointer;
 }
 
+.onboarding-channel-option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .onboarding-channel-option--selected {
   color: #eafff7;
   border-color: rgba(54, 180, 141, 0.48);
