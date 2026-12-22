@@ -22,7 +22,7 @@ function EnglishPrivacyNotice() {
     <p>The hosted service is operated by Emircan Agac, an individual open-source project operator in Türkiye. Send privacy questions and requests to <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>
     <h2>Data we process</h2>
     <ul>
-      <li><strong>Account and profile:</strong> username, email address, password hash, profile picture, optional about-me text, online status, preferences such as who can send you direct messages, your Google account identifier if you sign in with Google, whether your email is verified, and which versions of these documents you accepted and when.</li>
+      <li><strong>Account and profile:</strong> username, email address, password hash, profile picture, optional profile banner and about-me text, online status, preferences such as who can send you direct messages, your Google account identifier if you sign in with Google, whether your email is verified, and which versions of these documents you accepted and when.</li>
       <li><strong>Communities and messages:</strong> servers, memberships and roles, friends and friend requests, messages and direct messages, reactions, pins, uploaded files, reports, bans, timeouts and server audit log entries. Location and camera metadata is removed from uploaded JPEG and PNG images.</li>
       <li><strong>Personal notes:</strong> notes you write about other users. Other users, including the person a note is about, cannot see them.</li>
       <li><strong>Security and operations:</strong> your sign-in session, short-lived rate-limit counters that include your IP address, server logs, and a record of when your account was registered and when you exported your data. IP addresses are not stored in the database.</li>
@@ -99,7 +99,7 @@ function KvkkNotice() {
     <h2>İşlenen kişisel veriler</h2>
     <ul>
       <li><strong>Kimlik ve iletişim:</strong> kullanıcı adı, e-posta adresi, Google ile giriş yapılırsa Google hesap kimliği.</li>
-      <li><strong>Hesap ve profil:</strong> parola özeti (hash), profil resmi, isteğe bağlı "hakkımda" metni, çevrim içi durumu, tercihler, e-postanın doğrulanıp doğrulanmadığı, kabul edilen metinlerin sürümleri ve kabul zamanları.</li>
+      <li><strong>Hesap ve profil:</strong> parola özeti (hash), profil resmi, isteğe bağlı kapak resmi ve "hakkımda" metni, çevrim içi durumu, tercihler, e-postanın doğrulanıp doğrulanmadığı, kabul edilen metinlerin sürümleri ve kabul zamanları.</li>
       <li><strong>Topluluk ve iletişim içeriği:</strong> sunucular, üyelikler ve roller, arkadaşlıklar ve istekler, mesajlar ve doğrudan mesajlar, tepkiler, sabitlemeler, yüklenen dosyalar, şikâyetler, yasaklar, susturmalar ve sunucu denetim kayıtları. Yüklenen JPEG ve PNG resimlerdeki konum ve kamera bilgileri silinir.</li>
       <li><strong>Kişisel notlar:</strong> başka kullanıcılar hakkında yazdığınız notlar. Notun konusu olan kişi dahil diğer kullanıcılar göremez.</li>
       <li><strong>İşlem güvenliği:</strong> oturum bilgisi, IP adresini içeren kısa ömürlü istek sınırı sayaçları, sunucu kayıtları (log), hesabın oluşturulma ve veri dışa aktarma zamanları. IP adresleri veri tabanında saklanmaz.</li>

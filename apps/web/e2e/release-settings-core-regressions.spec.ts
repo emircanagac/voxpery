@@ -632,7 +632,7 @@ test.describe('mocked release and settings regressions', () => {
     const profile = page.locator('.user-settings-section--profile')
     const input = profile.locator('input[type="file"]')
     await input.setInputFiles({ name: 'large.gif', mimeType: 'image/gif', buffer: Buffer.alloc(730 * 1024 + 1) })
-    await expect(profile.getByRole('alert')).toContainText('A GIF profile photo must be 730 KB or smaller.')
+    await expect(profile.getByRole('alert')).toContainText('A GIF must be 730 KB or smaller.')
     await input.setInputFiles({ name: 'moving.gif', mimeType: 'image/gif', buffer: gif })
     const editor = profile.locator('.profile-avatar-editor')
     await expect(editor.getByRole('group', { name: 'Photo preview' })).toBeVisible()
@@ -666,6 +666,49 @@ test.describe('mocked release and settings regressions', () => {
     expect(await saved.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([256, 256])
     await profile.getByRole('button', { name: 'Remove', exact: true }).click()
     await expect(saved).toHaveCount(0)
+  })
+
+  test('crops, shows and removes a profile banner', async ({ page }) => {
+    const friends = buildFriends(1)
+    const state = createMockCoreState({ friends })
+    await installMockCoreApi(page, state)
+    let banner = ''
+    await page.route('**/api/auth/profile', async (route) => {
+      const body = route.request().postDataJSON() as { banner?: string; clear_banner?: boolean }
+      banner = body.banner ?? ''
+      const user = { ...state.user, banner_url: body.clear_banner ? null : `/api/images/users/${state.user.id}/banner?v=1` }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(user) })
+    })
+    let bannerRequests = 0
+    await page.route('**/api/images/users/*/banner**', async (route) => {
+      bannerRequests += 1
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="1"/>' })
+    })
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const profile = page.locator('.user-settings-section--profile')
+    const source = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 400
+      canvas.height = 300
+      canvas.getContext('2d')!.fillRect(0, 0, 400, 300)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    const chooser = page.waitForEvent('filechooser')
+    await profile.getByRole('button', { name: 'Banner', exact: true }).click()
+    await (await chooser).setFiles({ name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from(source, 'base64') })
+    await expect(profile.getByRole('heading', { name: 'Edit banner' })).toBeVisible()
+    await profile.getByRole('button', { name: 'Save banner' }).click()
+    await expect(profile.locator('.user-profile-preview-banner img')).toBeVisible()
+    expect(await page.evaluate(async (url) => {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return [image.naturalWidth, image.naturalHeight]
+    }, banner)).toEqual([960, 320])
+    await profile.getByRole('button', { name: 'Remove banner' }).click()
+    await expect(profile.locator('.user-profile-preview-banner')).toHaveCount(0)
+    expect(bannerRequests).toBe(1)
   })
 
   test('asks before leaving an unsaved profile photo and can save it from the prompt', async ({ page }) => {

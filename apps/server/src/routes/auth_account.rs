@@ -1,7 +1,7 @@
 //! Signed-in account settings: status, profile, username check, email change and passwords.
 use super::*;
 use crate::services::attachment_release::{delete_queued_files, queue_file_deletions};
-use crate::services::avatar_files::store_avatar;
+use crate::services::avatar_files::{store_profile_image, StoredImage};
 
 #[derive(Debug, serde::Deserialize)]
 pub(super) struct UpdateStatusRequest {
@@ -12,6 +12,9 @@ pub(super) struct UpdateStatusRequest {
 pub(super) struct UpdateProfileRequest {
     pub(super) avatar_url: Option<String>,
     pub(super) clear_avatar: Option<bool>,
+    /// A `data:` image.
+    pub(super) banner: Option<String>,
+    pub(super) clear_banner: Option<bool>,
     pub(super) dm_privacy: Option<String>,
     pub(super) username: Option<String>,
     pub(super) about_me: Option<String>,
@@ -246,6 +249,18 @@ pub(super) async fn update_status(
     Ok(Json(UserPublic::from(user)))
 }
 
+async fn remove_unused_images<const N: usize>(state: &AppState, images: [&Option<StoredImage>; N]) {
+    for stored in images.into_iter().flatten() {
+        if let Err(error) = state
+            .attachment_service
+            .delete_file_by_storage_key(&stored.key)
+            .await
+        {
+            tracing::warn!(error = %error, "Failed to remove an unused profile image");
+        }
+    }
+}
+
 /// PATCH /api/auth/profile
 pub(super) async fn update_profile(
     State(state): State<Arc<AppState>>,
@@ -307,6 +322,12 @@ pub(super) async fn update_profile(
         next_avatar = Some(validate_profile_avatar_url(&url)?);
     }
 
+    let clear_banner = body.clear_banner.unwrap_or(false);
+    let next_banner = match body.banner {
+        Some(banner) if !clear_banner => Some(validate_profile_banner(&banner)?),
+        _ => None,
+    };
+
     if let Some(dm_privacy) = body.dm_privacy {
         let value = dm_privacy.trim().to_lowercase();
         if !matches!(value.as_str(), "everyone" | "friends") {
@@ -324,28 +345,46 @@ pub(super) async fn update_profile(
     let avatar_changed = next_avatar != user.avatar_url;
     let new_avatar_file = match next_avatar.as_deref() {
         Some(url) if avatar_changed && url.starts_with("data:") => {
-            Some(store_avatar(&state.attachment_service, url).await?)
+            Some(store_profile_image(&state.attachment_service, "avatar", url).await?)
         }
         _ => None,
     };
     if let Some(stored) = &new_avatar_file {
-        next_avatar = Some(stored.avatar_url.clone());
+        next_avatar = Some(stored.avatar_url());
     }
+    let banner_changed = clear_banner || next_banner.is_some();
+    let new_banner_file = match next_banner.as_deref() {
+        Some(banner) => {
+            match store_profile_image(&state.attachment_service, "banner", banner).await {
+                Ok(stored) => Some(stored),
+                Err(error) => {
+                    remove_unused_images(&state, [&new_avatar_file]).await;
+                    return Err(error);
+                }
+            }
+        }
+        None => None,
+    };
 
     let username_changed = next_username != user.username;
     let saved: Result<(User, Vec<String>), AppError> = async {
         let mut tx = state.db.begin().await?;
-        let previous_file_key: Option<String> =
-            sqlx::query_scalar("SELECT avatar_file_key FROM users WHERE id = $1 FOR UPDATE")
-                .bind(claims.sub)
-                .fetch_one(&mut *tx)
-                .await?;
+        let (previous_avatar_key, previous_banner_key): (Option<String>, Option<String>) =
+            sqlx::query_as(
+                "SELECT avatar_file_key, banner_file_key FROM users WHERE id = $1 FOR UPDATE",
+            )
+            .bind(claims.sub)
+            .fetch_one(&mut *tx)
+            .await?;
         let updated = sqlx::query_as::<_, User>(
             r#"UPDATE users
                 SET avatar_url = $1, dm_privacy = $2, username = $3, about_me = $4,
                     username_changed_at = CASE WHEN $6 THEN NOW() ELSE username_changed_at END,
                     avatar_file_backend = CASE WHEN $7 THEN $8 ELSE avatar_file_backend END,
-                    avatar_file_key = CASE WHEN $7 THEN $9 ELSE avatar_file_key END
+                    avatar_file_key = CASE WHEN $7 THEN $9 ELSE avatar_file_key END,
+                    banner_version = CASE WHEN $10 THEN $11 ELSE banner_version END,
+                    banner_file_backend = CASE WHEN $10 THEN $12 ELSE banner_file_backend END,
+                    banner_file_key = CASE WHEN $10 THEN $13 ELSE banner_file_key END
                 WHERE id = $5
                RETURNING *"#,
         )
@@ -358,6 +397,14 @@ pub(super) async fn update_profile(
         .bind(avatar_changed)
         .bind(new_avatar_file.as_ref().map(|stored| stored.backend))
         .bind(new_avatar_file.as_ref().map(|stored| stored.key.as_str()))
+        .bind(banner_changed)
+        .bind(
+            new_banner_file
+                .as_ref()
+                .map(|stored| stored.version.as_str()),
+        )
+        .bind(new_banner_file.as_ref().map(|stored| stored.backend))
+        .bind(new_banner_file.as_ref().map(|stored| stored.key.as_str()))
         .fetch_one(&mut *tx)
         .await
         .map_err(|error| match error {
@@ -367,9 +414,10 @@ pub(super) async fn update_profile(
             }
             other => other.into(),
         })?;
-        let replaced_files: Vec<String> = previous_file_key
+        let replaced_files: Vec<String> = previous_avatar_key
             .filter(|_| avatar_changed)
             .into_iter()
+            .chain(previous_banner_key.filter(|_| banner_changed))
             .collect();
         queue_file_deletions(&mut tx, &replaced_files).await?;
         tx.commit().await?;
@@ -379,16 +427,8 @@ pub(super) async fn update_profile(
     let (updated, replaced_files) = match saved {
         Ok(saved) => saved,
         Err(error) => {
-            // The new avatar was written before the transaction; nothing refers to it now.
-            if let Some(stored) = &new_avatar_file {
-                if let Err(cleanup) = state
-                    .attachment_service
-                    .delete_file_by_storage_key(&stored.key)
-                    .await
-                {
-                    tracing::warn!(error = %cleanup, "Failed to remove an unused avatar file");
-                }
-            }
+            // The new images were written before the transaction; nothing refers to them now.
+            remove_unused_images(&state, [&new_avatar_file, &new_banner_file]).await;
             return Err(error);
         }
     };

@@ -228,7 +228,7 @@ describe('AppShell social refresh', () => {
   it('updates the current profile from another session without losing private account fields', () => {
     renderAppShell()
     act(() => useSocketStore.getState().listeners.forEach(listener => listener({
-      type: 'UserUpdated', data: { user: { id: localUser.id, username: 'renamed', avatar_url: '/new.png', status: 'online' } },
+      type: 'UserUpdated', data: { user: { id: localUser.id, username: 'renamed', avatar_url: '/new.png', banner_url: null, status: 'online' } },
     })))
     expect(useAuthStore.getState().user).toMatchObject({ username: 'renamed', avatar_url: '/new.png', email: localUser.email })
   })

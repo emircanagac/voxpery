@@ -160,6 +160,16 @@ pub fn validate_profile_avatar_url(raw: &str) -> Result<String, AppError> {
     validate_stored_image_url(raw, "Avatar")
 }
 
+/// Banners are always uploaded; an address on another host is not accepted.
+pub fn validate_profile_banner(raw: &str) -> Result<String, AppError> {
+    if !raw.trim().starts_with("data:image/") {
+        return Err(AppError::Validation(
+            "Banner must be a PNG, JPEG, GIF or WebP image".into(),
+        ));
+    }
+    validate_stored_image_url(raw, "Banner")
+}
+
 pub fn validate_server_icon_image_url(raw: &str) -> Result<String, AppError> {
     validate_stored_image_url(raw, "Server icon")
 }

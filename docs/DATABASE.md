@@ -44,6 +44,7 @@ Key columns:
 - `avatar_url`
 - `avatar_file_backend`, `avatar_file_key`: where an uploaded avatar is stored (migration `064`). Uploaded avatars are files in the attachment storage and `avatar_url` holds `file:<version>` (`file:<version>-gif` for a GIF that moves); a background job moves older data URLs there and keeps their version.
 - `avatar_version` (generated: the first 16 hex characters of the MD5 of `avatar_url` when it is a data URL, otherwise `NULL`). `public_avatar_url(id, avatar_version, avatar_url)` turns it into the `/api/images/users/:user_id/avatar?v=` path that list queries return instead of the inline image.
+- `banner_version`, `banner_file_backend`, `banner_file_key`: the profile banner, a file in the attachment storage like an avatar (migration `069`); all `NULL` without one. `public_banner_url(id, banner_version)` returns its `/api/images/users/:user_id/banner?v=` path.
 - `status` (string; runtime uses `online`/`dnd`/`offline`)
 - `dm_privacy` (`everyone` or `friends`; new accounts default to `everyone`)
 - `google_id` (nullable unique)

@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Profile photos can be moving GIFs of up to 730 KB. They play in the open profile card, while the mouse is over the person in chat, the member list or the direct message list, and while the person speaks in a call. Everywhere else, with reduced motion turned on and while Voxpery is in the background, they stay still.
+- Profiles can have a banner: a wide picture or a moving GIF on top of the profile card, chosen and cropped under Settings > Profile.
 - Settings > Profile offers twelve ready-made drawings for people who do not want to upload a photo.
 
 ### Changed

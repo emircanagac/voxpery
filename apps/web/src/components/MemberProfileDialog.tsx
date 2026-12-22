@@ -4,7 +4,9 @@ import { MessageCircle, Settings, UserPlus, X } from 'lucide-react'
 import AvatarImage from './AvatarImage'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { formatDate } from '../dateFormat'
+import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
+import { knownBannerUrl } from '../knownProfiles'
 import MemberNoteField from './MemberNoteField'
 
 export interface MemberProfileMember {
@@ -12,6 +14,7 @@ export interface MemberProfileMember {
   username: string
   role: string
   avatar_url?: string | null
+  banner_url?: string | null
   about_me?: string | null
   status?: string | null
   role_color?: string | null
@@ -43,6 +46,9 @@ function formatProfileDate(value?: string | null) {
 export default function MemberProfileDialog({ member, isServerOwner, onClose, actions, onEditProfile, focusNote }: MemberProfileDialogProps) {
   const currentUserId = useAuthStore((state) => state.user?.id)
   const readableTextColor = useReadableTextColor()
+  // Messages and friend rows open the card with a short record; the lists know the banner.
+  const listedBannerUrl = useAppStore((state) => knownBannerUrl(state, member.user_id))
+  const bannerUrl = listedBannerUrl === undefined ? member.banner_url : listedBannerUrl
   const roleColor = readableTextColor(member.role_color)
   const dialogRef = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
@@ -96,7 +102,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
     <div className="modal-overlay member-profile-dialog-overlay" onClick={onClose}>
       <section
         ref={dialogRef}
-        className="member-profile-popout member-profile-dialog"
+        className={`member-profile-popout member-profile-dialog${bannerUrl ? ' has-banner' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="member-profile-dialog-title"
@@ -111,6 +117,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
         >
           <X size={16} />
         </button>
+        {bannerUrl && <div className="member-profile-banner"><AvatarImage url={bannerUrl} playing /></div>}
         <div className="member-profile-header">
           <div className="member-profile-avatar">
             {member.avatar_url ? (

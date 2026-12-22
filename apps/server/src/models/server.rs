@@ -69,6 +69,7 @@ pub struct MemberInfo {
     pub user_id: Uuid,
     pub username: String,
     pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
     pub about_me: String,
     pub role: String,
     pub status: String,

@@ -20,6 +20,7 @@ pub struct FriendUser {
     pub id: Uuid,
     pub username: String,
     pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
     pub status: String,
 }
 
@@ -81,7 +82,8 @@ async fn list_friends(
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<Vec<FriendUser>>, AppError> {
     let rows = sqlx::query_as::<_, FriendUser>(
-        r#"SELECT u.id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url, u.status
+        r#"SELECT u.id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  public_banner_url(u.id, u.banner_version) AS banner_url, u.status
            FROM friendships f
            INNER JOIN users u
              ON u.id = CASE WHEN f.user_a = $1 THEN f.user_b ELSE f.user_a END

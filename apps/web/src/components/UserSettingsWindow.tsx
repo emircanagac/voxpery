@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import {
   ChevronsUpDown,
   Download,
@@ -54,6 +54,8 @@ import {
   statusLabel,
   VOXPERY_RELEASES_URL,
   type PhotoLeavePrompt,
+  type ProfileImageDraft,
+  type ProfileImageKind,
   type SettingsSection,
   type VoiceDeviceMenu,
 } from './userSettingsShared'
@@ -139,14 +141,14 @@ export type UserSettingsWindowProps = {
   minimizeToTrayOnCloseEnabled: boolean
   toggleMinimizeToTrayOnClose: () => Promise<void>
   minimizeToTrayLoading: boolean
-  avatarDraft: { file: File; key: number; } | null
+  avatarDraft: ProfileImageDraft | null
   avatarSelectionError: string | null
   avatarInputRef: RefObject<HTMLInputElement | null>
-  onPickProfileAvatar: (files: FileList | null) => void
+  onPickProfileImage: (kind: ProfileImageKind, files: FileList | null) => void
   avatarSaveRef: RefObject<(() => Promise<boolean>) | null>
-  setAvatarDraft: Dispatch<SetStateAction<{ file: File; key: number; } | null>>
+  setAvatarDraft: Dispatch<SetStateAction<ProfileImageDraft | null>>
   setAvatarSelectionError: Dispatch<SetStateAction<string | null>>
-  updateProfileAvatar: (avatarUrl: string | null) => Promise<boolean>
+  updateProfileImage: (kind: ProfileImageKind, dataUrl: string | null) => Promise<boolean>
   updateMyStatus: (status: "online" | "dnd" | "invisible") => Promise<void>
   statusSaving: boolean
   aboutMe: string
@@ -267,11 +269,11 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     avatarDraft,
     avatarSelectionError,
     avatarInputRef,
-    onPickProfileAvatar,
+    onPickProfileImage,
     avatarSaveRef,
     setAvatarDraft,
     setAvatarSelectionError,
-    updateProfileAvatar,
+    updateProfileImage,
     updateMyStatus,
     statusSaving,
     aboutMe,
@@ -307,6 +309,12 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     saveAndCompletePhotoLeave,
   } = props
   const [drawingsOpen, setDrawingsOpen] = useState(false)
+  const pickingRef = useRef<ProfileImageKind>('avatar')
+  const pickImage = (kind: ProfileImageKind) => {
+    pickingRef.current = kind
+    avatarInputRef.current?.click()
+  }
+  const draftIsBanner = avatarDraft?.kind === 'banner'
   return (
     <div className="modal-overlay" onMouseDown={requestCloseSettings}>
       <div
@@ -922,26 +930,35 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
           )}
           {activeSettingsSection === 'profile' && (
           <section className="user-settings-section user-settings-section--profile">
-            <h3 className="user-settings-section-title">{avatarDraft ? t('Edit profile photo') : t('Profile')}</h3>
+            <h3 className="user-settings-section-title">{avatarDraft ? (draftIsBanner ? t('Edit banner') : t('Edit profile photo')) : t('Profile')}</h3>
             {avatarDraft && <div className="profile-avatar-selection-feedback" aria-live="polite">
               {avatarSelectionError && <p role="alert">{avatarSelectionError && t(avatarSelectionError)}</p>}
             </div>}
             <input ref={avatarInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden
               onChange={(event) => {
-                onPickProfileAvatar(event.currentTarget.files)
+                onPickProfileImage(pickingRef.current, event.currentTarget.files)
                 event.currentTarget.value = ''
               }} />
             {avatarDraft && <ProfileAvatarEditor key={avatarDraft.key} file={avatarDraft.file} keepGif
-              onChooseAnother={() => avatarInputRef.current?.click()}
+              shape={draftIsBanner ? 'banner' : 'circle'}
+              onChooseAnother={() => pickImage(avatarDraft.kind)}
               saveRef={avatarSaveRef}
               onCancel={() => { setAvatarDraft(null); setAvatarSelectionError(null) }}
               onSave={async (dataUrl) => {
-                const saved = await updateProfileAvatar(dataUrl)
+                const saved = await updateProfileImage(avatarDraft.kind, dataUrl)
                 if (saved) { setAvatarDraft(null); setAvatarSelectionError(null) }
                 return saved
               }} />}
             {!avatarDraft && <>
             <div className="user-profile-preview-card">
+              {user?.banner_url && (
+                <div className="user-profile-preview-banner">
+                  <AvatarImage url={user.banner_url} playing />
+                  <button type="button" className="user-toggle" onClick={() => void updateProfileImage('banner', null)}>
+                    {t('Remove banner')}
+                  </button>
+                </div>
+              )}
               <div className="user-profile-preview-header">
                 <div className={`user-profile-preview-avatar avatar-status-${(user?.status ?? 'online') as StatusValue}`} aria-hidden>
                   {user?.avatar_url ? (
@@ -975,7 +992,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 </div>
                 <div className="user-profile-preview-actions">
                   <button type="button" className="user-toggle account-action-btn"
-                    onClick={() => avatarInputRef.current?.click()}>
+                    onClick={() => pickImage('avatar')}>
                     {t('Upload')}
                   </button>
                   <button type="button" className="user-toggle account-action-btn" aria-expanded={drawingsOpen}
@@ -983,11 +1000,14 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     onClick={() => setDrawingsOpen((open) => !open)}>
                     {t('Drawings')}
                   </button>
+                  <button type="button" className="user-toggle account-action-btn" onClick={() => pickImage('banner')}>
+                    {t('Banner')}
+                  </button>
                   {user?.avatar_url && (
                     <button
                       type="button"
                       className="user-toggle account-action-btn"
-                      onClick={() => void updateProfileAvatar(null)}
+                      onClick={() => void updateProfileImage('avatar', null)}
                     >
                       {t('Remove')}
                     </button>
@@ -998,7 +1018,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   </div>
                 </div>
               </div>
-              {drawingsOpen && <AvatarDrawingPicker id="profile-avatar-drawings" onSave={updateProfileAvatar} />}
+              {drawingsOpen && <AvatarDrawingPicker id="profile-avatar-drawings" onSave={(dataUrl) => updateProfileImage('avatar', dataUrl)} />}
               <div className="user-profile-fields">
                 <div className="user-profile-field">
                   <label className="user-profile-field-label" htmlFor="profile-about-me">{t('About me')}</label>
@@ -1188,12 +1208,14 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               aria-describedby="photo-leave-description"
               onMouseDown={(e) => e.stopPropagation()}
             >
-              <h2 id="photo-leave-title">{t('Save your new profile photo?')}</h2>
-              <p id="photo-leave-description">{t('You haven\'t saved the photo you\'re editing. Save it before leaving, or discard it.')}</p>
+              <h2 id="photo-leave-title">{draftIsBanner ? t('Save your new banner?') : t('Save your new profile photo?')}</h2>
+              <p id="photo-leave-description">{draftIsBanner
+                ? t('You haven\'t saved the banner you\'re editing. Save it before leaving, or discard it.')
+                : t('You haven\'t saved the photo you\'re editing. Save it before leaving, or discard it.')}</p>
               <div className="modal-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setPhotoLeavePrompt(null)}>{t('Keep editing')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => completePhotoLeave(photoLeavePrompt)}>{t('Discard')}</button>
-                <button type="button" className="btn btn-primary" autoFocus onClick={() => void saveAndCompletePhotoLeave(photoLeavePrompt)}>{t('Save photo')}</button>
+                <button type="button" className="btn btn-primary" autoFocus onClick={() => void saveAndCompletePhotoLeave(photoLeavePrompt)}>{draftIsBanner ? t('Save banner') : t('Save photo')}</button>
               </div>
             </div>
           </div>

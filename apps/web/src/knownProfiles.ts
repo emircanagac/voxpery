@@ -1,0 +1,78 @@
+import type { MemberInfo } from './api'
+import { useAppStore } from './stores/app'
+
+/** The public profile fields that lists keep a copy of. */
+export type ProfileFields = Partial<Pick<MemberInfo, 'username' | 'avatar_url' | 'banner_url' | 'about_me' | 'status'>>
+
+type AppState = ReturnType<typeof useAppStore.getState>
+
+/** Returns the same list when `userId` is not in it or nothing changes, so nothing is drawn again. */
+function patchList<T extends object>(list: T[], isUser: (entry: T) => boolean, patch: NoInfer<Partial<T>>): T[] {
+  let changed = false
+  const next = list.map((entry) => {
+    if (!isUser(entry)) return entry
+    const keys = Object.keys(patch) as Array<keyof T>
+    if (keys.every((key) => entry[key] === patch[key])) return entry
+    changed = true
+    return { ...entry, ...patch }
+  })
+  return changed ? next : list
+}
+
+const defined = <T extends object>(fields: T) =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>
+
+/**
+ * Applies a user's changed profile fields to every copy of them: the open server's members, cached
+ * member lists, friends and direct messages. Fields left `undefined` stay as they are.
+ */
+export function applyProfileFields(userId: string, fields: ProfileFields): void {
+  const store = useAppStore.getState()
+  const member = defined(fields)
+  const members = patchList(store.members ?? [], (entry) => entry.user_id === userId, member)
+  if (members !== store.members) store.setMembers(members)
+
+  Object.entries(store.membersByServerId ?? {}).forEach(([serverId, cached]) => {
+    const next = patchList(cached, (entry) => entry.user_id === userId, member)
+    if (next !== cached) store.setMembersForServer(serverId, next)
+  })
+
+  const contact = defined({
+    username: fields.username,
+    avatar_url: fields.avatar_url,
+    banner_url: fields.banner_url,
+    status: fields.status,
+  })
+  const friends = patchList(store.friends ?? [], (friend) => friend.id === userId, contact)
+  if (friends !== store.friends) store.setFriends(friends)
+
+  const peer = defined({
+    peer_username: fields.username,
+    peer_avatar_url: fields.avatar_url,
+    peer_banner_url: fields.banner_url,
+    peer_status: fields.status,
+  })
+  let channels = patchList(store.dmChannels ?? [], (channel) => channel.peer_id === userId, peer)
+  if (channels.some((channel) => channel.members?.some((entry) => entry.id === userId))) {
+    channels = channels.map((channel) => {
+      if (!channel.members) return channel
+      const groupMembers = patchList(channel.members, (entry) => entry.id === userId, contact)
+      return groupMembers === channel.members ? channel : { ...channel, members: groupMembers }
+    })
+  }
+  if (channels !== store.dmChannels) store.setDmChannels(channels)
+}
+
+/** The banner of someone in the member, friend or direct message lists; `undefined` when not known. */
+export function knownBannerUrl(state: AppState, userId: string): string | null | undefined {
+  const person = state.members?.find((entry) => entry.user_id === userId)
+    ?? state.friends?.find((entry) => entry.id === userId)
+  if (person) return person.banner_url
+  const channel = state.dmChannels?.find((entry) => entry.peer_id === userId)
+  if (channel) return channel.peer_banner_url
+  for (const group of state.dmChannels ?? []) {
+    const found = group.members?.find((entry) => entry.id === userId)
+    if (found) return found.banner_url
+  }
+  return undefined
+}

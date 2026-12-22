@@ -19,7 +19,7 @@ import WindowControls from '../components/WindowControls'
 import { useToastStore } from '../stores/toast'
 import { useDesktopUpdateInstall } from '../hooks/useDesktopUpdateInstall'
 import { useChannelSubscriptions } from '../hooks/useChannelSubscriptions'
-import { authApi, dmApi, friendApi, serverApi, type DmChannel, type Friend, type User } from '../api'
+import { authApi, dmApi, friendApi, serverApi, type User } from '../api'
 import { touchDmChannelActivity, upsertDmChannel } from '../friendsList'
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
 import {
@@ -43,6 +43,7 @@ import {
 import { ROUTES } from '../routes'
 import ConnectionBanner from '../components/ConnectionBanner'
 import { setPersistedSocialView } from '../socialView'
+import { applyProfileFields } from '../knownProfiles'
 import { formatAppVersionBadge } from '../appVersion'
 import { shellDocumentTitle, shellPlaceName } from './shellTitle'
 
@@ -433,39 +434,7 @@ export default function AppShell() {
         if (e?.type === 'PresenceUpdate') {
           const { user_id, status } = e.data ?? {}
           if (!user_id || !status) return
-          const store = useAppStore.getState()
-          const members = store.members ?? []
-          if (members.some((m) => m.user_id === user_id)) {
-            store.setMembers(
-              members.map((m) => (m.user_id === user_id ? { ...m, status } : m)),
-            )
-          }
-
-          Object.entries(store.membersByServerId ?? {}).forEach(([serverId, serverMembers]) => {
-            if (!serverMembers.some((member) => member.user_id === user_id)) return
-            store.setMembersForServer(
-              serverId,
-              serverMembers.map((member) =>
-                member.user_id === user_id ? { ...member, status } : member,
-              ),
-            )
-          })
-
-          const currentFriends = store.friends ?? []
-          if (currentFriends.some((f) => f.id === user_id)) {
-            setFriends(
-              currentFriends.map((f: Friend) => (f.id === user_id ? { ...f, status } : f)),
-            )
-          }
-
-          const currentDmChannels = store.dmChannels ?? []
-          if (currentDmChannels.some((c) => c.peer_id === user_id)) {
-            setDmChannels(
-              currentDmChannels.map((c: DmChannel) =>
-                c.peer_id === user_id ? { ...c, peer_status: status } : c,
-              ),
-            )
-          }
+          applyProfileFields(user_id, { status })
         }
         if (e?.type === 'VoiceControlUpdate') {
           const { user_id, muted, deafened, server_muted, server_deafened, screen_sharing, camera_on } = e.data ?? {}
@@ -491,60 +460,17 @@ export default function AppShell() {
               ...currentUser,
               username: updatedUser.username ?? currentUser.username,
               avatar_url: updatedUser.avatar_url ?? undefined,
+              banner_url: updatedUser.banner_url ?? null,
               status: updatedUser.status ?? currentUser.status,
             })
           }
 
-          const store = useAppStore.getState()
-          const members = store.members ?? []
-
-          // Update in server members list (if viewing a server)
-          if (members.some((m) => m.user_id === updatedUser.id)) {
-            store.setMembers(
-              members.map((m) =>
-                m.user_id === updatedUser.id ? { ...m, username: updatedUser.username ?? m.username, avatar_url: updatedUser.avatar_url ?? null, status: updatedUser.status ?? m.status } : m
-              )
-            )
-          }
-
-          // Update cached server members lists
-          Object.entries(store.membersByServerId ?? {}).forEach(([serverId, serverMembers]) => {
-            if (!serverMembers.some((member) => member.user_id === updatedUser.id)) return
-            store.setMembersForServer(
-              serverId,
-              serverMembers.map((member) =>
-                member.user_id === updatedUser.id
-                  ? {
-                    ...member,
-                    username: updatedUser.username ?? member.username,
-                    avatar_url: updatedUser.avatar_url ?? null,
-                    status: updatedUser.status ?? member.status,
-                  }
-                  : member,
-              ),
-            )
+          applyProfileFields(updatedUser.id, {
+            username: updatedUser.username,
+            avatar_url: updatedUser.avatar_url ?? null,
+            banner_url: updatedUser.banner_url ?? null,
+            status: updatedUser.status,
           })
-
-          // Update in friends list
-          const currentFriends = store.friends ?? []
-          setFriends(
-            currentFriends.map((f: Friend) => (f.id === updatedUser.id ? { ...f, ...updatedUser, avatar_url: updatedUser.avatar_url ?? null } : f))
-          )
-
-          // Update in DM channels
-          const currentDmChannels = store.dmChannels ?? []
-          setDmChannels(
-            currentDmChannels.map((c: DmChannel) => {
-              if (c.peer_id === updatedUser.id) {
-                return {
-                  ...c,
-                  peer_username: updatedUser.username ?? c.peer_username,
-                  peer_avatar_url: updatedUser.avatar_url ?? null,
-                }
-              }
-              return c
-            })
-          )
         }
         if (e?.type === 'DmRead') {
           const payload = e.data as { channel_id?: string; user_id?: string }

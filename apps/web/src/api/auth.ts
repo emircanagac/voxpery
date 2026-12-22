@@ -180,6 +180,9 @@ export const authApi = {
         payload: {
             avatar_url?: string
             clear_avatar?: boolean
+            /** A `data:` image. */
+            banner?: string
+            clear_banner?: boolean
             dm_privacy?: 'everyone' | 'friends'
             username?: string
             about_me?: string

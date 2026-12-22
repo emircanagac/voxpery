@@ -101,14 +101,19 @@ import {
   SPEAKING_THRESHOLD_KEY,
   statusLabel,
   type PhotoLeavePrompt,
+  type ProfileImageDraft,
+  type ProfileImageKind,
   type SettingsSection,
   type VoiceDeviceMenu,
 } from './userSettingsShared'
 import AccountCredentialDialogs from './AccountCredentialDialogs'
 import AccountDataDialogs from './AccountDataDialogs'
+import { applyProfileFields } from '../knownProfiles'
 import { isValidEmailAddress } from './accountValidation'
 
 const MAX_PROFILE_IMAGE_BYTES = 2 * 1024 * 1024
+/** Banners are cropped and saved smaller, so an ordinary phone photo may be chosen. */
+const MAX_BANNER_SOURCE_BYTES = 10 * 1024 * 1024
 /** GIFs are saved as they are, so they must fit the server's limit of 1,000,000 characters of base64. */
 const MAX_PROFILE_GIF_KB = 730
 const DEFAULT_INPUT_VOLUME = 80
@@ -202,7 +207,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   )
   const [aboutMe, setAboutMe] = useState(user?.about_me ?? '')
   const [profileDetailsSaving, setProfileDetailsSaving] = useState(false)
-  const [avatarDraft, setAvatarDraft] = useState<{ file: File; key: number } | null>(null)
+  const [avatarDraft, setAvatarDraft] = useState<ProfileImageDraft | null>(null)
   const [photoLeavePrompt, setPhotoLeavePrompt] = useState<PhotoLeavePrompt | null>(null)
   const avatarSaveRef = useRef<(() => Promise<boolean>) | null>(null)
   const [avatarSelectionError, setAvatarSelectionError] = useState<string | null>(null)
@@ -1083,82 +1088,33 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     }
   }
 
-  const updateProfileAvatar = async (avatarUrl: string | null): Promise<boolean> => {
+  /** Saves (`dataUrl`) or removes (`null`) the profile photo or the banner. */
+  const updateProfileImage = async (kind: ProfileImageKind, dataUrl: string | null): Promise<boolean> => {
     if (isTauri() && !token) return false
     try {
       const updated = await authApi.updateProfile(
-        avatarUrl ? { avatar_url: avatarUrl } : { clear_avatar: true },
+        kind === 'banner'
+          ? (dataUrl ? { banner: dataUrl } : { clear_banner: true })
+          : (dataUrl ? { avatar_url: dataUrl } : { clear_avatar: true }),
         token ?? null,
       )
       setUser(updated)
-
-      const appStore = useAppStore.getState()
-      appStore.setMembers(
-        appStore.members.map((member) =>
-          member.user_id === updated.id
-            ? {
-              ...member,
-              username: updated.username,
-              avatar_url: updated.avatar_url ?? null,
-              status: updated.status,
-            }
-            : member,
-        ),
-      )
-
-      Object.entries(appStore.membersByServerId).forEach(([serverId, serverMembers]) => {
-        if (!serverMembers.some((member) => member.user_id === updated.id)) return
-        appStore.setMembersForServer(
-          serverId,
-          serverMembers.map((member) =>
-            member.user_id === updated.id
-              ? {
-                ...member,
-                username: updated.username,
-                avatar_url: updated.avatar_url ?? null,
-                status: updated.status,
-              }
-              : member,
-          ),
-        )
+      applyProfileFields(updated.id, {
+        username: updated.username,
+        avatar_url: updated.avatar_url ?? null,
+        banner_url: updated.banner_url ?? null,
       })
-
-      if (appStore.friends.some((friend) => friend.id === updated.id)) {
-        appStore.setFriends(
-          appStore.friends.map((friend) =>
-            friend.id === updated.id
-              ? {
-                ...friend,
-                username: updated.username,
-                avatar_url: updated.avatar_url ?? null,
-                status: updated.status,
-              }
-              : friend,
-          ),
-        )
-      }
-
-      if (appStore.dmChannels.some((channel) => channel.peer_id === updated.id)) {
-        appStore.setDmChannels(
-          appStore.dmChannels.map((channel) =>
-            channel.peer_id === updated.id
-              ? {
-                ...channel,
-                peer_username: updated.username,
-                peer_avatar_url: updated.avatar_url ?? null,
-                peer_status: updated.status,
-              }
-              : channel,
-          ),
-        )
-      }
       return true
     } catch (err) {
-      console.error('Failed to update profile avatar:', err)
+      console.error('Failed to update a profile image:', err)
+      const banner = kind === 'banner'
       pushToast({
         level: 'error',
-        title: avatarUrl ? t('Profile photo update failed') : t('Profile photo removal failed'),
-        message: err instanceof Error ? err.message : t('Could not update your profile photo.'),
+        title: dataUrl
+          ? (banner ? t('Banner update failed') : t('Profile photo update failed'))
+          : (banner ? t('Banner removal failed') : t('Profile photo removal failed')),
+        message: err instanceof Error ? err.message
+          : banner ? t('Could not update your banner.') : t('Could not update your profile photo.'),
       })
       return false
     }
@@ -1176,31 +1132,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       )
       setUser(updated)
 
-      const appStore = useAppStore.getState()
-      appStore.setMembers(
-        appStore.members.map((member) =>
-          member.user_id === updated.id
-            ? {
-              ...member,
-              about_me: updated.about_me ?? '',
-            }
-            : member,
-        ),
-      )
-      Object.entries(appStore.membersByServerId).forEach(([serverId, serverMembers]) => {
-        if (!serverMembers.some((member) => member.user_id === updated.id)) return
-        appStore.setMembersForServer(
-          serverId,
-          serverMembers.map((member) =>
-            member.user_id === updated.id
-              ? {
-                ...member,
-                about_me: updated.about_me ?? '',
-              }
-              : member,
-          ),
-        )
-      })
+      applyProfileFields(updated.id, { about_me: updated.about_me ?? '' })
 
       pushToast({
         level: 'info',
@@ -1218,7 +1150,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     }
   }
 
-  const onPickProfileAvatar = (files: FileList | null) => {
+  const onPickProfileImage = (kind: ProfileImageKind, files: FileList | null) => {
     if (!files || files.length === 0) return
     const file = files[0]
     if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'].includes(file.type)) {
@@ -1226,17 +1158,20 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       return
     }
     if (file.type === 'image/gif' && file.size > MAX_PROFILE_GIF_KB * 1024) {
-      setAvatarSelectionError(t('A GIF profile photo must be {{maxKb}} KB or smaller.', { maxKb: MAX_PROFILE_GIF_KB }))
+      setAvatarSelectionError(t('A GIF must be {{maxKb}} KB or smaller.', { maxKb: MAX_PROFILE_GIF_KB }))
       return
     }
-    if (file.size > MAX_PROFILE_IMAGE_BYTES) {
-      const maxMb = Math.round(MAX_PROFILE_IMAGE_BYTES / (1024 * 1024))
-      setAvatarSelectionError(t('Profile photo must be {{maxMb}} MB or smaller.', { maxMb }))
+    const maxBytes = kind === 'banner' ? MAX_BANNER_SOURCE_BYTES : MAX_PROFILE_IMAGE_BYTES
+    if (file.size > maxBytes) {
+      const maxMb = Math.round(maxBytes / (1024 * 1024))
+      setAvatarSelectionError(kind === 'banner'
+        ? t('Banner image must be {{maxMb}} MB or smaller.', { maxMb })
+        : t('Profile photo must be {{maxMb}} MB or smaller.', { maxMb }))
       return
     }
     setAvatarSelectionError(null)
     avatarDraftKeyRef.current += 1
-    setAvatarDraft({ file, key: avatarDraftKeyRef.current })
+    setAvatarDraft({ kind, file, key: avatarDraftKeyRef.current })
   }
 
   const exportMyData = async () => {
@@ -1649,7 +1584,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       {voiceDeviceMenu}
       {showOwnProfile && user && createPortal(
         <MemberProfileDialog
-          member={{ user_id: user.id, username: user.username, avatar_url: user.avatar_url, about_me: user.about_me, status: user.status, account_created_at: user.created_at, role: '' }}
+          member={{ user_id: user.id, username: user.username, avatar_url: user.avatar_url, banner_url: user.banner_url, about_me: user.about_me, status: user.status, account_created_at: user.created_at, role: '' }}
           isServerOwner={false}
           onClose={() => setShowOwnProfile(false)}
           onEditProfile={() => { setShowOwnProfile(false); openSettingsPanel() }}
@@ -1741,11 +1676,11 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             avatarDraft,
             avatarSelectionError,
             avatarInputRef,
-            onPickProfileAvatar,
+            onPickProfileImage,
             avatarSaveRef,
             setAvatarDraft,
             setAvatarSelectionError,
-            updateProfileAvatar,
+            updateProfileImage,
             updateMyStatus,
             statusSaving,
             aboutMe,

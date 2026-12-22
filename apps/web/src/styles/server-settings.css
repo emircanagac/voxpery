@@ -1438,6 +1438,26 @@
   border-radius: 8px;
 }
 
+.member-profile-banner {
+  margin: -24px -24px 16px;
+  aspect-ratio: 3;
+  background: var(--bg-tertiary);
+}
+
+.member-profile-banner img,
+.user-profile-preview-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The close button stays readable on any picture. */
+.member-profile-dialog.has-banner .member-profile-dialog-close {
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+}
+
 .member-profile-dialog .member-profile-header {
   gap: 16px;
   margin-bottom: 16px;

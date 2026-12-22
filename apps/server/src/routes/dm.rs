@@ -45,6 +45,8 @@ pub struct DmChannelInfo {
     pub peer_id: Uuid,
     pub peer_username: String,
     pub peer_avatar_url: Option<String>,
+    #[sqlx(default)]
+    pub peer_banner_url: Option<String>,
     pub peer_status: String,
     pub last_message_at: Option<crate::timestamp::Timestamp>,
     pub unread_count: i64,
@@ -69,7 +71,15 @@ pub struct DmMemberInfo {
     pub id: Uuid,
     pub username: String,
     pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
     pub status: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct DmMemberRow {
+    channel_id: Uuid,
+    #[sqlx(flatten)]
+    member: DmMemberInfo,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -345,6 +355,7 @@ async fn list_dm_channels(
                     CASE WHEN u.id IS NULL THEN NULL
                          ELSE public_avatar_url(u.id, u.avatar_version, u.avatar_url)
                     END as peer_avatar_url,
+                    public_banner_url(u.id, u.banner_version) as peer_banner_url,
                     COALESCE(u.status, 'offline') as peer_status,
                     self_m.hidden_at,
                     self_m.pinned_at,
@@ -379,6 +390,7 @@ async fn list_dm_channels(
                   peer_id,
                   peer_username,
                   peer_avatar_url,
+                  peer_banner_url,
                   peer_status,
                   last_message_at,
                   unread_count,
@@ -487,8 +499,10 @@ async fn load_group_dm_infos(
     }
 
     let channel_ids: Vec<Uuid> = groups.iter().map(|group| group.id).collect();
-    let member_rows = sqlx::query_as::<_, (Uuid, Uuid, String, Option<String>, String)>(
-        r#"SELECT m.channel_id, u.id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url, u.status
+    let member_rows = sqlx::query_as::<_, DmMemberRow>(
+        r#"SELECT m.channel_id, u.id, u.username,
+                  public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  public_banner_url(u.id, u.banner_version) AS banner_url, u.status
            FROM dm_channel_members m
            INNER JOIN users u ON u.id = m.user_id
            WHERE m.channel_id = ANY($1)
@@ -498,17 +512,12 @@ async fn load_group_dm_infos(
     .fetch_all(&state.db)
     .await?;
     let mut members_by_channel: HashMap<Uuid, Vec<DmMemberInfo>> = HashMap::new();
-    for (channel_id, id, username, avatar_url, status) in member_rows {
-        let status = visible_presence(&status, state.is_online(id));
+    for DmMemberRow { channel_id, member } in member_rows {
+        let status = visible_presence(&member.status, state.is_online(member.id));
         members_by_channel
             .entry(channel_id)
             .or_default()
-            .push(DmMemberInfo {
-                id,
-                username,
-                avatar_url,
-                status,
-            });
+            .push(DmMemberInfo { status, ..member });
     }
     for group in &mut groups {
         group.members = members_by_channel.remove(&group.id).unwrap_or_default();
@@ -712,6 +721,7 @@ async fn get_or_create_dm_channel(
                   u.id as peer_id,
                   u.username as peer_username,
                   public_avatar_url(u.id, u.avatar_version, u.avatar_url) as peer_avatar_url,
+                  public_banner_url(u.id, u.banner_version) as peer_banner_url,
                   u.status as peer_status,
                   (
                     SELECT m.created_at

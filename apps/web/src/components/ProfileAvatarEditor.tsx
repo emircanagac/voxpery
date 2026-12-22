@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MutableRefObject,
 import { ImagePlus } from 'lucide-react'
 import {
   AVATAR_CROP_PREVIEW_SIZE,
+  BANNER_ASPECT,
   getAvatarCropGeometry,
   renderAvatarCrop,
   type AvatarCropOffset,
@@ -15,8 +16,8 @@ type ProfileAvatarEditorProps = {
   onSave: (dataUrl: string) => Promise<boolean>
   /** Lets the settings dialog save the photo when the user tries to leave with unsaved edits. */
   saveRef?: MutableRefObject<(() => Promise<boolean>) | null>
-  /** Preview mask matching where the image is shown: round avatars or rounded-square server icons. */
-  shape?: 'circle' | 'rounded-square'
+  /** Preview mask matching where the image is shown: round avatars, rounded-square server icons or wide banners. */
+  shape?: 'circle' | 'rounded-square' | 'banner'
   /** Saves a GIF as it is, centered, so it keeps moving; cropping would leave one frame. */
   keepGif?: boolean
 }
@@ -31,6 +32,8 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, onSave, saveRef, shape = 'circle', keepGif = false }: ProfileAvatarEditorProps) {
+  const isBanner = shape === 'banner'
+  const aspect = isBanner ? BANNER_ASPECT : 1
   const uncropped = keepGif && file.type === 'image/gif'
   const [sourceUrl, setSourceUrl] = useState<string | null>(null)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
@@ -66,20 +69,20 @@ export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, o
       const nextZoom = Math.max(1, Math.min(3, Math.round((zoom - Math.sign(event.deltaY) * 0.1) * 20) / 20))
       setZoom(nextZoom)
       setOffset((current) => getAvatarCropGeometry(
-        dimensions.width, dimensions.height, nextZoom, current, previewSize,
+        dimensions.width, dimensions.height, nextZoom, current, previewSize, aspect,
       ).offset)
     }
     stage.addEventListener('wheel', handleWheel, { passive: false })
     return () => stage.removeEventListener('wheel', handleWheel)
-  }, [dimensions, previewSize, saving, uncropped, zoom])
+  }, [aspect, dimensions, previewSize, saving, uncropped, zoom])
 
   const geometry = dimensions.width && dimensions.height
-    ? getAvatarCropGeometry(dimensions.width, dimensions.height, zoom, offset, previewSize)
+    ? getAvatarCropGeometry(dimensions.width, dimensions.height, zoom, offset, previewSize, aspect)
     : null
 
   const move = (x: number, y: number) => {
     setOffset((current) => getAvatarCropGeometry(dimensions.width, dimensions.height, zoom,
-      { x: current.x + x, y: current.y + y }, previewSize).offset)
+      { x: current.x + x, y: current.y + y }, previewSize, aspect).offset)
   }
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -111,9 +114,9 @@ export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, o
     try {
       const dataUrl = uncropped
         ? await readAsDataUrl(file)
-        : renderAvatarCrop(imageRef.current, zoom, offset, previewSize, file.type)
+        : renderAvatarCrop(imageRef.current, zoom, offset, previewSize, file.type, aspect)
       const saved = await onSave(dataUrl)
-      if (!saved) setError(t('Photo was not saved. Try again.'))
+      if (!saved) setError(isBanner ? t('Banner was not saved. Try again.') : t('Photo was not saved. Try again.'))
       return saved
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not edit this photo'))
@@ -130,7 +133,7 @@ export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, o
   })
 
   return (
-    <div className={`profile-avatar-editor${shape === 'rounded-square' ? ' profile-avatar-editor--rounded-square' : ''}${uncropped ? ' profile-avatar-editor--uncropped' : ''}`}>
+    <div className={`profile-avatar-editor${shape === 'circle' ? '' : ` profile-avatar-editor--${shape}`}${uncropped ? ' profile-avatar-editor--uncropped' : ''}`}>
       <div className="profile-avatar-editor__stage" ref={stageRef} tabIndex={0} role="group"
         aria-label={uncropped ? t('Photo preview') : t('Move photo crop with arrow keys')} onKeyDown={onKeyDown}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
@@ -155,7 +158,7 @@ export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, o
             const nextZoom = Number(event.target.value)
             setZoom(nextZoom)
             if (dimensions.width && dimensions.height) {
-              setOffset((current) => getAvatarCropGeometry(dimensions.width, dimensions.height, nextZoom, current, previewSize).offset)
+              setOffset((current) => getAvatarCropGeometry(dimensions.width, dimensions.height, nextZoom, current, previewSize, aspect).offset)
             }
           }} disabled={saving || !geometry} />
       </div>}
@@ -168,7 +171,7 @@ export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, o
         <button type="button" className="user-toggle" onClick={onCancel} disabled={saving}>{t('Cancel')}</button>
         <button type="button" className="user-toggle user-profile-save-button profile-avatar-editor__save" onClick={() => void save()}
           disabled={!geometry || saving} aria-busy={saving}>
-          {saving ? t('Saving...') : t('Save photo')}
+          {saving ? t('Saving...') : isBanner ? t('Save banner') : t('Save photo')}
         </button>
       </div>
     </div>

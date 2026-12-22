@@ -1,4 +1,4 @@
-use crate::services::avatar_files::read_avatar;
+use crate::services::avatar_files::read_profile_image;
 use std::{collections::HashSet, net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
@@ -48,6 +48,7 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         )
         .route("/avatar", get(proxy_avatar))
         .route("/users/{user_id}/avatar", get(stored_user_avatar))
+        .route("/users/{user_id}/banner", get(stored_user_banner))
         .route("/remote", get(proxy_remote_image))
         .with_state(state)
 }
@@ -154,14 +155,14 @@ fn build_pinned_image_proxy_client(
 }
 
 #[derive(Debug, Deserialize)]
-struct StoredAvatarQuery {
+struct StoredImageQuery {
     grant: Option<String>,
-    /// Present: only the first frame of a moving avatar.
+    /// Present: only the first frame of a moving image.
     still: Option<String>,
 }
 
-/// Uploaded avatars stay valid for a URL version (`v`), which changes with the image itself.
-const STORED_AVATAR_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
+/// Uploaded avatars and banners stay valid for a URL version (`v`), which changes with the image itself.
+const STORED_IMAGE_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
 
 /// GET /api/images/users/{user_id}/avatar — the uploaded avatar that lists reference by URL
 /// instead of repeating the stored data URL inline. The `v` query parameter only versions the
@@ -172,23 +173,11 @@ async fn stored_user_avatar(
     headers: HeaderMap,
     connect_info: Option<Extension<ConnectInfo<SocketAddr>>>,
     Path(user_id): Path<Uuid>,
-    Query(query): Query<StoredAvatarQuery>,
+    Query(query): Query<StoredImageQuery>,
 ) -> Result<Response, AppError> {
     let path = format!("/api/images/users/{user_id}/avatar");
-    if !grant_allows(&state, query.grant.as_deref(), &path).await {
-        return Err(AppError::Unauthorized);
-    }
-    enforce_rate_limit(
-        &state.redis,
-        format!(
-            "image_proxy:stored_avatar:{}",
-            client_ip(&state.trusted_proxies, &headers, connect_info.as_ref())
-        ),
-        600,
-        Duration::from_secs(60),
-        "Too many image requests. Please wait and try again.",
-    )
-    .await?;
+    let ip = client_ip(&state.trusted_proxies, &headers, connect_info.as_ref());
+    admit_stored_image_request(&state, &query, &path, &ip).await?;
 
     let stored: Option<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT avatar_url, avatar_file_backend, avatar_file_key FROM users WHERE id = $1",
@@ -198,12 +187,65 @@ async fn stored_user_avatar(
     .await?;
     let (content_type, body) = match stored {
         Some((_, Some(backend), Some(key))) => {
-            read_avatar(&state.attachment_service, &backend, &key).await?
+            read_profile_image(&state.attachment_service, &backend, &key).await?
         }
         Some((Some(data_url), _, _)) => decode_stored_image_data_url(&data_url)
             .ok_or_else(|| AppError::NotFound("Avatar not found".into()))?,
         _ => return Err(AppError::NotFound("Avatar not found".into())),
     };
+    Ok(stored_image_response(query, content_type, body))
+}
+
+/// GET /api/images/users/{user_id}/banner — the profile banner, under the same rules as the avatar.
+async fn stored_user_banner(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    connect_info: Option<Extension<ConnectInfo<SocketAddr>>>,
+    Path(user_id): Path<Uuid>,
+    Query(query): Query<StoredImageQuery>,
+) -> Result<Response, AppError> {
+    let path = format!("/api/images/users/{user_id}/banner");
+    let ip = client_ip(&state.trusted_proxies, &headers, connect_info.as_ref());
+    admit_stored_image_request(&state, &query, &path, &ip).await?;
+
+    let stored: Option<(Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT banner_file_backend, banner_file_key FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(&state.db)
+            .await?;
+    let Some((Some(backend), Some(key))) = stored else {
+        return Err(AppError::NotFound("Image not found".into()));
+    };
+    let (content_type, body) =
+        read_profile_image(&state.attachment_service, &backend, &key).await?;
+    Ok(stored_image_response(query, content_type, body))
+}
+
+/// Stored images need a grant, and one address can only load so many of them.
+async fn admit_stored_image_request(
+    state: &AppState,
+    query: &StoredImageQuery,
+    path: &str,
+    ip: &str,
+) -> Result<(), AppError> {
+    if !grant_allows(state, query.grant.as_deref(), path).await {
+        return Err(AppError::Unauthorized);
+    }
+    enforce_rate_limit(
+        &state.redis,
+        format!("image_proxy:stored_avatar:{ip}"),
+        600,
+        Duration::from_secs(60),
+        "Too many image requests. Please wait and try again.",
+    )
+    .await
+}
+
+fn stored_image_response(
+    query: StoredImageQuery,
+    content_type: &'static str,
+    body: Vec<u8>,
+) -> Response {
     let body = match query.still.and_then(|_| read_gif(&body)) {
         Some(gif) => gif.first_frame,
         None => body,
@@ -213,13 +255,13 @@ async fn stored_user_avatar(
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static(STORED_AVATAR_CACHE_CONTROL),
+        HeaderValue::from_static(STORED_IMAGE_CACHE_CONTROL),
     );
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    Ok((headers, body).into_response())
+    (headers, body).into_response()
 }
 
 async fn proxy_avatar(

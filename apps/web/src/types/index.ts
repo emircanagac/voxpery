@@ -5,6 +5,7 @@ export interface User {
     email: string;
     email_verified: boolean;
     avatar_url?: string;
+    banner_url?: string | null;
     about_me?: string;
     status: 'online' | 'dnd' | 'offline' | 'invisible';
     dm_privacy?: 'everyone' | 'friends';
@@ -144,7 +145,7 @@ export interface WsEventDataMap {
         server_id: string | null;
         watching: boolean;
     };
-    UserUpdated: { user: { id: string; username: string; avatar_url: string | null; status: string } };
+    UserUpdated: { user: { id: string; username: string; avatar_url: string | null; banner_url: string | null; status: string } };
     Pong: { sent_at_ms: number };
 }
 

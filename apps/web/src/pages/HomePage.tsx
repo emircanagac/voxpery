@@ -73,6 +73,7 @@ import ModalSurface from '../components/ModalSurface'
 import HomeContextMenu from './HomeContextMenu'
 import HomeSocialContent from './HomeSocialContent'
 import { applyMessageUpdate } from '../messageUpdates'
+import { applyProfileFields } from '../knownProfiles'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
 
 function isDmAccessForbidden(err: unknown): boolean {
@@ -842,24 +843,10 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       if (e?.type !== 'PresenceUpdate') return
       const { user_id, status } = e.data ?? {}
       if (!user_id || status == null) return
-      const prevFriends = useAppStore.getState().friends
-      if (prevFriends.some((f) => f.id === user_id)) {
-        setStoreFriends(prevFriends.map((f) => (f.id === user_id ? { ...f, status } : f)))
-      }
-      const prevChannels = useAppStore.getState().dmChannels
-      const inChannel = (c: DmChannel) => c.peer_id === user_id || !!c.members?.some((m) => m.id === user_id)
-      if (prevChannels.some(inChannel)) {
-        setStoreDmChannels(prevChannels.map((c) => (inChannel(c)
-          ? {
-              ...c,
-              peer_status: c.peer_id === user_id ? status : c.peer_status,
-              members: c.members?.map((m) => (m.id === user_id ? { ...m, status } : m)),
-            }
-          : c)))
-      }
+      applyProfileFields(user_id, { status })
     })
     return () => unsub()
-  }, [setStoreFriends, setStoreDmChannels, subscribe])
+  }, [subscribe])
 
   // Instant social refresh when friend requests/friendships change on either side.
   useEffect(() => {

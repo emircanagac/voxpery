@@ -71,6 +71,7 @@ Important behavior:
 - `PATCH /api/auth/profile`
   - `dm_privacy` values: `everyone`, `friends`; new accounts default to `everyone`. With `friends`, a non-friend cannot start a DM, send to one, edit their messages there, add a reaction or pin, except in a one-to-one DM where the `friends` user has written themselves (writing to someone is consent to their reply); otherwise `403`. Ending a friendship resets that consent: only messages written after it ended count. Removing a reaction or a pin and deleting your own message stay possible.
   - Optional profile field: `about_me` (maximum 190 characters).
+  - `banner` uploads the wide picture on top of the profile card as a base64 `data:` PNG, JPEG, GIF or WebP (same size limit and checks as an uploaded avatar; addresses on other hosts are refused); `clear_banner: true` removes it. The profile and the member, friend and direct message lists return it as `banner_url` (`peer_banner_url` for the other person of a direct message).
   - Usernames may contain ASCII letters in either case, digits, underscores, and periods. Display casing is preserved, while uniqueness, login, search, mentions, and friend lookup remain case-insensitive.
   - A username can be changed once every 7 days; the API is the authority for the cooldown.
 - `GET /api/auth/check-username?username=...`
@@ -101,7 +102,7 @@ Important behavior:
   - Provider-independent `{ "code": "...", "code_verifier": "..." }` exchange for desktop email/Google handoffs. Codes expire after 5 minutes and are consumed atomically; wrong PKCE, replay, expired/revoked JWTs and obsolete token versions fail closed. This endpoint does not require Google OAuth to be enabled. The older Google-specific exchange route remains feature-gated for compatibility.
 - `POST /api/auth/data-export`
   - Password accounts must submit `{ "password": "..." }`; Google-only accounts require a Google-authenticated session issued within the last 10 minutes.
-  - Returns a non-cacheable ZIP containing `voxpery-data-export.json` and eligible user-owned avatar/attachment files. Stored PNG, JPEG, WebP and GIF avatars are included; `profile.avatar_in_archive` is `false` when the profile picture is an external link and no file could be added.
+  - Returns a non-cacheable ZIP containing `voxpery-data-export.json` and eligible user-owned avatar/attachment files. Stored PNG, JPEG, WebP and GIF avatars and the profile banner are included; `profile.avatar_in_archive` is `false` when the profile picture is an external link and no file could be added.
   - The manifest is explicitly a bounded convenience export (latest 20,000 authored server messages and 20,000 authored DMs), not a complete legal access-response package.
   - GDPR/KVKK data export JSON payload for authenticated user.
   - Export format: `voxpery-user-data-v3`; an archive larger than 256 MB is refused with `409`.
@@ -311,6 +312,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
   - Serves an uploaded avatar (stored as a data URL). Direct message, group member, friend, server member and message author lists return such avatars as this relative path instead of the inline data URL; `v` changes whenever the image does, so each URL can be cached indefinitely (`Cache-Control: private, max-age=31536000, immutable`). Clients prefix the API origin and append the grant.
   - Requires the same grant as the proxy (`401` without one). Only base64 PNG, JPEG, GIF or WebP data whose content matches its declared type is served, with `X-Content-Type-Options: nosniff`; anything else, or a user without an uploaded avatar, returns `404`.
   - The version of an uploaded GIF with more than one frame ends with `-gif`. `still=1` returns only its first frame; clients use it until the photo should play (open profile card, pointer over the row, speaking). The parameter changes nothing for other images.
+  - `GET /api/images/users/:user_id/banner?v=<version>&grant=<grant>[&still=1]` serves the profile banner under the same rules. Clients load it only when a profile card opens.
   - The signed-in user's own profile (`/api/auth/session`, `/api/auth/me`) and WebSocket profile events still carry the stored value.
 - `GET /api/images/remote?url=<encoded-https-url>&grant=<grant>`
   - Uses the same grant, SSRF, MIME, size, redirect, cache, and rate-limit controls for remote server icons and inline GIF/sticker previews.

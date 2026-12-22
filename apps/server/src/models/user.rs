@@ -20,6 +20,9 @@ pub struct User {
     pub avatar_file_backend: Option<String>,
     #[sqlx(default)]
     pub avatar_file_key: Option<String>,
+    /// Set when the profile has a banner; see `services::avatar_files`.
+    #[sqlx(default)]
+    pub banner_version: Option<String>,
     pub about_me: String,
     pub status: String,
     pub dm_privacy: String,
@@ -70,6 +73,7 @@ pub struct UserPublic {
     pub email: String,
     pub email_verified: bool,
     pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
     pub about_me: String,
     pub status: String,
     pub dm_privacy: String,
@@ -87,6 +91,8 @@ pub struct UserBroadcastProfile {
     pub id: Uuid,
     pub username: String,
     pub avatar_url: Option<String>,
+    #[serde(default)]
+    pub banner_url: Option<String>,
     pub status: String,
 }
 
@@ -108,6 +114,9 @@ impl From<User> for UserPublic {
             email: u.email,
             email_verified: u.email_verified,
             avatar_url: client_avatar_url(u.id, u.avatar_url),
+            banner_url: u
+                .banner_version
+                .map(|version| format!("/api/images/users/{}/banner?v={version}", u.id)),
             about_me: u.about_me,
             status: u.status,
             dm_privacy: u.dm_privacy,
@@ -124,6 +133,7 @@ impl From<&UserPublic> for UserBroadcastProfile {
             id: u.id,
             username: u.username.clone(),
             avatar_url: client_avatar_url(u.id, u.avatar_url.clone()),
+            banner_url: u.banner_url.clone(),
             status: u.status.clone(),
         }
     }

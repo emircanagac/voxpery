@@ -11,6 +11,7 @@ import { applyIncomingMessage } from '../messageResilience'
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
 import { getServerNotificationPreference, shouldNotifyForServerMessage, shouldTrackServerUnread } from '../notificationPreferences'
 import { isAppBackgrounded, shouldShowPushNotification, showPushNotification } from '../pushNotifications'
+import { applyProfileFields } from '../knownProfiles'
 import { handleVoiceMemberMoveRequested } from '../webrtc/voiceMemberMove'
 import { messageMentionsUser, removalNoticeFor, type UiMessage } from './appLayoutModel'
 import type { useSocketStore } from '../stores/socket'
@@ -217,18 +218,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const user_id = d.user_id
                 const status = d.status
                 if (!user_id || !status) break
-                const store = useAppStore.getState()
-
-                const members = store.members ?? []
-                if (members.some((m) => m.user_id === user_id)) {
-                    store.setMembers(members.map((m) => m.user_id === user_id ? { ...m, status } : m))
-                }
-
-                Object.entries(store.membersByServerId ?? {}).forEach(([sid, cache]) => {
-                    if (cache.some((m) => m.user_id === user_id)) {
-                        store.setMembersForServer(sid, cache.map((m) => m.user_id === user_id ? { ...m, status } : m))
-                    }
-                })
+                applyProfileFields(user_id, { status })
                 break
             }
             case 'UserUpdated': {
@@ -236,7 +226,6 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const updated = d.user
                 const user_id = updated?.id
                 if (!user_id) break
-                const store = useAppStore.getState()
 
                 // Messages carry a copy of their author; refresh it in the open channel,
                 // every cached channel and the pinned list.
@@ -248,37 +237,11 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 })
                 setChannelPins((prev) => withUpdatedAuthor(prev, profile))
 
-                const members = store.members ?? []
-                if (members.some((m) => m.user_id === user_id)) {
-                    store.setMembers(
-                        members.map((m) =>
-                            m.user_id === user_id
-                                ? {
-                                    ...m,
-                                    username: updated.username ?? m.username,
-                                    avatar_url: updated.avatar_url ?? null,
-                                    status: updated.status ?? m.status,
-                                }
-                                : m,
-                        ),
-                    )
-                }
-
-                Object.entries(store.membersByServerId ?? {}).forEach(([sid, cache]) => {
-                    if (!cache.some((m) => m.user_id === user_id)) return
-                    store.setMembersForServer(
-                        sid,
-                        cache.map((m) =>
-                            m.user_id === user_id
-                                ? {
-                                    ...m,
-                                    username: updated.username ?? m.username,
-                                    avatar_url: updated.avatar_url ?? null,
-                                    status: updated.status ?? m.status,
-                                }
-                                : m,
-                        ),
-                    )
+                applyProfileFields(user_id, {
+                    username: updated.username,
+                    avatar_url: updated.avatar_url ?? null,
+                    banner_url: updated.banner_url ?? null,
+                    status: updated.status,
                 })
                 break
             }

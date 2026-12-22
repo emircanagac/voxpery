@@ -396,7 +396,7 @@ export default function MemberSidebar({
                 data?: {
                     user_id?: string
                     status?: string
-                    user?: { id?: string; username?: string; avatar_url?: string | null; status?: string }
+                    user?: { id?: string; username?: string; avatar_url?: string | null; banner_url?: string | null; status?: string }
                 }
             }
 
@@ -415,6 +415,7 @@ export default function MemberSidebar({
                 const patch: Partial<MemberItemProps['member']> = {}
                 if (typeof updated.username === 'string') patch.username = updated.username
                 if ('avatar_url' in (updated ?? {})) patch.avatar_url = updated.avatar_url ?? null
+                if ('banner_url' in (updated ?? {})) patch.banner_url = updated.banner_url ?? null
                 if (typeof updated.status === 'string') patch.status = updated.status
                 if (Object.keys(patch).length === 0) return
                 patchScopedMembers(userId, patch)

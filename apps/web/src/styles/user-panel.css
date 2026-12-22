@@ -1126,6 +1126,12 @@
   border-radius: 33%;
 }
 
+.profile-avatar-editor--banner .profile-avatar-editor__stage {
+  width: min(100%, 480px);
+  aspect-ratio: 3;
+  border-radius: 8px;
+}
+
 .profile-avatar-editor--uncropped .profile-avatar-editor__stage {
   cursor: default;
   touch-action: auto;
@@ -1263,6 +1269,23 @@
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.user-profile-preview-banner {
+  position: relative;
+  width: min(100%, 480px);
+  margin: 0 auto 12px;
+  aspect-ratio: 3;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.user-profile-preview-card .user-profile-preview-banner .user-toggle {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
 }
 
 .avatar-drawings {
