@@ -112,8 +112,8 @@ services:
       - "127.0.0.1:7880:7880"
       # TCP fallback can stay public for restrictive networks.
       - "7881:7881"
-      - "7882:7882/udp"
-      - "50000-50200:50000-50200/udp"
+      # All voice and video over UDP: one port, or a range such as 7882-7885 on a busy server.
+      - "${LIVEKIT_UDP_PORT:-7882}:${LIVEKIT_UDP_PORT:-7882}/udp"
     logging: *default-logging
     networks:
       - app
@@ -221,9 +221,8 @@ configs:
       log_level: info
 
       rtc:
-        port_range_start: 50000
-        port_range_end: 50200
-        udp_port: 7882
+        # No port_range_*: it would switch this off, and Docker runs two processes per open port.
+        udp_port: ${LIVEKIT_UDP_PORT:-7882}
         tcp_port: 7881
         # Use deterministic node IP in all environments (no auto external IP discovery).
         use_external_ip: false

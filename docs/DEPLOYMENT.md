@@ -27,7 +27,7 @@ You need:
   people open), `api.example.com` and `livekit.example.com`. Keep all three under the same
   domain, as in this example, so the sign-in cookie set by the API is sent from the web app.
 - Open ports: `80/tcp` and `443/tcp` (web, API and certificates), `443/udp` (HTTP/3), and for
-  voice `7881/tcp`, `7882/udp` and `50000-50200/udp`.
+  voice `7881/tcp` and `7882/udp`.
 
 ```bash
 git clone https://github.com/emircanagac/voxpery.git
@@ -261,8 +261,8 @@ Security defaults in compose:
 - Do not override or remove these headers at the public reverse proxy. The release smoke workflow validates the deployed API `/health` and web `/healthz` responses and fails on policy drift.
 - Public media ports stay open for LiveKit:
   - `7881/tcp` (fallback)
-  - `7882/udp`
-  - `50000-50200/udp`
+  - `7882/udp`: all voice, camera and screen-share traffic. To use another port, set `LIVEKIT_UDP_PORT` in `.env` and open that one. LiveKit recommends one port per CPU core on a busy server; set a range such as `LIVEKIT_UDP_PORT=7882-7885` and open all of it.
+  - Many streams share that port, so give it a larger receive buffer than most Linux systems allow by default (about 200 KB); otherwise bursts can drop packets, and LiveKit logs `UDP receive buffer is too small`. On the host: `echo "net.core.rmem_max=5000000" | sudo tee /etc/sysctl.d/60-voxpery.conf && sudo sysctl --system`, then `docker compose restart livekit`.
 - Container logs use rotation (`max-size=10m`, `max-file=5`) to avoid disk growth
 
 Important:
@@ -325,6 +325,10 @@ the restart because the media runs through LiveKit; clients rejoin when they rec
 60 seconds after startup the server removes the participants that did not come back. The
 bundled Compose file sets `stop_grace_period: 30s` for this. If you run the server another
 way, give it at least 30 seconds between `SIGTERM` and `SIGKILL`.
+
+Upgrading from 0.9.0 or earlier: voice no longer uses the ports `50000-50200/udp`. Check that
+`7882/udp` is open before the update, and close `50000-50200/udp` in the firewall after a test
+call.
 
 Upgrading from 0.8 or earlier: add a Redis password to `.env`, then run the update above.
 

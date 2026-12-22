@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Self-hosting: the production deploy workflow deploys from `/opt/voxpery` and, once the health checks pass, deletes old Voxpery release images except the deployed release and the one before it. Hosts updated by hand can run `scripts/ops/prune_release_images.sh`.
+- Self-hosting: all voice and video traffic now uses the single port `7882/udp` instead of 201 ports, for which Docker kept about 400 extra processes running. Make sure `7882/udp` is open before you update; `50000-50200/udp` can be closed afterwards. `LIVEKIT_UDP_PORT` in `.env` changes the port or sets a small range for a busy server. A busy server also needs a larger UDP buffer, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ### Fixed
 - Windows desktop: push-to-talk and the microphone shortcut work while Voxpery itself is the window in front, not only while another window is.
