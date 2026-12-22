@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Profile photos can be moving GIFs of up to 730 KB. They play in the open profile card, while the mouse is over the person in chat, the member list or the direct message list, and while the person speaks in a call. Everywhere else, with reduced motion turned on and while Voxpery is in the background, they stay still.
+- Status messages: write a short text such as "In a match, back at 21:00" from the status menu (on phones: Settings > Profile), with an emoji if you like, for 30 minutes, 4 hours, today or until you change it. It shows under your name in member, friend and direct message lists and on your profile card, but never while you are invisible.
 - Profiles can have a banner: a wide picture or a moving GIF on top of the profile card, chosen and cropped under Settings > Profile.
 - Settings > Profile offers twelve ready-made drawings for people who do not want to upload a photo.
 

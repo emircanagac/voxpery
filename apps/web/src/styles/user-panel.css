@@ -1672,3 +1672,67 @@
   color: var(--text-danger, #ef4444);
   font-weight: 700;
 }
+
+.user-status-message-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(var(--ui-contrast-rgb), 0.06);
+}
+
+.user-status-message-edit {
+  flex: 1;
+  min-width: 0;
+}
+
+.user-status-message-edit .user-status-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-status-message-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.user-status-message-remove:hover:not(:disabled) {
+  background: rgba(var(--ui-contrast-rgb), 0.08);
+  color: var(--text-primary);
+}
+
+.status-message-row {
+  display: flex;
+  gap: 8px;
+}
+
+.status-message-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.status-message-emoji {
+  flex-shrink: 0;
+  padding-inline: 10px;
+}
+
+.status-message-emoji-panel {
+  margin-bottom: 16px;
+}
+
+.status-message-emoji-panel .chat-emoji-picker.compact {
+  width: 100%;
+  max-width: none;
+  height: 240px;
+}

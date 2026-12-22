@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import {
   ChevronsUpDown,
   Download,
@@ -150,6 +150,7 @@ export type UserSettingsWindowProps = {
   setAvatarSelectionError: Dispatch<SetStateAction<string | null>>
   updateProfileImage: (kind: ProfileImageKind, dataUrl: string | null) => Promise<boolean>
   updateMyStatus: (status: "online" | "dnd" | "invisible") => Promise<void>
+  statusMessageRow: ReactNode
   statusSaving: boolean
   aboutMe: string
   setAboutMe: Dispatch<SetStateAction<string>>
@@ -275,6 +276,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     setAvatarSelectionError,
     updateProfileImage,
     updateMyStatus,
+    statusMessageRow,
     statusSaving,
     aboutMe,
     setAboutMe,
@@ -1018,6 +1020,8 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   </div>
                 </div>
               </div>
+              {/* The status menu of the bottom bar is not on phones. */}
+              {isMobileViewport && statusMessageRow}
               {drawingsOpen && <AvatarDrawingPicker id="profile-avatar-drawings" onSave={(dataUrl) => updateProfileImage('avatar', dataUrl)} />}
               <div className="user-profile-fields">
                 <div className="user-profile-field">

@@ -6,7 +6,9 @@ import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { formatDate } from '../dateFormat'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
-import { knownBannerUrl } from '../knownProfiles'
+import { knownBannerUrl, knownStatusMessage } from '../knownProfiles'
+import { useStatusMessageText } from '../statusMessage'
+import type { StatusMessage } from '../types'
 import MemberNoteField from './MemberNoteField'
 
 export interface MemberProfileMember {
@@ -17,6 +19,7 @@ export interface MemberProfileMember {
   banner_url?: string | null
   about_me?: string | null
   status?: string | null
+  status_message?: StatusMessage | null
   role_color?: string | null
   roles?: string[]
   account_created_at?: string | null
@@ -49,6 +52,12 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
   // Messages and friend rows open the card with a short record; the lists know the banner.
   const listedBannerUrl = useAppStore((state) => knownBannerUrl(state, member.user_id))
   const bannerUrl = listedBannerUrl === undefined ? member.banner_url : listedBannerUrl
+  // The lists hold what others see; the user's own message also shows to them while invisible.
+  const ownStatusMessage = useAuthStore((state) => state.user?.status_message)
+  const listedStatusMessage = useAppStore((state) => knownStatusMessage(state, member.user_id))
+  const statusText = useStatusMessageText(member.user_id === currentUserId
+    ? ownStatusMessage
+    : listedStatusMessage === undefined ? member.status_message : listedStatusMessage)
   const roleColor = readableTextColor(member.role_color)
   const dialogRef = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
@@ -129,6 +138,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
           <div className="member-profile-meta">
             <div id="member-profile-dialog-title" className="member-profile-username">{member.username}</div>
             <div className="member-profile-status">{(member.status ?? 'offline').toString().toUpperCase()}</div>
+            {statusText && <div className="member-profile-status-message">{statusText}</div>}
           </div>
         </div>
         <div className="member-profile-badges">

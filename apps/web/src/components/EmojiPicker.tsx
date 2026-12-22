@@ -33,6 +33,8 @@ type EmojiPickerProps = {
   autoFocus?: boolean
   onModeChange?: (mode: PickerMode) => void
   onClose?: () => void
+  /** Replaces the search box label, for a picker that is not for reactions. */
+  searchLabel?: string
 }
 
 function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
@@ -55,6 +57,7 @@ export default function EmojiPicker({
   autoFocus = false,
   onModeChange,
   onClose,
+  searchLabel,
 }: EmojiPickerProps) {
   const pickerId = useId()
   const searchRef = useRef<HTMLInputElement>(null)
@@ -190,7 +193,7 @@ export default function EmojiPicker({
   }
 
   const searchPlaceholder = reactionMode
-    ? t('Search reactions')
+    ? searchLabel ?? t('Search reactions')
     : mode === 'gif'
       ? giphyConfigured ? t('Search GIPHY') : t('Search GIFs')
       : t('Search emoji')

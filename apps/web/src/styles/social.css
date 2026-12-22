@@ -2021,3 +2021,11 @@ button.message-author {
     opacity: 0.45;
   }
 }
+
+.status-message-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

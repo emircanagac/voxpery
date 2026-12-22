@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { DmChannel, MemberInfo } from './api'
-import { applyProfileFields, knownBannerUrl } from './knownProfiles'
+import { applyProfileFields, knownBannerUrl, knownStatusMessage } from './knownProfiles'
 import { useAppStore } from './stores/app'
 
 const member = (user_id: string) => ({ user_id, username: user_id, avatar_url: null, status: 'online' }) as MemberInfo
@@ -39,6 +39,20 @@ describe('known profiles', () => {
     expect(after.members).toBe(before.members)
     expect(after.friends).toBe(before.friends)
     expect(after.dmChannels).toBe(before.dmChannels)
+  })
+
+  it('updates a status message and ignores an unchanged one', () => {
+    const message = { text: 'In a match', expires_at: null }
+    applyProfileFields('ada', { status_message: message })
+    const before = useAppStore.getState()
+    expect(before.members[0].status_message).toBe(message)
+    expect(before.friends[0].status_message).toBe(message)
+    expect(before.dmChannels[0].peer_status_message).toBe(message)
+    expect(knownStatusMessage(before, 'ada')).toBe(message)
+    applyProfileFields('ada', { status_message: { ...message } })
+    expect(useAppStore.getState().members).toBe(before.members)
+    applyProfileFields('ada', { status_message: null })
+    expect(useAppStore.getState().friends[0].status_message).toBeNull()
   })
 
   it('finds a banner in the lists, group members included', () => {

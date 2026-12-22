@@ -711,6 +711,78 @@ test.describe('mocked release and settings regressions', () => {
     expect(bannerRequests).toBe(1)
   })
 
+  test('sets, shows and removes a status message', async ({ page }) => {
+    const friends = buildFriends(1)
+    const long = `Raiding until late ${'zzz'.repeat(20)}`
+    Object.assign(friends[0], { status_message: { text: long, expires_at: null } })
+    const state = createMockCoreState({ friends })
+    await installMockCoreApi(page, state)
+    const saved: Array<{ status_text?: string; status_duration_secs?: number }> = []
+    await page.route('**/api/auth/profile', async (route) => {
+      const body = route.request().postDataJSON() as (typeof saved)[number]
+      saved.push(body)
+      const status_message = body.status_text
+        ? { text: body.status_text, expires_at: new Date(Date.now() + (body.status_duration_secs ?? 0) * 1000).toISOString() }
+        : null
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...state.user, status_message }) })
+    })
+    await page.goto('/social')
+
+    const friendMessage = page.locator('.social-content--friends .status-message-text', { hasText: 'Raiding until late' })
+    await expect(friendMessage).toBeVisible()
+    expect(await friendMessage.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(22)
+
+    const statusButton = page.getByRole('button', { name: 'Set status', exact: true })
+    await statusButton.click()
+    await page.getByRole('button', { name: 'Set status message' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Status message' })
+    const input = dialog.getByLabel('What are you up to?')
+    await expect(input).toBeFocused()
+    await input.fill('In a match ')
+    await dialog.getByRole('button', { name: 'Choose an emoji' }).click()
+    await dialog.locator('.chat-emoji-item').first().click()
+    await expect(input).toHaveValue(/^In a match .+/)
+    await dialog.getByLabel('Clear after').selectOption('30m')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(saved[0].status_duration_secs).toBe(1800)
+    await expect(statusButton).toContainText('In a match')
+
+    await statusButton.click()
+    await expect(page.getByRole('button', { name: /^Change status message: In a match/ })).toContainText('Until')
+    await page.getByRole('button', { name: 'Remove status message' }).click()
+    await expect(page.getByRole('button', { name: 'Set status message' })).toBeVisible()
+    expect(saved[1]).toEqual({ status_text: '' })
+    await expect(statusButton).toContainText('Online')
+  })
+
+  test('changes the status message on a phone from the profile settings', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    const state = createMockCoreState()
+    Object.assign(state.user, { status_message: { text: 'On the train', expires_at: null } })
+    await installMockCoreApi(page, state)
+    await page.route('**/api/auth/profile', async (route) => {
+      const { status_text } = route.request().postDataJSON() as { status_text: string }
+      const status_message = status_text ? { text: status_text, expires_at: null } : null
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...state.user, status_message }) })
+    })
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'View my profile', exact: true }).click()
+    await page.getByRole('button', { name: 'Edit profile', exact: true }).click()
+    const settings = page.locator('.user-settings-modal')
+    await settings.getByRole('button', { name: 'Change status message: On the train' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Status message' })
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(settings).toBeVisible()
+    await settings.getByRole('button', { name: 'Change status message: On the train' }).click()
+    await dialog.getByLabel('What are you up to?').fill('Home')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await settings.getByRole('button', { name: 'Change status message: Home' }).waitFor()
+    await settings.getByRole('button', { name: 'Remove status message' }).click()
+    await expect(settings.getByRole('button', { name: 'Set status message' })).toBeVisible()
+  })
+
   test('asks before leaving an unsaved profile photo and can save it from the prompt', async ({ page }) => {
     const state = createMockCoreState()
     await installMockCoreApi(page, state)

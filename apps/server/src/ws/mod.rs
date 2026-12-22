@@ -8,7 +8,7 @@ mod voice_commands;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::models::MessageWithAuthor;
+use crate::models::{MessageWithAuthor, StatusMessage};
 
 pub use audience::BroadcastEvent;
 pub use bus::{publish_cluster_update, publish_event, publish_user_event, SessionQueue};
@@ -60,7 +60,13 @@ pub enum WsEvent {
         is_typing: bool,
     },
     /// User presence update.
-    PresenceUpdate { user_id: Uuid, status: String },
+    PresenceUpdate {
+        user_id: Uuid,
+        status: String,
+        /// Absent when the user has none or looks offline.
+        #[serde(default)]
+        status_message: Option<StatusMessage>,
+    },
     /// Friend list/request state changed for a user.
     FriendUpdate { user_id: Uuid },
     /// A group DM this user is (or was) in was created, renamed or changed members, or the other

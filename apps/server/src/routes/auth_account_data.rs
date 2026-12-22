@@ -22,6 +22,8 @@ pub(super) struct ExportAccountRow {
     pub(super) banner_file_backend: Option<String>,
     pub(super) banner_file_key: Option<String>,
     pub(super) about_me: String,
+    pub(super) status_text: Option<String>,
+    pub(super) status_expires_at: Option<crate::timestamp::Timestamp>,
     pub(super) status: String,
     pub(super) dm_privacy: String,
     pub(super) created_at: crate::timestamp::Timestamp,
@@ -274,6 +276,7 @@ pub(super) async fn export_my_data(
     let account = sqlx::query_as::<_, ExportAccountRow>(
         r#"SELECT username, email, avatar_url, avatar_file_backend, avatar_file_key,
                   banner_file_backend, banner_file_key, about_me,
+                  status_text, status_expires_at,
                   status, dm_privacy, created_at,
                   (google_id IS NOT NULL) AS google_connected,
                   password_hash
@@ -617,6 +620,9 @@ pub(super) async fn export_my_data(
             "avatar_in_archive": avatar_in_archive,
             "has_banner": has_banner,
             "about_me": account.about_me,
+            "status_message": account.status_text.as_ref().map(|text| {
+                serde_json::json!({ "text": text, "expires_at": account.status_expires_at })
+            }),
         },
         "servers": memberships.iter().map(|membership| {
             serde_json::json!({
@@ -1141,6 +1147,7 @@ pub(super) async fn delete_my_account(
         WsEvent::PresenceUpdate {
             user_id: claims.sub,
             status: "offline".to_string(),
+            status_message: None,
         },
     )
     .await;

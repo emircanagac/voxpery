@@ -28,7 +28,7 @@ use crate::{
     },
     models::{
         AuthResponse, ForgotPasswordRequest, LoginRequest, RegisterRequest, ResetPasswordRequest,
-        User, UserBroadcastProfile, UserPublic,
+        StatusMessage, User, UserBroadcastProfile, UserPublic,
     },
     services::auth::{
         ensure_password_within_limit, generate_token, hash_password, hash_password_async,

@@ -2566,6 +2566,7 @@ async fn measure_broadcast_event_cost() {
             _ => WsEvent::PresenceUpdate {
                 user_id: owner_id,
                 status: "online".into(),
+                status_message: None,
             },
         };
         publish_event(&state, event).await;
@@ -3089,6 +3090,139 @@ async fn shutdown_closes_websockets_with_1012_and_keeps_the_voice_session() {
 
     voxpery_server::services::voice_revoke::clear_voice_claim(&state, owner_id, voice_channel_id)
         .await;
+}
+
+#[tokio::test]
+async fn status_messages_reach_friends_only_while_the_user_is_visible() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (alice_auth, alice_id, _) = register_named_user(&mut app, "smsgalice").await;
+    let (bob_auth, bob_id, _) = register_named_user(&mut app, "smsgbob").await;
+    befriend(&state, alice_id, bob_id).await;
+    let friend_message = |friends: &serde_json::Value| friends[0]["status_message"].clone();
+
+    for refused in [
+        json!({ "status_text": "x".repeat(81) }),
+        json!({ "status_text": "soon", "status_duration_secs": 5 }),
+        json!({ "status_text": "later", "status_duration_secs": 8 * 24 * 60 * 60 }),
+    ] {
+        let (status, body) = api_json(
+            &mut app,
+            "PATCH",
+            "/api/auth/profile",
+            &alice_auth,
+            Some(refused),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+
+    // Alice is not connected: the message is saved, but Bob does not see it.
+    let (status, body) = api_json(
+        &mut app,
+        "PATCH",
+        "/api/auth/profile",
+        &alice_auth,
+        Some(
+            json!({ "status_text": " In a match,\nback at 21:00 ", "status_duration_secs": 1800 }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status_message"]["text"], "In a match, back at 21:00");
+    assert!(body["status_message"]["expires_at"].is_string());
+    let (_, friends) = api_json(&mut app, "GET", "/api/friends", &bob_auth, None).await;
+    assert!(friend_message(&friends).is_null(), "{friends}");
+
+    // Connecting shows it to him, in the event and in lists.
+    let addr = spawn_ws_app(&state).await;
+    let mut bob_ws = connect_ws(addr, &bob_auth).await;
+    ws_barrier(&mut bob_ws).await;
+    let mut alice_ws = connect_ws(addr, &alice_auth).await;
+    ws_barrier(&mut alice_ws).await;
+    let next_alice_event = async |bob_ws: &mut _, kind: &str| loop {
+        let event = receive_ws_event(bob_ws, kind).await;
+        let data = &event["data"];
+        if data["user_id"] == json!(alice_id) || data["user"]["id"] == json!(alice_id) {
+            return data.clone();
+        }
+    };
+    let presence = next_alice_event(&mut bob_ws, "PresenceUpdate").await;
+    assert_eq!(presence["status"], "online");
+    assert_eq!(
+        presence["status_message"]["text"],
+        "In a match, back at 21:00"
+    );
+    let (_, friends) = api_json(&mut app, "GET", "/api/friends", &bob_auth, None).await;
+    assert_eq!(
+        friend_message(&friends)["text"],
+        "In a match, back at 21:00"
+    );
+
+    // An invisible user looks exactly like an absent one, also while they change the message.
+    let (status, _) = api_json(
+        &mut app,
+        "PATCH",
+        "/api/auth/status",
+        &alice_auth,
+        Some(json!({ "status": "invisible" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let presence = next_alice_event(&mut bob_ws, "PresenceUpdate").await;
+    assert_eq!(presence["status"], "offline");
+    assert!(presence["status_message"].is_null());
+    let (_, own) = api_json(
+        &mut app,
+        "PATCH",
+        "/api/auth/profile",
+        &alice_auth,
+        Some(json!({ "status_text": "Hidden" })),
+    )
+    .await;
+    assert_eq!(
+        own["status_message"],
+        json!({ "text": "Hidden", "expires_at": null })
+    );
+    let update = next_alice_event(&mut bob_ws, "UserUpdated").await;
+    assert_eq!(update["user"]["status"], "offline");
+    assert!(update["user"]["status_message"].is_null());
+    let (_, friends) = api_json(&mut app, "GET", "/api/friends", &bob_auth, None).await;
+    assert!(friend_message(&friends).is_null());
+
+    let (_, _) = api_json(
+        &mut app,
+        "PATCH",
+        "/api/auth/status",
+        &alice_auth,
+        Some(json!({ "status": "online" })),
+    )
+    .await;
+    let presence = next_alice_event(&mut bob_ws, "PresenceUpdate").await;
+    assert_eq!(presence["status_message"]["text"], "Hidden");
+
+    // An ended message is gone everywhere, and its text is removed.
+    sqlx::query("UPDATE users SET status_expires_at = NOW() - INTERVAL '1 second' WHERE id = $1")
+        .bind(alice_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let (_, friends) = api_json(&mut app, "GET", "/api/friends", &bob_auth, None).await;
+    assert!(friend_message(&friends).is_null());
+    let (_, own) = api_json(&mut app, "GET", "/api/auth/me", &alice_auth, None).await;
+    assert!(own["status_message"].is_null());
+    voxpery_server::services::privacy::cleanup_expired_status_messages(&state.db)
+        .await
+        .unwrap();
+    let text: Option<String> = sqlx::query_scalar("SELECT status_text FROM users WHERE id = $1")
+        .bind(alice_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(text, None);
 }
 
 #[tokio::test]

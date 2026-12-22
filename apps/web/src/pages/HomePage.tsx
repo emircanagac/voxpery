@@ -1,3 +1,4 @@
+import type { StatusMessage } from '../types'
 import { t } from '../i18n'
 import type { SocialContextMenu } from './homeSocialModel'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react'
@@ -15,6 +16,7 @@ import {
   type MessageWithAuthor,
 } from '../api'
 import AvatarImage from '../components/AvatarImage'
+import StatusMessageText from '../components/StatusMessageText'
 import SocialInfoPanel from '../components/SocialInfoPanel'
 import '../styles/friends.css'
 import useViewportMenu from '../useViewportMenu'
@@ -839,11 +841,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   // Keep friends list and DM channel peer status in sync with PresenceUpdate (online/offline)
   useEffect(() => {
     const unsub = subscribe((evt: unknown) => {
-      const e = evt as { type?: string; data?: { user_id?: string; status?: string } }
+      const e = evt as { type?: string; data?: { user_id?: string; status?: string; status_message?: StatusMessage | null } }
       if (e?.type !== 'PresenceUpdate') return
-      const { user_id, status } = e.data ?? {}
+      const { user_id, status, status_message } = e.data ?? {}
       if (!user_id || status == null) return
-      applyProfileFields(user_id, { status })
+      applyProfileFields(user_id, { status, status_message: status_message ?? null })
     })
     return () => unsub()
   }, [subscribe])
@@ -1467,7 +1469,10 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                   <div title={channel.peer_username}>{channel.peer_username}</div>
                   <span className="social-dm-status">{channel.is_group
                     ? t('{{count}} members', { count: channel.members?.length ?? 0 })
-                    : channel.peer_status === 'online' ? t('Online') : channel.peer_status === 'dnd' ? t('Do Not Disturb') : t('Offline')}</span>
+                    : <StatusMessageText
+                        message={channel.peer_status_message}
+                        fallback={channel.peer_status === 'online' ? t('Online') : channel.peer_status === 'dnd' ? t('Do Not Disturb') : t('Offline')}
+                      />}</span>
                 </div>
               </button>
               <div className="social-dm-actions">

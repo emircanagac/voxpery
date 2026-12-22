@@ -16,9 +16,10 @@ use crate::{
     errors::AppError,
     middleware::auth::{require_auth_and_current_legal_consent, Claims},
     models::{
-        Channel, CreateServerRequest, JoinServerRequest, MemberInfo, Server, ServerDetail,
-        ServerInvitePreview, ServerOnboardingGuide, ServerRule, ServerVoiceRestrictionEntry,
-        ServerWithMembers, UpdateServerOnboardingGuideRequest, UpdateServerRuleRequest,
+        status_message_for, Channel, CreateServerRequest, JoinServerRequest, MemberInfo, Server,
+        ServerDetail, ServerInvitePreview, ServerOnboardingGuide, ServerRule,
+        ServerVoiceRestrictionEntry, ServerWithMembers, UpdateServerOnboardingGuideRequest,
+        UpdateServerRuleRequest,
     },
     routes::auth::DEFAULT_SERVER_INVITE_CODE,
     services::{
@@ -455,6 +456,7 @@ async fn get_server(
                   u.about_me,
                   CASE WHEN sm.user_id = $2 THEN 'owner' ELSE 'member' END AS role,
                   u.status,
+                  public_status_message(u.status_text, u.status_expires_at) AS status_message,
                   u.created_at AS account_created_at,
                   sm.joined_at AS server_joined_at,
                   rc.color AS role_color,
@@ -512,6 +514,7 @@ async fn get_server(
     // Use live WebSocket sessions for online/offline (same as friends list).
     for m in &mut members {
         m.status = visible_presence(&m.status, state.is_online(m.user_id));
+        m.status_message = status_message_for(&m.status, m.status_message.take());
     }
 
     // Compute effective permissions for the current user in this server.
@@ -1065,6 +1068,7 @@ async fn list_channel_visible_members(
                   u.about_me,
                   CASE WHEN sm.user_id = s.owner_id THEN 'owner' ELSE 'member' END AS role,
                   u.status,
+                  public_status_message(u.status_text, u.status_expires_at) AS status_message,
                   u.created_at AS account_created_at,
                   sm.joined_at AS server_joined_at,
                   rc.color AS role_color,
@@ -1127,6 +1131,7 @@ async fn list_channel_visible_members(
             continue;
         }
         member.status = visible_presence(&member.status, state.is_online(member.user_id));
+        member.status_message = status_message_for(&member.status, member.status_message.take());
         visible_members.push(member);
     }
 

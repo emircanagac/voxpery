@@ -13,7 +13,8 @@ use crate::{
     errors::AppError,
     middleware::auth::{require_auth_and_current_legal_consent, Claims},
     models::{
-        MessageAuthor, MessageQuery, MessageReactionSummary, MessageReactionUser, MessageWithAuthor,
+        status_message_for, MessageAuthor, MessageQuery, MessageReactionSummary,
+        MessageReactionUser, MessageWithAuthor, StatusMessage,
     },
     services::{
         idempotency::normalize_client_request_id,
@@ -48,6 +49,8 @@ pub struct DmChannelInfo {
     #[sqlx(default)]
     pub peer_banner_url: Option<String>,
     pub peer_status: String,
+    #[sqlx(default)]
+    pub peer_status_message: Option<sqlx::types::Json<StatusMessage>>,
     pub last_message_at: Option<crate::timestamp::Timestamp>,
     pub unread_count: i64,
     pub pinned_at: Option<crate::timestamp::Timestamp>,
@@ -73,6 +76,7 @@ pub struct DmMemberInfo {
     pub avatar_url: Option<String>,
     pub banner_url: Option<String>,
     pub status: String,
+    pub status_message: Option<sqlx::types::Json<StatusMessage>>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -357,6 +361,7 @@ async fn list_dm_channels(
                     END as peer_avatar_url,
                     public_banner_url(u.id, u.banner_version) as peer_banner_url,
                     COALESCE(u.status, 'offline') as peer_status,
+                    public_status_message(u.status_text, u.status_expires_at) as peer_status_message,
                     self_m.hidden_at,
                     self_m.pinned_at,
                     c.created_at,
@@ -392,6 +397,7 @@ async fn list_dm_channels(
                   peer_avatar_url,
                   peer_banner_url,
                   peer_status,
+                  peer_status_message,
                   last_message_at,
                   unread_count,
                   pinned_at,
@@ -415,7 +421,12 @@ async fn list_dm_channels(
         .into_iter()
         .map(|r| {
             let peer_status = visible_presence(&r.peer_status, state.is_online(r.peer_id));
-            DmChannelInfo { peer_status, ..r }
+            let peer_status_message = status_message_for(&peer_status, r.peer_status_message);
+            DmChannelInfo {
+                peer_status,
+                peer_status_message,
+                ..r
+            }
         })
         .collect();
 
@@ -502,7 +513,8 @@ async fn load_group_dm_infos(
     let member_rows = sqlx::query_as::<_, DmMemberRow>(
         r#"SELECT m.channel_id, u.id, u.username,
                   public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
-                  public_banner_url(u.id, u.banner_version) AS banner_url, u.status
+                  public_banner_url(u.id, u.banner_version) AS banner_url, u.status,
+                  public_status_message(u.status_text, u.status_expires_at) AS status_message
            FROM dm_channel_members m
            INNER JOIN users u ON u.id = m.user_id
            WHERE m.channel_id = ANY($1)
@@ -517,7 +529,11 @@ async fn load_group_dm_infos(
         members_by_channel
             .entry(channel_id)
             .or_default()
-            .push(DmMemberInfo { status, ..member });
+            .push(DmMemberInfo {
+                status_message: status_message_for(&status, member.status_message),
+                status,
+                ..member
+            });
     }
     for group in &mut groups {
         group.members = members_by_channel.remove(&group.id).unwrap_or_default();
@@ -723,6 +739,7 @@ async fn get_or_create_dm_channel(
                   public_avatar_url(u.id, u.avatar_version, u.avatar_url) as peer_avatar_url,
                   public_banner_url(u.id, u.banner_version) as peer_banner_url,
                   u.status as peer_status,
+                  public_status_message(u.status_text, u.status_expires_at) as peer_status_message,
                   (
                     SELECT m.created_at
                     FROM dm_messages m
@@ -759,6 +776,7 @@ async fn get_or_create_dm_channel(
 
     let peer_status = visible_presence(&info.peer_status, state.is_online(info.peer_id));
     let info = DmChannelInfo {
+        peer_status_message: status_message_for(&peer_status, info.peer_status_message),
         peer_status,
         ..info
     };

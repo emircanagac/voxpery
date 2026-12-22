@@ -1,5 +1,8 @@
 import { t } from '../i18n'
-import { Settings, ChevronsUpDown } from 'lucide-react'
+import { Settings, ChevronsUpDown, MessageSquareText, X } from 'lucide-react'
+import StatusMessageDialog from './StatusMessageDialog'
+import { formatTime } from '../dateFormat'
+import { useStatusMessageText } from '../statusMessage'
 import type { StatusValue } from './StatusIcon'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
@@ -162,6 +165,9 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const navigate = useNavigate()
   const pushToast = useToastStore((s) => s.pushToast)
   const [showStatusMenu, setShowStatusMenu] = useState(false)
+  const [showStatusMessageDialog, setShowStatusMessageDialog] = useState(false)
+  const statusMessageText = useStatusMessageText(user?.status_message)
+  const statusButtonRef = useRef<HTMLButtonElement>(null)
   const [pendingStatusMenuOpen, setPendingStatusMenuOpen] = useState(false)
   const [showOwnProfile, setShowOwnProfile] = useState(false)
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
@@ -1088,6 +1094,24 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     }
   }
 
+  /** Saves the status message; an empty text removes it. Resolves to an error text or `null`. */
+  const updateStatusMessage = async (text: string, durationSecs?: number): Promise<string | null> => {
+    if (isTauri() && !token) return t('Failed to update status')
+    try {
+      const updated = await authApi.updateProfile({ status_text: text, status_duration_secs: durationSecs }, token ?? null)
+      setUser(updated)
+      return null
+    } catch (err: unknown) {
+      return err instanceof Error ? t(err.message) : t('Failed to update status')
+    }
+  }
+
+  const removeStatusMessage = async () => {
+    setStatusSaving(true)
+    setStatusError(await updateStatusMessage(''))
+    setStatusSaving(false)
+  }
+
   /** Saves (`dataUrl`) or removes (`null`) the profile photo or the banner. */
   const updateProfileImage = async (kind: ProfileImageKind, dataUrl: string | null): Promise<boolean> => {
     if (isTauri() && !token) return false
@@ -1471,6 +1495,42 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     )
     : null
 
+  const isInvisible = user?.status === 'invisible' || user?.status === 'offline'
+  // While invisible nobody sees the message, so the bar keeps saying that.
+  const statusLine = statusMessageText && !isInvisible ? statusMessageText : statusLabel(user?.status)
+
+  const statusMessageRow = (
+    <div className="user-status-message-row">
+      <button
+        type="button"
+        className="user-status-option user-status-message-edit"
+        onClick={() => { closeStatusMenu(); setShowStatusMessageDialog(true) }}
+        disabled={statusSaving}
+        aria-label={statusMessageText ? t('Change status message: {{text}}', { text: statusMessageText }) : undefined}
+      >
+        <span className="user-status-option-icon" aria-hidden><MessageSquareText size={16} /></span>
+        <span className="user-status-option-meta">
+          <span className="user-status-option-label" title={statusMessageText ?? undefined}>{statusMessageText ?? t('Set status message')}</span>
+          {statusMessageText && user?.status_message?.expires_at && (
+            <span className="user-status-option-description">{t('Until {{time}}', { time: formatTime(user.status_message.expires_at) })}</span>
+          )}
+        </span>
+      </button>
+      {statusMessageText && (
+        <button
+          type="button"
+          className="user-status-message-remove"
+          onClick={() => void removeStatusMessage()}
+          disabled={statusSaving}
+          title={t('Remove status message')}
+          aria-label={t('Remove status message')}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  )
+
   const statusPopover = (
     <div
       ref={statusMenuRef}
@@ -1511,6 +1571,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             )}
           </button>
         ))}
+        {statusMessageRow}
       </div>
       {statusSaving && (
         <div className="user-status-popover-saving">{t('Updating…')}</div>
@@ -1549,13 +1610,13 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             user ? getInitial(user.username) : '?'
           )}
         </button>
-        <button type="button" className="user-info user-info-btn user-status-button" onClick={toggleStatusMenu} title={t('Set status')} aria-label={t('Set status')} aria-haspopup="dialog" aria-expanded={showStatusMenu}>
+        <button type="button" ref={statusButtonRef} className="user-info user-info-btn user-status-button" onClick={toggleStatusMenu} title={t('Set status')} aria-label={t('Set status')} aria-haspopup="dialog" aria-expanded={showStatusMenu}>
           <span className="user-name" title={user?.username || t('User')}>
             {user?.username || t('User')}
           </span>
           <span className="user-status-row">
-            <span className="user-status" title={statusLabel(user?.status)}>
-              {statusLabel(user?.status)}
+            <span className="user-status" title={statusLine}>
+              {statusLine}
             </span>
             <span className="user-status-cue" aria-hidden>
               <span className="user-status-cue-label">{t('Status')}</span>
@@ -1582,6 +1643,14 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
         document.body,
       )}
       {voiceDeviceMenu}
+      {showStatusMessageDialog && (
+        <StatusMessageDialog
+          current={user?.status_message}
+          onSave={updateStatusMessage}
+          onClose={() => setShowStatusMessageDialog(false)}
+          returnFocusRef={statusButtonRef}
+        />
+      )}
       {showOwnProfile && user && createPortal(
         <MemberProfileDialog
           member={{ user_id: user.id, username: user.username, avatar_url: user.avatar_url, banner_url: user.banner_url, about_me: user.about_me, status: user.status, account_created_at: user.created_at, role: '' }}
@@ -1682,6 +1751,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             setAvatarSelectionError,
             updateProfileImage,
             updateMyStatus,
+            statusMessageRow,
             statusSaving,
             aboutMe,
             setAboutMe,

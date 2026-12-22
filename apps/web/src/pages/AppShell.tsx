@@ -414,7 +414,7 @@ export default function AppShell() {
   useEffect(() => {
     const unsub = subscribe((evt: unknown) => {
       try {
-        const e = evt as { type?: string; data?: { user?: User; user_id?: string; channel_id?: string | null; server_id?: string | null; channel_active_since_ms?: number | null; status?: string; muted?: boolean; deafened?: boolean; server_muted?: boolean; server_deafened?: boolean; screen_sharing?: boolean; camera_on?: boolean; viewer_id?: string; publisher_id?: string; watching?: boolean; message?: { author?: { user_id?: string } } } }
+        const e = evt as { type?: string; data?: { user?: User; user_id?: string; channel_id?: string | null; server_id?: string | null; channel_active_since_ms?: number | null; status?: string; status_message?: User['status_message']; muted?: boolean; deafened?: boolean; server_muted?: boolean; server_deafened?: boolean; screen_sharing?: boolean; camera_on?: boolean; viewer_id?: string; publisher_id?: string; watching?: boolean; message?: { author?: { user_id?: string } } } }
         if (e?.type === 'VoiceStateUpdate') {
           const { user_id, channel_id, server_id, channel_active_since_ms } = e.data ?? {}
           if (user_id) {
@@ -432,9 +432,9 @@ export default function AppShell() {
           }
         }
         if (e?.type === 'PresenceUpdate') {
-          const { user_id, status } = e.data ?? {}
+          const { user_id, status, status_message } = e.data ?? {}
           if (!user_id || !status) return
-          applyProfileFields(user_id, { status })
+          applyProfileFields(user_id, { status, status_message: status_message ?? null })
         }
         if (e?.type === 'VoiceControlUpdate') {
           const { user_id, muted, deafened, server_muted, server_deafened, screen_sharing, camera_on } = e.data ?? {}
@@ -461,7 +461,7 @@ export default function AppShell() {
               username: updatedUser.username ?? currentUser.username,
               avatar_url: updatedUser.avatar_url ?? undefined,
               banner_url: updatedUser.banner_url ?? null,
-              status: updatedUser.status ?? currentUser.status,
+              // The event carries what others see; the user's own choice comes with the refresh above.
             })
           }
 
@@ -470,6 +470,7 @@ export default function AppShell() {
             avatar_url: updatedUser.avatar_url ?? null,
             banner_url: updatedUser.banner_url ?? null,
             status: updatedUser.status,
+            status_message: updatedUser.status_message ?? null,
           })
         }
         if (e?.type === 'DmRead') {

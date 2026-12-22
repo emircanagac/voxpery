@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import StatusMessageText from '../components/StatusMessageText'
 import type { NavigateFunction } from 'react-router'
 import type { Message, Server, User } from '../api'
 import { presenceLabel, type SocialContextMenu } from './homeSocialModel'
@@ -428,9 +429,9 @@ export default function HomeSocialContent({
                             <div className="home-member-meta">
                               <div title={friend.username}>{friend.username}</div>
                               <span>
-                                <span title={presenceLabel(friend.status)} className={`home-presence-pill home-presence-pill-${normalizePresence(friend.status)}`}>
+                                <span className={`home-presence-pill home-presence-pill-${normalizePresence(friend.status)}`}>
                                   <span className="home-presence-pill-dot" aria-hidden />
-                                  {presenceLabel(friend.status)}
+                                  <StatusMessageText message={friend.status_message} fallback={presenceLabel(friend.status)} />
                                 </span>
                               </span>
                             </div>

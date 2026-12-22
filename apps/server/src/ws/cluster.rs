@@ -156,7 +156,9 @@ fn forget_voice_session(state: &AppState, user_id: Uuid) -> Option<Uuid> {
 pub fn apply_peer_event(state: &AppState, origin: Uuid, event: &WsEvent) {
     let mut peer = state.peers.0.entry(origin).or_default();
     match event {
-        WsEvent::PresenceUpdate { user_id, status } => {
+        WsEvent::PresenceUpdate {
+            user_id, status, ..
+        } => {
             if status == "offline" {
                 peer.online.remove(user_id);
             } else {
@@ -257,6 +259,7 @@ pub fn apply_update(state: &AppState, origin: Uuid, update: ClusterUpdate) {
                     WsEvent::PresenceUpdate {
                         user_id,
                         status: "offline".to_string(),
+                        status_message: None,
                     },
                 );
             }
@@ -513,6 +516,7 @@ async fn forget_peer(state: &AppState, peer_id: Uuid) {
                 WsEvent::PresenceUpdate {
                     user_id,
                     status: "offline".to_string(),
+                    status_message: None,
                 },
             );
         }

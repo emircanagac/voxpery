@@ -1,6 +1,6 @@
 use crate::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{types::Json, FromRow};
 use std::fmt;
 use uuid::Uuid;
 
@@ -23,6 +23,10 @@ pub struct User {
     /// Set when the profile has a banner; see `services::avatar_files`.
     #[sqlx(default)]
     pub banner_version: Option<String>,
+    #[sqlx(default)]
+    pub status_text: Option<String>,
+    #[sqlx(default)]
+    pub status_expires_at: Option<Timestamp>,
     pub about_me: String,
     pub status: String,
     pub dm_privacy: String,
@@ -32,6 +36,34 @@ pub struct User {
     /// Set when an operator disabled the account; such an account cannot sign in.
     #[sqlx(default)]
     pub disabled_at: Option<Timestamp>,
+}
+
+/// The short text a user shows under their name. Others only get it while the user is visible.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StatusMessage {
+    pub text: String,
+    /// When the message ends; `None` keeps it until it is changed.
+    pub expires_at: Option<Timestamp>,
+}
+
+impl StatusMessage {
+    /// `None` without a text or once it has ended.
+    pub fn current(text: Option<String>, expires_at: Option<Timestamp>) -> Option<Self> {
+        let text = text?;
+        match expires_at {
+            Some(end) if end <= Timestamp::now() => None,
+            _ => Some(Self { text, expires_at }),
+        }
+    }
+}
+
+/// What lists return for a member: nothing for someone who looks offline, because a message there
+/// would tell an invisible user from an absent one.
+pub fn status_message_for(
+    visible_status: &str,
+    message: Option<Json<StatusMessage>>,
+) -> Option<Json<StatusMessage>> {
+    message.filter(|_| visible_status != "offline")
 }
 
 impl fmt::Debug for User {
@@ -76,6 +108,8 @@ pub struct UserPublic {
     pub banner_url: Option<String>,
     pub about_me: String,
     pub status: String,
+    #[serde(default)]
+    pub status_message: Option<StatusMessage>,
     pub dm_privacy: String,
     /// True when this account is connected to Google OAuth.
     pub google_connected: bool,
@@ -93,7 +127,10 @@ pub struct UserBroadcastProfile {
     pub avatar_url: Option<String>,
     #[serde(default)]
     pub banner_url: Option<String>,
+    /// The presence others see, like in `PresenceUpdate`.
     pub status: String,
+    #[serde(default)]
+    pub status_message: Option<StatusMessage>,
 }
 
 /// What clients get for a stored avatar value: uploaded files are served by URL.
@@ -119,6 +156,7 @@ impl From<User> for UserPublic {
                 .map(|version| format!("/api/images/users/{}/banner?v={version}", u.id)),
             about_me: u.about_me,
             status: u.status,
+            status_message: StatusMessage::current(u.status_text, u.status_expires_at),
             dm_privacy: u.dm_privacy,
             google_connected: u.google_id.is_some(),
             has_password: u.password_hash != "oauth",
@@ -127,14 +165,20 @@ impl From<User> for UserPublic {
     }
 }
 
-impl From<&UserPublic> for UserBroadcastProfile {
-    fn from(u: &UserPublic) -> Self {
+impl UserBroadcastProfile {
+    /// The profile as others may see it; `visible_status` is `offline` for an invisible user and
+    /// for one without an open connection.
+    pub fn for_others(u: &UserPublic, visible_status: &str) -> Self {
         Self {
             id: u.id,
             username: u.username.clone(),
             avatar_url: client_avatar_url(u.id, u.avatar_url.clone()),
             banner_url: u.banner_url.clone(),
-            status: u.status.clone(),
+            status: visible_status.to_string(),
+            status_message: u
+                .status_message
+                .clone()
+                .filter(|_| visible_status != "offline"),
         }
     }
 }

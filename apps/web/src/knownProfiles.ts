@@ -1,10 +1,20 @@
 import type { MemberInfo } from './api'
+import type { StatusMessage } from './types'
 import { useAppStore } from './stores/app'
 
 /** The public profile fields that lists keep a copy of. */
-export type ProfileFields = Partial<Pick<MemberInfo, 'username' | 'avatar_url' | 'banner_url' | 'about_me' | 'status'>>
+export type ProfileFields = Partial<Pick<MemberInfo, 'username' | 'avatar_url' | 'banner_url' | 'about_me' | 'status' | 'status_message'>>
 
 type AppState = ReturnType<typeof useAppStore.getState>
+
+/** A status message arrives as a new object with every event; the same content is no change. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  const [left, right] = [a, b] as Array<StatusMessage | null | undefined>
+  if (left == null || right == null) return false
+  return typeof left === 'object' && typeof right === 'object'
+    && left.text === right.text && left.expires_at === right.expires_at
+}
 
 /** Returns the same list when `userId` is not in it or nothing changes, so nothing is drawn again. */
 function patchList<T extends object>(list: T[], isUser: (entry: T) => boolean, patch: NoInfer<Partial<T>>): T[] {
@@ -12,7 +22,7 @@ function patchList<T extends object>(list: T[], isUser: (entry: T) => boolean, p
   const next = list.map((entry) => {
     if (!isUser(entry)) return entry
     const keys = Object.keys(patch) as Array<keyof T>
-    if (keys.every((key) => entry[key] === patch[key])) return entry
+    if (keys.every((key) => sameValue(entry[key], patch[key]))) return entry
     changed = true
     return { ...entry, ...patch }
   })
@@ -42,6 +52,7 @@ export function applyProfileFields(userId: string, fields: ProfileFields): void 
     avatar_url: fields.avatar_url,
     banner_url: fields.banner_url,
     status: fields.status,
+    status_message: fields.status_message,
   })
   const friends = patchList(store.friends ?? [], (friend) => friend.id === userId, contact)
   if (friends !== store.friends) store.setFriends(friends)
@@ -51,6 +62,7 @@ export function applyProfileFields(userId: string, fields: ProfileFields): void 
     peer_avatar_url: fields.avatar_url,
     peer_banner_url: fields.banner_url,
     peer_status: fields.status,
+    peer_status_message: fields.status_message,
   })
   let channels = patchList(store.dmChannels ?? [], (channel) => channel.peer_id === userId, peer)
   if (channels.some((channel) => channel.members?.some((entry) => entry.id === userId))) {
@@ -63,16 +75,21 @@ export function applyProfileFields(userId: string, fields: ProfileFields): void 
   if (channels !== store.dmChannels) store.setDmChannels(channels)
 }
 
-/** The banner of someone in the member, friend or direct message lists; `undefined` when not known. */
-export function knownBannerUrl(state: AppState, userId: string): string | null | undefined {
+type KnownPerson = Pick<MemberInfo, 'banner_url' | 'status_message'>
+
+/** Someone in the member, friend or direct message lists; `undefined` when not known. */
+function knownPerson(state: AppState, userId: string): KnownPerson | undefined {
   const person = state.members?.find((entry) => entry.user_id === userId)
     ?? state.friends?.find((entry) => entry.id === userId)
-  if (person) return person.banner_url
+  if (person) return person
   const channel = state.dmChannels?.find((entry) => entry.peer_id === userId)
-  if (channel) return channel.peer_banner_url
+  if (channel) return { banner_url: channel.peer_banner_url, status_message: channel.peer_status_message }
   for (const group of state.dmChannels ?? []) {
     const found = group.members?.find((entry) => entry.id === userId)
-    if (found) return found.banner_url
+    if (found) return found
   }
   return undefined
 }
+
+export const knownBannerUrl = (state: AppState, userId: string) => knownPerson(state, userId)?.banner_url
+export const knownStatusMessage = (state: AppState, userId: string) => knownPerson(state, userId)?.status_message

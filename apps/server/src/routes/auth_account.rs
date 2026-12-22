@@ -18,6 +18,10 @@ pub(super) struct UpdateProfileRequest {
     pub(super) dm_privacy: Option<String>,
     pub(super) username: Option<String>,
     pub(super) about_me: Option<String>,
+    /// The status message; an empty text removes it.
+    pub(super) status_text: Option<String>,
+    /// How long the new status message stays; without it, until it is changed.
+    pub(super) status_duration_secs: Option<i64>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -236,17 +240,39 @@ pub(super) async fn update_status(
     // applies when they next connect.
     if state.is_online(claims.sub) {
         let visible_presence = visible_presence_from_preference(status).to_string();
+        let status_message =
+            StatusMessage::current(user.status_text.clone(), user.status_expires_at)
+                .filter(|_| visible_presence != "offline");
         crate::ws::publish_event(
             &state,
             WsEvent::PresenceUpdate {
                 user_id: claims.sub,
                 status: visible_presence,
+                status_message,
             },
         )
         .await;
     }
 
     Ok(Json(UserPublic::from(user)))
+}
+
+const MAX_STATUS_MESSAGE_SECS: i64 = 7 * 24 * 60 * 60;
+
+/// Tells related users about a changed profile, with the presence they may see.
+async fn publish_profile(state: &Arc<AppState>, user: &UserPublic) {
+    let visible_status = if state.is_online(user.id) {
+        visible_presence_from_preference(&user.status)
+    } else {
+        "offline"
+    };
+    crate::ws::publish_event(
+        state,
+        WsEvent::UserUpdated {
+            user: UserBroadcastProfile::for_others(user, visible_status),
+        },
+    )
+    .await;
 }
 
 async fn remove_unused_images<const N: usize>(state: &AppState, images: [&Option<StoredImage>; N]) {
@@ -342,6 +368,21 @@ pub(super) async fn update_profile(
         next_about_me = validate_profile_text(about_me, "About me", 190)?;
     }
 
+    let status_changed = body.status_text.is_some();
+    let next_status_text = body
+        .status_text
+        .map(|text| validate_profile_text(text.replace('\n', " "), "Status message", 80))
+        .transpose()?
+        .filter(|text| !text.is_empty());
+    let next_status_duration = body
+        .status_duration_secs
+        .filter(|_| next_status_text.is_some());
+    if next_status_duration.is_some_and(|secs| !(60..=MAX_STATUS_MESSAGE_SECS).contains(&secs)) {
+        return Err(AppError::Validation(
+            "A status message can last from one minute to seven days".into(),
+        ));
+    }
+
     let avatar_changed = next_avatar != user.avatar_url;
     let new_avatar_file = match next_avatar.as_deref() {
         Some(url) if avatar_changed && url.starts_with("data:") => {
@@ -384,7 +425,11 @@ pub(super) async fn update_profile(
                     avatar_file_key = CASE WHEN $7 THEN $9 ELSE avatar_file_key END,
                     banner_version = CASE WHEN $10 THEN $11 ELSE banner_version END,
                     banner_file_backend = CASE WHEN $10 THEN $12 ELSE banner_file_backend END,
-                    banner_file_key = CASE WHEN $10 THEN $13 ELSE banner_file_key END
+                    banner_file_key = CASE WHEN $10 THEN $13 ELSE banner_file_key END,
+                    status_text = CASE WHEN $14 THEN $15 ELSE status_text END,
+                    status_expires_at = CASE WHEN $14
+                        THEN NOW() + make_interval(secs => $16::DOUBLE PRECISION)
+                        ELSE status_expires_at END
                 WHERE id = $5
                RETURNING *"#,
         )
@@ -405,6 +450,9 @@ pub(super) async fn update_profile(
         )
         .bind(new_banner_file.as_ref().map(|stored| stored.backend))
         .bind(new_banner_file.as_ref().map(|stored| stored.key.as_str()))
+        .bind(status_changed)
+        .bind(next_status_text)
+        .bind(next_status_duration)
         .fetch_one(&mut *tx)
         .await
         .map_err(|error| match error {
@@ -435,13 +483,7 @@ pub(super) async fn update_profile(
     delete_queued_files(&state.db, &state.attachment_service, &replaced_files).await;
 
     let public_user = UserPublic::from(updated);
-    crate::ws::publish_event(
-        &state,
-        WsEvent::UserUpdated {
-            user: UserBroadcastProfile::from(&public_user),
-        },
-    )
-    .await;
+    publish_profile(&state, &public_user).await;
 
     Ok(Json(public_user))
 }
@@ -713,13 +755,7 @@ pub(super) async fn confirm_email_verification(
     tx.commit().await?;
 
     let public_user = UserPublic::from(updated);
-    crate::ws::publish_event(
-        &state,
-        WsEvent::UserUpdated {
-            user: UserBroadcastProfile::from(&public_user),
-        },
-    )
-    .await;
+    publish_profile(&state, &public_user).await;
 
     Ok(Json(ConfirmEmailVerificationResponse {
         message: if email_changed {

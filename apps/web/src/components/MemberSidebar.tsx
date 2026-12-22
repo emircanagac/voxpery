@@ -1,3 +1,4 @@
+import type { StatusMessage } from '../types'
 import { t } from '../i18n'
 import { tRich } from '../i18nRich'
 import { useShallow } from 'zustand/react/shallow'
@@ -19,6 +20,7 @@ import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 import ModalSurface from './ModalSurface'
 import { groupMembersForSidebar, withLiveMemberState } from './memberSidebarModel'
 import { Clock } from 'lucide-react'
+import { useStatusMessageText } from '../statusMessage'
 import { activeTimeoutUntil, timeoutLabel, useTimeoutExpiryRerender } from '../timeouts'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 
@@ -67,6 +69,7 @@ const MemberItem = memo(function MemberItem({
     // The row is memoized, so it redraws itself when the timeout ends instead of keeping the badge.
     useTimeoutExpiryRerender(member.timed_out_until)
     const timedOutLabel = timeoutLabel(member.timed_out_until)
+    const statusText = useStatusMessageText(member.status_message)
     const roleColor = member.role_color ?? (isServerOwner ? '#f97316' : undefined) // fox-like orange for owner when no role color
     const hasColor = !!roleColor
     // Role/owner color or default. Offline = blended toward the muted tone, still readable on the theme.
@@ -146,6 +149,7 @@ const MemberItem = memo(function MemberItem({
                         <Clock size={12} aria-hidden="true" />
                     </span>
                 )}
+                {statusText && <span className="member-status-message" title={statusText}>{statusText}</span>}
             </span>
         </div>
     )
@@ -396,7 +400,8 @@ export default function MemberSidebar({
                 data?: {
                     user_id?: string
                     status?: string
-                    user?: { id?: string; username?: string; avatar_url?: string | null; banner_url?: string | null; status?: string }
+                    status_message?: StatusMessage | null
+                    user?: { id?: string; username?: string; avatar_url?: string | null; banner_url?: string | null; status?: string; status_message?: StatusMessage | null }
                 }
             }
 
@@ -404,7 +409,7 @@ export default function MemberSidebar({
                 const userId = evt.data?.user_id
                 const status = evt.data?.status
                 if (!userId || !status) return
-                patchScopedMembers(userId, { status })
+                patchScopedMembers(userId, { status, status_message: evt.data?.status_message ?? null })
                 return
             }
 
@@ -417,6 +422,7 @@ export default function MemberSidebar({
                 if ('avatar_url' in (updated ?? {})) patch.avatar_url = updated.avatar_url ?? null
                 if ('banner_url' in (updated ?? {})) patch.banner_url = updated.banner_url ?? null
                 if (typeof updated.status === 'string') patch.status = updated.status
+                if ('status_message' in (updated ?? {})) patch.status_message = updated.status_message ?? null
                 if (Object.keys(patch).length === 0) return
                 patchScopedMembers(userId, patch)
             }

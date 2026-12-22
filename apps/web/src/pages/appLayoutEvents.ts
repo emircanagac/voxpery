@@ -218,7 +218,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const user_id = d.user_id
                 const status = d.status
                 if (!user_id || !status) break
-                applyProfileFields(user_id, { status })
+                applyProfileFields(user_id, { status, status_message: d.status_message ?? null })
                 break
             }
             case 'UserUpdated': {
@@ -242,6 +242,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                     avatar_url: updated.avatar_url ?? null,
                     banner_url: updated.banner_url ?? null,
                     status: updated.status,
+                    status_message: updated.status_message ?? null,
                 })
                 break
             }

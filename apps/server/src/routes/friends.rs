@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::{
     errors::AppError,
     middleware::auth::{require_auth_and_current_legal_consent, Claims},
+    models::{status_message_for, StatusMessage},
     services::rate_limit::enforce_rate_limit,
     ws::WsEvent,
     AppState,
@@ -22,6 +23,7 @@ pub struct FriendUser {
     pub avatar_url: Option<String>,
     pub banner_url: Option<String>,
     pub status: String,
+    pub status_message: Option<sqlx::types::Json<StatusMessage>>,
 }
 
 #[derive(Debug, serde::Serialize, sqlx::FromRow)]
@@ -83,7 +85,8 @@ async fn list_friends(
 ) -> Result<Json<Vec<FriendUser>>, AppError> {
     let rows = sqlx::query_as::<_, FriendUser>(
         r#"SELECT u.id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
-                  public_banner_url(u.id, u.banner_version) AS banner_url, u.status
+                  public_banner_url(u.id, u.banner_version) AS banner_url, u.status,
+                  public_status_message(u.status_text, u.status_expires_at) AS status_message
            FROM friendships f
            INNER JOIN users u
              ON u.id = CASE WHEN f.user_a = $1 THEN f.user_b ELSE f.user_a END
@@ -99,7 +102,12 @@ async fn list_friends(
         .into_iter()
         .map(|r| {
             let status = visible_presence(&r.status, state.is_online(r.id));
-            FriendUser { status, ..r }
+            let status_message = status_message_for(&status, r.status_message);
+            FriendUser {
+                status,
+                status_message,
+                ..r
+            }
         })
         .collect();
 

@@ -15,7 +15,7 @@ The hosted service is operated by Emircan Agac, an individual open-source projec
 
 ## Data we process
 
-- **Account and profile:** username, email address, password hash, profile picture, optional profile banner and about-me text, online status, preferences such as who can send you direct messages, your Google account identifier if you sign in with Google, whether your email is verified, and which versions of these documents you accepted and when.
+- **Account and profile:** username, email address, password hash, profile picture, optional profile banner, about-me text and status message, online status, preferences such as who can send you direct messages, your Google account identifier if you sign in with Google, whether your email is verified, and which versions of these documents you accepted and when.
 - **Communities and messages:** servers, memberships and roles, friends and friend requests, messages and direct messages, reactions, pins, uploaded files, reports, bans, timeouts and server audit log entries. Location and camera metadata is removed from uploaded JPEG and PNG images.
 - **Personal notes:** notes you write about other users. Other users, including the person a note is about, cannot see them.
 - **Security and operations:** your sign-in session, short-lived rate-limit counters that include your IP address, server logs, and a record of when your account was registered and when you exported your data. IP addresses are not stored in the database.
