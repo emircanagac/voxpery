@@ -486,6 +486,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] Desktop release workflow ran against the exact release tag/ref, with `smoke_checklist_confirmed=yes`.
 - [ ] Production desktop releases used `platform=all`; single-platform workflow runs are recorded as test/hotfix-only.
 - [ ] GitHub Release assets include `latest.json`, installer artifacts for the intended platforms, and matching `.sig` files for updater assets.
+- [ ] The release was published without **Set as the latest release**, and marked as latest only after the installers for all three platforms, `latest.json` and the Flatpak were attached and production was deployed.
 - [ ] Desktop release workflow artifact validation passed for every built platform.
 - [ ] `latest.json` version matches the release tag and desktop app version.
 - [ ] `latest.json` URLs point to assets on the same GitHub Release, not a draft-only, private, or unrelated artifact URL.

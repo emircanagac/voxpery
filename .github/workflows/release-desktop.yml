@@ -1,4 +1,4 @@
-# Build desktop app (Tauri 2) and attach artifacts to a GitHub Release.
+# Build desktop app (Tauri 3) and attach artifacts to a GitHub Release.
 # Linux ships a .deb, an .rpm and a .flatpak bundle (built from the .deb, see
 # apps/desktop/src-tauri/linux/flatpak), plus the AUR package files as an artifact.
 # Trigger: push a tag v* (all platforms) or run manually (workflow_dispatch).
@@ -74,18 +74,22 @@ jobs:
           echo "::error::Please complete docs/RELEASE_SMOKE_TEST_CHECKLIST.md and rerun with smoke_checklist_confirmed=yes."
           exit 1
 
-  build-desktop:
+  # Linux is a job of its own so that the Flatpak and AUR files need not wait for Windows and macOS.
+  build-linux:
+    name: build-desktop (ubuntu-24.04)
     needs: preflight
+    if: github.event_name == 'push' || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'linux'
     permissions:
       contents: write
     strategy:
-      fail-fast: false
       matrix:
-        # Manual run with single platform = faster (~8-10 min). Tag push = all platforms.
-        include: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.platform == 'windows' && fromJSON('[{"platform":"windows-latest","args":""}]') || github.event_name == 'workflow_dispatch' && github.event.inputs.platform == 'macos' && fromJSON('[{"platform":"macos-latest","args":"--target universal-apple-darwin"}]') || github.event_name == 'workflow_dispatch' && github.event.inputs.platform == 'linux' && fromJSON('[{"platform":"ubuntu-24.04","args":""}]') || fromJSON('[{"platform":"windows-latest","args":""},{"platform":"macos-latest","args":"--target universal-apple-darwin"},{"platform":"ubuntu-24.04","args":""}]') }}
+        include:
+          - platform: ubuntu-24.04
+            args: ''
     runs-on: ${{ matrix.platform }}
 
-    steps:
+    # The same steps build every platform; build-desktop repeats them through the YAML anchor.
+    steps: &build_steps
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
@@ -189,9 +193,25 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  build-desktop:
+    needs: preflight
+    if: github.event_name == 'push' || github.event.inputs.platform != 'linux'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Manual run with single platform = faster (~8-10 min). Tag push = all platforms.
+        include: ${{ github.event.inputs.platform == 'windows' && fromJSON('[{"platform":"windows-latest","args":""}]') || github.event.inputs.platform == 'macos' && fromJSON('[{"platform":"macos-latest","args":"--target universal-apple-darwin"}]') || fromJSON('[{"platform":"windows-latest","args":""},{"platform":"macos-latest","args":"--target universal-apple-darwin"}]') }}
+    runs-on: ${{ matrix.platform }}
+
+    steps: *build_steps
+
   updater-manifest:
     name: Publish the updater manifest
-    needs: build-desktop
+    needs: [build-linux, build-desktop]
+    # A manual run for one platform skips the other build job.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -222,8 +242,7 @@ jobs:
 
   flatpak:
     name: Linux Flatpak bundle
-    needs: build-desktop
-    if: github.event_name == 'push' || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'linux'
+    needs: build-linux
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
@@ -281,8 +300,7 @@ jobs:
 
   aur:
     name: AUR package files
-    needs: build-desktop
-    if: github.event_name == 'push' || github.event.inputs.platform == 'all' || github.event.inputs.platform == 'linux'
+    needs: build-linux
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
