@@ -991,7 +991,7 @@ export default function MemberSidebar({
 
             {kickConfirm && (
                 <div className="modal-overlay" onClick={() => setKickConfirm(null)}>
-                    <ModalSurface name="Kick member" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setKickConfirm(null)} returnFocusRef={menuTriggerRef}>
+                    <ModalSurface name={t('Kick member')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setKickConfirm(null)} returnFocusRef={menuTriggerRef}>
                         <h2>{t('Kick member')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {tRich('Kick {{name}}? They will be removed from the server.', { name: <strong>{kickConfirm.username}</strong> })}
@@ -1024,7 +1024,7 @@ export default function MemberSidebar({
             )}
             {banConfirm && (
                 <div className="modal-overlay" onClick={() => setBanConfirm(null)}>
-                    <ModalSurface name="Ban member" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setBanConfirm(null)} returnFocusRef={menuTriggerRef}>
+                    <ModalSurface name={t('Ban member')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setBanConfirm(null)} returnFocusRef={menuTriggerRef}>
                         <h2>{t('Ban member')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {tRich('Ban {{name}}? They will be removed and blocked from rejoining.', { name: <strong>{banConfirm.username}</strong> })}
@@ -1057,7 +1057,7 @@ export default function MemberSidebar({
             )}
             {timeoutConfirm && (
                 <div className="modal-overlay" onClick={() => setTimeoutConfirm(null)}>
-                    <ModalSurface name="Timeout member" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setTimeoutConfirm(null)} returnFocusRef={menuTriggerRef}>
+                    <ModalSurface name={t('Timeout member')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setTimeoutConfirm(null)} returnFocusRef={menuTriggerRef}>
                         <h2>{t('Timeout member')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {tRich('Timeout {{name}} from sending messages and talking in voice. If they are in a voice channel, they are disconnected.', { name: <strong>{timeoutConfirm.username}</strong> })}

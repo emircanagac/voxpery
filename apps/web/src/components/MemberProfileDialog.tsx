@@ -41,6 +41,12 @@ interface MemberProfileDialogProps {
   }
 }
 
+function profileStatusLabel(status?: string | null) {
+  if (status === 'online') return t('ONLINE')
+  if (status === 'dnd') return t('DND')
+  return status === 'invisible' ? t('INVISIBLE') : t('OFFLINE')
+}
+
 function formatProfileDate(value?: string | null) {
   if (!value) return null
   return formatDate(value) || null
@@ -137,7 +143,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
           </div>
           <div className="member-profile-meta">
             <div id="member-profile-dialog-title" className="member-profile-username">{member.username}</div>
-            <div className="member-profile-status">{(member.status ?? 'offline').toString().toUpperCase()}</div>
+            <div className="member-profile-status">{profileStatusLabel(member.status)}</div>
             {statusText && <div className="member-profile-status-message">{statusText}</div>}
           </div>
         </div>

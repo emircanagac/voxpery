@@ -276,7 +276,7 @@ export default function ChannelSettingsModal({
 
     return (
         <div className="modal-overlay" onClick={onClose}>
-            <ModalSurface name="Channel Settings" className="modal modal-server-settings channel-settings-modal" onClick={e => e.stopPropagation()}>
+            <ModalSurface name={t('Channel Settings')} className="modal modal-server-settings channel-settings-modal" onClick={e => e.stopPropagation()}>
                 <div className="server-settings-layout">
                     <div className="server-settings-nav channel-settings-nav">
                         <div className="channel-settings-nav-title">
@@ -512,7 +512,7 @@ export default function ChannelSettingsModal({
                         if (!deletingChannel) setShowDeleteConfirm(false)
                     }}
                 >
-                    <ModalSurface name="Delete channel" className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+                    <ModalSurface name={t('Delete channel')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
                         <h2>{t('Delete channel')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {tRich('Are you sure you want to delete {{name}}? This action cannot be undone.', { name: <strong>{channel.name}</strong> })}

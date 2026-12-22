@@ -1682,7 +1682,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
 
       {removeFriendTarget && createPortal(
         <div className="modal-overlay" onClick={() => !removingFriend && setRemoveFriendTarget(null)}>
-          <ModalSurface name="Remove friend" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => { if (!removingFriend) setRemoveFriendTarget(null) }}>
+          <ModalSurface name={t('Remove friend')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => { if (!removingFriend) setRemoveFriendTarget(null) }}>
             <h2>{t('Remove friend?')}</h2>
             <p>
               {t('This will remove {{username}} from your friends list.', { username: removeFriendTarget.username })}

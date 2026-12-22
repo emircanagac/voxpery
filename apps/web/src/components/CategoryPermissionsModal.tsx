@@ -262,7 +262,7 @@ export default function CategoryPermissionsModal({
 
     return (
         <div className="modal-overlay" onClick={onClose}>
-            <ModalSurface name="Category Permissions" className="modal modal-server-settings channel-settings-modal category-permissions-modal" onClick={(e) => e.stopPropagation()}>
+            <ModalSurface name={t('Category Permissions')} className="modal modal-server-settings channel-settings-modal category-permissions-modal" onClick={(e) => e.stopPropagation()}>
                 <div className="server-settings-layout">
                     <div className="server-settings-nav channel-settings-nav">
                         <div className="channel-settings-nav-title">{category}</div>

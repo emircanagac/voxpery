@@ -111,7 +111,20 @@ function textDetail(details: Record<string, unknown> | null | undefined, key: st
 }
 
 const PERMISSION_LABELS: Record<string, string> = {
+    VIEW_SERVER: t('View server'),
     MANAGE_SERVER: t('Full admin'),
+    MANAGE_ROLES: t('Manage roles'),
+    MANAGE_CHANNELS: t('Manage channels'),
+    KICK_MEMBERS: t('Kick members'),
+    BAN_MEMBERS: t('Ban members'),
+    VIEW_AUDIT_LOG: t('View audit log'),
+    SEND_MESSAGES: t('Send messages'),
+    MANAGE_MESSAGES: t('Manage messages'),
+    MANAGE_PINS: t('Manage pins'),
+    CONNECT_VOICE: t('Connect voice'),
+    MUTE_MEMBERS: t('Mute members'),
+    DEAFEN_MEMBERS: t('Deafen members'),
+    MOVE_MEMBERS: t('Move members'),
 }
 
 function permissionLabel(name: string) {
@@ -330,7 +343,7 @@ function toAuditText(
             const destination = textDetail(details, 'destination_channel_name')
                 ?? entry.channel_name
                 ?? t('Unknown channel')
-            contextText = `from ${source} to ${destination}`
+            contextText = t('from {{source}} to {{destination}}', { source, destination })
             break
         }
         default:

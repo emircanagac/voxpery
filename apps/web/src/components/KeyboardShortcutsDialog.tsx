@@ -8,7 +8,7 @@ export default function KeyboardShortcutsDialog({ onClose }: { onClose: () => vo
   const sections = keyboardShortcutSections(isMacPlatform(), getStoredGlobalMuteShortcut())
   return createPortal(
     <div className="modal-overlay" onClick={onClose}>
-      <ModalSurface name="Keyboard shortcuts" className="modal keyboard-shortcuts-modal" onClick={(event) => event.stopPropagation()} onEscape={onClose}>
+      <ModalSurface name={t('Keyboard shortcuts')} className="modal keyboard-shortcuts-modal" onClick={(event) => event.stopPropagation()} onEscape={onClose}>
         <h2>{t('Keyboard shortcuts')}</h2>
         {sections.map((section) => (
           <section key={section.title} className="keyboard-shortcuts-section" aria-label={section.title}>

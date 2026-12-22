@@ -220,7 +220,7 @@ export default function ServerCreationDialogs({
             {/* Create Channel Modal */}
             {showCreateChannel && activeServerId && (
                 <div className="modal-overlay" onClick={() => { setShowCreateChannel(false); setCreateChannelError(null); setCreateChannelCategory(''); setCreateChannelDescription('') }}>
-                    <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name="Create Channel" className="modal modal-create-channel" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateChannel}>
+                    <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name={t('Create Channel')} className="modal modal-create-channel" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateChannel}>
                         <h2>{t('Create Channel')}</h2>
                         {createChannelError && (
                             <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{createChannelError && t(createChannelError)}</div>
@@ -298,7 +298,7 @@ export default function ServerCreationDialogs({
             {/* Create Category Modal */}
             {showCreateCategory && activeServerId && (
                 <div className="modal-overlay" onClick={() => { setShowCreateCategory(false); setCreateCategoryError(null) }}>
-                    <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name="Create Category" className="modal modal-create-channel" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateCategory}>
+                    <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name={t('Create Category')} className="modal modal-create-channel" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateCategory}>
                         <h2>{t('Create Category')}</h2>
                         {createCategoryError && (
                             <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{createCategoryError && t(createCategoryError)}</div>
@@ -325,7 +325,7 @@ export default function ServerCreationDialogs({
             {/* Rename Channel Modal */}
             {showRenameChannel && (
                 <div className="modal-overlay" onClick={() => { setShowRenameChannel(false); setRenameChannelError(null); setRenameChannelId(null); setRenameChannelDescription('') }}>
-                    <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name="Edit Channel" className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleRenameChannel}>
+                    <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name={t('Edit Channel')} className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleRenameChannel}>
                         <h2>{t('Edit Channel')}</h2>
                         {renameChannelError && (
                             <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{renameChannelError && t(renameChannelError)}</div>

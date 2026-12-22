@@ -478,7 +478,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
             {deleteConfirmRule && typeof document !== 'undefined' && createPortal((
                 <div className="modal-overlay" onClick={() => setDeleteConfirmRule(null)}>
                     <ModalSurface
-                        name="Delete AutoMod rule"
+                        name={t('Delete AutoMod rule')}
                         className="modal confirm-modal"
                         onClick={(e) => e.stopPropagation()}
                         onEscape={() => setDeleteConfirmRule(null)}

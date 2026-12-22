@@ -209,7 +209,7 @@ export default function ServerSettingsCommunity({
             {deleteConfirmRule && typeof document !== 'undefined' && createPortal((
                 <div className="modal-overlay" onClick={() => setDeleteConfirmRule(null)}>
                     <ModalSurface
-                        name="Delete rule"
+                        name={t('Delete rule')}
                         className="modal confirm-modal"
                         onClick={(e) => e.stopPropagation()}
                         onEscape={() => setDeleteConfirmRule(null)}

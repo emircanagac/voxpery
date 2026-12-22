@@ -1721,7 +1721,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
 
   const cameraModal = showCameraConfirm && (
     <div className="modal-overlay modal-overlay--compact" onClick={() => setShowCameraConfirm(false)}>
-      <ModalSurface name="Turn on camera" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setShowCameraConfirm(false)}>
+      <ModalSurface name={t('Turn on camera')} className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setShowCameraConfirm(false)}>
         <h3>{t('Turn on camera')}</h3>
         <p>{t("Everyone in this channel will see your camera. Only turn it on if you're comfortable with that.")}</p>
         <div className="modal-actions">
@@ -1734,7 +1734,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
 
   const screenShareModal = screenShareSetupQuality && (
     <div className="modal-overlay modal-overlay--compact" onClick={() => setScreenShareSetupQuality(null)}>
-      <ModalSurface name="Share screen" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setScreenShareSetupQuality(null)}>
+      <ModalSurface name={t('Share screen')} className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setScreenShareSetupQuality(null)}>
         <h3>{t('Share screen')}</h3>
         <div className="screen-share-start-quality">
           <strong id="screen-share-start-quality-title">{t('Stream quality')}</strong>
