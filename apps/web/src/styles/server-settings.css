@@ -3167,10 +3167,6 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 12%, transparent);
 }
 
-.onboarding-task-row input::placeholder {
-  color: color-mix(in srgb, var(--text-muted) 78%, transparent);
-}
-
 .onboarding-task-editor > .btn {
   display: inline-flex;
   align-items: center;
