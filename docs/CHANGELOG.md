@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Windows desktop: push-to-talk and the microphone shortcut work while Voxpery itself is the window in front, not only while another window is.
+- Screen sharing: a computer whose graphics card can encode the share no longer falls back to the processor by mistake, which could happen when a full-screen game was shared and then lasted 30 days. Computers that were affected use the graphics card again after the update.
 
 ## [0.9.0] - 2026-12-16
 

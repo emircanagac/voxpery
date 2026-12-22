@@ -21,7 +21,7 @@ function env(overrides: Partial<VideoCodecEnvironment> = {}): VideoCodecEnvironm
 }
 
 function outbound(fields: Record<string, unknown>): RTCStats {
-  return { id: String(Math.random()), timestamp: 0, type: 'outbound-rtp', kind: 'video', framesEncoded: 30, ...fields } as RTCStats
+  return { id: String(Math.random()), timestamp: 0, type: 'outbound-rtp', kind: 'video', framesEncoded: 30, frameWidth: 1920, frameHeight: 1080, ...fields } as RTCStats
 }
 
 describe('video codec choice', () => {
@@ -45,10 +45,10 @@ describe('video codec choice', () => {
     expect(chooseVideoCodec('camera', env({ userAgent: WINDOWS_FIREFOX }))).toBe('vp8')
   })
 
-  it('skips H.264 for a month after this device found it to be software', () => {
-    expect(chooseVideoCodec('screen', env({ h264SoftwareAt: 90 * DAY }))).toBe('vp9')
-    expect(chooseVideoCodec('camera', env({ h264SoftwareAt: 90 * DAY }))).toBe('vp8')
-    expect(chooseVideoCodec('screen', env({ h264SoftwareAt: 60 * DAY }))).toBe('h264')
+  it('skips H.264 for a day after this device found it to be software', () => {
+    expect(chooseVideoCodec('screen', env({ h264SoftwareAt: 99.5 * DAY }))).toBe('vp9')
+    expect(chooseVideoCodec('camera', env({ h264SoftwareAt: 99.5 * DAY }))).toBe('vp8')
+    expect(chooseVideoCodec('screen', env({ h264SoftwareAt: 99 * DAY }))).toBe('h264')
   })
 
   it('remembers a software H.264 encoder for shares and the camera apart', () => {
@@ -57,19 +57,36 @@ describe('video codec choice', () => {
     expect(readSoftwareH264At('camera')).toBe(1234)
     expect(readSoftwareH264At('screen')).toBeNull()
   })
+
+  it('ignores and deletes what v0.9.0 remembered', () => {
+    localStorage.setItem('voxpery-screen-share-h264-software-at', String(Date.now()))
+    localStorage.setItem('voxpery-camera-h264-software-at', String(Date.now()))
+    expect(readSoftwareH264At('screen')).toBeNull()
+    expect(readSoftwareH264At('camera')).toBeNull()
+    expect(localStorage).toHaveLength(0)
+  })
 })
 
 describe('video encoder check', () => {
   it('reads the power efficiency the browser reports', () => {
     expect(classifyVideoEncoder([
-      outbound({ rid: 'q', powerEfficientEncoder: true }),
-      outbound({ rid: 'f', powerEfficientEncoder: true }),
+      outbound({ rid: 'q', frameWidth: 640, frameHeight: 360, powerEfficientEncoder: true }),
+      outbound({ rid: 'h', powerEfficientEncoder: true }),
     ])).toBe('hardware')
-    // Simulcast counts as hardware only when every layer is.
     expect(classifyVideoEncoder([
-      outbound({ rid: 'q', powerEfficientEncoder: false }),
-      outbound({ rid: 'f', powerEfficientEncoder: true }),
+      outbound({ rid: 'q', frameWidth: 640, frameHeight: 360, powerEfficientEncoder: false }),
+      outbound({ rid: 'h', powerEfficientEncoder: false }),
     ])).toBe('software')
+  })
+
+  it('judges only the large layers, from 360p up', () => {
+    const small = { rid: 'q', frameWidth: 640, frameHeight: 360, powerEfficientEncoder: false }
+    expect(classifyVideoEncoder([outbound(small), outbound({ rid: 'h', powerEfficientEncoder: true })])).toBe('hardware')
+    // Nobody watches the full picture yet: its layer is paused.
+    expect(classifyVideoEncoder([outbound(small), outbound({ rid: 'h', framesEncoded: 0, powerEfficientEncoder: false })])).toBe('unknown')
+    // A full-screen game window is captured as 2x2 pixels at first.
+    expect(classifyVideoEncoder([outbound({ rid: 'h', frameWidth: 2, frameHeight: 2, powerEfficientEncoder: false })])).toBe('unknown')
+    expect(classifyVideoEncoder([outbound({ rid: 'h', frameWidth: undefined, frameHeight: undefined, powerEfficientEncoder: false })])).toBe('unknown')
   })
 
   it('falls back to the encoder name and ignores streams that encoded nothing yet', () => {
@@ -87,17 +104,36 @@ describe('video encoder check', () => {
     expect(classifyVideoEncoder([outbound({})])).toBe('unknown')
   })
 
-  it('asks again until the encoder is known, and stops for a share that ended', async () => {
+  const software = () => outbound({ powerEfficientEncoder: false })
+  const hardware = () => outbound({ powerEfficientEncoder: true })
+  const tiny = () => outbound({ frameWidth: 2, frameHeight: 2, powerEfficientEncoder: false })
+  async function detect(reads: (RTCStats | null)[]) {
     vi.useFakeTimers()
-    const reads = [[outbound({})], [outbound({ powerEfficientEncoder: false })]]
-    const getStats = vi.fn(async () => reads.shift() ?? null)
-    const result = detectVideoEncoder(getStats, () => true, [2000, 2000, 2000])
-    await vi.advanceTimersByTimeAsync(4000)
-    await expect(result).resolves.toBe('software')
-    expect(getStats).toHaveBeenCalledTimes(2)
+    const getStats = vi.fn(async () => {
+      const next = reads.shift()
+      return next ? [next] : null
+    })
+    const result = detectVideoEncoder(getStats, () => true)
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    return { kind: await result, reads: getStats.mock.calls.length }
+  }
+
+  it('believes a software encoder only after three reads in a row', async () => {
+    expect(await detect([outbound({}), software(), software(), software()])).toEqual({ kind: 'software', reads: 4 })
+    expect(await detect([software(), software(), hardware()])).toEqual({ kind: 'hardware', reads: 3 })
+    expect(await detect([software(), null, software(), software(), hardware()])).toEqual({ kind: 'hardware', reads: 5 })
+  })
+
+  it('waits for a picture large enough for the graphics card', async () => {
+    expect(await detect([...Array.from({ length: 8 }, tiny), hardware()])).toEqual({ kind: 'hardware', reads: 9 })
+    expect(await detect(Array.from({ length: 100 }, tiny))).toEqual({ kind: 'unknown', reads: 45 })
+  })
+
+  it('stops for a share that ended', async () => {
+    vi.useFakeTimers()
 
     let current = true
-    const ended = detectVideoEncoder(vi.fn(async () => [outbound({ powerEfficientEncoder: false })]), () => current, [2000])
+    const ended = detectVideoEncoder(vi.fn(async () => [software()]), () => current, [2000])
     current = false
     await vi.advanceTimersByTimeAsync(2000)
     await expect(ended).resolves.toBe('unknown')
