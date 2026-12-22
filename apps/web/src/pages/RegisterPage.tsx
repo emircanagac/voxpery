@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import type { TurnstileInstance } from '@marsidev/react-turnstile'
-import { authApi, getAuthErrorMessage, getDesktopGoogleAuthUrl, getGoogleAuthUrl, type LegalConsentStatus } from '../api'
+import { authApi, describeAuthError, getDesktopGoogleAuthUrl, getGoogleAuthUrl, type LegalConsentStatus } from '../api'
 import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
 import { useFeatureStore } from '../stores/features'
@@ -151,8 +151,7 @@ export default function RegisterPage() {
             setCaptchaToken('')
             captchaRef.current?.reset()
             setDesktopCaptchaReset((count) => count + 1)
-            const { message, code } = getAuthErrorMessage(err)
-            setError(code ? t('{{message}} (Error code: {{code}})', { message, code }) : message || t('Registration failed'))
+            setError(describeAuthError(err, t('Registration failed')))
         } finally {
             setLoading(false)
         }

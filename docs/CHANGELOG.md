@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated components: LiveKit 1.14.1, PostgreSQL 16.16, Redis 8.12.2, ClamAV 1.4.7, and Tauri 3.0.0-alpha.7 for the desktop app, with Chromium (CEF) 156 on Linux.
 
 ### Fixed
+- When the server cannot be reached, every screen says so in plain words instead of showing a technical error.
 - Windows desktop: push-to-talk and the microphone shortcut work while Voxpery itself is the window in front, not only while another window is.
 - Desktop: F5 and Ctrl+F5 no longer reload the app, which ended the call and the stream. Ctrl+R still reloads it.
 - Screen sharing: a computer whose graphics card can encode the share no longer falls back to the processor by mistake, which could happen when a full-screen game was shared and then lasted 30 days. Computers that were affected use the graphics card again after the update.

@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { useState, type FormEvent, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { authApi, getAuthErrorMessage } from '../api'
+import { authApi, describeAuthError } from '../api'
 import { ROUTES } from '../routes'
 import { useFeatureStore } from '../stores/features'
 import AuthIntegrationStatus from '../components/AuthIntegrationStatus'
@@ -51,8 +51,7 @@ export default function ResetPasswordPage() {
             setMessage(res.message)
             setTimeout(() => navigate(ROUTES.login), 3000)
         } catch (err: unknown) {
-            const { message, code } = getAuthErrorMessage(err)
-            setError(code ? t('{{message}} (Error code: {{code}})', { message, code }) : message || t('Failed to reset password'))
+            setError(describeAuthError(err, t('Failed to reset password')))
         } finally {
             setLoading(false)
         }

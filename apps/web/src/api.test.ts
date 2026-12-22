@@ -1,12 +1,14 @@
 import { beforeEach, describe, it, expect, afterEach, vi } from 'vitest'
 import {
   createWebSocket,
+  describeAuthError,
   setAuthFailureHandler,
   getAuthErrorMessage,
   isAuthError,
   shouldUseTauriHttpPluginForApiBase,
 } from './api'
 import { apiFetch, markAuthSessionChanged } from './api/client'
+import { isServerConnectionError } from './connectionError'
 
 class MockWebSocket {
   url: string
@@ -102,6 +104,29 @@ describe('API Error Handling', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('tells the user a server cannot be reached without technical details', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const unreachable = 'Could not reach the server. Check your connection and try again.'
+    const { apiDownload, apiMultipartFetch } = await import('./api/client')
+    for (const request of [apiFetch('/api/friends'), apiMultipartFetch('/api/attachments', new FormData()), apiDownload('/api/auth/export')]) {
+      const error: unknown = await request.catch((err: unknown) => err)
+      expect(isServerConnectionError(error)).toBe(true)
+      expect((error as Error).message).toBe(unreachable)
+      expect(describeAuthError(error, 'Login failed')).toBe(unreachable)
+    }
+    // The reason is still there for whoever looks into it.
+    expect(warn).toHaveBeenCalledTimes(3)
+    expect(warn.mock.calls[0]).toContainEqual(new TypeError('Failed to fetch'))
+    warn.mockRestore()
+  })
+
+  it('keeps the code of server errors in sign-in forms', () => {
+    expect(describeAuthError(new Error('ACCOUNT_DISABLED:This account has been disabled'), 'Login failed'))
+      .toBe('This account has been disabled (Error code: ACCOUNT_DISABLED)')
+    expect(describeAuthError(new Error(''), 'Login failed')).toBe('Login failed')
   })
 
   describe('getAuthErrorMessage', () => {

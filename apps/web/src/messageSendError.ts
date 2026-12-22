@@ -1,3 +1,4 @@
+import { isServerConnectionError } from './connectionError'
 import { t } from './i18n'
 import { formatTimeoutUntil } from './timeouts'
 
@@ -22,7 +23,7 @@ export function describeSendError(raw: string | null | undefined): SendErrorDesc
       retryable: false,
     }
   }
-  if (!text || /^CONNECTION_ERROR:/.test(text) || /failed to fetch|network|did not respond/i.test(text)) {
+  if (!text || isServerConnectionError(text) || /failed to fetch|network|did not respond/i.test(text)) {
     return { message: CONNECTION_MESSAGE, retryable: true }
   }
   const coded = text.match(/^[A-Z_]+:(.+)$/s)

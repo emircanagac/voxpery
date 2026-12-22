@@ -75,6 +75,7 @@ import { reportObservabilityEvent } from '../observability'
 import { associateLiveKitVideoTrack } from './livekitVideoAttachment'
 import { createRemoteScreenWatchdog, type RemoteScreenPicture, type RemoteScreenWatchdog } from './remoteScreenWatchdog'
 import { MicrophoneBlockedError } from './microphoneBlocked'
+import { isServerConnectionError } from '../connectionError'
 import { LEAVE_VOICE_FOR_EXIT_EVENT, type LeaveVoiceForExitDetail } from '../voiceExit'
 import { holdSharedAudioContext } from '../sharedAudioContext'
 
@@ -114,9 +115,9 @@ export function isRetryableVoiceJoinError(error: unknown): boolean {
       || error.reason === ConnectionErrorReason.WebSocket
       || error.reason === ConnectionErrorReason.InternalError
   }
-  // `CONNECTION_ERROR:` is how the API client reports an unreachable or silent server.
-  return error instanceof Error
-    && /^(LiveKit (connection timeout|disconnected before voice presence)|CONNECTION_ERROR:)/.test(error.message)
+  return isServerConnectionError(error) || (
+    error instanceof Error && /^LiveKit (connection timeout|disconnected before voice presence)/.test(error.message)
+  )
 }
 
 type VoiceControlState = {

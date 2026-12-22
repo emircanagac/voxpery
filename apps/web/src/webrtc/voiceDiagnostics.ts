@@ -1,3 +1,5 @@
+import { isServerConnectionError } from '../connectionError'
+
 export type RnnoiseRuntimeStatus = 'disabled' | 'loading' | 'ready' | 'failed'
 
 export interface VoiceTrackSettingsDiagnostics {
@@ -420,7 +422,7 @@ export function classifyVoiceError(err: unknown): VoiceErrorInfo {
     }
   }
 
-  if (lower.includes('connection_error')) {
+  if (isServerConnectionError(raw)) {
     return {
       level: 'error',
       title: 'Voice server unreachable',

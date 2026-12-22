@@ -4,6 +4,7 @@
   " Create your first text or voice channel.": " Create your first text or voice channel.",
   " in #{{channel_name}}": " in #{{channel_name}}",
   "The picture is not arriving": "The picture is not arriving",
+  "The server did not respond in time. Check the connection and try again.": "The server did not respond in time. Check the connection and try again.",
   "{{owner}} is still sharing. Try again, or stop watching.": "{{owner}} is still sharing. Try again, or stop watching.",
   "“{{query}}” in {{scope}}": "“{{query}}” in {{scope}}",
   "(edited)": "(edited)",

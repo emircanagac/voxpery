@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { authApi, getAuthErrorMessage } from '../api'
+import { authApi, describeAuthError } from '../api'
 import { ROUTES } from '../routes'
 import { useFeatureStore } from '../stores/features'
 import AuthIntegrationStatus from '../components/AuthIntegrationStatus'
@@ -25,8 +25,7 @@ export default function ForgotPasswordPage() {
             const res = await authApi.forgotPassword(email)
             setMessage(res.message)
         } catch (err: unknown) {
-            const { message, code } = getAuthErrorMessage(err)
-            setError(code ? t('{{message}} (Error code: {{code}})', { message, code }) : message || t('Failed to request password reset'))
+            setError(describeAuthError(err, t('Failed to request password reset')))
         } finally {
             setLoading(false)
         }

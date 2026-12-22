@@ -1,6 +1,8 @@
 import { runtimeConfig } from '../runtimeConfig'
 import { noteStartupRequest } from '../startupTiming'
 import { isTauri } from '../secureStorage'
+import { isServerConnectionError, SERVER_TIMEOUT_MESSAGE, SERVER_UNREACHABLE_MESSAGE, ServerConnectionError } from '../connectionError'
+import { t } from '../i18n'
 
 declare global {
     interface Window {
@@ -97,7 +99,6 @@ interface FetchOptions {
 
 const API_REQUEST_TIMEOUT_MS = 30_000
 const API_TRANSFER_TIMEOUT_MS = 60_000
-const REQUEST_TIMEOUT_MESSAGE = 'CONNECTION_ERROR:The server did not respond in time. Check the connection and try again.'
 
 /**
  * Abort a request (including its body) after `ms`. The Tauri HTTP plugin has no total
@@ -160,37 +161,32 @@ export function isAuthError(err: unknown): boolean {
     )
 }
 
+/** Logs why the server could not be reached and gives the error the user sees. */
+function connectionError(url: string, err: unknown): ServerConnectionError {
+    console.warn('[Voxpery] Could not reach the server.', url, err)
+    return new ServerConnectionError(SERVER_UNREACHABLE_MESSAGE, { cause: err })
+}
+
 /** Parses API errors so login/register can show a user-friendly message and error code. */
 export function getAuthErrorMessage(err: unknown): { message: string; code?: string } {
     const msg = err instanceof Error ? err.message : String(err)
     const match = msg.match(/^([A-Z_]+):(.+)$/s)
-    if (match) {
-        const [, code, rest] = match
-        let message = rest.trim()
-        if (code === 'CONNECTION_ERROR') {
-            const fallback = 'Cannot connect to the server. Check your connection.'
-            message = message || fallback
-            // In desktop always show API URL so user can see if build had wrong VITE_API_URL
-            if (isTauri()) {
-                const base = getApiBase()
-                if (!message.includes('API:') && !message.includes(base)) {
-                    message = `${message} — API: ${base}`
-                }
-            }
-            return { code, message }
-        }
-        return { code: code ?? undefined, message }
+    const code = match?.[1]
+    const message = match ? match[2].trim() : msg
+    // In desktop raw plugin errors have no code either.
+    if (isServerConnectionError(err) || (!code && isTauri() && /fetch|network|connection/i.test(msg))) {
+        const shown = err instanceof ServerConnectionError || code ? message : SERVER_UNREACHABLE_MESSAGE
+        // In desktop always show the API URL so the user can see if the build or custom server is wrong.
+        return { code: 'CONNECTION_ERROR', message: isTauri() ? `${shown} (API: ${getApiBase()})` : shown }
     }
-    // No code prefix (e.g. raw "Failed to fetch" from plugin) — in desktop treat as connection error and show API URL
-    let message = msg
-    if (isTauri()) {
-        const lower = String(msg).toLowerCase()
-        if (lower.includes('fetch') || lower.includes('network') || lower.includes('connection')) {
-            message = `${msg} — API: ${getApiBase()}`
-            return { code: 'CONNECTION_ERROR', message }
-        }
-    }
-    return { message }
+    return { code, message }
+}
+
+/** The text a sign-in, sign-up or password form shows for a failed request. */
+export function describeAuthError(err: unknown, fallback: string): string {
+    const { message, code } = getAuthErrorMessage(err)
+    if (!message) return fallback
+    return code && code !== 'CONNECTION_ERROR' ? t('{{message}} (Error code: {{code}})', { message: t(message), code }) : message
 }
 
 export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
@@ -227,32 +223,14 @@ async function apiFetchWithin<T>(path: string, options: FetchOptions, signal: Ab
     let res: Response
     try {
         if (shouldUseTauriHttpPlugin()) {
-            let tauriFetch: typeof fetch
-            try {
-                const mod = await import('@tauri-apps/plugin-http')
-                tauriFetch = mod.fetch
-            } catch (importErr) {
-                const msg = importErr instanceof Error ? importErr.message : String(importErr)
-                throw new Error(`CONNECTION_ERROR:Desktop plugin could not load. ${msg}`, { cause: importErr })
-            }
+            const { fetch: tauriFetch } = await import('@tauri-apps/plugin-http')
             res = await tauriFetch(url, fetchOptions)
         } else {
             res = await fetch(url, fetchOptions)
         }
     } catch (err) {
-        if (signal.aborted) throw new Error(REQUEST_TIMEOUT_MESSAGE, { cause: err })
-        const detail = err instanceof Error ? err.message : String(err)
-        const cause = err instanceof Error && err.cause instanceof Error ? err.cause.message : (err as { cause?: unknown })?.cause != null ? String((err as { cause: unknown }).cause) : ''
-        const fullDetail = cause ? `${detail}. ${cause}` : detail
-        if (isNetworkError(err) || isTauri()) {
-            if (isTauri()) {
-                console.error('[Voxpery] Connection failed. URL:', url, 'Error:', detail, cause || '')
-                // Show API base in error so user can see if build had wrong VITE_API_URL
-                const apiHint = ` (API: ${getApiBase()})`
-                throw new Error(`CONNECTION_ERROR:Cannot connect to the server.${apiHint} ${fullDetail}`, { cause: err })
-            }
-            throw new Error(`CONNECTION_ERROR:Cannot connect to the server. ${fullDetail}`, { cause: err })
-        }
+        if (signal.aborted) throw new ServerConnectionError(SERVER_TIMEOUT_MESSAGE, { cause: err })
+        if (isNetworkError(err) || isTauri()) throw connectionError(url, err)
         throw err
     }
 
@@ -276,7 +254,7 @@ export async function apiDownload(path: string, options: FetchOptions = {}): Pro
     try {
         return await apiDownloadWithin(path, options, deadline.signal)
     } catch (err) {
-        if (deadline.signal.aborted) throw new Error(REQUEST_TIMEOUT_MESSAGE, { cause: err })
+        if (deadline.signal.aborted) throw new ServerConnectionError(SERVER_TIMEOUT_MESSAGE, { cause: err })
         throw err
     } finally {
         deadline.clear()
@@ -297,11 +275,16 @@ async function apiDownloadWithin(path: string, options: FetchOptions, signal: Ab
     }
 
     let response: Response
-    if (shouldUseTauriHttpPlugin()) {
-        const mod = await import('@tauri-apps/plugin-http')
-        response = await mod.fetch(url, request)
-    } else {
-        response = await fetch(url, request)
+    try {
+        if (shouldUseTauriHttpPlugin()) {
+            const mod = await import('@tauri-apps/plugin-http')
+            response = await mod.fetch(url, request)
+        } else {
+            response = await fetch(url, request)
+        }
+    } catch (err) {
+        if (!signal.aborted && (isNetworkError(err) || isTauri())) throw connectionError(url, err)
+        throw err
     }
     if (!response.ok) {
         if (response.status === 428 && typeof window !== 'undefined') {
@@ -320,7 +303,7 @@ export async function apiMultipartFetch<T>(path: string, formData: FormData, tok
     try {
         return await apiMultipartFetchWithin<T>(path, formData, token, deadline.signal)
     } catch (err) {
-        if (deadline.signal.aborted) throw new Error(REQUEST_TIMEOUT_MESSAGE, { cause: err })
+        if (deadline.signal.aborted) throw new ServerConnectionError(SERVER_TIMEOUT_MESSAGE, { cause: err })
         throw err
     } finally {
         deadline.clear()
@@ -354,14 +337,7 @@ async function apiMultipartFetchWithin<T>(path: string, formData: FormData, toke
             })
         }
     } catch (err) {
-        const detail = err instanceof Error ? err.message : String(err)
-        if (isNetworkError(err) || isTauri()) {
-            if (isTauri()) {
-                const apiHint = ` (API: ${getApiBase()})`
-                throw new Error(`CONNECTION_ERROR:Cannot connect to the server.${apiHint} ${detail}`, { cause: err })
-            }
-            throw new Error(`CONNECTION_ERROR:Cannot connect to the server. ${detail}`, { cause: err })
-        }
+        if (!signal.aborted && (isNetworkError(err) || isTauri())) throw connectionError(url, err)
         throw err
     }
 

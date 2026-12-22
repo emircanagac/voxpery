@@ -48,6 +48,7 @@ export type {
 
 export {
     checkHealth,
+    describeAuthError,
     getApiBase,
     getAuthErrorMessage,
     LEGAL_CONSENT_REQUIRED_EVENT,
