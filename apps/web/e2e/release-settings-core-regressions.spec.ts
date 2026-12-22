@@ -615,6 +615,38 @@ test.describe('mocked release and settings regressions', () => {
     expect(center[0]).toBeGreaterThan(center[2])
   })
 
+  test('keeps a GIF profile photo moving and names the size limit', async ({ page }) => {
+    const state = createMockCoreState()
+    await installMockCoreApi(page, state)
+    const frame = [0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0]
+    const gif = Buffer.from([...Buffer.from('GIF89a'), 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255, ...frame, ...frame, 0x3b])
+    let submitted = ''
+    await page.route('**/api/auth/profile', async (route) => {
+      submitted = (route.request().postDataJSON() as { avatar_url: string }).avatar_url
+      state.user.avatar_url = `/api/images/users/${state.user.id}/avatar?v=0123456789abcdef-gif`
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state.user) })
+    })
+    await page.route('**/api/images/users/**', (route) => route.fulfill({ contentType: 'image/gif', body: gif }))
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const profile = page.locator('.user-settings-section--profile')
+    const input = profile.locator('input[type="file"]')
+    await input.setInputFiles({ name: 'large.gif', mimeType: 'image/gif', buffer: Buffer.alloc(730 * 1024 + 1) })
+    await expect(profile.getByRole('alert')).toContainText('A GIF profile photo must be 730 KB or smaller.')
+    await input.setInputFiles({ name: 'moving.gif', mimeType: 'image/gif', buffer: gif })
+    const editor = profile.locator('.profile-avatar-editor')
+    await expect(editor.getByRole('group', { name: 'Photo preview' })).toBeVisible()
+    await expect(editor.getByRole('slider')).toHaveCount(0)
+    await editor.getByRole('button', { name: 'Save photo' }).click()
+    await expect(editor).toHaveCount(0)
+    expect(submitted).toBe(`data:image/gif;base64,${gif.toString('base64')}`)
+    // It plays in the open profile and shows its first frame elsewhere.
+    await expect(profile.locator('.user-profile-preview-avatar img')).toHaveAttribute('src', /-gif$/)
+    await expect(page.locator('.user-panel .user-avatar-image')).toHaveAttribute('src', /-gif&still=1$/)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(profile.locator('.user-profile-preview-avatar img')).toHaveAttribute('src', /still=1$/)
+  })
+
   test('asks before leaving an unsaved profile photo and can save it from the prompt', async ({ page }) => {
     const state = createMockCoreState()
     await installMockCoreApi(page, state)

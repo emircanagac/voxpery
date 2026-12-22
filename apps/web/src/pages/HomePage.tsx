@@ -8,13 +8,13 @@ import {
   attachmentApi,
   dmApi,
   friendApi,
-  resolveAvatarUrl,
   serverApi,
   type DmChannel,
   type Friend,
   type FriendRequest,
   type MessageWithAuthor,
 } from '../api'
+import AvatarImage from '../components/AvatarImage'
 import SocialInfoPanel from '../components/SocialInfoPanel'
 import '../styles/friends.css'
 import useViewportMenu from '../useViewportMenu'
@@ -1471,7 +1471,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                   {channel.is_group ? (
                     <Users size={16} aria-hidden="true" />
                   ) : channel.peer_avatar_url ? (
-                    <img src={resolveAvatarUrl(channel.peer_avatar_url) ?? ''} alt="" />
+                    <AvatarImage url={channel.peer_avatar_url} playOnHoverOf=".social-dm-item" />
                   ) : (
                     channel.peer_username.charAt(0).toUpperCase()
                   )}

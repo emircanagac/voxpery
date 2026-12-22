@@ -4,6 +4,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use reqwest::Url;
 
 use crate::errors::AppError;
+use crate::services::gif_images::read_gif;
 
 pub const MAX_REMOTE_IMAGE_PROXY_BYTES: usize = 3_000_000;
 pub const MAX_STORED_IMAGE_DATA_URL_BYTES: usize = 1_000_000;
@@ -241,15 +242,16 @@ pub fn decode_stored_image_data_url(raw: &str) -> Option<(&'static str, Vec<u8>)
         .then(|| (media_type, strip_image_metadata(media_type, &bytes)))
 }
 
-/// Removes location, camera and text metadata from a PNG, JPEG or WebP without re-encoding it:
+/// Removes location, camera and text metadata from an image without re-encoding it:
 /// PNG `eXIf`, `tEXt`, `zTXt`, `iTXt` and `tIME` chunks, JPEG APP1 (EXIF/XMP), APP13 (IPTC) and
-/// comment segments, WebP `EXIF` and `XMP ` chunks. Pixels, colour profiles and transparency are
-/// kept. Input whose structure cannot be walked to the end is returned unchanged.
+/// comment segments, WebP `EXIF` and `XMP ` chunks, GIF comments and application data. Pixels,
+/// colour profiles and transparency are kept. Input whose structure cannot be walked to the end is returned unchanged.
 pub fn strip_image_metadata(media_type: &str, bytes: &[u8]) -> Vec<u8> {
     let stripped = match media_type {
         "image/png" => strip_png_metadata(bytes),
         "image/jpeg" => strip_jpeg_metadata(bytes),
         "image/webp" => strip_webp_metadata(bytes),
+        "image/gif" => read_gif(bytes).map(|gif| gif.clean),
         _ => None,
     };
     stripped.unwrap_or_else(|| bytes.to_vec())

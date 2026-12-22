@@ -184,7 +184,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] The candidate commit passes the server `security` integration module and the web `EmailVerificationGate` tests in CI.
 - [ ] Signed-in web and desktop sessions keep working after the deploy: messages, voice join/leave, server settings, account data export and account deletion.
 - [ ] Channel managers can still move a channel between categories that have the same permissions; the owner can move any channel and delete any category.
-- [ ] Uploading a profile photo and a server icon still works for PNG, JPEG, WebP and GIF, and existing avatars still load.
+- [ ] Uploading a profile photo and a server icon still works for PNG, JPEG, WebP and GIF, and existing avatars still load. A moving GIF profile photo plays in the profile card and on hover, and is still in lists.
 
 ### v0.4.9 checks
 

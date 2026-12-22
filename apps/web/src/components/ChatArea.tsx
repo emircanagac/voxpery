@@ -6,7 +6,8 @@ import { AtSign, Hash, Volume2, X, Save, Search, ChevronLeft, Users, Star } from
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { Attachment } from '../types'
 import type { GifOption } from '../emoji'
-import { resolveAvatarUrl, type MessageWithAuthor, type Channel } from '../api'
+import type { MessageWithAuthor, Channel } from '../api'
+import AvatarImage from './AvatarImage'
 import MessageSearchPanel from './MessageSearchPanel'
 import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
 import type { DraftAttachmentItem } from '../draftAttachments'
@@ -1247,8 +1248,8 @@ export default function ChatArea({
 
     const getInitial = (name: string) => (name || '?').charAt(0).toUpperCase()
     const getAuthorAvatarUrl = (author: { avatar_url?: string | null; avatarUrl?: string | null }) => {
-        const url = author?.avatar_url ?? author?.avatarUrl ?? ''
-        return typeof url === 'string' ? resolveAvatarUrl(url) : null
+        const url = author?.avatar_url ?? author?.avatarUrl
+        return typeof url === 'string' ? url.trim() : null
     }
 
     const formatTime = (dateStr: string) => {
@@ -2313,7 +2314,7 @@ export default function ChatArea({
                                         >
                                             {!isGrouped && (
                                                 getAuthorAvatarUrl(msg.author || {}) ? (
-                                                    <img src={getAuthorAvatarUrl(msg.author || {}) ?? ''} alt="" />
+                                                    <AvatarImage url={getAuthorAvatarUrl(msg.author || {})} playOnHoverOf=".message" />
                                                 ) : (
                                                     getInitial(msg.author?.username ?? '?')
                                                 )

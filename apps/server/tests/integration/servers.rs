@@ -683,6 +683,42 @@ async fn lists_reference_uploaded_avatars_by_url_and_serve_them_with_a_grant() {
         "mislabeled upload must be stored as JPEG"
     );
 
+    // A moving GIF keeps its frames; its version says that it moves, and `still=1` serves only the
+    // first frame.
+    let gif_head = [
+        &b"GIF89a"[..],
+        &[1, 0, 1, 0, 0x80, 0, 0],
+        &[0, 0, 0, 255, 255, 255],
+    ]
+    .concat();
+    let gif_frame = |pixel: u8| vec![0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, pixel, 0x01, 0];
+    let gif = [&gif_head[..], &gif_frame(0x44), &gif_frame(0x4c), &[0x3b]].concat();
+    let (status, body) = oneshot(
+        &mut app,
+        json_request(
+            "PATCH",
+            "/api/auth/profile".into(),
+            json!({ "avatar_url": format!("data:image/gif;base64,{}", BASE64.encode(&gif)) }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let profile: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let gif_url = profile["avatar_url"].as_str().unwrap().to_string();
+    assert!(gif_url.ends_with("-gif"), "unexpected avatar url {gif_url}");
+    let first_frame = [&gif_head[..], &gif_frame(0x44), &[0x3b]].concat();
+    for (query, expected) in [("", &gif), ("&still=1", &first_frame)] {
+        let response = app
+            .clone()
+            .oneshot(get(format!("{gif_url}{query}&grant={grant}")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "image/gif");
+        let served = response.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(served.as_ref(), expected.as_slice());
+    }
+
     let not_an_image = format!("data:image/png;base64,{}", BASE64.encode(b"<html></html>"));
     let (status, _) = oneshot(
         &mut app,

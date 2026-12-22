@@ -1126,6 +1126,11 @@
   border-radius: 33%;
 }
 
+.profile-avatar-editor--uncropped .profile-avatar-editor__stage {
+  cursor: default;
+  touch-action: auto;
+}
+
 .profile-avatar-editor__stage:active {
   cursor: grabbing;
 }

@@ -47,8 +47,14 @@ function resolveImageUrl(
   return resolveExternalImageUrl(url, proxyPath, grant || getImageProxyGrant())
 }
 
-export function resolveAvatarUrl(rawUrl?: string | null): string | null {
-  return resolveImageUrl(rawUrl, '/api/images/avatar')
+/** The server ends the version of an uploaded photo that moves (a GIF) with `-gif`. */
+export function isAnimatedAvatarUrl(rawUrl?: string | null): boolean {
+  return !!rawUrl && rawUrl.startsWith(STORED_AVATAR_PATH_PREFIX) && /[?&]v=[^&]+-gif(&|$)/.test(rawUrl)
+}
+
+/** A photo that moves is its first frame unless `animated` asks for all of it. */
+export function resolveAvatarUrl(rawUrl?: string | null, { animated = false } = {}): string | null {
+  return resolveImageUrl(isAnimatedAvatarUrl(rawUrl) && !animated ? `${rawUrl}&still=1` : rawUrl, '/api/images/avatar')
 }
 
 /** `grant` overrides the session grant, e.g. the icon grant of an invite preview shown before sign-in. */

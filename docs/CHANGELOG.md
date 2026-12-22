@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - Security updates.
 
+### Added
+- Profile photos can be moving GIFs of up to 730 KB. They play in the open profile card, while the mouse is over the person in chat, the member list or the direct message list, and while the person speaks in a call. Everywhere else, with reduced motion turned on and while Voxpery is in the background, they stay still.
+
 ### Changed
 - Self-hosting: the production deploy workflow deploys from `/opt/voxpery` and, once the health checks pass, deletes old Voxpery release images except the deployed release and the one before it. Hosts updated by hand can run `scripts/ops/prune_release_images.sh`.
 - Self-hosting: all voice and video traffic now uses the single port `7882/udp` instead of 201 ports, for which Docker kept about 400 extra processes running. Make sure `7882/udp` is open before you update; `50000-50200/udp` can be closed afterwards. `LIVEKIT_UDP_PORT` in `.env` changes the port or sets a small range for a busy server. A busy server also needs a larger UDP buffer, see [DEPLOYMENT.md](DEPLOYMENT.md).

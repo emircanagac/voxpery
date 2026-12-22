@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { useEffect, useRef } from 'react'
 import { MessageCircle, Settings, UserPlus, X } from 'lucide-react'
-import { resolveAvatarUrl } from '../api'
+import AvatarImage from './AvatarImage'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { formatDate } from '../dateFormat'
 import { useAuthStore } from '../stores/auth'
@@ -114,7 +114,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
         <div className="member-profile-header">
           <div className="member-profile-avatar">
             {member.avatar_url ? (
-              <img src={resolveAvatarUrl(member.avatar_url) ?? ''} alt="" className="member-avatar-image" />
+              <AvatarImage url={member.avatar_url} playing className="member-avatar-image" />
             ) : (
               member.username.charAt(0).toUpperCase()
             )}

@@ -4,7 +4,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
-import { dmApi, friendApi, resolveAvatarUrl, serverApi, type ServerRole } from '../api'
+import { dmApi, friendApi, serverApi, type ServerRole } from '../api'
+import AvatarImage from './AvatarImage'
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
 import { useToastStore } from '../stores/toast'
 import type { StatusValue } from './StatusIcon'
@@ -124,7 +125,7 @@ const MemberItem = memo(function MemberItem({
         >
             <div className={`member-avatar avatar-status-${status(member) as StatusValue}`} title={statusLabel(member.status || 'offline')}>
                 {member.avatar_url ? (
-                    <img src={resolveAvatarUrl(member.avatar_url) ?? ''} alt="" className="member-avatar-image" />
+                    <AvatarImage url={member.avatar_url} playOnHoverOf=".member-item" className="member-avatar-image" />
                 ) : (
                     getInitial(member.username)
                 )}

@@ -23,6 +23,7 @@ use crate::{
             decode_stored_image_data_url, is_allowed_avatar_content_type, is_private_or_local_ip,
             validate_external_image_url, AVATAR_PROXY_CACHE_CONTROL, MAX_REMOTE_IMAGE_PROXY_BYTES,
         },
+        gif_images::read_gif,
         image_proxy_grant,
         rate_limit::enforce_rate_limit,
     },
@@ -155,6 +156,8 @@ fn build_pinned_image_proxy_client(
 #[derive(Debug, Deserialize)]
 struct StoredAvatarQuery {
     grant: Option<String>,
+    /// Present: only the first frame of a moving avatar.
+    still: Option<String>,
 }
 
 /// Uploaded avatars stay valid for a URL version (`v`), which changes with the image itself.
@@ -162,7 +165,8 @@ const STORED_AVATAR_CACHE_CONTROL: &str = "private, max-age=31536000, immutable"
 
 /// GET /api/images/users/{user_id}/avatar — the uploaded avatar that lists reference by URL
 /// instead of repeating the stored data URL inline. The `v` query parameter only versions the
-/// URL for caching; the current image is always served.
+/// URL for caching; the current image is always served. `still=1` asks for the first frame of a
+/// moving GIF, so lists do not download or play the whole animation.
 async fn stored_user_avatar(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -199,6 +203,10 @@ async fn stored_user_avatar(
         Some((Some(data_url), _, _)) => decode_stored_image_data_url(&data_url)
             .ok_or_else(|| AppError::NotFound("Avatar not found".into()))?,
         _ => return Err(AppError::NotFound("Avatar not found".into())),
+    };
+    let body = match query.still.and_then(|_| read_gif(&body)) {
+        Some(gif) => gif.first_frame,
+        None => body,
     };
 
     let mut headers = HeaderMap::new();

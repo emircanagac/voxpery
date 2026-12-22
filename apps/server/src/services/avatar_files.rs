@@ -9,8 +9,13 @@ use crate::errors::AppError;
 use crate::services::attachment_release::{delete_queued_files, queue_file_deletions};
 use crate::services::attachments::AttachmentService;
 use crate::services::avatar_images::{decode_stored_image_data_url, sniff_image_type};
+use crate::services::gif_images::read_gif;
 
 pub const STORED_AVATAR_PREFIX: &str = "file:";
+
+/// Ends the version of an avatar that moves. Clients then show its first frame (`still=1`) until
+/// the picture should play.
+const ANIMATED_VERSION_SUFFIX: &str = "-gif";
 
 /// Data URLs moved per pass of the background job.
 const MOVE_BATCH_SIZE: i64 = 50;
@@ -29,10 +34,15 @@ async fn store_data_url(
 ) -> Result<StoredAvatar, AppError> {
     let (content_type, bytes) = decode_stored_image_data_url(data_url)
         .ok_or_else(|| AppError::Validation("Avatar image is not valid".into()))?;
+    let animated = read_gif(&bytes).is_some_and(|gif| gif.frames > 1);
     let stored = attachments
         .store_generated_file("avatar", content_type, bytes)
         .await?;
-    let version = version.unwrap_or(&stored.sha256[..16]);
+    let version = match version {
+        Some(version) => version.to_string(),
+        None if animated => format!("{}{ANIMATED_VERSION_SUFFIX}", &stored.sha256[..16]),
+        None => stored.sha256[..16].to_string(),
+    };
     Ok(StoredAvatar {
         avatar_url: format!("{STORED_AVATAR_PREFIX}{version}"),
         backend: stored.storage_backend,

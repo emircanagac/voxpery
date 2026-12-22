@@ -16,7 +16,8 @@ import {
 } from 'lucide-react'
 import type { StatusValue } from './StatusIcon'
 import { isTauri } from '../secureStorage'
-import { authApi, resolveAvatarUrl, type UserPublic } from '../api'
+import { authApi, type UserPublic } from '../api'
+import AvatarImage from './AvatarImage'
 import { openExternalUrl } from '../openExternalUrl'
 import { SPEAKING_PRESET_KEY, thresholdByPreset, type SpeakingPreset } from '../webrtc/sensitivityThreshold'
 import SensitivityBar from './SensitivityBar'
@@ -928,7 +929,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 onPickProfileAvatar(event.currentTarget.files)
                 event.currentTarget.value = ''
               }} />
-            {avatarDraft && <ProfileAvatarEditor key={avatarDraft.key} file={avatarDraft.file}
+            {avatarDraft && <ProfileAvatarEditor key={avatarDraft.key} file={avatarDraft.file} keepGif
               onChooseAnother={() => avatarInputRef.current?.click()}
               saveRef={avatarSaveRef}
               onCancel={() => { setAvatarDraft(null); setAvatarSelectionError(null) }}
@@ -942,7 +943,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               <div className="user-profile-preview-header">
                 <div className={`user-profile-preview-avatar avatar-status-${(user?.status ?? 'online') as StatusValue}`} aria-hidden>
                   {user?.avatar_url ? (
-                    <img src={resolveAvatarUrl(user.avatar_url) ?? ''} alt="" className="user-avatar-image" />
+                    <AvatarImage url={user.avatar_url} playing className="user-avatar-image" />
                   ) : (
                     user ? getInitial(user.username) : '?'
                   )}

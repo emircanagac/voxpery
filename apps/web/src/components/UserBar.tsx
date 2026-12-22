@@ -109,6 +109,8 @@ import AccountDataDialogs from './AccountDataDialogs'
 import { isValidEmailAddress } from './accountValidation'
 
 const MAX_PROFILE_IMAGE_BYTES = 2 * 1024 * 1024
+/** GIFs are saved as they are, so they must fit the server's limit of 1,000,000 characters of base64. */
+const MAX_PROFILE_GIF_KB = 730
 const DEFAULT_INPUT_VOLUME = 80
 const DEFAULT_OUTPUT_VOLUME = 80
 const PTT_KEY_KEY = 'voxpery-settings-ptt-key'
@@ -1221,6 +1223,10 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     const file = files[0]
     if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'].includes(file.type)) {
       setAvatarSelectionError(t('Choose a JPEG, PNG, WebP, GIF, or AVIF image.'))
+      return
+    }
+    if (file.type === 'image/gif' && file.size > MAX_PROFILE_GIF_KB * 1024) {
+      setAvatarSelectionError(t('A GIF profile photo must be {{maxKb}} KB or smaller.', { maxKb: MAX_PROFILE_GIF_KB }))
       return
     }
     if (file.size > MAX_PROFILE_IMAGE_BYTES) {
