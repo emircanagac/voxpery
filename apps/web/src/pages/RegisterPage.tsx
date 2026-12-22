@@ -220,22 +220,25 @@ export default function RegisterPage() {
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
                         placeholder="your_username"
+                        aria-describedby="register-username-hint"
                         required
                         minLength={3}
                         maxLength={32}
                     />
-                    {username.length > 0 && username.length < 3 && (
-                        <div className="form-hint form-hint--error">{t('At least 3 characters')}</div>
-                    )}
-                    {username.length >= 3 && !/^[a-z0-9_.]+$/i.test(username) && (
-                        <div className="form-hint form-hint--error">{t('Only letters, numbers, underscores, and periods')}</div>
-                    )}
-                    {username.length >= 3 && /^[a-z0-9_.]+$/i.test(username) && (username.startsWith('_') || username.startsWith('.') || username.endsWith('_') || username.endsWith('.')) && (
-                        <div className="form-hint form-hint--error">{t('Cannot start or end with \'_\' or \'.\'')}</div>
-                    )}
-                    {username.length >= 3 && /^[a-z0-9_.]+$/i.test(username) && (username.includes('..') || username.includes('__') || username.includes('._') || username.includes('_.')) && (
-                        <div className="form-hint form-hint--error">{t('Cannot contain consecutive \'_\' or \'.\'')}</div>
-                    )}
+                    <div id="register-username-hint" aria-live="polite">
+                        {username.length > 0 && username.length < 3 && (
+                            <div className="form-hint form-hint--error">{t('At least 3 characters')}</div>
+                        )}
+                        {username.length >= 3 && !/^[a-z0-9_.]+$/i.test(username) && (
+                            <div className="form-hint form-hint--error">{t('Only letters, numbers, underscores, and periods')}</div>
+                        )}
+                        {username.length >= 3 && /^[a-z0-9_.]+$/i.test(username) && (username.startsWith('_') || username.startsWith('.') || username.endsWith('_') || username.endsWith('.')) && (
+                            <div className="form-hint form-hint--error">{t('Cannot start or end with \'_\' or \'.\'')}</div>
+                        )}
+                        {username.length >= 3 && /^[a-z0-9_.]+$/i.test(username) && (username.includes('..') || username.includes('__') || username.includes('._') || username.includes('_.')) && (
+                            <div className="form-hint form-hint--error">{t('Cannot contain consecutive \'_\' or \'.\'')}</div>
+                        )}
+                    </div>
                 </div>
 
                 <div className="form-group">

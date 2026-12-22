@@ -1,3 +1,4 @@
+import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 import { t } from '../i18n'
 import { Settings, ChevronsUpDown, MessageSquareText, X } from 'lucide-react'
 import StatusMessageDialog from './StatusMessageDialog'
@@ -315,6 +316,13 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     setOpenDeviceMenu(null)
     setDeviceMenuAnchor(null)
   }, [])
+
+  /** Closes the device list from the keyboard or by a choice: the focus goes back to its button. */
+  const dismissDeviceMenu = useCallback(() => {
+    const trigger = openDeviceMenu === 'input' ? inputDeviceTriggerRef.current : outputDeviceTriggerRef.current
+    trigger?.focus({ preventScroll: true })
+    closeDeviceMenu()
+  }, [closeDeviceMenu, openDeviceMenu])
 
   const closeExportModal = useCallback(() => {
     setShowExportModal(false)
@@ -863,7 +871,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
         return
       }
       if (openDeviceMenu) {
-        closeDeviceMenu()
+        dismissDeviceMenu()
         return
       }
       if (showExportModal) {
@@ -902,7 +910,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     photoLeavePrompt,
     requestCloseSettings,
     closeDeleteModal,
-    closeDeviceMenu,
+    dismissDeviceMenu,
     closeEmailModal,
     closeExportModal,
     closePasswordModal,
@@ -937,6 +945,12 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       closeDeviceMenu()
     }
   }, [activeSettingsSection, closeDeviceMenu, showSettingsPanel])
+
+  useEffect(() => {
+    if (!openDeviceMenu) return
+    const options = deviceMenuRef.current
+    ;(options?.querySelector<HTMLElement>('[aria-selected="true"]') ?? options?.querySelector('button'))?.focus()
+  }, [openDeviceMenu])
 
   useEffect(() => {
     if (!openDeviceMenu) return
@@ -1460,6 +1474,11 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
         }}
         role="listbox"
         aria-label={openDeviceMenu === 'input' ? t('Input device') : t('Output device')}
+        onKeyDown={(event) => {
+          // Tab goes on from the button of the list, as in a native select.
+          if (event.key === 'Tab') dismissDeviceMenu()
+          else handleMenuKeyboardNavigation(event)
+        }}
       >
         {(openDeviceMenu === 'input' ? inputDevices : outputDevices).map((device) => {
           const isActive = openDeviceMenu === 'input'
@@ -1469,6 +1488,9 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             <button
               key={`${openDeviceMenu}-${device.id || 'default'}`}
               type="button"
+              role="option"
+              aria-selected={isActive}
+              tabIndex={-1}
               className={`device-select-menu__item ${isActive ? 'is-active' : ''}`}
               title={device.fullLabel}
               onClick={() => {
@@ -1482,7 +1504,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
                   else localStorage.removeItem(VOICE_OUTPUT_DEVICE_KEY)
                 }
                 window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
-                closeDeviceMenu()
+                dismissDeviceMenu()
               }}
             >
               <span className="device-select-menu__label">{device.label}</span>

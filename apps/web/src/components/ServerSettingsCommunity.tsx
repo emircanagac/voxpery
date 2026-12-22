@@ -131,6 +131,7 @@ export default function ServerSettingsCommunity({
                                     <div className="server-rule-item__edit">
                                         <textarea
                                             value={editingRuleText}
+                                            aria-label={t('Edit rule')}
                                             onChange={(event) => onEditingRuleTextChange(event.target.value)}
                                             className="server-rule-textarea"
                                             rows={2}

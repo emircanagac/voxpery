@@ -320,6 +320,7 @@ export default function CategoryPermissionsModal({
                                                     key={role.id}
                                                     type="button"
                                                     className={`server-role-list-item ${activeSelectedRoleId === role.id ? 'server-role-list-item--active' : ''}`}
+                                                    aria-current={activeSelectedRoleId === role.id ? 'true' : undefined}
                                                     onClick={() => setSelectedRoleId(role.id)}
                                                 >
                                                     <span className="channel-settings-role-main">

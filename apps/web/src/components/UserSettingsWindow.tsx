@@ -373,6 +373,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             <button
               type="button"
               className={`user-settings-nav__item ${activeSettingsSection === 'profile' ? 'user-settings-nav__item--active' : ''}`}
+              aria-current={activeSettingsSection === 'profile' ? 'true' : undefined}
               onClick={() => changeSettingsSection('profile')}
             >
               <User size={16} />
@@ -381,6 +382,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             <button
               type="button"
               className={`user-settings-nav__item ${activeSettingsSection === 'appearance' ? 'user-settings-nav__item--active' : ''}`}
+              aria-current={activeSettingsSection === 'appearance' ? 'true' : undefined}
               onClick={() => changeSettingsSection('appearance')}
             >
               <Palette size={16} />
@@ -389,6 +391,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             <button
               type="button"
               className={`user-settings-nav__item ${activeSettingsSection === 'communication' ? 'user-settings-nav__item--active' : ''}`}
+              aria-current={activeSettingsSection === 'communication' ? 'true' : undefined}
               onClick={() => changeSettingsSection('communication')}
             >
               <MessageSquare size={16} />
@@ -397,6 +400,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             <button
               type="button"
               className={`user-settings-nav__item ${activeSettingsSection === 'voice' ? 'user-settings-nav__item--active' : ''}`}
+              aria-current={activeSettingsSection === 'voice' ? 'true' : undefined}
               onClick={() => changeSettingsSection('voice')}
             >
               <Mic size={16} />
@@ -405,6 +409,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             <button
               type="button"
               className={`user-settings-nav__item ${activeSettingsSection === 'privacy' ? 'user-settings-nav__item--active' : ''}`}
+              aria-current={activeSettingsSection === 'privacy' ? 'true' : undefined}
               onClick={() => changeSettingsSection('privacy')}
             >
               <Shield size={16} />
@@ -414,6 +419,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               <button
                 type="button"
                 className={`user-settings-nav__item ${activeSettingsSection === 'desktop' ? 'user-settings-nav__item--active' : ''}`}
+                aria-current={activeSettingsSection === 'desktop' ? 'true' : undefined}
                 onClick={() => changeSettingsSection('desktop')}
               >
                 <Monitor size={16} />
@@ -606,6 +612,9 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       ref={inputDeviceTriggerRef}
                       type="button"
                       className={`device-select-trigger ${openDeviceMenu === 'input' ? 'is-open' : ''}`}
+                      aria-haspopup="listbox"
+                      aria-expanded={openDeviceMenu === 'input'}
+                      aria-controls="settings-voice-device-menu"
                       title={currentInputDevice.fullLabel}
                       disabled={voiceDevicesLoading || voiceDevicesUnlocking || voiceDevicesNeedAccess}
                       onClick={() => toggleDeviceMenu('input')}
@@ -624,6 +633,9 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       ref={outputDeviceTriggerRef}
                       type="button"
                       className={`device-select-trigger ${openDeviceMenu === 'output' ? 'is-open' : ''}`}
+                      aria-haspopup="listbox"
+                      aria-expanded={openDeviceMenu === 'output'}
+                      aria-controls="settings-voice-device-menu"
                       title={currentOutputDevice.fullLabel}
                       disabled={voiceDevicesLoading || voiceDevicesUnlocking || voiceDevicesNeedAccess || !canSelectOutputDevice}
                       onClick={() => toggleDeviceMenu('output')}

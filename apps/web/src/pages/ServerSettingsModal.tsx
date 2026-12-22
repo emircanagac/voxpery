@@ -265,7 +265,7 @@ export default function ServerSettingsModal({
                             )}
 
                             <div className="server-settings-layout">
-                                <nav className="server-settings-nav">
+                                <nav className="server-settings-nav" aria-label={t('Settings sections')}>
                                     <div className="server-settings-nav__meta">
                                         <span className="server-settings-nav__eyebrow">{t('Server settings')}</span>
                                         <strong className="server-settings-nav__title" title={settingsServer.name}>{settingsServer.name}</strong>
@@ -275,6 +275,7 @@ export default function ServerSettingsModal({
                                         className={`server-settings-nav__item ${
                                             serverSettingsTab === 'overview' ? 'server-settings-nav__item--active' : ''
                                         }`}
+                                        aria-current={serverSettingsTab === 'overview' ? 'true' : undefined}
                                         onClick={() => setServerSettingsTab('overview')}
                                     >
                                         <span className="server-settings-nav__icon"><LayoutDashboard size={16} /></span>
@@ -288,6 +289,7 @@ export default function ServerSettingsModal({
                                             className={`server-settings-nav__item ${
                                                 serverSettingsTab === 'roles' ? 'server-settings-nav__item--active' : ''
                                             }`}
+                                            aria-current={serverSettingsTab === 'roles' ? 'true' : undefined}
                                             onClick={() => setServerSettingsTab('roles')}
                                         >
                                             <span className="server-settings-nav__icon"><ShieldCheck size={16} /></span>
@@ -302,6 +304,7 @@ export default function ServerSettingsModal({
                                             className={`server-settings-nav__item ${
                                                 serverSettingsTab === 'rules' ? 'server-settings-nav__item--active' : ''
                                             }`}
+                                            aria-current={serverSettingsTab === 'rules' ? 'true' : undefined}
                                             onClick={() => setServerSettingsTab('rules')}
                                         >
                                             <span className="server-settings-nav__icon"><ListChecks size={16} /></span>
@@ -318,6 +321,7 @@ export default function ServerSettingsModal({
                                                     ? 'server-settings-nav__item--active'
                                                     : ''
                                             }`}
+                                            aria-current={serverSettingsTab === 'audit' ? 'true' : undefined}
                                             onClick={() => setServerSettingsTab('audit')}
                                         >
                                             <span className="server-settings-nav__icon"><ScrollText size={16} /></span>
@@ -334,6 +338,7 @@ export default function ServerSettingsModal({
                                                     ? 'server-settings-nav__item server-settings-nav__item--active'
                                                     : 'server-settings-nav__item'
                                             }
+                                            aria-current={serverSettingsTab === 'safety' ? 'true' : undefined}
                                             onClick={() => setServerSettingsTab('safety')}
                                         >
                                             <span className="server-settings-nav__icon"><ShieldAlert size={16} /></span>
@@ -348,6 +353,7 @@ export default function ServerSettingsModal({
                                             className={`server-settings-nav__item ${
                                                 serverSettingsTab === 'danger' ? 'server-settings-nav__item--active' : ''
                                             }`}
+                                            aria-current={serverSettingsTab === 'danger' ? 'true' : undefined}
                                             onClick={() => setServerSettingsTab('danger')}
                                         >
                                             <span className="server-settings-nav__icon"><AlertTriangle size={16} /></span>

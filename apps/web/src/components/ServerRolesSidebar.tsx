@@ -44,6 +44,7 @@ export default function ServerRolesSidebar({
                                     ? 'server-role-list-item--active'
                                     : ''
                             }`}
+                            aria-current={selectedRoleId === role.id ? 'true' : undefined}
                             draggable
                             onDragStart={() => onRoleDragStart(role.id)}
                             onDragOver={(e) => {
