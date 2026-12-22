@@ -71,6 +71,7 @@
   "Kick": "Kick",
   "Koala": "Koala",
   "Lion": "Lion",
+  "Manage roles for {{username}}": "Manage roles for {{username}}",
   "Message blocked by AutoMod rule: {}": "Message blocked by AutoMod rule: {}",
   "Message rate limit exceeded. Please slow down.": "Message rate limit exceeded. Please slow down.",
   "Note must be at most {MAX_NOTE_CHARS} characters": "Note must be at most {MAX_NOTE_CHARS} characters",

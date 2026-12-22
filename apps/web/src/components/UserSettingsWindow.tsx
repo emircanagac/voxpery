@@ -17,6 +17,7 @@ import {
 import type { StatusValue } from './StatusIcon'
 import { isTauri } from '../secureStorage'
 import { authApi, type UserPublic } from '../api'
+import ModalSurface from './ModalSurface'
 import AvatarImage from './AvatarImage'
 import AvatarDrawingPicker from './AvatarDrawingPicker'
 import { openExternalUrl } from '../openExternalUrl'
@@ -1204,24 +1205,22 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
         {/* Rendered inside the settings dialog so its focus trap and stacking include the prompt. */}
         {photoLeavePrompt && (
           <div className="settings-photo-leave-overlay" onMouseDown={() => setPhotoLeavePrompt(null)}>
-            <div
+            <ModalSurface
               className="modal confirm-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="photo-leave-title"
+              name={draftIsBanner ? t('Save your new banner?') : t('Save your new profile photo?')}
               aria-describedby="photo-leave-description"
               onMouseDown={(e) => e.stopPropagation()}
             >
-              <h2 id="photo-leave-title">{draftIsBanner ? t('Save your new banner?') : t('Save your new profile photo?')}</h2>
+              <h2>{draftIsBanner ? t('Save your new banner?') : t('Save your new profile photo?')}</h2>
               <p id="photo-leave-description">{draftIsBanner
                 ? t('You haven\'t saved the banner you\'re editing. Save it before leaving, or discard it.')
                 : t('You haven\'t saved the photo you\'re editing. Save it before leaving, or discard it.')}</p>
               <div className="modal-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setPhotoLeavePrompt(null)}>{t('Keep editing')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => completePhotoLeave(photoLeavePrompt)}>{t('Discard')}</button>
-                <button type="button" className="btn btn-primary" autoFocus onClick={() => void saveAndCompletePhotoLeave(photoLeavePrompt)}>{draftIsBanner ? t('Save banner') : t('Save photo')}</button>
+                <button type="button" className="btn btn-primary" onClick={() => void saveAndCompletePhotoLeave(photoLeavePrompt)}>{draftIsBanner ? t('Save banner') : t('Save photo')}</button>
               </div>
-            </div>
+            </ModalSurface>
           </div>
         )}
       </div>

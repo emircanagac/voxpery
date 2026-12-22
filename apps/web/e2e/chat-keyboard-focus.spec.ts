@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { buildCoreChannels, buildCoreMembers, buildCoreServer, buildServerMessage, createMockCoreState, installMockCoreApi } from './mock-core-api'
+import { buildCoreChannels, buildCoreMembers, buildCoreServer, buildFriends, buildServerMessage, createMockCoreState, installMockCoreApi } from './mock-core-api'
 
 function chatState() {
   const server = buildCoreServer()
@@ -82,5 +82,64 @@ test.describe('chat keyboard focus', () => {
     await expect(composer).toBeFocused()
     await page.keyboard.type('still typing')
     await expect(composer).toHaveValue('still typing')
+  })
+
+  test('keeps the keyboard in the direct message delete question and returns to the message box', { tag: '@core' }, async ({ page }) => {
+    const own = buildServerMessage('dm-1', 'My own direct message', {
+      id: 'own-dm',
+      author: { user_id: 'user-local', username: 'localuser', avatar_url: undefined, role_color: null },
+    })
+    const state = createMockCoreState({
+      friends: buildFriends(1),
+      dmChannels: [{ id: 'dm-1', peer_id: 'friend-01', peer_username: 'Friend 01', peer_avatar_url: null, peer_status: 'online', unread_count: 0, last_message_at: null, pinned_at: null, is_pinned: false }],
+      dmMessagesByChannelId: { 'dm-1': [own] },
+    })
+    await installMockCoreApi(page, state)
+    await page.setViewportSize({ width: 1366, height: 768 })
+    await page.goto('/social')
+    await page.getByRole('button', { name: /^Open DM with/ }).click()
+
+    const row = page.locator('[data-message-id="own-dm"]')
+    const composer = page.locator('textarea[data-message-composer]')
+    const dialog = page.getByRole('dialog', { name: 'Delete message' })
+    const openQuestion = async () => {
+      await row.hover()
+      await row.getByRole('button', { name: 'More message actions' }).click()
+      await page.getByRole('menuitem', { name: 'Delete message' }).click()
+      await expect(dialog.locator(':focus')).toHaveCount(1)
+    }
+    await openQuestion()
+    for (let i = 0; i < 3; i += 1) {
+      await page.keyboard.press('Tab')
+      await expect(dialog.locator(':focus')).toHaveCount(1)
+    }
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(row).toBeVisible()
+    await expect(composer).toBeFocused()
+
+    await openQuestion()
+    await dialog.getByRole('button', { name: 'Delete' }).click()
+    await expect(row).toHaveCount(0)
+    await expect(composer).toBeFocused()
+  })
+
+  test('returns to the friend after a dialog opened from the friend menu', async ({ page }) => {
+    await installMockCoreApi(page, createMockCoreState({ friends: buildFriends(2) }))
+    await page.setViewportSize({ width: 1366, height: 768 })
+    await page.goto('/social')
+    await page.locator('.social-content--friends').getByRole('button', { name: 'All', exact: true }).click()
+    const more = page.locator('.home-member-row').first().getByRole('button', { name: /^More actions for/ })
+    for (const [key, dialog] of [['Home', '.member-profile-dialog'], ['End', '.confirm-modal']] as const) {
+      await more.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('menu')).toBeVisible()
+      await page.keyboard.press(key)
+      await page.keyboard.press('Enter')
+      await expect(page.locator(dialog)).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.locator(dialog)).toHaveCount(0)
+      await expect(more).toBeFocused()
+    }
   })
 })

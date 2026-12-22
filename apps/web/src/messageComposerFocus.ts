@@ -13,7 +13,7 @@ export function focusMessageComposerSoon() {
         if (!composer || composer.disabled || composer.closest('[inert]')) return
         const active = document.activeElement
         const chatArea = composer.closest('.chat-area')
-        if (active && active !== document.body && !chatArea?.contains(active)) return
+        if (active && !active.contains(composer) && !chatArea?.contains(active)) return
         composer.focus({ preventScroll: true })
     }, 0)
 }

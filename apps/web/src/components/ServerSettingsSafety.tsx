@@ -387,7 +387,7 @@ export default function ServerSettingsSafety({
             {reportAction && typeof document !== 'undefined' && createPortal((
                 <div className="modal-overlay" onClick={() => setReportAction(null)}>
                     <ModalSurface
-                        name={reportAction.kind === 'delete' ? 'Delete reported message' : 'Timeout member'}
+                        name={reportAction.kind === 'delete' ? t('Delete reported message') : t('Timeout member')}
                         className="modal confirm-modal"
                         onClick={(e) => e.stopPropagation()}
                         onEscape={() => setReportAction(null)}

@@ -1282,6 +1282,15 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
     return
   }
 
+  const dmMessageItemMatch = pathname.match(/^\/api\/dm\/messages\/item\/([^/]+)$/)
+  if (dmMessageItemMatch && method === 'DELETE') {
+    for (const [channelId, messages] of Object.entries(state.dmMessagesByChannelId)) {
+      state.dmMessagesByChannelId[channelId] = messages.filter((message) => message.id !== dmMessageItemMatch[1])
+    }
+    await json(route, { message: 'deleted', id: dmMessageItemMatch[1] })
+    return
+  }
+
   if (dmMessagesMatch && method === 'POST') {
     const channelId = dmMessagesMatch[1]
     const body = parseJsonBody<{ content?: string; attachments?: unknown[] }>(request)

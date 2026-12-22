@@ -357,9 +357,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   }, [activeDmChannelId])
 
   const closeSocialContextMenu = useCallback((restoreFocus = false) => {
+    // Before the menu goes away, so a dialog opened from it knows where to return the focus.
+    if (restoreFocus) socialContextMenuTriggerRef.current?.focus()
     setSocialContextMenu(null)
-    if (!restoreFocus) return
-    queueMicrotask(() => socialContextMenuTriggerRef.current?.focus())
   }, [])
 
   const openSocialContextMenu = useCallback((
@@ -1715,7 +1715,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       {deleteDmConfirmMessageId &&
         createPortal(
           <div className="modal-overlay" onClick={() => setDeleteDmConfirmMessageId(null)}>
-            <div className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+            <ModalSurface name={t('Delete message')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setDeleteDmConfirmMessageId(null)}>
               <h2>{t('Delete message')}</h2>
               <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                 {t('Are you sure you want to delete this message?')}
@@ -1728,7 +1728,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                   {t('Delete')}
                 </button>
               </div>
-            </div>
+            </ModalSurface>
           </div>,
           document.body
         )}

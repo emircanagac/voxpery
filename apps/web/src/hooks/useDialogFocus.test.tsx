@@ -1,6 +1,6 @@
 import { useRef, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDialogFocus } from './useDialogFocus'
 
@@ -90,5 +90,63 @@ describe('dialog focus', () => {
     expect(entry).not.toHaveAttribute('inert')
     expect(entry).toHaveFocus()
     entry.remove()
+  })
+
+  function RuleList({ rules, saving = false, resetting }: { rules: string[]; saving?: boolean; resetting?: boolean }) {
+    const ref = useRef<HTMLDivElement>(null)
+    useDialogFocus(ref, true)
+    return <div ref={ref} role="dialog" tabIndex={-1}>
+      <button>Close</button>
+      <ul>{rules.map((rule) => <li key={rule}><p>{rule}</p><button>Edit {rule}</button><button>Delete {rule}</button></li>)}</ul>
+      <section>{resetting ? <div><button>Cancel reset</button></div> : <button>Reset link</button>}</section>
+      <button disabled={saving}>Save</button>
+    </div>
+  }
+
+  it('moves to the neighbour when the row with the focus is removed', async () => {
+    const view = render(<RuleList rules={['a', 'b', 'c']} />)
+    screen.getByText('Delete b').focus()
+    view.rerender(<RuleList rules={['a', 'c']} />)
+    await waitFor(() => expect(screen.getByText('Edit c')).toHaveFocus())
+    screen.getByText('Delete c').focus()
+    view.rerender(<RuleList rules={['a']} />)
+    await waitFor(() => expect(screen.getByText('Delete a')).toHaveFocus())
+    view.rerender(<RuleList rules={[]} />)
+    await waitFor(() => expect(screen.getByText('Reset link')).toHaveFocus())
+    view.rerender(<RuleList rules={[]} resetting />)
+    await waitFor(() => expect(screen.getByText('Cancel reset')).toHaveFocus())
+  })
+
+  it('returns to a button that was disabled while it worked, unless the focus moved on', async () => {
+    const view = render(<RuleList rules={[]} />)
+    const save = screen.getByText('Save')
+    save.focus()
+    // Browsers drop the focus of a control that becomes disabled; jsdom does not.
+    save.blur()
+    view.rerender(<RuleList rules={[]} saving />)
+    expect(document.body).toHaveFocus()
+    view.rerender(<RuleList rules={[]} />)
+    await waitFor(() => expect(save).toHaveFocus())
+    view.rerender(<RuleList rules={[]} saving />)
+    screen.getByText('Close').focus()
+    view.rerender(<RuleList rules={[]} />)
+    await Promise.resolve()
+    expect(screen.getByText('Close')).toHaveFocus()
+  })
+
+  it('goes to the page content when the opener is gone', () => {
+    const content = document.createElement('main')
+    content.id = 'app-content'
+    const trigger = document.createElement('button')
+    content.append(trigger)
+    document.body.append(content)
+    trigger.focus()
+    const view = render(<Dialog name="Delete message" />)
+    trigger.remove()
+    view.unmount()
+    expect(content).toHaveFocus()
+    content.blur()
+    expect(content).not.toHaveAttribute('tabindex')
+    content.remove()
   })
 })

@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings: Escape while choosing the push-to-talk key or resetting the invite link cancels only that, instead of closing the settings.
 - Browser: direct messages no longer show through and around the "Get the desktop app" link.
 - Light theme: the box shown while your own stream preview is off, and the "No picture" notice, are readable; they were dark text on black.
+- Keyboard: closing a dialog, or removing the row you are on in Server Settings, keeps the focus where you were instead of losing it. The direct message delete question can be closed with Escape, and Tab stays in it.
 - Phones: the status buttons in Settings > Profile no longer spill over their edges.
 - Welcome guide settings: once six recommended channels are chosen, the others are shown as unavailable instead of ignoring clicks.
 - Setting a first password on a Google account no longer ends with "Password changed! Redirecting to login"; you stay signed in and the dialog says the password was set.

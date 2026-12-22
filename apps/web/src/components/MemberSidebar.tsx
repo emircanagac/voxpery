@@ -890,7 +890,7 @@ export default function MemberSidebar({
             {roleEditor && (
                 <div className="modal-overlay" onClick={() => setRoleEditor(null)}>
                     <ModalSurface
-                        name={`Manage roles for ${roleEditor.username}`}
+                        name={t('Manage roles for {{username}}', { username: roleEditor.username })}
                         className="modal"
                         style={{ maxWidth: 380 }}
                         onClick={(e) => e.stopPropagation()}

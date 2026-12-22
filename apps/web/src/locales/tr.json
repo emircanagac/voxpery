@@ -73,6 +73,7 @@
   "Kick": "Atma",
   "Koala": "Koala",
   "Lion": "Aslan",
+  "Manage roles for {{username}}": "{{username}} için rolleri yönet",
   "Message blocked by AutoMod rule: {}": "Mesaj AutoMod kuralı tarafından engellendi: {}",
   "Message rate limit exceeded. Please slow down.": "Çok hızlı mesaj gönderiyorsun. Lütfen biraz yavaşla.",
   "Note must be at most {MAX_NOTE_CHARS} characters": "Not en fazla {MAX_NOTE_CHARS} karakter olmalı",
