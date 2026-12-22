@@ -2395,7 +2395,7 @@ export default function ChatArea({
                                                                 {t('Retry')}
                                                             </button>
                                                         )}
-                                                        <span className="message-retry-error">{failure.message}</span>
+                                                        <span className="message-retry-error">{t(failure.message)}</span>
                                                     </div>
                                                 )
                                             })()}

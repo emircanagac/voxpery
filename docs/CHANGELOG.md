@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Friends: accepting, rejecting or cancelling a friend request that fails now says why, and the request stays in the list.
+- Turkish: server messages such as rate limits, validation errors and the password reset result are now in Turkish too.
 - When the server cannot be reached, every screen says so in plain words instead of showing a technical error.
 - Windows desktop: push-to-talk and the microphone shortcut work while Voxpery itself is the window in front, not only while another window is.
 - Desktop: F5 and Ctrl+F5 no longer reload the app, which ended the call and the stream. Ctrl+R still reloads it.

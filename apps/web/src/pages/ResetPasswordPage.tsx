@@ -110,7 +110,7 @@ export default function ResetPasswordPage() {
                 )}
                 {message && (
                     <div style={{ padding: '0.75rem', backgroundColor: 'color-mix(in srgb, var(--text-positive) 10%, transparent)', color: 'var(--text-positive)', borderRadius: '6px', marginBottom: '1rem', fontSize: '0.9em' }}>
-                        {message}
+                        {t(message)}
                     </div>
                 )}
 

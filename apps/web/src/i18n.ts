@@ -3,8 +3,8 @@
  * "Send DM" is looked up as "Send DM").
  * Other languages are dictionaries from that English text to the translation, loaded only when
  * the language is chosen, so English users download nothing extra. A missing translation falls
- * back to English. Server error messages are English sentences too, so they translate the same
- * way when the dictionary has them.
+ * back to English. Server messages are English sentences too, so they translate the same way when
+ * the dictionary has them.
  *
  * The dictionary is loaded before any module that imports this one runs (top-level await), so
  * texts kept in module constants are translated too. Choosing another language reloads the page.
@@ -42,8 +42,51 @@ export function lookup(text: string): string {
     if (found !== undefined) return found
     // Server errors may carry a code: "FEATURE_DISABLED:Registration is closed."
     const coded = /^([A-Z_]+):(.+)$/s.exec(text)
-    if (coded && dictionary[coded[2]] !== undefined) return `${coded[1]}:${dictionary[coded[2]]}`
-    return text
+    if (coded) return `${coded[1]}:${dictionary[coded[2]] ?? fillServerTemplate(coded[2]) ?? coded[2]}`
+    return fillServerTemplate(text) ?? text
+}
+
+interface ServerTemplate {
+    slots: string[]
+    pattern: RegExp
+    text: string
+}
+
+/**
+ * Server messages with values in them are listed the way the server writes them, with single
+ * braces: "{field_name} must be {max_chars} characters or fewer".
+ */
+let serverTemplates: ServerTemplate[] | null = null
+
+const SERVER_SLOT = /\{(\w*)\}/
+
+function findServerTemplates(): ServerTemplate[] {
+    return Object.keys(dictionary)
+        .filter((key) => !key.includes('{{') && SERVER_SLOT.test(key))
+        // The most specific one first.
+        .sort((first, second) => second.length - first.length)
+        .map((key) => {
+            // Splitting on a pattern with a group gives text, slot, text, slot, ..., text.
+            const parts = key.split(SERVER_SLOT)
+            const pattern = parts.map((part, index) => index % 2 ? '(.+?)' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('')
+            return { slots: parts.filter((_, index) => index % 2), pattern: new RegExp(`^${pattern}$`, 's'), text: dictionary[key] }
+        })
+}
+
+function fillServerTemplate(message: string): string | undefined {
+    serverTemplates ??= findServerTemplates()
+    for (const { slots, pattern, text } of serverTemplates) {
+        const values = pattern.exec(message)?.slice(1)
+        if (!values) continue
+        // A named slot holds the server's own word ("About me"); `{}` may hold text people wrote.
+        const unnamed = values.filter((_, index) => !slots[index])
+        return text.replace(/\{(\w*)\}/g, (slot, name: string) => {
+            if (!name) return unnamed.shift() ?? slot
+            const value = values[slots.indexOf(name)]
+            return value === undefined ? slot : dictionary[value] ?? value
+        })
+    }
+    return undefined
 }
 
 /** Translates English interface text; `{{name}}` placeholders take `values`. */
@@ -65,6 +108,7 @@ export function preferredLanguage(): Language {
 
 /** Loads a language's dictionary and makes it the interface language; English needs none. */
 export async function applyLanguage(next: Language): Promise<void> {
+    serverTemplates = null
     dictionary = next === 'en' ? {} : (await loaders[next]()).default
     language = next
     if (typeof document !== 'undefined') document.documentElement.lang = next

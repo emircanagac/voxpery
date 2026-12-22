@@ -129,7 +129,7 @@ export default function VerifyEmailPage() {
     <main className="auth-page">
       <section className="auth-card" style={{ maxWidth: 520 }}>
         <h1>{t('Verify Email')}</h1>
-        <p>{message}</p>
+        <p>{t(message)}</p>
         {status === 'success' && (
           <p className="auth-success">
             {token && user ? t('Redirecting you back to Voxpery...') : t('Redirecting you to login...')}
