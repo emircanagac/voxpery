@@ -290,6 +290,49 @@ test.describe('mocked mobile web smoke', () => {
     await expect(page.locator('.support-dock')).not.toBeVisible()
   })
 
+  for (const width of [320, 390]) {
+    for (const language of ['en', 'tr'] as const) {
+      test(`keeps report actions and text size choices on a ${width} px screen (${language})`, async ({ page }) => {
+        const say = (en: string, tr: string) => language === 'tr' ? tr : en
+        const server = buildCoreServer()
+        await page.setViewportSize({ width, height: 740 })
+        await page.addInitScript((value) => localStorage.setItem('voxpery-settings-language', value), language)
+        await installMockCoreApi(page, createMockCoreState({
+          servers: [server],
+          channelsByServerId: { [server.id]: buildCoreChannels(server.id) },
+          membersByServerId: { [server.id]: buildCoreMembers() },
+        }))
+        const expectButtonsInside = async (buttons: Locator, container: Locator) => {
+          await expect(buttons.first()).toBeVisible()
+          const bounds = (await container.boundingBox())!
+          for (const button of await buttons.all()) {
+            const box = (await button.boundingBox())!
+            expect(box.x).toBeGreaterThanOrEqual(bounds.x)
+            expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+            await button.click({ trial: true })
+          }
+        }
+
+        await page.goto('/servers')
+        await page.getByRole('button', { name: say('Open channel list', 'Kanal listesini aç'), exact: true }).click()
+        await page.locator('.channel-header-server').click()
+        await page.getByRole('menuitem', { name: say('Server Settings', 'Sunucu Ayarları'), exact: true }).click()
+        const serverSettings = page.locator('.modal-server-settings')
+        await serverSettings.locator('.server-settings-nav').getByRole('button', { name: say('Safety', 'Güvenlik'), exact: true }).click()
+        await expectButtonsInside(serverSettings.locator('.server-report-actions button'), serverSettings.locator('.server-settings-content'))
+        await page.keyboard.press('Escape')
+        await expect(serverSettings).toHaveCount(0)
+
+        await page.goto('/social')
+        await page.locator('.user-avatar-btn').click()
+        await page.getByRole('button', { name: say('Edit profile', 'Profili düzenle'), exact: true }).click()
+        const settings = page.locator('.user-settings-modal')
+        await settings.getByRole('combobox').first().selectOption('appearance')
+        await expectButtonsInside(settings.locator('.message-text-size-options button'), settings)
+      })
+    }
+  }
+
   test('keeps profile photo editing usable at phone width without uploading on cancel', async ({ page }, testInfo) => {
     await installMockCoreApi(page, createMockCoreState())
     await page.setViewportSize({ width: 320, height: 700 })

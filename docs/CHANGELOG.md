@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Friends: accepting, rejecting or cancelling a friend request that fails now says why, and the request stays in the list.
+- Phones: the report buttons in Server Settings and the message text size choices no longer run off a narrow screen.
 - Settings: Escape while choosing the push-to-talk key or resetting the invite link cancels only that, instead of closing the settings.
 - Turkish: server messages such as rate limits, validation errors and the password reset result are now in Turkish too.
 - When the server cannot be reached, every screen says so in plain words instead of showing a technical error.

@@ -2702,7 +2702,16 @@
   }
 
   .server-report-actions {
+    flex-wrap: wrap;
+    gap: 8px;
     justify-content: flex-start;
+    min-width: 0;
+  }
+
+  .server-report-actions > button {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .server-settings-audit-row__top {
