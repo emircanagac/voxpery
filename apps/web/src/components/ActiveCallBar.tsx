@@ -64,6 +64,7 @@ import {
   readRemotePlaybackVolumes,
   REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT,
 } from '../webrtc/remotePlaybackVolume'
+import { isBrowserReloadKey } from '../desktopReloadKey'
 import VoiceStage, { remoteTheaterKey, RemoteVideoTrack, type RemoteMediaPlaceholder, type RemoteVideoTrackEntry } from './VoiceStage'
 
 type VoxperyTrack = VoxperyMediaStreamTrack
@@ -1329,7 +1330,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     const onKeyDown = (event: KeyboardEvent) => {
       // The desktop shell reports the shortcut itself, unless it cannot see keys outside Voxpery.
       if (isTauri() && !desktopBindingsNeedFocusedHandling()) return
-      if (event.defaultPrevented || isEditableShortcutTarget(event.target)) return
+      // F5 is always taken from the webview on desktop (desktopReloadKey.ts); it can be the shortcut.
+      if ((event.defaultPrevented && !isBrowserReloadKey(event)) || isEditableShortcutTarget(event.target)) return
       const shortcut = getStoredGlobalMuteShortcut()
       if (muteShortcutConflictsWithPushToTalk(shortcut) || !keyboardEventMatchesShortcut(event, shortcut)) return
       event.preventDefault()

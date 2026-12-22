@@ -1756,6 +1756,16 @@ describe('ActiveCallBar regressions', () => {
     expect(voice.setVoiceControls).toHaveBeenCalledWith(true, false, false)
   })
 
+  it('uses F5 as the shortcut although the desktop app already keeps it from reloading', () => {
+    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F5')
+    const localMic = mediaTrack('audio', 'local-mic')
+    renderActiveCallBar({ localStream: new MediaStream([localMic]) })
+    const press = new KeyboardEvent('keydown', { key: 'F5', code: 'F5', cancelable: true })
+    press.preventDefault()
+    act(() => { window.dispatchEvent(press) })
+    expect(localMic.enabled).toBe(false)
+  })
+
   it('uses a single key without triggering while typing or conflicting with push-to-talk', () => {
     localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F')
     const localMic = mediaTrack('audio', 'local-mic')
