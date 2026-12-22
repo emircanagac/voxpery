@@ -424,6 +424,12 @@ fn main() {
     let builder = tauri::Builder::default();
     #[cfg(not(target_os = "linux"))]
     let builder = builder.runtime(tauri_runtime_wry::Wry::default());
+    // The window library also reads the keyboard and mouse as raw input while its window is
+    // focused, and Windows then stops calling this process's own keyboard hook, so push-to-talk
+    // and the microphone shortcut (input_hook/windows.rs) worked only behind other windows.
+    // Nothing here uses those raw events: `Always` filters them out and unregisters raw input.
+    #[cfg(target_os = "windows")]
+    let builder = builder.device_event_filter(tauri::DeviceEventFilter::Always);
     // System WebKitGTK builds ship without WebRTC, so Linux uses the Chromium runtime.
     #[cfg(target_os = "linux")]
     let builder = {

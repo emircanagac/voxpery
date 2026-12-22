@@ -1,6 +1,9 @@
 //! Windows: low-level keyboard and mouse hooks on a thread of their own. Each hook procedure
 //! ends in `CallNextHookEx`, which passes the input on unchanged: a key is never swallowed.
 //! The mouse hook is installed only when a side button holds push-to-talk.
+//!
+//! Windows does not call the keyboard hook while a window of a process that registered raw
+//! keyboard input is focused; main.rs keeps the window library from registering it.
 
 use super::bindings::{
     on_key, on_mouse, Bindings, Key, ListenerStatus, Modifiers, MouseButton, NamedKey,

@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Self-hosting: the production deploy workflow deploys from `/opt/voxpery` and, once the health checks pass, deletes old Voxpery release images except the deployed release and the one before it. Hosts updated by hand can run `scripts/ops/prune_release_images.sh`.
 
+### Fixed
+- Windows desktop: push-to-talk and the microphone shortcut work while Voxpery itself is the window in front, not only while another window is.
+
 ## [0.9.0] - 2026-12-16
 
 ### Security
