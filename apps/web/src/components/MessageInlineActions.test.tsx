@@ -52,6 +52,51 @@ describe('MessageInlineActions', () => {
     expect(onEdit).toHaveBeenCalledOnce()
   })
 
+  it('is used with the keyboard alone and gives the focus back to its button', () => {
+    const onCopyText = vi.fn()
+    const outerEscape = vi.fn()
+    window.addEventListener('keydown', outerEscape)
+    render(<MessageInlineActions messageId="message-1" canPin onPin={vi.fn()} onCopyText={onCopyText} onReport={vi.fn()} />)
+    const trigger = screen.getByRole('button', { name: 'More message actions' })
+    const item = (name: string) => screen.getByRole('menuitem', { name })
+    trigger.focus()
+    fireEvent.click(trigger)
+    expect(item('Copy text')).toHaveFocus()
+    fireEvent.keyDown(item('Copy text'), { key: 'ArrowDown' })
+    expect(item('Pin message')).toHaveFocus()
+    fireEvent.keyDown(item('Pin message'), { key: 'ArrowUp' })
+    fireEvent.keyDown(item('Copy text'), { key: 'ArrowUp' })
+    expect(item('Report')).toHaveFocus()
+
+    outerEscape.mockClear()
+    fireEvent.keyDown(item('Report'), { key: 'Escape' })
+    expect(outerEscape).not.toHaveBeenCalled()
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(trigger).toHaveFocus()
+
+    fireEvent.click(trigger)
+    fireEvent.keyDown(item('Copy text'), { key: 'Tab' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(trigger).toHaveFocus()
+
+    fireEvent.click(trigger)
+    fireEvent.click(item('Copy text'))
+    expect(onCopyText).toHaveBeenCalledOnce()
+    expect(trigger).toHaveFocus()
+    window.removeEventListener('keydown', outerEscape)
+  })
+
+  it('leaves the focus alone when the mouse opens it', () => {
+    render(<MessageInlineActions messageId="message-1" onCopyText={vi.fn()} onReport={vi.fn()} />)
+    const trigger = screen.getByRole('button', { name: 'More message actions' })
+    trigger.focus()
+    fireEvent.click(trigger, { detail: 1 })
+    expect(trigger).toHaveFocus()
+    // The arrow still enters the menu.
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    expect(screen.getByRole('menuitem', { name: 'Copy text' })).toHaveFocus()
+  })
+
   it('moves pin, report and delete into the menu in the agreed order, delete last in red', () => {
     setCompact(false)
     const onDelete = vi.fn()

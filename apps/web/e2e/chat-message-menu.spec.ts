@@ -47,6 +47,40 @@ test.describe('message menu', () => {
     await expect(menu.getByRole('menuitem', { name: 'Delete message' })).toHaveClass(/danger/)
   })
 
+  test('works with the keyboard alone and returns the focus to the button', { tag: '@core' }, async ({ page }) => {
+    const { state } = menuState()
+    await installMockCoreApi(page, state)
+    await page.goto('/servers')
+
+    const trigger = page.locator('[data-message-id="m-2"]').getByRole('button', { name: 'More message actions' })
+    const menu = page.getByRole('menu', { name: 'Message actions' })
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    await expect(menu.getByRole('menuitem', { name: 'Copy text' })).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await expect(menu.getByRole('menuitem', { name: 'Delete message' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+
+    // Tab closes the menu and goes on from the button.
+    await page.keyboard.press('Enter')
+    await expect(menu.getByRole('menuitem', { name: 'Copy text' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(menu).toHaveCount(0)
+    expect(await page.evaluate(() => document.activeElement?.closest('[data-message-id]')?.getAttribute('data-message-id') ?? document.activeElement?.tagName)).not.toBe('BODY')
+
+    // The delete question returns to the message box, as it does with the mouse.
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Delete message' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Delete message' })).toHaveCount(0)
+    await expect(page.getByRole('textbox', { name: 'Message #general' })).toBeFocused()
+  })
+
   test('copies the text and a link that names the message', { tag: '@core' }, async ({ page, context, browserName }) => {
     test.skip(browserName !== 'chromium', 'Clipboard permissions are granted in Chromium only.')
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
