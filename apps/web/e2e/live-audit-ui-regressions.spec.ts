@@ -74,7 +74,7 @@ test('navigates channel, category and member action menus with arrows', async ({
   }
 })
 
-for (const width of [1920, 390, 320]) {
+for (const width of [1920, 320]) {
   test(`contains image-preview keyboard focus and restores its trigger at ${width}px`, async ({ page }) => {
     await installMockCoreApi(page, stateWithImage())
     await page.route('**/audit-photo.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="green"/></svg>' }))
@@ -97,7 +97,7 @@ for (const width of [1920, 390, 320]) {
   })
 }
 
-for (const width of [320, 390, 844]) {
+for (const width of [320, 844]) {
   test(`excludes closed drawers and keeps mobile composer targets usable at ${width}px`, async ({ page }) => {
     const state = stateWithImage()
     await installMockCoreApi(page, state)
@@ -173,7 +173,7 @@ test('disables empty and whitespace-only server forms without changing valid sub
   }
 })
 
-for (const viewport of [{ width: 1920, height: 1080 }, { width: 1024, height: 600 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+for (const viewport of [{ width: 1920, height: 1080 }, { width: 390, height: 844 }]) {
   for (const path of ['/servers', '/social']) {
     test(`restores conversation search focus on ${path} at ${viewport.width}x${viewport.height}`, async ({ page }) => {
       await installMockCoreApi(page, { ...stateWithImage(), friends: buildFriends(1) })

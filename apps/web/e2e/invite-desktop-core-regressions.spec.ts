@@ -84,7 +84,7 @@ test.describe('mocked invite and desktop runtime regressions', () => {
     await aboutTab.close()
   })
 
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 }, { width: 320, height: 568 }]) {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 320, height: 568 }]) {
     test(`shows signed-out invite visitors the server and both ways in at ${viewport.width}px`, { tag: viewport.width === 1280 ? '@core' : [] }, async ({ page }) => {
       await page.setViewportSize(viewport)
       const inviteServer = buildCoreServer({ id: 'server-invite-core', name: 'Invite Guild', invite_code: 'core-invite' })

@@ -86,33 +86,33 @@ const cases: Array<{ kind: Kind, watching: boolean }> = [
 
 test.describe('voice stage media tiles on phones', () => {
   for (const viewport of [{ width: 375, height: 812 }, { width: 320, height: 568 }]) {
-    for (const { kind, watching } of cases) {
-      for (const participants of [2, 5]) {
-        for (const measured of [false, true]) {
-          const label = `${kind}${watching ? ' with watchers' : ''}, ${measured ? 'measured' : 'unmeasured'} stage`
-          test(`keeps the ${label} tile content inside at ${viewport.width}x${viewport.height} with ${participants} others`, async ({ page }) => {
-            await page.setViewportSize(viewport)
-            await installMockCoreApi(page, createMockCoreState())
-            await page.goto('/social')
-            await expect(page.locator('body')).toBeVisible()
+    test(`keeps every media tile's content inside at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await installMockCoreApi(page, createMockCoreState())
+      await page.goto('/social')
+      await expect(page.locator('body')).toBeVisible()
 
+      for (const { kind, watching } of cases) {
+        for (const participants of [2, 5]) {
+          for (const measured of [false, true]) {
+            const label = `${kind}${watching ? ' with watchers' : ''}, ${measured ? 'measured' : 'unmeasured'}, ${participants} others`
             const box = await buildStage(page, kind, watching, participants)
             // The phone stage as ActiveCallBar sizes it: 140px minimum tile width.
             const fit = measured ? fitStageGrid(1 + participants, box, 140) : null
-            if (measured) expect(fit, JSON.stringify(box)).not.toBeNull()
+            if (measured) expect(fit, `${label}: ${JSON.stringify(box)}`).not.toBeNull()
             const layout = await layoutStage(page, fit ? stageGridStyle(fit, true) : null)
             for (const child of layout.children) {
-              expect(inside(child, layout.tile), JSON.stringify({ child, tile: layout.tile })).toBe(true)
+              expect(inside(child, layout.tile), `${label}: ${JSON.stringify({ child, tile: layout.tile })}`).toBe(true)
             }
             // The next tile sits beside or below this one, never under its button.
             const next = layout.next!
             expect(
               next.left >= layout.tile.right - 0.5 || next.top >= layout.tile.bottom - 0.5,
-              JSON.stringify({ next, tile: layout.tile }),
+              `${label}: ${JSON.stringify({ next, tile: layout.tile })}`,
             ).toBe(true)
-          })
+          }
         }
       }
-    }
+    })
   }
 })

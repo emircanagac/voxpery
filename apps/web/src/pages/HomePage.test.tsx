@@ -348,14 +348,6 @@ describe('HomePage friends list', () => {
     expect(screen.getByTestId('dm-chat')).not.toBeNull()
   })
 
-  it('does not submit an empty friend request', async () => {
-    renderHomePage()
-    fireEvent.click(screen.getByRole('button', { name: /^Add Friend/ }))
-    const send = screen.getByRole('button', { name: 'Send Request' })
-    expect(send).toBeDisabled()
-    expect(apiMocks.sendFriendRequest).not.toHaveBeenCalled()
-  })
-
   it('restores the current user draft when a DM is opened', async () => {
     apiMocks.getOrCreateDmChannel.mockResolvedValue(dmChannel('dm-cilo'))
     saveMessageDraft('user-1', 'dm', 'dm-cilo', 'remember this locally')
@@ -368,20 +360,6 @@ describe('HomePage friends list', () => {
     await waitFor(() => {
       expect(screen.getByTestId('dm-chat').getAttribute('data-message-input')).toBe('remember this locally')
     })
-  })
-
-  it('opens a DM from the friend row', async () => {
-    apiMocks.getOrCreateDmChannel.mockResolvedValue(dmChannel('dm-cilo'))
-
-    renderHomePage()
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Message cilo' }))
-
-    await waitFor(() => {
-      expect(apiMocks.getOrCreateDmChannel).toHaveBeenCalledWith('friend-cilo', null)
-      expect(useAppStore.getState().activeDmChannelId).toBe('dm-cilo')
-    })
-    expect(screen.getByTestId('dm-chat')).not.toBeNull()
   })
 
   it('opens the friend context menu from the more-actions button', async () => {

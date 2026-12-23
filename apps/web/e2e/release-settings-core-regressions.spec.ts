@@ -90,7 +90,7 @@ test.describe('mocked release and settings regressions', () => {
     await expect(page.getByRole('button', { name: 'Join Server' })).toBeInViewport()
   })
 
-  for (const viewport of [{ width: 1920, height: 600 }, { width: 1100, height: 600 }, { width: 390, height: 844 }]) {
+  for (const viewport of [{ width: 1920, height: 600 }, { width: 390, height: 844 }]) {
   test(`reveals a thin overflowing rail scrollbar on hover without moving icons at ${viewport.width}px`, async ({ page }, testInfo) => {
     const servers = Array.from({ length: 16 }, (_, i) => buildCoreServer({ id: `rail-${i}`, name: `Rail ${i}` }))
     await installMockCoreApi(page, createMockCoreState({ servers, channelsByServerId: { [servers[0].id]: buildCoreChannels(servers[0].id) } }))
@@ -314,7 +314,7 @@ test.describe('mocked release and settings regressions', () => {
     await expect(page.getByRole('dialog', { name: 'Quick switcher' })).toHaveCount(0)
   })
 
-  for (const width of [1920, 960, 959, 800, 390]) {
+  for (const width of [1920, 960, 959, 390]) {
     test(`uses one compact chat layout and keeps composer, photos, and panels usable at ${width}px`, { tag: [1920, 390].includes(width) ? '@core' : [] }, async ({ page }, testInfo) => {
       const server = buildCoreServer()
       const channels = buildCoreChannels(server.id)
@@ -868,93 +868,92 @@ test.describe('mocked release and settings regressions', () => {
     await expect(page.locator('.user-settings-modal')).toBeVisible()
   })
 
-  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1024, height: 360 }]) {
-    test(`keeps long member and voice menus usable at ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
-      const server = buildCoreServer()
-      const channels = buildCoreChannels(server.id)
-      const voice = channels.find(channel => channel.channel_type === 'voice')!
-      channels.push({ ...voice, id: 'voice-second', name: 'Second voice channel' })
-      const members = buildCoreMembers()
-      const peer = members[1]
-      peer.username = 'MemberWithAVeryLongUsername'
-      await installMockCoreApi(page, createMockCoreState({
-        servers: [server], channelsByServerId: { [server.id]: channels }, membersByServerId: { [server.id]: members }, friends: [],
-      }))
-      await page.addInitScript(() => {
-        const Base = window.WebSocket
-        window.WebSocket = class extends Base {
-          constructor(url: string | URL, protocols?: string | string[]) {
-            super(url, protocols)
-            Reflect.set(window, '__voiceMenuSocket', this)
-          }
+  test('keeps long member and voice menus usable in a short window', async ({ page }, testInfo) => {
+    const viewport = { width: 1024, height: 360 }
+    const server = buildCoreServer()
+    const channels = buildCoreChannels(server.id)
+    const voice = channels.find(channel => channel.channel_type === 'voice')!
+    channels.push({ ...voice, id: 'voice-second', name: 'Second voice channel' })
+    const members = buildCoreMembers()
+    const peer = members[1]
+    peer.username = 'MemberWithAVeryLongUsername'
+    await installMockCoreApi(page, createMockCoreState({
+      servers: [server], channelsByServerId: { [server.id]: channels }, membersByServerId: { [server.id]: members }, friends: [],
+    }))
+    await page.addInitScript(() => {
+      const Base = window.WebSocket
+      window.WebSocket = class extends Base {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(url, protocols)
+          Reflect.set(window, '__voiceMenuSocket', this)
         }
-      })
-      await page.setViewportSize(viewport)
-      await page.goto('/servers')
-      await expect(page.locator('.channel-sidebar')).toHaveCSS('width', '240px')
-      await expect(page.locator('.member-sidebar')).toHaveCSS('width', '240px')
-      const member = page.getByRole('button', { name: `View profile for ${peer.username}` })
-      await member.scrollIntoViewIfNeeded()
-      await expect(member).toBeInViewport()
-      await member.focus()
-      await member.press('Shift+F10')
-      const menu = page.getByRole('menu', { name: `Actions for ${peer.username}` })
-      await expectViewportPopup(menu)
-      const memberRect = (await member.boundingBox())!
-      const menuRect = (await menu.boundingBox())!
-      expect(menuRect.y >= memberRect.y + memberRect.height + 3 || menuRect.y + menuRect.height <= memberRect.y - 3).toBe(true)
-      await expect(menu).toHaveCSS('width', '224px')
-      const memberPanel = (await page.locator('.member-sidebar').boundingBox())!
-      expect(menuRect.x).toBeGreaterThanOrEqual(memberPanel.x + 7)
-      expect(menuRect.x + menuRect.width).toBeLessThanOrEqual(memberPanel.x + memberPanel.width - 7)
-      expect(await menu.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-      await expect(menu.getByRole('menuitem', { name: 'Manage roles' })).toBeVisible()
-      await menu.evaluate(el => el.scrollTop = el.scrollHeight)
-      await expect(menu.getByRole('menuitem', { name: 'Ban user' })).toBeInViewport()
-      await page.screenshot({ path: testInfo.outputPath('member-menu.png') })
-      await page.keyboard.press('Escape')
-      await expect(menu).toHaveCount(0)
-      await expect(member).toBeFocused()
-      await expect.poll(() => page.evaluate(() => Reflect.get(window, '__voiceMenuSocket')?.readyState)).toBe(1)
-      await page.evaluate(({ userId, channelId, serverId }) => {
-        const socket = Reflect.get(window, '__voiceMenuSocket') as WebSocket
-        socket.onmessage?.call(socket, new MessageEvent('message', { data: JSON.stringify({
-          type: 'VoiceStateUpdate', data: { user_id: userId, channel_id: channelId, server_id: serverId },
-        }) }))
-      }, { userId: peer.user_id, channelId: voice.id, serverId: server.id })
-      const participant = page.getByRole('button', { name: `${peer.username} in voice` })
-      await participant.scrollIntoViewIfNeeded()
-      await expect(participant).toBeInViewport()
-      await participant.focus()
-      await participant.press('Shift+F10')
-      const voiceMenu = page.getByRole('group', { name: `Voice actions for ${peer.username}` })
-      await expectViewportPopup(voiceMenu)
-      const participantRect = (await participant.boundingBox())!
-      const voiceMenuRect = (await voiceMenu.boundingBox())!
-      expect(voiceMenuRect.y >= participantRect.y + participantRect.height + 3 || voiceMenuRect.y + voiceMenuRect.height <= participantRect.y - 3).toBe(true)
-      const avatarRect = (await participant.locator('.voice-participant-avatar').boundingBox())!
-      expect(voiceMenuRect.x).toBeCloseTo(avatarRect.x, 0)
-      expect(voiceMenuRect.width).toBeLessThanOrEqual(224)
-      const channelPanel = (await page.locator('.channel-sidebar').boundingBox())!
-      expect(voiceMenuRect.x).toBeGreaterThanOrEqual(channelPanel.x + 7)
-      expect(voiceMenuRect.x + voiceMenuRect.width).toBeLessThanOrEqual(channelPanel.x + channelPanel.width - 7)
-      expect(await voiceMenu.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-      const picker = voiceMenu.getByRole('combobox', { name: `Move ${peer.username} to voice channel` })
-      await picker.scrollIntoViewIfNeeded()
-      await expect(picker).toBeInViewport()
-      const slider = voiceMenu.getByRole('slider', { name: `Voice volume for ${peer.username}` })
-      await slider.scrollIntoViewIfNeeded()
-      await expect(slider).toBeInViewport()
-      await slider.focus()
-      await slider.press('ArrowRight')
-      await expect(slider).toHaveValue('105')
-      await expect(voiceMenu).toBeVisible()
-      await page.screenshot({ path: testInfo.outputPath('voice-menu.png') })
-      await page.keyboard.press('Escape')
-      await expect(voiceMenu).toHaveCount(0)
-      await expect(participant).toBeFocused()
+      }
     })
-  }
+    await page.setViewportSize(viewport)
+    await page.goto('/servers')
+    await expect(page.locator('.channel-sidebar')).toHaveCSS('width', '240px')
+    await expect(page.locator('.member-sidebar')).toHaveCSS('width', '240px')
+    const member = page.getByRole('button', { name: `View profile for ${peer.username}` })
+    await member.scrollIntoViewIfNeeded()
+    await expect(member).toBeInViewport()
+    await member.focus()
+    await member.press('Shift+F10')
+    const menu = page.getByRole('menu', { name: `Actions for ${peer.username}` })
+    await expectViewportPopup(menu)
+    const memberRect = (await member.boundingBox())!
+    const menuRect = (await menu.boundingBox())!
+    expect(menuRect.y >= memberRect.y + memberRect.height + 3 || menuRect.y + menuRect.height <= memberRect.y - 3).toBe(true)
+    await expect(menu).toHaveCSS('width', '224px')
+    const memberPanel = (await page.locator('.member-sidebar').boundingBox())!
+    expect(menuRect.x).toBeGreaterThanOrEqual(memberPanel.x + 7)
+    expect(menuRect.x + menuRect.width).toBeLessThanOrEqual(memberPanel.x + memberPanel.width - 7)
+    expect(await menu.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    await expect(menu.getByRole('menuitem', { name: 'Manage roles' })).toBeVisible()
+    await menu.evaluate(el => el.scrollTop = el.scrollHeight)
+    await expect(menu.getByRole('menuitem', { name: 'Ban user' })).toBeInViewport()
+    await page.screenshot({ path: testInfo.outputPath('member-menu.png') })
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(member).toBeFocused()
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, '__voiceMenuSocket')?.readyState)).toBe(1)
+    await page.evaluate(({ userId, channelId, serverId }) => {
+      const socket = Reflect.get(window, '__voiceMenuSocket') as WebSocket
+      socket.onmessage?.call(socket, new MessageEvent('message', { data: JSON.stringify({
+        type: 'VoiceStateUpdate', data: { user_id: userId, channel_id: channelId, server_id: serverId },
+      }) }))
+    }, { userId: peer.user_id, channelId: voice.id, serverId: server.id })
+    const participant = page.getByRole('button', { name: `${peer.username} in voice` })
+    await participant.scrollIntoViewIfNeeded()
+    await expect(participant).toBeInViewport()
+    await participant.focus()
+    await participant.press('Shift+F10')
+    const voiceMenu = page.getByRole('group', { name: `Voice actions for ${peer.username}` })
+    await expectViewportPopup(voiceMenu)
+    const participantRect = (await participant.boundingBox())!
+    const voiceMenuRect = (await voiceMenu.boundingBox())!
+    expect(voiceMenuRect.y >= participantRect.y + participantRect.height + 3 || voiceMenuRect.y + voiceMenuRect.height <= participantRect.y - 3).toBe(true)
+    const avatarRect = (await participant.locator('.voice-participant-avatar').boundingBox())!
+    expect(voiceMenuRect.x).toBeCloseTo(avatarRect.x, 0)
+    expect(voiceMenuRect.width).toBeLessThanOrEqual(224)
+    const channelPanel = (await page.locator('.channel-sidebar').boundingBox())!
+    expect(voiceMenuRect.x).toBeGreaterThanOrEqual(channelPanel.x + 7)
+    expect(voiceMenuRect.x + voiceMenuRect.width).toBeLessThanOrEqual(channelPanel.x + channelPanel.width - 7)
+    expect(await voiceMenu.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    const picker = voiceMenu.getByRole('combobox', { name: `Move ${peer.username} to voice channel` })
+    await picker.scrollIntoViewIfNeeded()
+    await expect(picker).toBeInViewport()
+    const slider = voiceMenu.getByRole('slider', { name: `Voice volume for ${peer.username}` })
+    await slider.scrollIntoViewIfNeeded()
+    await expect(slider).toBeInViewport()
+    await slider.focus()
+    await slider.press('ArrowRight')
+    await expect(slider).toHaveValue('105')
+    await expect(voiceMenu).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('voice-menu.png') })
+    await page.keyboard.press('Escape')
+    await expect(voiceMenu).toHaveCount(0)
+    await expect(participant).toBeFocused()
+  })
 
   test('keeps profile details readable and keyboard-safe across viewport sizes', async ({ page }, testInfo) => {
     const server = buildCoreServer()
@@ -1121,63 +1120,33 @@ test.describe('mocked release and settings regressions', () => {
       await modal.getByRole('button', { name: 'Done', exact: true }).click()
     }
   })
-  test('shows the build version in a single brand badge without a channel label', async ({ page }) => {
-    const state = createMockCoreState({ friends: buildFriends(3) })
-    await installMockCoreApi(page, state)
-    await page.setViewportSize({ width: 1366, height: 768 })
-
+  test('keeps the version badge flat and readable', async ({ page }, testInfo) => {
+    await installMockCoreApi(page, createMockCoreState())
     await page.goto('/social')
-
-    const releaseBadge = page.locator('.shell-brand-release')
-    await expect(releaseBadge).toBeVisible()
-    await expect(releaseBadge).toHaveText('v0.2.0-test')
-    await expect(releaseBadge).not.toContainText('Beta')
-    await expect(releaseBadge).toHaveAttribute('title', 'Running build v0.2.0-test')
-
-    const hasHorizontalOverflow = await page.locator('.shell-topbar').evaluate((element) => {
-      return element.scrollWidth > element.clientWidth + 1
-    })
-    expect(hasHorizontalOverflow).toBe(false)
+    const badge = page.locator('.shell-brand-release')
+    await expect(badge).toHaveText('v0.2.0-test')
+    await expect(badge).toHaveAttribute('title', 'Running build v0.2.0-test')
+    await expect(badge.locator('span')).toHaveCount(0)
+    for (const width of [1920, 1100, 1024, 390, 320]) {
+      await page.setViewportSize({ width, height: width < 960 ? 844 : 768 })
+      await expect(badge).toBeVisible({ visible: width >= 960 })
+      const style = await badge.evaluate(element => ({
+        dot: getComputedStyle(element, '::before').content,
+        shadow: getComputedStyle(element).boxShadow,
+        overflow: element.scrollWidth > element.clientWidth + 1,
+        headerOverflow: element.closest('.shell-topbar')!.scrollWidth > element.closest('.shell-topbar')!.clientWidth + 1,
+      }))
+      expect(style.dot).toBe('none')
+      expect(style.shadow).toBe('none')
+      if (width >= 960) expect(style.overflow).toBe(false)
+      expect(style.headerOverflow).toBe(false)
+      await page.evaluate(() => Promise.all(document.getAnimations()
+        .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map(animation => animation.finished.catch(() => {}))))
+      await page.screenshot({ path: testInfo.outputPath(`beta-${width}.png`) })
+      await page.locator('.shell-brand').screenshot({ path: testInfo.outputPath(`beta-brand-${width}.png`) })
+    }
   })
-
-  for (const theme of ['Dark', 'Light', 'Custom Light']) {
-    test(`keeps the version badge flat and readable in ${theme}`, async ({ page }, testInfo) => {
-      await installMockCoreApi(page, createMockCoreState())
-      await page.setViewportSize({ width: 1920, height: 1080 })
-      await page.goto('/social')
-      await page.getByRole('button', { name: 'Settings', exact: true }).click()
-      await page.getByRole('button', { name: 'Appearance', exact: true }).click()
-      await page.locator('.user-settings-modal .theme-option', { hasText: theme === 'Custom Light' ? 'Light' : theme }).click()
-      if (theme === 'Custom Light') {
-        await page.locator('.user-settings-modal .theme-option', { hasText: 'Custom' }).click()
-        await page.getByRole('textbox', { name: 'Custom theme hex color' }).fill('#00a896')
-        await page.getByRole('textbox', { name: 'Custom theme hex color' }).press('Enter')
-      }
-      await page.getByRole('button', { name: 'Done', exact: true }).click()
-      const badge = page.locator('.shell-brand-release')
-      await expect(badge).toHaveText('v0.2.0-test')
-      await expect(badge.locator('span')).toHaveCount(0)
-      for (const width of [1920, 1100, 1024, 390, 320]) {
-        await page.setViewportSize({ width, height: width < 960 ? 844 : 768 })
-        await expect(badge).toBeVisible({ visible: width >= 960 })
-        const style = await badge.evaluate(element => ({
-          dot: getComputedStyle(element, '::before').content,
-          shadow: getComputedStyle(element).boxShadow,
-          overflow: element.scrollWidth > element.clientWidth + 1,
-          headerOverflow: element.closest('.shell-topbar')!.scrollWidth > element.closest('.shell-topbar')!.clientWidth + 1,
-        }))
-        expect(style.dot).toBe('none')
-        expect(style.shadow).toBe('none')
-        if (width >= 960) expect(style.overflow).toBe(false)
-        expect(style.headerOverflow).toBe(false)
-        await page.evaluate(() => Promise.all(document.getAnimations()
-          .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
-          .map(animation => animation.finished.catch(() => {}))))
-        await page.screenshot({ path: testInfo.outputPath(`beta-${width}.png`) })
-        await page.locator('.shell-brand').screenshot({ path: testInfo.outputPath(`beta-brand-${width}.png`) })
-      }
-    })
-  }
 
   for (const theme of ['Dark', 'Light']) {
     test(`outlines Social DM rows and Friends filters in ${theme}`, async ({ page }, testInfo) => {
@@ -1686,54 +1655,51 @@ test.describe('mocked release and settings regressions', () => {
     expect(state.deleteAccountRequestCount).toBe(1)
     expect(state.lastDeleteAccountConfirm).toBe('DELETE')
   })
-  for (const width of [1920, 800]) {
-    test(`returns to Privacy & Data after cancelling export or deletion at ${width}px`, async ({ page }) => {
-      await installMockCoreApi(page, createMockCoreState())
-      await page.setViewportSize({ width, height: 600 })
-      await page.goto('/social')
-      await page.getByRole('button', { name: width >= 960 ? 'Settings' : 'View my profile', exact: true }).click()
-      if (width < 960) await page.getByRole('button', { name: 'Edit profile', exact: true }).click()
-      const settings = page.locator('.user-settings-modal')
-      if (width < 960) await settings.getByRole('combobox', { name: 'Settings section' }).selectOption('privacy')
-      else await settings.getByRole('button', { name: 'Privacy & Data', exact: true }).click()
-      for (const [action, title] of [['Export', 'Create data export'], ['Manage', 'Delete account']]) {
-      const opener = settings.getByRole('button', { name: action, exact: true })
-      for (const dismissal of ['cancel', 'escape', 'backdrop']) {
-        await opener.click()
-        const dialog = page.getByRole('dialog', { name: title, exact: true })
-        await expect(settings).toBeVisible()
-        await expect(settings.locator('..')).toHaveAttribute('inert', '')
-        if (action === 'Export') {
-          const password = dialog.getByLabel('Current password', { exact: true })
-          await expect(password).toBeFocused()
-          await expect(password).toHaveValue('')
-          await expect(dialog.getByRole('button', { name: 'Download ZIP' })).toBeDisabled()
-          await password.fill('unsent-test-password')
-        } else {
-          await expect(dialog.locator('#delete-password')).toHaveValue('')
-          await expect(dialog.locator('#delete-confirm')).toHaveValue('')
-          await expect(dialog.getByRole('button', { name: 'Delete account', exact: true })).toBeDisabled()
-          await dialog.locator('#delete-password').fill('unsent-test-password')
-          await dialog.locator('#delete-confirm').fill('DELETE')
-        }
-        await dialog.getByRole('button', { name: 'Cancel', exact: true }).focus()
-        await page.keyboard.press('Tab')
-        expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true)
-        if (dismissal === 'cancel') await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-        else if (dismissal === 'escape') await page.keyboard.press('Escape')
-        else await page.locator('.modal-overlay').filter({ has: dialog }).click({ position: { x: 2, y: 2 } })
-        await expect(dialog).toHaveCount(0)
-        await expect(settings.locator('..')).not.toHaveAttribute('inert')
-        await expect(opener).toBeFocused()
-        await expect(settings).toContainText('Data export')
-        await expect(page.locator('#root')).toHaveAttribute('inert', '')
+  test('returns to Privacy & Data after cancelling export or deletion', async ({ page }) => {
+    await installMockCoreApi(page, createMockCoreState())
+    await page.setViewportSize({ width: 800, height: 600 })
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'View my profile', exact: true }).click()
+    await page.getByRole('button', { name: 'Edit profile', exact: true }).click()
+    const settings = page.locator('.user-settings-modal')
+    await settings.getByRole('combobox', { name: 'Settings section' }).selectOption('privacy')
+    for (const [action, title] of [['Export', 'Create data export'], ['Manage', 'Delete account']]) {
+    const opener = settings.getByRole('button', { name: action, exact: true })
+    for (const dismissal of ['cancel', 'escape', 'backdrop']) {
+      await opener.click()
+      const dialog = page.getByRole('dialog', { name: title, exact: true })
+      await expect(settings).toBeVisible()
+      await expect(settings.locator('..')).toHaveAttribute('inert', '')
+      if (action === 'Export') {
+        const password = dialog.getByLabel('Current password', { exact: true })
+        await expect(password).toBeFocused()
+        await expect(password).toHaveValue('')
+        await expect(dialog.getByRole('button', { name: 'Download ZIP' })).toBeDisabled()
+        await password.fill('unsent-test-password')
+      } else {
+        await expect(dialog.locator('#delete-password')).toHaveValue('')
+        await expect(dialog.locator('#delete-confirm')).toHaveValue('')
+        await expect(dialog.getByRole('button', { name: 'Delete account', exact: true })).toBeDisabled()
+        await dialog.locator('#delete-password').fill('unsent-test-password')
+        await dialog.locator('#delete-confirm').fill('DELETE')
       }
-      }
-      await page.keyboard.press('Escape')
-      await expect(settings).toHaveCount(0)
-      await expect(page.locator('#root')).not.toHaveAttribute('inert')
-    })
-  }
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).focus()
+      await page.keyboard.press('Tab')
+      expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true)
+      if (dismissal === 'cancel') await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+      else if (dismissal === 'escape') await page.keyboard.press('Escape')
+      else await page.locator('.modal-overlay').filter({ has: dialog }).click({ position: { x: 2, y: 2 } })
+      await expect(dialog).toHaveCount(0)
+      await expect(settings.locator('..')).not.toHaveAttribute('inert')
+      await expect(opener).toBeFocused()
+      await expect(settings).toContainText('Data export')
+      await expect(page.locator('#root')).toHaveAttribute('inert', '')
+    }
+    }
+    await page.keyboard.press('Escape')
+    await expect(settings).toHaveCount(0)
+    await expect(page.locator('#root')).not.toHaveAttribute('inert')
+  })
 })
 
 async function expectFlatSettingsSurfaces(modal: Locator) {

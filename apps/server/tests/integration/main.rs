@@ -9,6 +9,7 @@ mod attachments;
 mod auth;
 mod direct_messages;
 mod messages;
+mod moderation;
 mod platform;
 mod realtime;
 mod registration;

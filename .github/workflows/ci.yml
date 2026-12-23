@@ -305,6 +305,86 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  core_flows:
+    # The browser suites above use a mock API; this one runs the main flows on the real server.
+    name: Checks / Core Flows
+    needs: changes
+    if: >-
+      !cancelled()
+      && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16.16-alpine3.24
+        env:
+          POSTGRES_USER: voxpery_test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: voxpery_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U voxpery_test -d voxpery_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: mirror.gcr.io/library/redis:8.12.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/server -> target
+
+      - name: Build server
+        working-directory: apps/server
+        run: cargo build --locked
+
+      - name: Install
+        working-directory: apps/web
+        run: npm ci
+
+      - name: Install Playwright browsers
+        uses: ./.github/actions/install-playwright
+        with:
+          browser: chromium
+
+      - name: Core flows on the real server
+        working-directory: apps/web
+        env:
+          E2E_DATABASE_URL: postgres://voxpery_test:postgres@127.0.0.1:5432/voxpery_test
+          E2E_REDIS_URL: redis://127.0.0.1:6379
+        run: npm run test:e2e:live
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-core-flows-playwright-report
+          path: apps/web/playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
   desktop:
     name: Checks / Desktop
     needs: changes
@@ -436,6 +516,7 @@ jobs:
       - backend
       - frontend
       - frontend_firefox
+      - core_flows
       - desktop
     if: >-
       github.event_name == 'workflow_dispatch'

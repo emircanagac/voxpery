@@ -675,29 +675,28 @@ pub async fn get_user_highest_role_position(
 mod tests {
     use super::*;
 
+    /// Roles store these numbers, so moving a flag would hand out the wrong permission.
     #[test]
-    fn permissions_roundtrip_bits() {
-        let p = Permissions::MANAGE_SERVER | Permissions::SEND_MESSAGES;
-        let bits = p.bits();
-        let restored = Permissions::from_bits(bits).unwrap();
-        assert!(restored.contains(Permissions::MANAGE_SERVER));
-        assert!(restored.contains(Permissions::SEND_MESSAGES));
-        assert!(!restored.contains(Permissions::KICK_MEMBERS));
-    }
-
-    #[test]
-    fn permissions_all_bits() {
-        let p = Permissions::all();
-        assert!(p.contains(Permissions::VIEW_SERVER));
-        assert!(p.contains(Permissions::MANAGE_SERVER));
-        assert!(p.contains(Permissions::DEAFEN_MEMBERS));
-        assert!(p.contains(Permissions::MOVE_MEMBERS));
-    }
-
-    #[test]
-    fn permissions_empty_bits() {
-        let p = Permissions::empty();
-        assert!(!p.contains(Permissions::VIEW_SERVER));
-        assert_eq!(p.bits(), 0);
+    fn stored_permission_bits_never_move() {
+        let stored = [
+            (0, Permissions::VIEW_SERVER),
+            (1, Permissions::MANAGE_SERVER),
+            (2, Permissions::MANAGE_ROLES),
+            (3, Permissions::MANAGE_CHANNELS),
+            (4, Permissions::KICK_MEMBERS),
+            (5, Permissions::BAN_MEMBERS),
+            (6, Permissions::VIEW_AUDIT_LOG),
+            (7, Permissions::SEND_MESSAGES),
+            (8, Permissions::MANAGE_MESSAGES),
+            (9, Permissions::MANAGE_PINS),
+            (10, Permissions::CONNECT_VOICE),
+            (11, Permissions::MUTE_MEMBERS),
+            (12, Permissions::DEAFEN_MEMBERS),
+            (13, Permissions::MOVE_MEMBERS),
+        ];
+        for (bit, flag) in stored {
+            assert_eq!(flag.bits(), 1 << bit, "{flag:?}");
+        }
+        assert_eq!(Permissions::all().bits().count_ones(), 14);
     }
 }

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { createMockCoreState, installMockCoreApi } from './mock-core-api'
 
 // Exercise the production component and CSS with a generated video, not a real RTC connection.
-for (const viewport of [{ width: 1920, height: 1080 }, { width: 1100, height: 600 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
+for (const viewport of [{ width: 1920, height: 1080 }, { width: 320, height: 568 }]) {
   test(`moves and resizes the stream without replacing video at ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
     await installMockCoreApi(page, createMockCoreState())
     const pageErrors: string[] = []

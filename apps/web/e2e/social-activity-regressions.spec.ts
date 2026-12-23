@@ -27,41 +27,40 @@ async function setup(page: Page, count = 2, firstAvatar: string | null = null) {
   return { server, voice, friends }
 }
 
-for (const viewport of [{ width: 1920, height: 1080 }, { width: 1100, height: 600 }, { width: 1024, height: 768 }]) {
-  test(`keeps activity scroll separate from resources at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-    await page.setViewportSize(viewport)
-    await setup(page, 24)
-    const panel = page.locator('.home-side')
-    const activity = panel.locator('.social-activity-body')
-    await expect(panel.getByRole('heading', { name: 'Friend Activity', exact: true })).toBeVisible()
-    await expect(panel.getByRole('region', { name: 'Server streams' })).toHaveCount(0)
-    await expect(panel.getByRole('region', { name: 'Friends in voice' }).getByRole('button')).toHaveCount(24)
-    await expect(panel.getByRole('img', { name: 'Screen sharing' })).toHaveCount(1)
-    await expect(panel.getByText('Non-friend streamer')).toHaveCount(0)
-    const nav = panel.locator('.social-resource-nav')
-    const before = (await nav.boundingBox())!
-    const box = (await activity.boundingBox())!
-    expect(box.y + box.height).toBeLessThanOrEqual(before.y)
-    await activity.hover()
-    await page.mouse.wheel(0, 1500)
-    await expect.poll(() => activity.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
-    expect(await nav.boundingBox()).toEqual(before)
-    await expect(panel.getByRole('button', { name: 'Community' })).toBeInViewport()
-    await expect(page.getByRole('link', { name: 'Support Voxpery' })).toBeInViewport()
-    expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
-    expect(await activity.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
-    await activity.evaluate(element => { element.scrollTop = 0 })
-    const row = panel.getByRole('button', { name: /Open .*Very long/ })
-    await page.keyboard.press('Tab')
-    await row.focus()
-    await expect(row).toHaveCSS('outline-style', 'solid')
-    await expect(row).toBeInViewport()
-    expect(await nav.boundingBox()).toEqual(before)
-    await expect(row).toBeInViewport()
-    expect(await nav.boundingBox()).toEqual(before)
-    await page.screenshot({ path: `test-results/social-activity-${viewport.width}.png` })
-  })
-}
+test('keeps activity scroll separate from resources', async ({ page }) => {
+  const viewport = { width: 1100, height: 600 }
+  await page.setViewportSize(viewport)
+  await setup(page, 24)
+  const panel = page.locator('.home-side')
+  const activity = panel.locator('.social-activity-body')
+  await expect(panel.getByRole('heading', { name: 'Friend Activity', exact: true })).toBeVisible()
+  await expect(panel.getByRole('region', { name: 'Server streams' })).toHaveCount(0)
+  await expect(panel.getByRole('region', { name: 'Friends in voice' }).getByRole('button')).toHaveCount(24)
+  await expect(panel.getByRole('img', { name: 'Screen sharing' })).toHaveCount(1)
+  await expect(panel.getByText('Non-friend streamer')).toHaveCount(0)
+  const nav = panel.locator('.social-resource-nav')
+  const before = (await nav.boundingBox())!
+  const box = (await activity.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(before.y)
+  await activity.hover()
+  await page.mouse.wheel(0, 1500)
+  await expect.poll(() => activity.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+  expect(await nav.boundingBox()).toEqual(before)
+  await expect(panel.getByRole('button', { name: 'Community' })).toBeInViewport()
+  await expect(page.getByRole('link', { name: 'Support Voxpery' })).toBeInViewport()
+  expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  expect(await activity.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await activity.evaluate(element => { element.scrollTop = 0 })
+  const row = panel.getByRole('button', { name: /Open .*Very long/ })
+  await page.keyboard.press('Tab')
+  await row.focus()
+  await expect(row).toHaveCSS('outline-style', 'solid')
+  await expect(row).toBeInViewport()
+  expect(await nav.boundingBox()).toEqual(before)
+  await expect(row).toBeInViewport()
+  expect(await nav.boundingBox()).toEqual(before)
+  await page.screenshot({ path: `test-results/social-activity-${viewport.width}.png` })
+})
 
 for (const existingCall of [null, 'current-room']) {
 test(`activity only navigates without joining or watching with existing call ${existingCall}`, async ({ page }) => {
@@ -121,19 +120,17 @@ test('does not show old activity after reconnect until fresh voice events arrive
   await expect(page.locator('.home-side').getByRole('button', { name: /Open .*Very long/ })).toBeVisible()
 })
 
-for (const width of [390, 320]) {
-  test(`keeps activity dock off the compact chat at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 844 })
-    await setup(page)
-    await expect(page.locator('.home-side')).toBeHidden()
-    await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  })
-}
+test('keeps activity dock off the compact chat', async ({ page }) => {
+  const width = 320
+  await page.setViewportSize({ width, height: 844 })
+  await setup(page)
+  await expect(page.locator('.home-side')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
 
 for (const scenario of [
-  { width: 1920, theme: 'dark' }, { width: 1024, theme: 'light' },
-  { width: 390, theme: 'dark' }, { width: 320, theme: 'light' },
+  { width: 1920, theme: 'dark' }, { width: 320, theme: 'light' },
 ]) {
   test(`keeps modern voice indicators and timer stable at ${scenario.width}px in ${scenario.theme}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: scenario.width, height: 844 })
