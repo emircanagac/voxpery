@@ -141,7 +141,7 @@ test.describe('mocked server settings UI regressions', () => {
       })).toBe(true)
       await page.screenshot({ path: testInfo.outputPath('raid-history-scroll.png') })
       for (const label of ['AutoMod', 'Bans', 'Reports']) {
-        await page.getByRole('button', { name: label, exact: true }).click()
+        await page.getByRole('tab', { name: label, exact: true }).click()
         expect(await content.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
         await expectFlatSettings(modal)
       }
@@ -420,7 +420,7 @@ test.describe('mocked server settings UI regressions', () => {
     await page.getByRole('button', { name: 'Resolve' }).click()
     await expect(page.getByText('Resolved', { exact: true })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Bans' }).click()
+    await page.getByRole('tab', { name: 'Bans' }).click()
     await expect(page.getByText('Banned User', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Unban' }).click()
     await expect(page.getByText('Banned User', { exact: true })).toBeHidden()
