@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Setting a first password on a Google account no longer ends with "Password changed! Redirecting to login"; you stay signed in and the dialog says the password was set.
 - Hints in empty text boxes, such as "Search emoji", are easier to read in every theme.
 - The browser tab of the password reset and email verification pages says which page it is.
+- Firefox: opening a link or an address while a page is still loading no longer reloads the old page instead.
 - Turkish: dialog names read by screen readers, emoji categories, the presence on profile cards, and permission names and voice moves in the Audit Log are no longer in English, and an open report now reads "Açık".
 - Turkish: server messages such as rate limits, validation errors and the password reset result are now in Turkish too.
 - When the server cannot be reached, every screen says so in plain words instead of showing a technical error.

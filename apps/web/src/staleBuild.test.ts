@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  installStaleBuildRecovery,
   isChunkLoadError,
   loadPageModule,
   recoverFromStaleBuild,
@@ -66,6 +67,34 @@ describe('stale build recovery', () => {
     expect(toasts[0]).toMatchObject({ level: 'info', title: 'A new version of Voxpery is ready' })
     toasts[0].action?.onSelect()
     expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('does not reload over a navigation that cancelled the chunk, only once the page turns out to stay', async () => {
+    installStaleBuildRecovery()
+    vi.useFakeTimers()
+    window.dispatchEvent(new Event('beforeunload'))
+    void loadPageModule(() => Promise.reject(missingChunk))
+    expect(recoverFromStaleBuild(missingChunk)).toBe('leaving')
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(reload).not.toHaveBeenCalled()
+
+    // Nothing was left (for example a download): the missing page is handled as usual.
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('handles a chunk that was cancelled on the way out when the page comes back from the back/forward cache', async () => {
+    installStaleBuildRecovery()
+    window.dispatchEvent(new Event('beforeunload'))
+    expect(recoverFromStaleBuild(missingChunk)).toBe('leaving')
+    expect(reload).not.toHaveBeenCalled()
+    window.dispatchEvent(new Event('pageshow'))
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+
+    // A later failure, with no navigation going on, is a stale build again.
+    resetStaleBuildRecoveryForTests()
+    sessionStorage.clear()
+    expect(recoverFromStaleBuild(missingChunk)).toBe('reloading')
   })
 
   it('ignores other errors', () => {
