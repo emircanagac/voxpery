@@ -12,7 +12,7 @@ const release = {
   'Voxpery_0.4.6_x64-setup.exe': 'sig-exe\n',
   'Voxpery_0.4.6_amd64.deb': 'sig-deb',
   'Voxpery-0.4.6-1.x86_64.rpm': 'sig-rpm',
-  'Voxpery_universal.app.tar.gz': 'sig-mac',
+  'Voxpery_0.4.6_universal.app.tar.gz': 'sig-mac',
 }
 const url = file => `https://github.com/emircanagac/voxpery/releases/download/v0.4.6/${file}`
 
@@ -34,7 +34,7 @@ test('lists every platform of a full release like tauri-action did', () => {
   assert.deepEqual(manifest.platforms['windows-x86_64'], { signature: 'sig-exe', url: url('Voxpery_0.4.6_x64-setup.exe') })
   assert.equal(manifest.platforms['linux-x86_64'].url, url('Voxpery_0.4.6_amd64.deb'))
   assert.equal(manifest.platforms['linux-x86_64-rpm'].url, url('Voxpery-0.4.6-1.x86_64.rpm'))
-  assert.equal(manifest.platforms['darwin-x86_64'].url, url('Voxpery_universal.app.tar.gz'))
+  assert.equal(manifest.platforms['darwin-x86_64'].url, url('Voxpery_0.4.6_universal.app.tar.gz'))
 })
 
 test('prefers native macOS and MSI bundles when present', () => {
@@ -53,7 +53,7 @@ test('prefers native macOS and MSI bundles when present', () => {
 })
 
 test('a tag release fails when a platform is missing instead of publishing a partial manifest', () => {
-  const { 'Voxpery_universal.app.tar.gz': _mac, ...withoutMac } = release
+  const { 'Voxpery_0.4.6_universal.app.tar.gz': _mac, ...withoutMac } = release
   assert.throws(
     () => buildUpdaterManifest({ ...base, signatures: withoutMac, require: ['windows', 'linux', 'darwin'] }),
     /missing: darwin/,
