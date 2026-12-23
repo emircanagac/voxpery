@@ -31,7 +31,7 @@ be reviewed and smoke-tested deliberately:
 | LiveKit | `livekit/livekit-server:v1.14.1` |
 | PostgreSQL | `postgres:16.16-alpine3.24` |
 | Redis | `redis:8.12.2-alpine` |
-| ClamAV | `clamav/clamav:1.4.7` |
+| ClamAV | `clamav/clamav:1.5.5` |
 
 Before changing a pin, test the candidate with `docker compose config`, the
 local smoke flow, and the voice/screen-share regression checklist. Record the
@@ -39,14 +39,14 @@ resolved image digest in the release or deployment record after the verified
 pull. Major PostgreSQL or Redis upgrades require a separate backup, restore,
 and compatibility plan.
 
-Linux `amd64` digests on Docker Hub for the current pins (2026-12-22):
+Linux `amd64` digests on Docker Hub for the current pins (2026-12-23):
 
 | Service | Digest |
 | --- | --- |
 | LiveKit | `sha256:c706987d9ce8f8259cf715c26d1ae079e9b381546a1fb3b012d363bd44ec0e8f` |
 | PostgreSQL | `sha256:a57ffd0e539298e6b2e911f39ca6346960ab643ab641953477396810638ff8bb` |
 | Redis | `sha256:784c64a831a6005c2f37c2a3442beb9713360aa91f4c8c89e85af2a0e8428c1d` |
-| ClamAV | `sha256:6499b2b67d8f64e00fd994aa21d6967219f8e161b2bec0aaed091f4d7d0925f8` |
+| ClamAV | `sha256:8681c5ff4167d092926bf9a677d55a52d495850b64284407292f75b81d79c78e` |
 
 ## 1) Backup Automation (PostgreSQL)
 

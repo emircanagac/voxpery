@@ -84,7 +84,7 @@ services:
       start_period: 120s
 
   clamav:
-    image: clamav/clamav:1.4.7
+    image: clamav/clamav:1.5.5
     container_name: voxpery-clamav
     restart: unless-stopped
     profiles: ["security"]
