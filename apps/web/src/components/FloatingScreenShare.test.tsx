@@ -46,11 +46,11 @@ describe('FloatingScreenShare', () => {
     const player = container.querySelector<HTMLElement>('.screen-share-mini-player')!
     const handle = open()
     fireEvent.keyDown(handle, { key: 'Home' })
-    expect(player.style.transform).toBe('translate3d(322px, 112px, 0)')
+    expect(player.style.transform).toBe('translate3d(322px, 112px, 0px)')
     fireEvent.keyDown(handle, { key: 'ArrowRight', shiftKey: true })
-    expect(player.style.transform).toBe('translate3d(402px, 112px, 0)')
+    expect(player.style.transform).toBe('translate3d(402px, 112px, 0px)')
     fireEvent.keyDown(handle, { key: 'End' })
-    expect(player.style.transform).not.toBe('translate3d(402px, 112px, 0)')
+    expect(player.style.transform).not.toBe('translate3d(402px, 112px, 0px)')
     expect(onReturn).not.toHaveBeenCalled()
   })
 
@@ -64,7 +64,7 @@ describe('FloatingScreenShare', () => {
     rerender(preview(true, 'chat-2'))
     const player = container.querySelector<HTMLElement>('.screen-share-mini-player')!
     expect(player.style.width).toBe('196px')
-    expect(player.style.transform).toBe('translate3d(322px, 112px, 0)')
+    expect(player.style.transform).toBe('translate3d(322px, 112px, 0px)')
     expect(player.dataset.previewWidth).toBe('240')
   })
 
@@ -143,13 +143,13 @@ describe('FloatingScreenShare', () => {
     const player = container.querySelector<HTMLElement>('.screen-share-mini-player')!
     const video = screen.getByTestId('preview-video')
     fireEvent.keyDown(open(), { key: 'Home' })
-    expect(player.style.transform).toBe('translate3d(322px, 112px, 0)')
+    expect(player.style.transform).toBe('translate3d(322px, 112px, 0px)')
     await act(async () => { screen.getByTestId('retained-server').setAttribute('aria-hidden', 'false') })
     fireEvent.keyDown(open(), { key: 'Home' })
-    expect(player.style.transform).toBe('translate3d(612px, 112px, 0)')
+    expect(player.style.transform).toBe('translate3d(612px, 112px, 0px)')
     await act(async () => { screen.getByTestId('retained-server').setAttribute('aria-hidden', 'true') })
     fireEvent.keyDown(open(), { key: 'Home' })
-    expect(player.style.transform).toBe('translate3d(322px, 112px, 0)')
+    expect(player.style.transform).toBe('translate3d(322px, 112px, 0px)')
     expect(screen.getByTestId('preview-video')).toBe(video)
   })
 })

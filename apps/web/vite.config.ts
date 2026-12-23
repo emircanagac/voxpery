@@ -3,8 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { applySharedHtml } from './src/seo/sharedHtml'
-import { serviceWorkerBuildId, stampServiceWorker } from './src/serviceWorkerBuild'
+import { applySharedHtml } from './src/seo/sharedHtml.ts'
+import { serviceWorkerBuildId, stampServiceWorker } from './src/serviceWorkerBuild.ts'
 
 const packageVersion: string = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 

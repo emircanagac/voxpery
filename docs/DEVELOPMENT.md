@@ -29,7 +29,7 @@ workarounds, investigation notes and generated artifacts outside tracked files.
 ## Prerequisites
 
 - Rust (stable)
-- Node.js `>=24.0.0`
+- Node.js `>=24.15.0`
 - Docker (Postgres, Redis, LiveKit)
 
 ## Quick Start
