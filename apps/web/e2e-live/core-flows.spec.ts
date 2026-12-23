@@ -61,23 +61,26 @@ async function say(page: Page, text: string) {
 
 const message = (page: Page, text: string) => page.locator('[data-message-id]').filter({ hasText: text })
 
+const serverHeader = (page: Page) => page.locator('.channel-header-server:visible')
+
 /** The owner creates a server in the app; returns its ids and invite code. */
 async function createServer(owner: Page, name: string) {
   await owner.getByRole('button', { name: 'Create Server', exact: true }).click()
   const dialog = owner.getByRole('dialog', { name: 'Create a Server', exact: true })
   await dialog.getByPlaceholder('My Awesome Server').fill(name)
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
-  await expect(owner.getByTitle('Server menu')).toHaveText(name)
+  await owner.getByRole('button', { name, exact: true }).click()
+  await expect(serverHeader(owner)).toHaveText(name)
   const servers = (await api(owner, 'GET', '/api/servers')).json as Array<{ id: string; name: string; invite_code: string }>
   const server = servers.find(entry => entry.name === name)!
-  const channels = (await api(owner, 'GET', `/api/channels/server/${server.id}`)).json as Array<{ id: string; channel_type: string }>
+  const channels = (await api(owner, 'GET', `/api/servers/${server.id}/channels`)).json as Array<{ id: string; channel_type: string }>
   return { ...server, textChannelId: channels.find(channel => channel.channel_type === 'text')!.id }
 }
 
 async function joinByInvite(page: Page, inviteCode: string, serverName: string) {
   await page.goto(`/invite/${inviteCode}`)
-  await page.getByRole('button', { name: 'Join server' }).click()
-  await expect(page.getByTitle('Server menu')).toHaveText(serverName)
+  await page.getByRole('button', { name: 'Join server', exact: true }).click()
+  await expect(serverHeader(page)).toHaveText(serverName)
 }
 
 async function openGeneral(page: Page) {
@@ -142,8 +145,8 @@ test('a visitor signs up from an invite and joins the server', async ({ browser 
   await expect(page.getByText('Invite Guild')).toBeVisible()
   await page.getByRole('button', { name: 'Create account' }).click()
   const guest = await fillSignUp(page, 'guest')
-  await page.getByRole('button', { name: 'Join server' }).click()
-  await expect(page.getByTitle('Server menu')).toHaveText('Invite Guild')
+  await page.getByRole('button', { name: 'Join server', exact: true }).click()
+  await expect(serverHeader(page)).toHaveText('Invite Guild')
   await expect(owner.page.getByRole('button', { name: `View profile for ${guest.username}` })).toBeVisible()
 })
 
