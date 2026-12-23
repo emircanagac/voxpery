@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Welcome guide settings: once six recommended channels are chosen, the others are shown as unavailable instead of ignoring clicks.
 - Setting a first password on a Google account no longer ends with "Password changed! Redirecting to login"; you stay signed in and the dialog says the password was set.
 - Hints in empty text boxes, such as "Search emoji", are easier to read in every theme.
+- The browser tab of the password reset and email verification pages says which page it is.
 - Turkish: dialog names read by screen readers, emoji categories, the presence on profile cards, and permission names and voice moves in the Audit Log are no longer in English, and an open report now reads "Açık".
 - Turkish: server messages such as rate limits, validation errors and the password reset result are now in Turkish too.
 - When the server cannot be reached, every screen says so in plain words instead of showing a technical error.

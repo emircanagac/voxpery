@@ -5,8 +5,10 @@ import { authApi, describeAuthError } from '../api'
 import { ROUTES } from '../routes'
 import { useFeatureStore } from '../stores/features'
 import AuthIntegrationStatus from '../components/AuthIntegrationStatus'
+import { useDocumentTitle } from './publicPageMetadata'
 
 export default function ForgotPasswordPage() {
+    useDocumentTitle(t('Reset Password | Voxpery'))
     const [email, setEmail] = useState('')
     const [message, setMessage] = useState('')
     const [error, setError] = useState('')

@@ -5,8 +5,10 @@ import { authApi, describeAuthError } from '../api'
 import { ROUTES } from '../routes'
 import { useFeatureStore } from '../stores/features'
 import AuthIntegrationStatus from '../components/AuthIntegrationStatus'
+import { useDocumentTitle } from './publicPageMetadata'
 
 export default function ResetPasswordPage() {
+    useDocumentTitle(t('Set New Password | Voxpery'))
     const [searchParams] = useSearchParams()
     const token = searchParams.get('token')
     const [password, setPassword] = useState('')

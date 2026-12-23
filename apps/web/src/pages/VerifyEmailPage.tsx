@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { authApi, getAuthErrorMessage } from '../api'
 import { ROUTES } from '../routes'
 import { useAuthStore } from '../stores/auth'
+import { useDocumentTitle } from './publicPageMetadata'
 
 type EmailVerificationRequest = ReturnType<typeof authApi.confirmEmailVerification>
 
@@ -24,6 +25,7 @@ function confirmEmailOnce(token: string | null, verifyToken: string): EmailVerif
 }
 
 export default function VerifyEmailPage() {
+  useDocumentTitle(t('Verify Email | Voxpery'))
   const location = useLocation()
   const navigate = useNavigate()
   const token = useAuthStore((s) => s.token)
