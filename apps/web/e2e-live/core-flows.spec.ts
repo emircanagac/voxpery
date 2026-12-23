@@ -192,7 +192,7 @@ test('taking away a permission and kicking a member work at once and on the serv
   const send = () => api(member.page, 'POST', `/api/messages/${server.textChannelId}`, { content: 'around the app' })
   expect((await send()).status).toBe(200)
 
-  const roles = (await api(owner.page, 'GET', `/api/servers/${server.id}/roles`)).json as Array<{ id: string; name: string }>
+  const roles = (await api(owner.page, 'GET', `/api/servers/${server.id}/roles?include_system=true`)).json as Array<{ id: string; name: string }>
   const everyone = roles.find(role => role.name.toLowerCase() === 'everyone')!
   const SEND_MESSAGES = 1 << 7
   const denied = await api(owner.page, 'PUT', `/api/channels/${server.textChannelId}/overrides/${everyone.id}`, { allow: 0, deny: SEND_MESSAGES })
