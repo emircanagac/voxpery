@@ -26,7 +26,7 @@ import VoiceNetworkProbe from '../webrtc/VoiceNetworkProbe'
 import VoicePingChip from './VoicePingChip'
 import { screenShareAudioSupported } from '../webrtc/screenShareAudioSupport'
 import { ROUTES } from '../routes'
-import { attachMediaStreamPreview, attachScreenSharePreview } from '../mediaStreamPreview'
+import { attachMediaStreamPreview } from '../mediaStreamPreview'
 import { resolveAvatarUrl } from '../api'
 import { getSharedAudioContext, holdSharedAudioContext } from '../sharedAudioContext'
 import {
@@ -372,7 +372,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     screenPreviewCleanupRef.current = null
     screenPreviewVideoRef.current = video
     if (!video || !state.screenStream) return
-    screenPreviewCleanupRef.current = attachScreenSharePreview(video, state.screenStream)
+    screenPreviewCleanupRef.current = attachMediaStreamPreview(video, state.screenStream)
   }, [state.screenStream])
   useEffect(() => {
     const video = cameraVideoRef.current
@@ -401,7 +401,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     const stream = state.screenStream
     if (!video || !stream) return
     screenPreviewCleanupRef.current?.()
-    screenPreviewCleanupRef.current = attachScreenSharePreview(video, stream)
+    screenPreviewCleanupRef.current = attachMediaStreamPreview(video, stream)
     return () => {
       screenPreviewCleanupRef.current?.()
       screenPreviewCleanupRef.current = null
