@@ -4079,18 +4079,18 @@ async fn permission_change_is_rolled_back_when_its_audit_entry_fails() {
 
     // Make audit writes fail for role deletions on this server only.
     let name = format!("test_fail_role_delete_audit_{}", Uuid::new_v4().simple());
-    sqlx::query(&format!(
+    sqlx::query(AssertSqlSafe(format!(
         "CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS $$ \
          BEGIN RAISE EXCEPTION 'audit write refused'; END $$"
-    ))
+    )))
     .execute(&state.db)
     .await
     .unwrap();
-    sqlx::query(&format!(
+    sqlx::query(AssertSqlSafe(format!(
         "CREATE TRIGGER {name} BEFORE INSERT ON audit_log FOR EACH ROW \
          WHEN (NEW.action = 'role_delete' AND NEW.server_id = '{server_id}'::uuid) \
          EXECUTE FUNCTION {name}()"
-    ))
+    )))
     .execute(&state.db)
     .await
     .unwrap();
@@ -4104,11 +4104,11 @@ async fn permission_change_is_rolled_back_when_its_audit_entry_fails() {
     )
     .await;
 
-    sqlx::query(&format!("DROP TRIGGER {name} ON audit_log"))
+    sqlx::query(AssertSqlSafe(format!("DROP TRIGGER {name} ON audit_log")))
         .execute(&state.db)
         .await
         .unwrap();
-    sqlx::query(&format!("DROP FUNCTION {name}()"))
+    sqlx::query(AssertSqlSafe(format!("DROP FUNCTION {name}()")))
         .execute(&state.db)
         .await
         .unwrap();

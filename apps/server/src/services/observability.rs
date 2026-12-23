@@ -77,7 +77,7 @@ pub fn rate_limit_fingerprint(secret: &str, client_ip: &str) -> String {
     hasher.update(secret.as_bytes());
     hasher.update(b":observability:");
     hasher.update(client_ip.as_bytes());
-    format!("{:x}", hasher.finalize())
+    crate::services::object_storage::hex(&hasher.finalize())
 }
 
 pub fn log_client_event(event: ClientObservabilityEvent, client: ObservabilityClient) {

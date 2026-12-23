@@ -396,7 +396,7 @@ pub async fn reconcile_orphaned_voice_claims(state: &Arc<AppState>) -> usize {
         let mut iter = conn.scan_match::<_, String>("voice:join_claim:*").await?;
         let mut keys = Vec::new();
         while let Some(key) = iter.next_item().await {
-            keys.push(key);
+            keys.push(key?);
         }
         Ok(keys)
     }

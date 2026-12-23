@@ -461,7 +461,7 @@ async fn get_messages(
 /// Adds only the conditions a search uses: a plain `ILIKE` can use the trigram index (migration
 /// 063), while a branch on an empty parameter would not.
 pub(super) fn push_message_search_filters(
-    builder: &mut QueryBuilder<'_, Postgres>,
+    builder: &mut QueryBuilder<Postgres>,
     pattern: Option<String>,
     author_pattern: Option<String>,
     has_attachment: bool,

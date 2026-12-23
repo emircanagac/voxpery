@@ -315,18 +315,19 @@ pub fn redis_connection_info(
     redis_url: &str,
     redis_password: Option<&str>,
 ) -> redis::RedisResult<redis::ConnectionInfo> {
-    let mut info = redis::IntoConnectionInfo::into_connection_info(redis_url)?;
-    if info.redis.password.is_none() {
-        info.redis.password = redis_password
-            .filter(|password| !password.is_empty())
-            .map(str::to_owned);
+    let info = redis::IntoConnectionInfo::into_connection_info(redis_url)?;
+    let settings = info.redis_settings().clone();
+    match redis_password.filter(|password| !password.is_empty()) {
+        Some(password) if settings.password().is_none() => {
+            Ok(info.set_redis_settings(settings.set_password(password)))
+        }
+        _ => Ok(info),
     }
-    Ok(info)
 }
 
 /// Why the server's Redis connection is weak, if it is: no password, or the `.env.example` one.
 pub fn redis_password_warning(info: &redis::ConnectionInfo) -> Option<&'static str> {
-    match info.redis.password.as_deref() {
+    match info.redis_settings().password() {
         None => Some("Redis has no password; set REDIS_PASSWORD in .env (see docs/DEPLOYMENT.md)"),
         Some(password) if has_env_example_placeholder(password) => Some(
             "REDIS_PASSWORD is still the .env.example value; change it (see docs/DEPLOYMENT.md)",
@@ -480,16 +481,16 @@ mod tests {
     #[test]
     fn adds_the_redis_password_only_when_the_url_has_none() {
         let info = redis_connection_info("redis://redis:6379", Some("k8Hq2pX9")).unwrap();
-        assert_eq!(info.redis.password.as_deref(), Some("k8Hq2pX9"));
+        assert_eq!(info.redis_settings().password(), Some("k8Hq2pX9"));
         assert!(redis_password_warning(&info).is_none());
 
         let own = redis_connection_info("redis://:fromurl@redis:6379/1", Some("k8Hq2pX9")).unwrap();
-        assert_eq!(own.redis.password.as_deref(), Some("fromurl"));
-        assert_eq!(own.redis.db, 1);
+        assert_eq!(own.redis_settings().password(), Some("fromurl"));
+        assert_eq!(own.redis_settings().db(), 1);
 
         for password in [None, Some("")] {
             let open = redis_connection_info("redis://redis:6379", password).unwrap();
-            assert!(open.redis.password.is_none());
+            assert!(open.redis_settings().password().is_none());
             assert!(redis_password_warning(&open)
                 .unwrap()
                 .contains("no password"));

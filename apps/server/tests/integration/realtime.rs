@@ -2465,7 +2465,7 @@ async fn measure_broadcast_event_cost() {
     .await
     .unwrap();
     let copied_columns = copied_columns.join(", ");
-    let users: Vec<Uuid> = sqlx::query_scalar(&format!(
+    let users: Vec<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!(
         r#"INSERT INTO users (id, username, email, {copied_columns})
            SELECT gen_random_uuid(),
                   'load_' || substr(md5(random()::text), 1, 20),
@@ -2473,7 +2473,7 @@ async fn measure_broadcast_event_cost() {
                   {copied_columns}
            FROM users, generate_series(1, $2) WHERE id = $1
            RETURNING id"#
-    ))
+    )))
     .bind(owner_id)
     .bind(connections as i32)
     .fetch_all(&state.db)
