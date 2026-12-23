@@ -13,7 +13,8 @@ export interface VoiceTrackSettingsDiagnostics {
 }
 
 export interface VoiceProcessingConstraintsDiagnostics {
-  echoCancellation?: boolean
+  /** Newer browsers also name what is cancelled, for example `all` or `remote-only`. */
+  echoCancellation?: boolean | string
   noiseSuppression?: boolean
   autoGainControl?: boolean
 }
