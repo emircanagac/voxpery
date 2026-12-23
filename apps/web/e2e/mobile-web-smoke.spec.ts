@@ -48,6 +48,7 @@ test.describe('mocked mobile web smoke', () => {
         await installMockCoreApi(page, createMockCoreState({
           servers: [server], channelsByServerId: { [server.id]: buildCoreChannels(server.id) },
         }))
+        await page.clock.install()
         await page.goto(path)
         await expect(page.locator('.shell-topbar')).toBeVisible()
         const banner = page.getByRole('status').filter({ hasText: 'Connection lost' })
@@ -83,8 +84,14 @@ test.describe('mocked mobile web smoke', () => {
         expect(overlap.contentTop).toBeGreaterThanOrEqual(overlap.bannerBottom - 0.5)
         await page.getByRole('button', { name: 'Voxpery', exact: false }).first().click({ trial: true })
 
+        // With the clock stopped no automatic retry can clear the banner: only the button reconnects.
+        await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+        // A retry that began just before fails first, while the server is still down.
+        await page.clock.runFor(100)
         await restoreMockSocketServer(page)
+        await expect(banner).toBeVisible()
         await banner.getByRole('button', { name: 'Try now' }).click()
+        await page.clock.runFor(100)
         await expect(banner).toHaveCount(0)
       })
     }
