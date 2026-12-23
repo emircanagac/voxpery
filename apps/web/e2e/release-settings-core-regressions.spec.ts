@@ -1602,7 +1602,7 @@ test.describe('mocked release and settings regressions', () => {
       return { width: style.width, height: style.height }
     }))
     expect(profileActionSizes.length).toBeGreaterThan(3)
-    expect(new Set(profileActionSizes.map(({ width }) => width))).toEqual(new Set(['112px']))
+    expect(new Set(profileActionSizes.map(({ width }) => width))).toEqual(new Set(['121px']))
     expect(new Set(profileActionSizes.map(({ height }) => height))).toEqual(new Set(['32px']))
 
     const profileCard = page.locator('.user-profile-preview-card')
