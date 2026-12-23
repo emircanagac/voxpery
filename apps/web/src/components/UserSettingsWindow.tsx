@@ -56,6 +56,7 @@ import {
   VOXPERY_RELEASES_URL,
   type PhotoLeavePrompt,
   type ProfileImageDraft,
+  type ProfileImageUndo,
   type ProfileImageKind,
   type SettingsSection,
   type VoiceDeviceMenu,
@@ -144,12 +145,13 @@ export type UserSettingsWindowProps = {
   minimizeToTrayLoading: boolean
   avatarDraft: ProfileImageDraft | null
   avatarSelectionError: string | null
+  profileImageUndo: ProfileImageUndo | null
   avatarInputRef: RefObject<HTMLInputElement | null>
   onPickProfileImage: (kind: ProfileImageKind, files: FileList | null) => void
   avatarSaveRef: RefObject<(() => Promise<boolean>) | null>
   setAvatarDraft: Dispatch<SetStateAction<ProfileImageDraft | null>>
   setAvatarSelectionError: Dispatch<SetStateAction<string | null>>
-  updateProfileImage: (kind: ProfileImageKind, dataUrl: string | null) => Promise<boolean>
+  updateProfileImage: (kind: ProfileImageKind, dataUrl: string | null, canUndo?: boolean) => Promise<boolean>
   updateMyStatus: (status: "online" | "dnd" | "invisible") => Promise<void>
   statusMessageRow: ReactNode
   statusSaving: boolean
@@ -270,6 +272,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     minimizeToTrayLoading,
     avatarDraft,
     avatarSelectionError,
+    profileImageUndo,
     avatarInputRef,
     onPickProfileImage,
     avatarSaveRef,
@@ -1006,27 +1009,29 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   </div>
                 </div>
                 <div className="user-profile-preview-actions">
-                  <button type="button" className="user-toggle account-action-btn"
-                    onClick={() => pickImage('avatar')}>
-                    {t('Upload')}
-                  </button>
-                  <button type="button" className="user-toggle account-action-btn" aria-expanded={drawingsOpen}
-                    aria-controls={drawingsOpen ? 'profile-avatar-drawings' : undefined}
-                    onClick={() => setDrawingsOpen((open) => !open)}>
-                    {t('Drawings')}
-                  </button>
+                  <div className="user-profile-preview-action-group" role="group" aria-label={t('Profile photo')}>
+                    <button type="button" className="user-toggle account-action-btn"
+                      onClick={() => pickImage('avatar')}>
+                      {t('Upload')}
+                    </button>
+                    <button type="button" className="user-toggle account-action-btn" aria-expanded={drawingsOpen}
+                      aria-controls={drawingsOpen ? 'profile-avatar-drawings' : undefined}
+                      onClick={() => setDrawingsOpen((open) => !open)}>
+                      {t('Drawings')}
+                    </button>
+                    {user?.avatar_url && (
+                      <button
+                        type="button"
+                        className="user-toggle account-action-btn"
+                        onClick={() => void updateProfileImage('avatar', null)}
+                      >
+                        {t('Remove photo')}
+                      </button>
+                    )}
+                  </div>
                   <button type="button" className="user-toggle account-action-btn" onClick={() => pickImage('banner')}>
                     {t('Banner')}
                   </button>
-                  {user?.avatar_url && (
-                    <button
-                      type="button"
-                      className="user-toggle account-action-btn"
-                      onClick={() => void updateProfileImage('avatar', null)}
-                    >
-                      {t('Remove')}
-                    </button>
-                  )}
                   {/* Sits under the photo actions on desktop so errors never move the profile. */}
                   <div className="profile-avatar-selection-feedback profile-avatar-selection-feedback--inline" aria-live="polite">
                     {avatarSelectionError && <p role="alert">{avatarSelectionError && t(avatarSelectionError)}</p>}
@@ -1036,6 +1041,17 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               {/* The status menu of the bottom bar is not on phones. */}
               {isMobileViewport && statusMessageRow}
               {drawingsOpen && <AvatarDrawingPicker id="profile-avatar-drawings" onSave={(dataUrl) => updateProfileImage('avatar', dataUrl)} />}
+              {/* Below the buttons and drawings, so it moves neither while they are used. */}
+              <div className="profile-image-undo" role="status">
+                {profileImageUndo && <>
+                  <span>{profileImageUndo.kind === 'banner'
+                    ? (profileImageUndo.removed ? t('Banner removed.') : t('Banner changed.'))
+                    : (profileImageUndo.removed ? t('Profile photo removed.') : t('Profile photo changed.'))}</span>
+                  <button type="button" className="user-toggle" onClick={() => void updateProfileImage(profileImageUndo.kind, profileImageUndo.previous, false)}>
+                    {t('Undo')}
+                  </button>
+                </>}
+              </div>
               <div className="user-profile-fields">
                 <div className="user-profile-field">
                   <label className="user-profile-field-label" htmlFor="profile-about-me">{t('About me')}</label>

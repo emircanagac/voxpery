@@ -16,7 +16,7 @@ import { useAppStore } from '../stores/app'
 import { useFeatureStore } from '../stores/features'
 import { useToastStore } from '../stores/toast'
 import { isTauri } from '../secureStorage'
-import { authApi, getAuthErrorMessage, getDesktopGoogleAuthUrl, getGoogleAuthUrl, resolveAvatarUrl } from '../api'
+import { authApi, getAuthErrorMessage, getDesktopGoogleAuthUrl, getGoogleAuthUrl, readProfileImage, resolveAvatarUrl } from '../api'
 import { openExternalUrl } from '../openExternalUrl'
 import { useSocketStore } from '../stores/socket'
 import {
@@ -106,6 +106,7 @@ import {
   statusLabel,
   type PhotoLeavePrompt,
   type ProfileImageDraft,
+  type ProfileImageUndo,
   type ProfileImageKind,
   type SettingsSection,
   type VoiceDeviceMenu,
@@ -218,6 +219,8 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const [photoLeavePrompt, setPhotoLeavePrompt] = useState<PhotoLeavePrompt | null>(null)
   const avatarSaveRef = useRef<(() => Promise<boolean>) | null>(null)
   const [avatarSelectionError, setAvatarSelectionError] = useState<string | null>(null)
+  /** What the last change of the photo or banner replaced, until the settings close. */
+  const [profileImageUndo, setProfileImageUndo] = useState<ProfileImageUndo | null>(null)
   const avatarDraftKeyRef = useRef(0)
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const [speakingThreshold, setSpeakingThreshold] = useState(() => thresholdByPreset(DEFAULT_SPEAKING_PRESET))
@@ -527,6 +530,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
 
   const closeSettingsPanel = useCallback(() => {
     setAvatarDraft(null)
+    setProfileImageUndo(null)
     setAvatarSelectionError(null)
     setPhotoLeavePrompt(null)
     setShowSettingsPanel(false)
@@ -1126,12 +1130,14 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     setStatusSaving(false)
   }
 
-  /** Saves (`dataUrl`) or removes (`null`) the profile photo or the banner. */
-  const updateProfileImage = async (kind: ProfileImageKind, dataUrl: string | null): Promise<boolean> => {
+  /** Saves (`dataUrl`) or removes (`null`) the profile photo or the banner and offers the old one back. */
+  const updateProfileImage = async (kind: ProfileImageKind, dataUrl: string | null, canUndo = true): Promise<boolean> => {
     if (isTauri() && !token) return false
+    const banner = kind === 'banner'
+    const previous = canUndo ? await readProfileImage(banner ? user?.banner_url : user?.avatar_url) : null
     try {
       const updated = await authApi.updateProfile(
-        kind === 'banner'
+        banner
           ? (dataUrl ? { banner: dataUrl } : { clear_banner: true })
           : (dataUrl ? { avatar_url: dataUrl } : { clear_avatar: true }),
         token ?? null,
@@ -1142,10 +1148,10 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
         avatar_url: updated.avatar_url ?? null,
         banner_url: updated.banner_url ?? null,
       })
+      setProfileImageUndo(previous ? { kind, previous, removed: !dataUrl } : null)
       return true
     } catch (err) {
       console.error('Failed to update a profile image:', err)
-      const banner = kind === 'banner'
       pushToast({
         level: 'error',
         title: dataUrl
@@ -1766,6 +1772,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             minimizeToTrayLoading,
             avatarDraft,
             avatarSelectionError,
+            profileImageUndo,
             avatarInputRef,
             onPickProfileImage,
             avatarSaveRef,

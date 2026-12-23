@@ -8,6 +8,7 @@ import {
   renderAvatarCrop,
   type AvatarCropOffset,
 } from './avatarCrop'
+import { readAsDataUrl } from '../api/avatars'
 
 type ProfileAvatarEditorProps = {
   file: File
@@ -20,15 +21,6 @@ type ProfileAvatarEditorProps = {
   shape?: 'circle' | 'rounded-square' | 'banner'
   /** Saves a GIF as it is, centered, so it keeps moving; cropping would leave one frame. */
   keepGif?: boolean
-}
-
-function readAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(new Error('Could not load this image'))
-    reader.readAsDataURL(file)
-  })
 }
 
 export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, onSave, saveRef, shape = 'circle', keepGif = false }: ProfileAvatarEditorProps) {

@@ -664,8 +664,17 @@ test.describe('mocked release and settings regressions', () => {
     const saved = profile.locator('.user-profile-preview-avatar img')
     await expect(saved).toHaveAttribute('src', /^data:image\/png;base64,/)
     expect(await saved.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([256, 256])
-    await profile.getByRole('button', { name: 'Remove', exact: true }).click()
+    const fox = await saved.getAttribute('src')
+    // Another drawing and the removal can each be taken back.
+    await drawings.getByRole('button', { name: 'Use the Owl drawing' }).click()
+    await expect(saved).not.toHaveAttribute('src', fox!)
+    await profile.getByRole('status').filter({ hasText: 'Profile photo changed.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect(saved).toHaveAttribute('src', fox!)
+    await expect(profile.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+    await profile.getByRole('group', { name: 'Profile photo' }).getByRole('button', { name: 'Remove photo' }).click()
     await expect(saved).toHaveCount(0)
+    await profile.getByRole('status').filter({ hasText: 'Profile photo removed.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect(saved).toHaveAttribute('src', fox!)
   })
 
   test('crops, shows and removes a profile banner', async ({ page }) => {
@@ -708,7 +717,11 @@ test.describe('mocked release and settings regressions', () => {
     }, banner)).toEqual([960, 320])
     await profile.getByRole('button', { name: 'Remove banner' }).click()
     await expect(profile.locator('.user-profile-preview-banner')).toHaveCount(0)
-    expect(bannerRequests).toBe(1)
+    // Shown once, and read once more so that Undo can bring it back.
+    expect(bannerRequests).toBe(2)
+    await profile.getByRole('status').filter({ hasText: 'Banner removed.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect(profile.locator('.user-profile-preview-banner img')).toBeVisible()
+    expect(banner).toMatch(/^data:image\/svg\+xml;base64,/)
   })
 
   test('sets, shows and removes a status message', async ({ page }) => {

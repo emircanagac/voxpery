@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Screen sharing: your own preview, off until you turn it on, now runs at the full frame rate of the stream instead of 30 or 15 fps.
 
 ### Fixed
+- Settings > Profile: the button that removes the photo says so and no longer sits with the banner button, and a changed or removed photo or banner can be brought back with Undo.
 - Profile: a setting saved while a new photo or banner is still uploading is no longer undone when the upload finishes.
 - Friends: accepting, rejecting or cancelling a friend request that fails now says why, and the request stays in the list.
 - The message menu (three dots) can be used with the keyboard alone: arrow keys move through it, and Escape or Tab closes it and returns to the message.
