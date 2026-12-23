@@ -7,7 +7,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY Cargo.toml Cargo.lock ./
-COPY .cargo .cargo
 RUN mkdir -p src && echo "fn main() {}" > src/main.rs
 RUN cargo build --release --locked
 
