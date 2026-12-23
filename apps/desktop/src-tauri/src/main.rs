@@ -747,7 +747,7 @@ mod icon_tests {
     fn tray_artwork_has_visible_color_and_transparent_margins() {
         let icon = make_base_tray_icon(false).expect("embedded tray PNG must decode");
         assert_eq!((icon.width(), icon.height()), (64, 64));
-        let pixels: Vec<_> = icon.rgba().chunks_exact(4).collect();
+        let pixels: Vec<_> = icon.rgba().as_chunks::<4>().0.iter().collect();
         // The original logo has a narrower silhouette than the former small-icon redraw.
         assert!(pixels.iter().filter(|p| p[3] > 200).count() > pixels.len() / 3);
         assert!(pixels
@@ -765,8 +765,10 @@ mod icon_tests {
         let alternate = make_base_tray_icon(true).unwrap();
         for (a, b) in base
             .rgba()
-            .chunks_exact(4)
-            .zip(alternate.rgba().chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(alternate.rgba().as_chunks::<4>().0)
         {
             assert_eq!(a[3], b[3]);
             if a[3] > 0 {

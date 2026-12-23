@@ -186,6 +186,9 @@ enum Fetched {
 async fn fetch(url: &str) -> Result<Fetched, String> {
     // reqwest is built without a TLS provider; install the same one the HTTP plugin uses.
     if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Deprecated for its lack of post-quantum algorithms, but still the plugin's provider;
+        // aws-lc would be a second TLS library in the app.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     let client = reqwest::Client::builder()
