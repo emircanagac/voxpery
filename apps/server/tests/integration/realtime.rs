@@ -3093,6 +3093,70 @@ async fn shutdown_closes_websockets_with_1012_and_keeps_the_voice_session() {
 }
 
 #[tokio::test]
+async fn profile_updates_keep_what_another_request_saved_meanwhile() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (auth, user_id, _) = register_named_user(&mut app, "profilerace").await;
+
+    // Another request holds the row. The update below has read the profile by the time it waits.
+    let mut other_request = state.db.begin().await.unwrap();
+    let holder: i32 =
+        sqlx::query_scalar("SELECT pg_backend_pid() FROM users WHERE id = $1 FOR UPDATE")
+            .bind(user_id)
+            .fetch_one(&mut *other_request)
+            .await
+            .unwrap();
+    let update = tokio::spawn({
+        let (mut app, auth) = (app.clone(), auth.clone());
+        async move {
+            api_json(
+                &mut app,
+                "PATCH",
+                "/api/auth/profile",
+                &auth,
+                Some(json!({ "status_text": "Drawing" })),
+            )
+            .await
+        }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
+            )
+            .bind(holder)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the update waits for the row");
+    sqlx::query(
+        "UPDATE users SET about_me = 'Saved meanwhile', dm_privacy = 'friends', avatar_url = 'https://example.com/new.png' WHERE id = $1",
+    )
+    .bind(user_id)
+    .execute(&mut *other_request)
+    .await
+    .unwrap();
+    other_request.commit().await.unwrap();
+
+    let (status, profile) = update.await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{profile}");
+    assert_eq!(profile["status_message"]["text"], "Drawing");
+    assert_eq!(profile["about_me"], "Saved meanwhile");
+    assert_eq!(profile["dm_privacy"], "friends");
+    assert_eq!(profile["avatar_url"], "https://example.com/new.png");
+}
+
+#[tokio::test]
 async fn status_messages_reach_friends_only_while_the_user_is_visible() {
     let Some(_) = test_db_url() else {
         eprintln!("SKIP: DATABASE_URL not set");

@@ -308,10 +308,9 @@ pub(super) async fn update_profile(
         .await?
         .ok_or(AppError::NotFound("User not found".into()))?;
 
-    let mut next_avatar = user.avatar_url.clone();
-    let mut next_dm_privacy = user.dm_privacy.clone();
-    let mut next_username = user.username.clone();
-    let mut next_about_me = user.about_me.clone();
+    // Only what the request names is written: storing an image takes a while, and another request
+    // may save something else meanwhile.
+    let mut next_username = None;
 
     if let Some(raw_username) = body.username {
         let username = raw_username.trim();
@@ -338,15 +337,15 @@ pub(super) async fn update_profile(
                     "That username is already taken".into(),
                 ));
             }
-            next_username = username.to_string();
+            next_username = Some(username.to_string());
         }
     }
 
-    if body.clear_avatar.unwrap_or(false) {
-        next_avatar = None;
-    } else if let Some(url) = body.avatar_url {
-        next_avatar = Some(validate_profile_avatar_url(&url)?);
-    }
+    let clear_avatar = body.clear_avatar.unwrap_or(false);
+    let mut next_avatar = match body.avatar_url {
+        Some(url) if !clear_avatar => Some(validate_profile_avatar_url(&url)?),
+        _ => None,
+    };
 
     let clear_banner = body.clear_banner.unwrap_or(false);
     let next_banner = match body.banner {
@@ -354,19 +353,20 @@ pub(super) async fn update_profile(
         _ => None,
     };
 
-    if let Some(dm_privacy) = body.dm_privacy {
-        let value = dm_privacy.trim().to_lowercase();
-        if !matches!(value.as_str(), "everyone" | "friends") {
-            return Err(AppError::Validation(
-                "DM privacy must be one of: everyone, friends".into(),
-            ));
-        }
-        next_dm_privacy = value;
+    let next_dm_privacy = body.dm_privacy.map(|value| value.trim().to_lowercase());
+    if next_dm_privacy
+        .as_deref()
+        .is_some_and(|value| !matches!(value, "everyone" | "friends"))
+    {
+        return Err(AppError::Validation(
+            "DM privacy must be one of: everyone, friends".into(),
+        ));
     }
 
-    if let Some(about_me) = body.about_me {
-        next_about_me = validate_profile_text(about_me, "About me", 190)?;
-    }
+    let next_about_me = body
+        .about_me
+        .map(|about_me| validate_profile_text(about_me, "About me", 190))
+        .transpose()?;
 
     let status_changed = body.status_text.is_some();
     let next_status_text = body
@@ -383,9 +383,9 @@ pub(super) async fn update_profile(
         ));
     }
 
-    let avatar_changed = next_avatar != user.avatar_url;
+    let avatar_changed = clear_avatar || next_avatar.is_some();
     let new_avatar_file = match next_avatar.as_deref() {
-        Some(url) if avatar_changed && url.starts_with("data:") => {
+        Some(url) if url.starts_with("data:") => {
             Some(store_profile_image(&state.attachment_service, "avatar", url).await?)
         }
         _ => None,
@@ -407,7 +407,6 @@ pub(super) async fn update_profile(
         None => None,
     };
 
-    let username_changed = next_username != user.username;
     let saved: Result<(User, Vec<String>), AppError> = async {
         let mut tx = state.db.begin().await?;
         let (previous_avatar_key, previous_banner_key): (Option<String>, Option<String>) =
@@ -419,7 +418,10 @@ pub(super) async fn update_profile(
             .await?;
         let updated = sqlx::query_as::<_, User>(
             r#"UPDATE users
-                SET avatar_url = $1, dm_privacy = $2, username = $3, about_me = $4,
+                SET avatar_url = CASE WHEN $7 THEN $1 ELSE avatar_url END,
+                    dm_privacy = COALESCE($2, dm_privacy),
+                    username = COALESCE($3, username),
+                    about_me = COALESCE($4, about_me),
                     username_changed_at = CASE WHEN $6 THEN NOW() ELSE username_changed_at END,
                     avatar_file_backend = CASE WHEN $7 THEN $8 ELSE avatar_file_backend END,
                     avatar_file_key = CASE WHEN $7 THEN $9 ELSE avatar_file_key END,
@@ -438,7 +440,7 @@ pub(super) async fn update_profile(
         .bind(&next_username)
         .bind(next_about_me)
         .bind(claims.sub)
-        .bind(username_changed)
+        .bind(next_username.is_some())
         .bind(avatar_changed)
         .bind(new_avatar_file.as_ref().map(|stored| stored.backend))
         .bind(new_avatar_file.as_ref().map(|stored| stored.key.as_str()))
