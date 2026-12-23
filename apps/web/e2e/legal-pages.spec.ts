@@ -44,6 +44,7 @@ test.describe('public landing and comparison', () => {
       await expect(page.getByRole('link', { name: /Download/ })).toHaveCount(0)
       await expect(page.getByRole('link', { name: 'Releases', exact: true })).toHaveCount(0)
       await expect(page.getByRole('link', { name: /Use Voxpery in browser/ })).toBeVisible()
+      await expect(page.getByRole('link', { name: /self-host with docker/i })).toBeVisible()
       await page.getByRole('button', { name: 'Open navigation' }).click()
       await expect(page.getByRole('link', { name: 'Source', exact: true })).toBeVisible()
       await expect(page.getByRole('link', { name: 'Security', exact: true })).toBeVisible()
@@ -62,6 +63,10 @@ test.describe('public landing and comparison', () => {
     await installMockCoreApi(page, createMockCoreState({ authenticated: false }))
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Voxpery', level: 1 })).toBeVisible()
+    await expect(page).toHaveTitle("Voxpery | Your group's own voice and chat server")
+    await expect(page.getByRole('link', { name: 'Login' })).toHaveAttribute('href', '/login')
+    await expect(page.getByRole('link', { name: /use voxpery in browser/i })).toHaveAttribute('href', '/register')
+    await expect(page.getByRole('link', { name: 'Source' })).toHaveAttribute('href', 'https://github.com/emircanagac/voxpery')
     await page.goto('/about')
 
     await expect(page.getByRole('heading', { name: 'Voxpery', level: 1 })).toBeVisible()
@@ -142,9 +147,9 @@ test.describe('public landing and comparison', () => {
 })
 
 test.describe('hosted legal pages', () => {
-  for (const legalPage of legalPages) {
-    test(`keeps ${legalPage.path} scrollable at a desktop and Tauri-sized viewport`, async ({ page }) => {
-      await page.setViewportSize({ width: 1024, height: 640 })
+  test('keeps every legal page scrollable at a desktop and Tauri-sized viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 640 })
+    for (const legalPage of legalPages) {
       await page.goto(legalPage.path)
 
       const scrollRegion = page.locator('.legal-page')
@@ -158,8 +163,8 @@ test.describe('hosted legal pages', () => {
 
       await expect.poll(async () => scrollRegion.evaluate((element) => element.scrollTop > 0)).toBe(true)
       await expect(page.getByRole('heading', { name: legalPage.lastHeading })).toBeInViewport()
-    })
-  }
+    }
+  })
 })
 
 test.describe('versioned legal consent gate', () => {
