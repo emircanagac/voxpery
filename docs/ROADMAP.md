@@ -2,7 +2,7 @@
 
 ## Product Direction
 
-Voxpery is a small group's own voice and chat server: voice channels, screen sharing and chat for a friend group, a gaming group or a small community of about 5 to 50 people, on a server they own and can run for about the price of a chat subscription.
+Voxpery is a small group's own voice and chat server: voice channels, screen sharing and chat for a friend group, a gaming group or a small community of about 5 to 50 people, on a server they own; a small one is enough.
 
 The near-term goal is not to match every feature of larger platforms. It is to be the easiest way for such a group to have reliable voice, screen sharing and chat that they control: one command to install, low running costs, a familiar layout, and no telemetry.
 
@@ -17,7 +17,7 @@ Voice should feel reliable enough for every evening:
 - Screen sharing that stays light on the computer sharing it.
 - Clear diagnostics for permission denial, reconnects and token errors.
 
-### 2. Easy and Cheap Self-Hosting
+### 2. Easy and Light Self-Hosting
 
 Running Voxpery should not need a sysadmin:
 
@@ -94,6 +94,6 @@ We value community feedback:
 
 ---
 
-Last updated: November 28, 2026.
+Last updated: December 23, 2026.
 
 This roadmap is directional and may change based on user reports, security priorities, maintainer capacity, and production feedback.

@@ -100,6 +100,7 @@ Important behavior:
   - Browser-hosted desktop email registration used by desktop builds before 0.4.2 (newer builds register in the app with `captcha-frame`). The form binds a short-lived HttpOnly cookie, CSRF token, and PKCE challenge; after legal/CAPTCHA validation it returns only a one-time `voxpery://auth` code. JWT and CAPTCHA tokens are never placed in the URL.
   - No web auth cookie is issued by email desktop registration. It uses the normal email/IP registration limits and Siteverify validation. Fixable submission errors (taken username/email, invalid fields, password mismatch, CAPTCHA, rate limits) re-render the same form with an error and the entered username/email; passwords are never echoed. Only `voxpery://auth` is an accepted return origin. If the one-time code cannot be issued after the account was committed (for example Redis is unavailable), the page confirms the account and asks the user to sign in from the app instead of offering a retry that would fail as expired.
 - `POST /api/auth/desktop-exchange`
+- `POST /api/auth/google/desktop-exchange` (the same exchange, only while Google sign-in is enabled)
   - Provider-independent `{ "code": "...", "code_verifier": "..." }` exchange for desktop email/Google handoffs. Codes expire after 5 minutes and are consumed atomically; wrong PKCE, replay, expired/revoked JWTs and obsolete token versions fail closed. This endpoint does not require Google OAuth to be enabled. The older Google-specific exchange route remains feature-gated for compatibility.
 - `POST /api/auth/data-export`
   - Password accounts must submit `{ "password": "..." }`; Google-only accounts require a Google-authenticated session issued within the last 10 minutes.
@@ -169,6 +170,10 @@ Notes:
   - Includes `icon_grant` when the server has an `icon_url`: an image proxy grant valid for that icon only, so visitors who are not signed in can see it.
 - `GET /api/servers/invite/:invite_code/rules` (public; the invite code grants access to the rules shown before joining)
 - `GET /api/servers/:server_id/rules` (members only)
+- `POST /api/servers/:server_id/rules` (requires `MANAGE_SERVER`)
+- `PATCH /api/servers/:server_id/rules/:rule_id` (requires `MANAGE_SERVER`)
+- `DELETE /api/servers/:server_id/rules/:rule_id` (requires `MANAGE_SERVER`)
+  - `rule_text` is 1 to 1000 characters; without `position` a new rule goes to the end.
 - `POST /api/servers/:server_id/leave`
   - Returns `403` for the official Voxpery community (identified by its reserved `voxpery` invite code); members can leave other servers as before. Existing unbanned accounts are backfilled by migration `049`; new and returning accounts join on registration or login, including Google OAuth.
 - `GET /api/servers/:server_id/channels`
@@ -228,6 +233,7 @@ Notes:
 - `POST /api/servers/:server_id/reports/message` (requires `VIEW_SERVER` and access to the message's channel)
 - `GET /api/servers/:server_id/reports` (requires `VIEW_AUDIT_LOG`)
   - See the report rules under Message Endpoints.
+- `POST /api/servers/:server_id/reports/:report_id/resolve` (requires `VIEW_AUDIT_LOG` or `BAN_MEMBERS`)
 - `GET /api/servers/:server_id/audit-log` (requires `VIEW_AUDIT_LOG`)
   - Message text quoted in entries (`before_preview`, `after_preview`, `content_preview`) is omitted, with `content_hidden: true`, for channels the caller cannot view.
   - Optional exact filters: `action`, `actor_id`, `target_id`, and `channel_id`. The `channel_update` filter also returns `channel_rename` entries written before v0.8.0.

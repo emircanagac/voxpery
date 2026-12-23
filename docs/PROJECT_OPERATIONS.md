@@ -89,7 +89,7 @@ Voxpery follows Semantic Versioning:
 - Publishing a stable GitHub Release automatically deploys its exact `vX.Y.Z` images after CI publishing and registry verification. Manual production deploys remain available: use `latest-release` to redeploy the newest stable release, `main-candidate` for one-click pre-release build-and-deploy verification, and `custom` only for explicit rollback or advanced operations. Every path resolves to a concrete image tag before deploying.
 - If a GitHub Release is created manually and workflows do not run, do not announce it as ready. Run the appropriate manual workflow against the exact tag/ref or recreate the tag/release intentionally.
 - Manual desktop release workflow runs must use the exact release tag/ref, set `smoke_checklist_confirmed=yes`, and use `platform=all` for production releases unless the release is explicitly a single-platform hotfix/test.
-- Keep the release draft until `latest.json`, installer assets, signature files, and release notes all point to the same version and tag.
+- Keep **Set as the latest release** off until `latest.json`, installer assets, signature files, and release notes all point to the same version and tag.
 - Record the workflow run URLs and GO/NO-GO decision in the release checklist so rollback and audit history are clear.
 
 ### Changelog Sections

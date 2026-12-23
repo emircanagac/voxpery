@@ -122,12 +122,9 @@ Error messages the server sends are English sentences too and are translated whe
 3. Open PR
 4. Ensure CI passes
 
-## Current Priority Areas
+## Current Priorities
 
-- Desktop release hardening and updater readiness
-- Media parity work (GIF/custom emoji, image previews)
-- Scaling/self-host operations docs
-- Public contributor onboarding and issue quality
+The [roadmap](ROADMAP.md) lists what comes next.
 
 ## Community Standards
 
