@@ -37,6 +37,7 @@ import {
 } from './hooks/useAudioEngine'
 import { useLocalMedia, type ScreenShareCaptureResult } from './hooks/useLocalMedia'
 import { watchShareBandwidth } from './screenShareBandwidth'
+import { watchShareFrameDrops } from './screenShareFrameDrops'
 import { storeScreenShareQuality, type ScreenShareQuality } from './screenShareQuality'
 import { forgetVoiceCall, rememberVoiceCall, takeAbandonedVoiceCall, VOICE_CALL_BEAT_MS } from './abandonedVoiceCall'
 import { isTauri } from '../secureStorage'
@@ -2293,6 +2294,13 @@ export function useLiveKitVoice() {
         onFailed: stopScreenShare,
       }).then(({ encoder, codec, options }) => {
         if (screenShareRunRef.current !== shareRun) return
+        // Browsers may hide the encoder's kind ('unknown'); the Windows desktop app needs no watching.
+        if (encoder !== 'software' && !isTauri()) {
+          void watchShareFrameDrops(
+            () => room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.videoTrack?.sender,
+            () => screenShareRunRef.current === shareRun && roomRef.current === room && videoTrack.readyState === 'live',
+          )
+        }
         updateVoiceDiagnostics({
           screenShare: {
             ...getVoiceDiagnosticsSnapshot()?.screenShare,
