@@ -171,22 +171,21 @@ async fn send_friend_request(
             "Username must be 3-32 characters".into(),
         ));
     }
-    let target = sqlx::query_as::<_, FriendUser>(
-        "SELECT id, username, public_avatar_url(id, avatar_version, avatar_url) AS avatar_url, status FROM users WHERE lower(username) = lower($1)",
-    )
-    .bind(username)
-    .fetch_optional(&state.db)
-    .await?
-    .ok_or(AppError::NotFound("User not found".into()))?;
+    let target_id =
+        sqlx::query_scalar::<_, Uuid>("SELECT id FROM users WHERE lower(username) = lower($1)")
+            .bind(username)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(AppError::NotFound("User not found".into()))?;
 
-    if target.id == claims.sub {
+    if target_id == claims.sub {
         return Err(AppError::Validation("You cannot add yourself".into()));
     }
 
-    let (a, b) = if claims.sub < target.id {
-        (claims.sub, target.id)
+    let (a, b) = if claims.sub < target_id {
+        (claims.sub, target_id)
     } else {
-        (target.id, claims.sub)
+        (target_id, claims.sub)
     };
 
     let already_friends = sqlx::query_scalar::<_, i64>(
@@ -209,13 +208,13 @@ async fn send_friend_request(
     )
     .bind(Uuid::new_v4())
     .bind(claims.sub)
-    .bind(target.id)
+    .bind(target_id)
     .fetch_optional(&state.db)
     .await?;
 
     if inserted_request_id.is_some() {
         notify_friend_update(&state, claims.sub).await;
-        notify_friend_update(&state, target.id).await;
+        notify_friend_update(&state, target_id).await;
     }
 
     Ok(Json(serde_json::json!({
