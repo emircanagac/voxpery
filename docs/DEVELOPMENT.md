@@ -180,12 +180,16 @@ npm run dev
 
 ```bash
 npm run test:e2e
+npm run test:e2e:ui-regressions
+npm run test:e2e:live
 npm run smoke:e2e
 npm run chaos:reconnect
 npm run regression:multi-user
 npm run load:realtime
 npm run rate-limit:check
 ```
+
+The specs in `e2e/` use a mock API. Tests marked `@core` run on every change (`test:e2e:ui-smoke`); `test:e2e:ui-regressions` runs the rest. The specs in `e2e-live/` (`test:e2e:live`) mock nothing: they start the server and the web app and need `E2E_DATABASE_URL` and `E2E_REDIS_URL`, which must point to a throwaway PostgreSQL and Redis database because every run creates accounts and servers.
 
 Appearance changes must follow the semantic token and startup rules in [THEMING.md](THEMING.md).
 
@@ -203,13 +207,18 @@ Runs on `push` and `pull_request`:
 - `Backend` (`cargo fmt --check`, `cargo check`, `cargo clippy -- -D warnings`, then unit and integration tests against isolated PostgreSQL and Redis services)
 - `Frontend` (`npm ci`, lint, tests, `scripts/tests` and `.github/scripts` regressions, Playwright smoke coverage, production build, and the initial JavaScript budget check)
 - `Frontend (Firefox)` (the core Playwright smoke in Firefox)
+- `Core Flows` (`npm run test:e2e:live`: sign-up and sign-in, friends and direct messages, invites, channel messages and permissions in Chromium against the real server, PostgreSQL and Redis)
 - `Desktop` (Ubuntu 24.04 with GTK 4: Linux launcher validation, then `cargo fmt --check`, `cargo check --locked`, `cargo clippy --locked -- -D warnings` and `cargo test --locked` for the Tauri app against a placeholder frontend; the Linux build compiles the CEF runtime), so desktop compile errors fail the PR instead of the release build
 
 Rust sources keep mixed CRLF/LF line endings, so the format checks run on a copy with LF endings: only formatting fails them. Run `cargo fmt` before pushing Rust changes and keep the original line endings of untouched lines.
 
 Backend service containers pull pinned PostgreSQL and Redis versions of the Docker Official Images through Google's Docker Hub mirror (`mirror.gcr.io/library/`). Docker Hub and Amazon ECR Public both throttle anonymous pulls from shared GitHub runner addresses; the mirror needs no registry secrets, including for fork pull requests. Keep version tags pinned when updating these images.
 
-Backend runs for `apps/server/` changes, Desktop for `apps/desktop/` and its launcher/QA-config scripts, and Frontend for everything else that is not documentation, plus the server and desktop files its validators read. Documentation-only changes (`*.md`, `docs/`, `LICENSE`, issue templates) skip all three. Changes to `ci.yml`, tags, manual runs and pushes without a known base run everything, and a failed detection also runs everything. Skipped jobs report success, so required checks never block on an unaffected area.
+Backend runs for `apps/server/` changes, Desktop for `apps/desktop/` and its launcher/QA-config scripts, and Frontend for everything else that is not documentation, plus the server and desktop files its validators read. Core Flows runs whenever Backend or Frontend does. Documentation-only changes (`*.md`, `docs/`, `LICENSE`, issue templates) skip all of them. Changes to `ci.yml`, tags, manual runs and pushes without a known base run everything, and a failed detection also runs everything. Skipped jobs report success, so required checks never block on an unaffected area.
+
+### `.github/workflows/nightly-ui.yml`
+
+Runs every night and on `workflow_dispatch`: the detailed layout, theme and media tests that are not marked `@core` (`npm run test:e2e:ui-regressions`), split over three runners.
 
 ### `.github/workflows/dependency-security.yml`
 

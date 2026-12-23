@@ -1,0 +1,60 @@
+name: Nightly UI Regressions
+
+# The detailed layout, theme and media tests. The @core tests run on every change in ci.yml;
+# these are too slow for that, so a failure here is found the next morning.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-ui-regressions
+  cancel-in-progress: true
+
+jobs:
+  ui_regressions:
+    name: UI Regressions (${{ matrix.shard }}/3)
+    # Forks do not need a nightly run.
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'emircanagac/voxpery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install
+        working-directory: apps/web
+        run: npm ci
+
+      - name: Install Playwright browsers
+        uses: ./.github/actions/install-playwright
+        with:
+          browser: chromium
+
+      - name: Detailed UI regressions
+        working-directory: apps/web
+        run: npm run test:e2e:ui-regressions -- --shard=${{ matrix.shard }}/3
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-ui-regressions-${{ matrix.shard }}
+          path: apps/web/playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
