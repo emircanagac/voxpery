@@ -72,7 +72,7 @@ Important behavior:
   - `dm_privacy` values: `everyone`, `friends`; new accounts default to `everyone`. With `friends`, a non-friend cannot start a DM, send to one, edit their messages there, add a reaction or pin, except in a one-to-one DM where the `friends` user has written themselves (writing to someone is consent to their reply); otherwise `403`. Ending a friendship resets that consent: only messages written after it ended count. Removing a reaction or a pin and deleting your own message stay possible.
   - Optional profile field: `about_me` (maximum 190 characters).
   - `status_text` sets the status message shown under the name: one line, at most 80 characters; an empty text removes it. `status_duration_secs` (60 to 604800) ends it after that time; without it the message stays until it is changed. The profile returns it as `status_message` (`{ text, expires_at }` or `null`), and so do the member, friend and direct message lists (`peer_status_message` for the other person of a direct message). Lists return `null` for anyone who appears offline, so an invisible user cannot be told from an absent one.
-  - `banner` uploads the wide picture on top of the profile card as a base64 `data:` PNG, JPEG, GIF or WebP (same size limit and checks as an uploaded avatar; addresses on other hosts are refused); `clear_banner: true` removes it. The profile and the member, friend and direct message lists return it as `banner_url` (`peer_banner_url` for the other person of a direct message).
+  - `banner` uploads the wide picture on top of the profile card as a base64 `data:` PNG, JPEG, GIF or WebP (same limits as an uploaded avatar: 1,000,000 characters and 4,194,304 pixels; addresses on other hosts are refused); `clear_banner: true` removes it. The profile and the member, friend and direct message lists return it as `banner_url` (`peer_banner_url` for the other person of a direct message).
   - Usernames may contain ASCII letters in either case, digits, underscores, and periods. Display casing is preserved, while uniqueness, login, search, mentions, and friend lookup remain case-insensitive.
   - A username can be changed once every 7 days; the API is the authority for the cooldown.
 - `GET /api/auth/check-username?username=...`
@@ -307,16 +307,16 @@ are unchanged. Category names in URL path segments must be percent-encoded
 - `GET /api/images/avatar?url=<encoded-https-url>&grant=<grant>`
   - Proxies third-party avatar images so viewers do not request user-supplied image hosts directly.
   - Requires a server-signed `grant`: a signed-in user's grant from the session snapshot or `/api/images/grant`, or a grant bound to that exact URL (invite preview icons). Requests without a valid grant return `401` before anything is fetched. `<img>` requests cannot send the desktop Bearer token, so the grant travels in the URL.
-  - Accepts only public `https://` URLs, rejects redirects, local/private host resolution, unsupported content types, and images over 3 MB.
+  - Accepts only public `https://` URLs, rejects redirects, local/private host resolution, unsupported content types, images over 3 MB, and pictures of more than 4,194,304 pixels (2048 x 2048).
   - Returns `image/jpeg`, `image/png`, `image/gif`, or `image/webp` with cache headers and `X-Content-Type-Options: nosniff`.
 - `GET /api/images/users/:user_id/avatar?v=<version>&grant=<grant>[&still=1]`
   - Serves an uploaded avatar (stored as a data URL). Direct message, group member, friend, server member and message author lists return such avatars as this relative path instead of the inline data URL; `v` changes whenever the image does, so each URL can be cached indefinitely (`Cache-Control: private, max-age=31536000, immutable`). Clients prefix the API origin and append the grant.
-  - Requires the same grant as the proxy (`401` without one). Only base64 PNG, JPEG, GIF or WebP data whose content matches its declared type is served, with `X-Content-Type-Options: nosniff`; anything else, or a user without an uploaded avatar, returns `404`.
+  - Requires the same grant as the proxy (`401` without one). Only base64 PNG, JPEG, GIF or WebP data whose content matches its declared type is served, with `X-Content-Type-Options: nosniff`; anything else, a picture of more than 33,554,432 pixels, or a user without an uploaded avatar, returns `404`.
   - The version of an uploaded GIF with more than one frame ends with `-gif`. `still=1` returns only its first frame; clients use it until the photo should play (open profile card, pointer over the row, speaking). The parameter changes nothing for other images.
   - `GET /api/images/users/:user_id/banner?v=<version>&grant=<grant>[&still=1]` serves the profile banner under the same rules. Clients load it only when a profile card opens.
   - The signed-in user's own profile (`/api/auth/session`, `/api/auth/me`) and WebSocket profile events still carry the stored value.
 - `GET /api/images/remote?url=<encoded-https-url>&grant=<grant>`
-  - Uses the same grant, SSRF, MIME, size, redirect, cache, and rate-limit controls for remote server icons and inline GIF/sticker previews.
+  - Uses the same grant, SSRF, MIME, size, redirect, cache, and rate-limit controls for remote server icons and inline GIF/sticker previews; pictures may have up to 33,554,432 pixels.
   - Intended for user-controlled remote media that should render without exposing viewer IP/user-agent to the original host.
 
 ## Message Endpoints (Server Channels)

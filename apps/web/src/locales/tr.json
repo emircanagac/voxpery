@@ -168,6 +168,7 @@
   "{action} reason must be at most 500 characters": "{action} nedeni en fazla 500 karakter olmalı",
   "{field_name} cannot contain control characters": "{field_name} denetim karakterleri içeremez",
   "{field_name} must be {max_chars} characters or fewer": "{field_name} en fazla {max_chars} karakter olmalı",
+  "{label} image has too many pixels. Choose a smaller one.": "{label} görselinin piksel boyutu çok büyük. Daha küçük bir görsel seç.",
   "{label} image is too large": "{label} görseli çok büyük",
   "{label} must be a PNG, JPEG, GIF or WebP image": "{label} PNG, JPEG, GIF ya da WebP biçiminde olmalı",
   "{label} must be a valid HTTPS image URL": "{label} geçerli bir HTTPS görsel adresi olmalı",

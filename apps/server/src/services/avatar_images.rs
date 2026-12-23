@@ -4,10 +4,16 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use reqwest::Url;
 
 use crate::errors::AppError;
-use crate::services::gif_images::read_gif;
+use crate::services::gif_images::{gif_size, read_gif};
 
 pub const MAX_REMOTE_IMAGE_PROXY_BYTES: usize = 3_000_000;
 pub const MAX_STORED_IMAGE_DATA_URL_BYTES: usize = 1_000_000;
+/// A picture costs every viewer's browser four bytes per pixel, however small its file is.
+/// This many for a new profile photo, banner or server icon (16 MB), and for photos on other hosts.
+pub const MAX_PROFILE_IMAGE_PIXELS: u64 = 2048 * 2048;
+/// This many for anything else the image routes serve: linked pictures, and photos from before the
+/// limit above, which could be whole camera pictures (128 MB, like uploaded attachments).
+pub const MAX_SERVED_IMAGE_PIXELS: u64 = 32 * 1024 * 1024;
 pub const AVATAR_PROXY_CACHE_CONTROL: &str = "public, max-age=86400, stale-while-revalidate=604800";
 
 pub fn is_private_or_local_ip(ip: &IpAddr) -> bool {
@@ -209,6 +215,83 @@ pub fn sniff_image_type(bytes: &[u8]) -> Option<&'static str> {
         .find(|media_type| has_image_signature(media_type, bytes))
 }
 
+/// Whether an image is larger than `max_pixels`. An image whose size cannot be read passes: without
+/// it no browser can draw the image either.
+pub fn exceeds_pixels(bytes: &[u8], max_pixels: u64) -> bool {
+    image_size(bytes)
+        .is_some_and(|(width, height)| u64::from(width) * u64::from(height) > max_pixels)
+}
+
+/// Width and height as the image itself states them, read without decoding any pixels.
+fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    match sniff_image_type(bytes)? {
+        "image/png" => {
+            let header = bytes.get(12..24)?.strip_prefix(b"IHDR")?;
+            Some((
+                u32::from_be_bytes(header[..4].try_into().ok()?),
+                u32::from_be_bytes(header[4..].try_into().ok()?),
+            ))
+        }
+        "image/jpeg" => jpeg_size(bytes),
+        "image/gif" => gif_size(bytes),
+        _ => webp_size(bytes),
+    }
+}
+
+/// Reads the frame header, which comes before the first scan. Like the decoders in browsers it
+/// skips stray bytes between segments.
+fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let mut pos = 2;
+    loop {
+        while *bytes.get(pos)? != 0xff {
+            pos += 1;
+        }
+        while *bytes.get(pos)? == 0xff {
+            pos += 1;
+        }
+        let marker = bytes[pos];
+        pos += 1;
+        match marker {
+            // Stuffed byte, markers without a length.
+            0x00 | 0x01 | 0xd0..=0xd8 => {}
+            // End of image, start of scan.
+            0xd9 | 0xda => return None,
+            // Start of frame; C4, C8 and CC are other segments in the same range.
+            0xc0..=0xcf if !matches!(marker, 0xc4 | 0xc8 | 0xcc) => {
+                let frame = bytes.get(pos + 3..pos + 7)?;
+                let side = |at: usize| u32::from(u16::from_be_bytes([frame[at], frame[at + 1]]));
+                return Some((side(2), side(0)));
+            }
+            _ => {
+                let length = bytes.get(pos..pos + 2)?;
+                pos += usize::from(u16::from_be_bytes([length[0], length[1]]));
+            }
+        }
+    }
+}
+
+/// The first chunk says how large the image is: the canvas (`VP8X`) or the only frame.
+fn webp_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let chunk = bytes.get(12..30)?;
+    let (kind, data) = (&chunk[..4], &chunk[8..]);
+    match kind {
+        b"VP8X" => {
+            let side =
+                |at: usize| 1 + u32::from_le_bytes([data[at], data[at + 1], data[at + 2], 0]);
+            Some((side(4), side(7)))
+        }
+        b"VP8L" => {
+            let bits = u32::from_le_bytes(data[1..5].try_into().ok()?);
+            Some((1 + (bits & 0x3fff), 1 + ((bits >> 14) & 0x3fff)))
+        }
+        b"VP8 " => {
+            let side = |at: usize| u32::from(u16::from_le_bytes([data[at], data[at + 1]]) & 0x3fff);
+            Some((side(6), side(8)))
+        }
+        _ => None,
+    }
+}
+
 /// Checks an uploaded `data:` image with the rules the image route serves it by: a base64 PNG,
 /// JPEG, GIF or WebP. The stored type comes from the content, so a mislabeled upload is saved under
 /// its real type instead of becoming an image that can never be served.
@@ -223,6 +306,11 @@ fn normalize_stored_image_data_url(raw: &str, label: &str) -> Result<String, App
         .decode(encoded.trim().as_bytes())
         .map_err(|_| invalid())?;
     let media_type = sniff_image_type(&bytes).ok_or_else(invalid)?;
+    if exceeds_pixels(&bytes, MAX_PROFILE_IMAGE_PIXELS) {
+        return Err(AppError::Validation(format!(
+            "{label} image has too many pixels. Choose a smaller one."
+        )));
+    }
     let bytes = strip_image_metadata(media_type, &bytes);
     let normalized = format!("data:{media_type};base64,{}", BASE64.encode(&bytes));
     if normalized.len() > MAX_STORED_IMAGE_DATA_URL_BYTES {
@@ -498,6 +586,91 @@ mod tests {
                 validate_server_icon_image_url(&refused).is_err(),
                 "{refused} must be refused"
             );
+        }
+    }
+
+    /// The smallest header of each format that states a size.
+    fn sized_images(width: u32, height: u32) -> Vec<Vec<u8>> {
+        let be = |side: u32| (side as u16).to_be_bytes();
+        let le = |side: u32| (side as u16).to_le_bytes();
+        let webp = |chunk: &[u8]| {
+            let mut bytes = [&b"RIFF"[..], &[0; 4], b"WEBP", chunk].concat();
+            bytes.resize(30, 0);
+            bytes
+        };
+        let canvas = |side: u32| (side - 1).to_le_bytes()[..3].to_vec();
+        let lossless = ((width - 1) & 0x3fff) | (((height - 1) & 0x3fff) << 14);
+        let zero = [0u8; 4];
+        vec![
+            [
+                PNG_SIGNATURE,
+                &[0, 0, 0, 13],
+                b"IHDR",
+                &width.to_be_bytes(),
+                &height.to_be_bytes(),
+            ]
+            .concat(),
+            // A segment with a size-like marker inside, a stray byte and fill bytes come first.
+            [
+                &[
+                    0xff, 0xd8, 0xff, 0xe0, 0, 6, 0xff, 0xc0, 0, 0, 7, 0xff, 0xff,
+                ][..],
+                &[0xc2, 0, 17, 8],
+                &be(height),
+                &be(width),
+            ]
+            .concat(),
+            [&b"GIF89a"[..], &le(width), &le(height), &[0, 0, 0]].concat(),
+            webp(&[&b"VP8X"[..], &zero, &zero, &canvas(width), &canvas(height)].concat()),
+            webp(&[&b"VP8L"[..], &zero, &[0x2f], &lossless.to_le_bytes()].concat()),
+            webp(
+                &[
+                    &b"VP8 "[..],
+                    &zero,
+                    &[0, 0, 0, 0x9d, 0x01, 0x2a],
+                    &le(width),
+                    &le(height),
+                ]
+                .concat(),
+            ),
+        ]
+    }
+
+    #[test]
+    fn reads_the_size_of_every_format() {
+        for (width, height) in [(1, 1), (960, 320), (300, 16_000)] {
+            for image in sized_images(width, height) {
+                assert_eq!(image_size(&image), Some((width, height)), "{image:?}");
+                // A cut file never panics.
+                for length in 0..image.len() {
+                    let _ = image_size(&image[..length]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn refuses_small_files_with_huge_pictures() {
+        let url = |image: &[u8]| format!("data:image/png;base64,{}", BASE64.encode(image));
+        for image in sized_images(2048, 2048) {
+            assert!(validate_profile_avatar_url(&url(&image)).is_ok());
+            assert!(validate_profile_banner(&url(&image)).is_ok());
+            assert!(validate_server_icon_image_url(&url(&image)).is_ok());
+        }
+        for image in sized_images(10_000, 10_000) {
+            assert!(exceeds_pixels(&image, MAX_SERVED_IMAGE_PIXELS));
+            for refused in [
+                validate_profile_avatar_url(&url(&image)),
+                validate_profile_banner(&url(&image)),
+                validate_server_icon_image_url(&url(&image)),
+            ] {
+                let error = refused.unwrap_err().to_string();
+                assert!(error.contains("too many pixels"), "{error}");
+            }
+        }
+        // An older photo from a camera is still served.
+        for image in sized_images(4000, 3000) {
+            assert!(!exceeds_pixels(&image, MAX_SERVED_IMAGE_PIXELS));
         }
     }
 

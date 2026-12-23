@@ -1,5 +1,5 @@
 //! Reads the block structure of a GIF without decoding its pixels: enough to drop its metadata,
-//! to tell whether it moves and to cut out its first frame.
+//! to tell whether it moves, how large it is and to cut out its first frame.
 
 const TRAILER: u8 = 0x3b;
 const EXTENSION: u8 = 0x21;
@@ -34,6 +34,38 @@ fn sub_blocks_end(bytes: &[u8], mut pos: usize) -> Option<usize> {
             return Some(pos);
         }
     }
+}
+
+/// Width and height of the canvas. Browsers enlarge it for a frame that reaches further than the
+/// header says, and draw a file that is cut off as far as it goes, so this reads every frame it finds.
+pub fn gif_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let side = |at: usize| {
+        Some(u32::from(u16::from_le_bytes([
+            *bytes.get(at)?,
+            *bytes.get(at + 1)?,
+        ])))
+    };
+    let mut size = (side(6)?, side(8)?);
+    let mut pos = color_table_end(*bytes.get(10)?, 13);
+    loop {
+        let data = match bytes.get(pos) {
+            Some(&EXTENSION) => pos + 2,
+            Some(&IMAGE) => {
+                let Some(&packed) = bytes.get(pos + 9) else {
+                    break;
+                };
+                size.0 = size.0.max(side(pos + 1)? + side(pos + 5)?);
+                size.1 = size.1.max(side(pos + 3)? + side(pos + 7)?);
+                color_table_end(packed, pos + 10) + 1
+            }
+            _ => break,
+        };
+        let Some(end) = sub_blocks_end(bytes, data) else {
+            break;
+        };
+        pos = end;
+    }
+    Some(size)
 }
 
 /// `None` when the structure cannot be walked to the end or holds no image.
@@ -168,6 +200,18 @@ mod tests {
         let read = read_gif(&[head(), local.clone()].concat()).unwrap();
         assert_eq!(read.frames, 1);
         assert_eq!(read.clean, [head(), local, vec![0x3b]].concat());
+    }
+
+    #[test]
+    fn measures_frames_that_reach_past_the_canvas() {
+        assert_eq!(gif_size(&[head(), frame(0x44)].concat()), Some((1, 1)));
+        // The second frame is 2 x 300 pixels at 5, 1.
+        let mut far = frame(0x44);
+        far[1..9].copy_from_slice(&[5, 0, 1, 0, 2, 0, 0x2c, 1]);
+        let gif = [&head()[..], GRAPHIC, &frame(0x44), GRAPHIC, &far].concat();
+        assert_eq!(gif_size(&gif), Some((7, 301)));
+        // Its data is cut off; a browser still makes room for it.
+        assert_eq!(gif_size(&gif[..gif.len() - 3]), Some((7, 301)));
     }
 
     #[test]

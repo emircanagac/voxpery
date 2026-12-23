@@ -166,6 +166,7 @@
   "{action} reason must be at most 500 characters": "{action} reason must be at most 500 characters",
   "{field_name} cannot contain control characters": "{field_name} cannot contain control characters",
   "{field_name} must be {max_chars} characters or fewer": "{field_name} must be {max_chars} characters or fewer",
+  "{label} image has too many pixels. Choose a smaller one.": "{label} image has too many pixels. Choose a smaller one.",
   "{label} image is too large": "{label} image is too large",
   "{label} must be a PNG, JPEG, GIF or WebP image": "{label} must be a PNG, JPEG, GIF or WebP image",
   "{label} must be a valid HTTPS image URL": "{label} must be a valid HTTPS image URL",

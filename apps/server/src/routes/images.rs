@@ -20,8 +20,10 @@ use crate::{
     middleware::auth::{require_auth_and_current_legal_consent, Claims},
     services::{
         avatar_images::{
-            decode_stored_image_data_url, is_allowed_avatar_content_type, is_private_or_local_ip,
-            validate_external_image_url, AVATAR_PROXY_CACHE_CONTROL, MAX_REMOTE_IMAGE_PROXY_BYTES,
+            decode_stored_image_data_url, exceeds_pixels, is_allowed_avatar_content_type,
+            is_private_or_local_ip, sniff_image_type, validate_external_image_url,
+            AVATAR_PROXY_CACHE_CONTROL, MAX_PROFILE_IMAGE_PIXELS, MAX_REMOTE_IMAGE_PROXY_BYTES,
+            MAX_SERVED_IMAGE_PIXELS,
         },
         gif_images::read_gif,
         image_proxy_grant,
@@ -193,7 +195,7 @@ async fn stored_user_avatar(
             .ok_or_else(|| AppError::NotFound("Avatar not found".into()))?,
         _ => return Err(AppError::NotFound("Avatar not found".into())),
     };
-    Ok(stored_image_response(query, content_type, body))
+    stored_image_response(query, content_type, body)
 }
 
 /// GET /api/images/users/{user_id}/banner — the profile banner, under the same rules as the avatar.
@@ -218,7 +220,7 @@ async fn stored_user_banner(
     };
     let (content_type, body) =
         read_profile_image(&state.attachment_service, &backend, &key).await?;
-    Ok(stored_image_response(query, content_type, body))
+    stored_image_response(query, content_type, body)
 }
 
 /// Stored images need a grant, and one address can only load so many of them.
@@ -245,7 +247,11 @@ fn stored_image_response(
     query: StoredImageQuery,
     content_type: &'static str,
     body: Vec<u8>,
-) -> Response {
+) -> Result<Response, AppError> {
+    // Stored before uploads were checked for it.
+    if exceeds_pixels(&body, MAX_SERVED_IMAGE_PIXELS) {
+        return Err(AppError::NotFound("Image not found".into()));
+    }
     let body = match query.still.and_then(|_| read_gif(&body)) {
         Some(gif) => gif.first_frame,
         None => body,
@@ -261,7 +267,7 @@ fn stored_image_response(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    (headers, body).into_response()
+    Ok((headers, body).into_response())
 }
 
 async fn proxy_avatar(
@@ -270,7 +276,15 @@ async fn proxy_avatar(
     connect_info: Option<Extension<ConnectInfo<SocketAddr>>>,
     Query(query): Query<ImageProxyQuery>,
 ) -> Result<Response, AppError> {
-    proxy_remote_image_with_label(state, headers, connect_info, query, "Avatar").await
+    proxy_remote_image_with_label(
+        state,
+        headers,
+        connect_info,
+        query,
+        "Avatar",
+        MAX_PROFILE_IMAGE_PIXELS,
+    )
+    .await
 }
 
 async fn proxy_remote_image(
@@ -279,7 +293,15 @@ async fn proxy_remote_image(
     connect_info: Option<Extension<ConnectInfo<SocketAddr>>>,
     Query(query): Query<ImageProxyQuery>,
 ) -> Result<Response, AppError> {
-    proxy_remote_image_with_label(state, headers, connect_info, query, "Image").await
+    proxy_remote_image_with_label(
+        state,
+        headers,
+        connect_info,
+        query,
+        "Image",
+        MAX_SERVED_IMAGE_PIXELS,
+    )
+    .await
 }
 
 async fn proxy_remote_image_with_label(
@@ -288,6 +310,7 @@ async fn proxy_remote_image_with_label(
     connect_info: Option<Extension<ConnectInfo<SocketAddr>>>,
     query: ImageProxyQuery,
     label: &'static str,
+    max_pixels: u64,
 ) -> Result<Response, AppError> {
     // Only addresses this server signed are fetched, so the proxy is not an open image fetcher.
     if !has_valid_grant(&state, &query).await {
@@ -354,6 +377,7 @@ async fn proxy_remote_image_with_label(
         }
         body.extend_from_slice(&chunk);
     }
+    check_proxied_image(&body, max_pixels)?;
 
     let mut headers = HeaderMap::new();
     headers.insert(
@@ -373,9 +397,56 @@ async fn proxy_remote_image_with_label(
     Ok((headers, body).into_response())
 }
 
+/// Browsers go by the content, not by the type the other host declared.
+fn check_proxied_image(body: &[u8], max_pixels: u64) -> Result<(), AppError> {
+    if sniff_image_type(body).is_none() {
+        return Err(AppError::Validation(
+            "URL must return a supported image type".into(),
+        ));
+    }
+    if exceeds_pixels(body, max_pixels) {
+        return Err(AppError::Validation("Image is too large".into()));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn gif(width: u16, height: u16) -> Vec<u8> {
+        [
+            &b"GIF89a"[..],
+            &width.to_le_bytes(),
+            &height.to_le_bytes(),
+            &[0, 0, 0],
+            &[0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0, 0x3b],
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn proxies_only_supported_images_of_a_reasonable_size() {
+        assert!(check_proxied_image(&gif(2000, 2000), MAX_PROFILE_IMAGE_PIXELS).is_ok());
+        assert!(check_proxied_image(&gif(4000, 3000), MAX_PROFILE_IMAGE_PIXELS).is_err());
+        assert!(check_proxied_image(&gif(4000, 3000), MAX_SERVED_IMAGE_PIXELS).is_ok());
+        assert!(check_proxied_image(&gif(10_000, 10_000), MAX_SERVED_IMAGE_PIXELS).is_err());
+        assert!(
+            check_proxied_image(b"BM a bitmap sent as a PNG", MAX_SERVED_IMAGE_PIXELS).is_err()
+        );
+    }
+
+    #[test]
+    fn does_not_serve_a_huge_picture_stored_earlier() {
+        let query = |still: Option<&str>| StoredImageQuery {
+            grant: None,
+            still: still.map(str::to_string),
+        };
+        for still in [None, Some("1")] {
+            assert!(stored_image_response(query(still), "image/gif", gif(4000, 3000)).is_ok());
+            assert!(stored_image_response(query(still), "image/gif", gif(10_000, 10_000)).is_err());
+        }
+    }
 
     #[test]
     fn rate_limits_each_client_behind_a_trusted_proxy_separately() {
