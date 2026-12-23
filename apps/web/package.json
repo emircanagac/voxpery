@@ -1,11 +1,11 @@
 {
   "name": "web",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.9.1",
   "license": "AGPL-3.0",
   "type": "module",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=24.15.0"
   },
   "scripts": {
     "dev": "vite",
@@ -21,7 +21,7 @@
     "test:e2e": "playwright test",
     "test:e2e:ui-smoke": "playwright test --project=chromium --grep @core",
     "test:e2e:ui-smoke:firefox": "playwright test --project=firefox --grep @core",
-    "test:e2e:ui-regressions": "playwright test e2e/core-ui-smoke.spec.ts e2e/auth-core-regressions.spec.ts e2e/channel-permission-core-regressions.spec.ts e2e/issue-354-release-regressions.spec.ts e2e/legal-pages.spec.ts e2e/release-settings-core-regressions.spec.ts e2e/social-friend-core-regressions.spec.ts e2e/server-settings-core-regressions.spec.ts e2e/invite-desktop-core-regressions.spec.ts e2e/chat-scroll-regressions.spec.ts e2e/issue-361-chat-state.spec.ts e2e/floating-stream-regressions.spec.ts e2e/social-activity-regressions.spec.ts e2e/live-audit-ui-regressions.spec.ts --project=chromium",
+    "test:e2e:ui-regressions": "playwright test e2e/core-ui-smoke.spec.ts e2e/auth-core-regressions.spec.ts e2e/channel-permission-core-regressions.spec.ts e2e/issue-354-release-regressions.spec.ts e2e/legal-pages.spec.ts e2e/release-settings-core-regressions.spec.ts e2e/social-friend-core-regressions.spec.ts e2e/server-settings-core-regressions.spec.ts e2e/invite-desktop-core-regressions.spec.ts e2e/chat-scroll-regressions.spec.ts e2e/issue-361-chat-state.spec.ts e2e/floating-stream-regressions.spec.ts e2e/social-activity-regressions.spec.ts e2e/live-audit-ui-regressions.spec.ts e2e/theme-readability.spec.ts e2e/keyboard-and-screen-reader.spec.ts e2e/chat-keyboard-focus.spec.ts --project=chromium",
     "test:e2e:mobile-smoke": "playwright test e2e/mobile-web-smoke.spec.ts --project=mobile-chromium",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",
@@ -35,8 +35,8 @@
   "dependencies": {
     "@marsidev/react-turnstile": "1.7.0",
     "@shiguredo/rnnoise-wasm": "2025.1.5",
-    "@tanstack/react-virtual": "3.15.0",
-    "@tauri-apps/api": "3.0.0-alpha.3",
+    "@tanstack/react-virtual": "3.15.4",
+    "@tauri-apps/api": "3.0.0-alpha.4",
     "@tauri-apps/plugin-autostart": "3.0.0-alpha.3",
     "@tauri-apps/plugin-deep-link": "3.0.0-alpha.3",
     "@tauri-apps/plugin-http": "3.0.0-alpha.3",
@@ -45,42 +45,39 @@
     "@tauri-apps/plugin-updater": "3.0.0-alpha.3",
     "emojibase-data": "18.0.0",
     "livekit-client": "2.26.3",
-    "lucide-react": "0.577.0",
+    "lucide-react": "1.95.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "8.5.4",
-    "zustand": "5.1.0"
+    "react-router": "8.5.5",
+    "zustand": "5.1.1"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.66.0",
-    "@testing-library/jest-dom": "6.9.1",
+    "@playwright/test": "1.66.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.15",
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "5.2.0",
-    "@vitest/ui": "4.1.12",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "@vitejs/plugin-react": "6.4.0",
+    "@vitest/ui": "5.1.2",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.8",
-    "globals": "16.5.0",
-    "jsdom": "28.1.0",
-    "typescript": "5.9.3",
-    "typescript-eslint": "8.76.0",
-    "vite": "8.4.3",
-    "vitest": "4.1.12",
-    "ws": "8.23.2"
-  },
-  "optionalDependencies": {
-    "@rollup/rollup-linux-x64-gnu": "4.71.0",
-    "@rollup/rollup-win32-x64-msvc": "4.71.0"
+    "globals": "17.15.1",
+    "jsdom": "31.3.0",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.5",
+    "vitest": "5.1.2",
+    "ws": "8.23.4"
   },
   "overrides": {
     "@babel/core": "^7.29.7",
-    "undici": "^7.24.0",
     "picomatch": "^4.0.4",
     "brace-expansion": "^5.0.12",
     "minimatch": "^11.0.1",

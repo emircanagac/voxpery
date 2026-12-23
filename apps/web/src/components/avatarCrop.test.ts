@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AVATAR_CROP_MAX_DATA_URL_LENGTH, encodeAvatarCanvas, getAvatarCropGeometry } from './avatarCrop'
+import { AVATAR_CROP_MAX_DATA_URL_LENGTH, BANNER_ASPECT, encodeAvatarCanvas, getAvatarCropGeometry } from './avatarCrop'
 
 describe('avatar crop geometry', () => {
   it('centers a landscape image into a square without changing its aspect ratio', () => {
@@ -23,6 +23,15 @@ describe('avatar crop geometry', () => {
     const crop = getAvatarCropGeometry(500, 500, 1, { x: 10, y: 10 }, 200)
     expect(crop.offset).toEqual({ x: 0, y: 0 })
     expect(crop.sourceSize).toBe(500)
+  })
+})
+
+describe('banner crop geometry', () => {
+  it('covers a three-to-one frame and keeps the image inside its edges', () => {
+    const crop = getAvatarCropGeometry(900, 900, 1, { x: 50, y: 1000 }, 300, BANNER_ASPECT)
+    expect([crop.displayWidth, crop.displayHeight]).toEqual([300, 300])
+    expect(crop.offset).toEqual({ x: 0, y: 100 })
+    expect([crop.sourceX, crop.sourceY, crop.sourceSize, crop.sourceHeight]).toEqual([0, 0, 900, 300])
   })
 })
 

@@ -1,3 +1,9 @@
+/** A short text under the name; `expires_at` is `null` when it stays until changed. */
+export interface StatusMessage {
+    text: string;
+    expires_at: string | null;
+}
+
 export interface User {
     id: string;
     created_at?: string;
@@ -5,8 +11,10 @@ export interface User {
     email: string;
     email_verified: boolean;
     avatar_url?: string;
+    banner_url?: string | null;
     about_me?: string;
     status: 'online' | 'dnd' | 'offline' | 'invisible';
+    status_message?: StatusMessage | null;
     dm_privacy?: 'everyone' | 'friends';
     google_connected?: boolean;
     has_password?: boolean;
@@ -91,7 +99,7 @@ export interface WsEventDataMap {
     /** `message.reactions[].reacted` is computed for `viewer_id`, the user who made the change. */
     MessageUpdated: { channel_id: string; message: Message; viewer_id: string };
     Typing: { channel_id: string; user_id: string; username: string; is_typing: boolean };
-    PresenceUpdate: { user_id: string; status: string };
+    PresenceUpdate: { user_id: string; status: string; status_message: StatusMessage | null };
     FriendUpdate: { user_id: string };
     DmChannelsUpdated: { channel_id: string };
     MemberJoined: { server_id: string; user_id: string; username: string };
@@ -144,7 +152,7 @@ export interface WsEventDataMap {
         server_id: string | null;
         watching: boolean;
     };
-    UserUpdated: { user: { id: string; username: string; avatar_url: string | null; status: string } };
+    UserUpdated: { user: { id: string; username: string; avatar_url: string | null; banner_url: string | null; status: string; status_message: StatusMessage | null } };
     Pong: { sent_at_ms: number };
 }
 

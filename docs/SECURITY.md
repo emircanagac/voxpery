@@ -135,7 +135,7 @@ pub fn validate_security_config(cors_origins: &[String], cookie_secure: bool) ->
 
 ### Endpoints
 
-- **Auth** (`/api/auth/login`, `/api/auth/register`): 10 requests per minute per user
+- **Auth** (`/api/auth/login`, `/api/auth/register`): 10 requests per minute per username or email (`AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECS`), plus separate limits on failed sign-ins per account and per address
 - **Friend request** (`/api/friends/requests`): 5 requests per minute per user
 - **DM create** (`/api/dm/channels/:peer_id`): 5 requests per minute per user
 - **Message search** (server and DM): 15 requests per minute per user/channel
@@ -164,13 +164,13 @@ Rate limits are enforced with Redis sliding windows (`ZSET` based). Cleanup, cou
 
 ```rust
 pub async fn enforce_rate_limit(
-    redis: &redis::Client,
+    redis: &SharedRedis,
     key: String,
     max_requests: usize,
     window: Duration,
     message: &str,
 ) -> Result<(), AppError> {
-    let mut conn = redis.get_multiplexed_async_connection().await?;
+    let mut conn = redis.connection().await?;
     let allowed: i64 = redis::Script::new(RATE_LIMIT_SCRIPT)
         .key(format!("rate:{}", key))
         .arg(cutoff)
@@ -194,15 +194,11 @@ This keeps enforcement consistent across instances and avoids per-process counte
 Invalidated tokens (logout, password change) stored in Redis. Logout reports `503` when the blacklist write fails instead of reporting success for a still-valid token, while still clearing the web session cookie; desktop keeps such tokens in a bounded keyring revocation list and retries them on later starts:
 
 ```rust
-pub async fn blacklist_token(redis: &redis::Client, token: &str, ttl_secs: i64) -> Result<(), AppError> {
-    let mut conn = redis.get_multiplexed_async_connection().await?;
-    redis::cmd("SETEX")
-        .arg(format!("jwt:blacklist:{}", token))
-        .arg(ttl_secs)
-        .arg("1")
-        .query_async(&mut conn)
-        .await?;
-    Ok(())
+pub async fn blacklist_until_exp(redis: &SharedRedis, token: &str, exp: usize) -> Result<(), RedisError> {
+    // Until `exp` plus the validation leeway, after which the token no longer validates.
+    let ttl = blacklist_ttl_secs(exp, now_epoch_secs());
+    let mut conn = redis.connection().await?;
+    conn.set_ex(format!("jwt:blacklist:{token}"), 1u8, ttl as u64).await
 }
 ```
 
@@ -296,8 +292,8 @@ let query = format!("SELECT * FROM users WHERE username = '{}'", username); // S
 
 - **Development**: HTTP (localhost only)
 - **Production**: HTTPS required
-  - Terminate TLS at nginx reverse proxy
-  - Backend listens on localhost only (`SERVER_HOST=127.0.0.1`)
+  - Terminate TLS at a reverse proxy: the bundled Caddy (`docker-compose.proxy.yml`) or your own
+  - Compose publishes the backend on `127.0.0.1` only
   - Enforce Secure cookie flag
 
 ## Security Headers
@@ -393,7 +389,7 @@ Newer desktop builds register inside the app. Turnstile runs in `/api/auth/captc
 
 - [ ] TLS/SSL enabled (HTTPS)
 - [ ] Firewall configured (only 80/443 open)
-- [ ] If using LiveKit, allow only required RTC ports (`7881/tcp`, `7882/udp`, `50000-50200/udp`)
+- [ ] If using LiveKit, allow only required RTC ports (`7881/tcp`, `7882/udp`)
 - [ ] Database not exposed to internet
 - [ ] `REDIS_PASSWORD` set in `.env` (no Redis password warning in the server log)
 - [ ] Backend binds to localhost (if behind reverse proxy)
@@ -441,7 +437,7 @@ npm audit fix
 
 **Automated**: Dependabot + CI dependency audit workflow.
 
-The web lockfile resolves Vitest UI's development-only `fflate` dependency to 0.8.3, which fixes [GHSA-px8p-9vwx-vf98](https://github.com/advisories/GHSA-px8p-9vwx-vf98). The update stays within the existing compatible dependency range and requires no override. Validate development dependencies with the full `npm audit`, in addition to the production-only audit; this fix does not resolve desktop Rust dependency advisories.
+Review development dependencies with the full `npm audit` too; CI audits only the production ones. Exceptions for the Rust audit, each with its reason, are in the `.cargo/audit.toml` of the crate it concerns.
 
 ## Compliance
 

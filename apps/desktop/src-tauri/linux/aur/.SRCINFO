@@ -23,9 +23,10 @@ pkgbase = voxpery-bin
 	optdepends = xdg-desktop-portal: file dialogs and screen sharing on Wayland
 	provides = voxpery
 	conflicts = voxpery
+	noextract = voxpery-bin-@VERSION@.deb
 	options = !strip
 	options = !debug
-	source = https://github.com/emircanagac/voxpery/releases/download/v@VERSION@/Voxpery_@VERSION@_amd64.deb
+	source = voxpery-bin-@VERSION@.deb::https://github.com/emircanagac/voxpery/releases/download/v@VERSION@/Voxpery_@VERSION@_amd64.deb
 	sha256sums = @SHA256@
 
 pkgname = voxpery-bin

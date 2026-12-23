@@ -47,8 +47,38 @@ function resolveImageUrl(
   return resolveExternalImageUrl(url, proxyPath, grant || getImageProxyGrant())
 }
 
-export function resolveAvatarUrl(rawUrl?: string | null): string | null {
-  return resolveImageUrl(rawUrl, '/api/images/avatar')
+/** The server ends the version of an uploaded photo that moves (a GIF) with `-gif`. */
+export function isAnimatedAvatarUrl(rawUrl?: string | null): boolean {
+  return !!rawUrl && rawUrl.startsWith(STORED_AVATAR_PATH_PREFIX) && /[?&]v=[^&]+-gif(&|$)/.test(rawUrl)
+}
+
+/** A photo that moves is its first frame unless `animated` asks for all of it. */
+export function resolveAvatarUrl(rawUrl?: string | null, { animated = false } = {}): string | null {
+  return resolveImageUrl(isAnimatedAvatarUrl(rawUrl) && !animated ? `${rawUrl}&still=1` : rawUrl, '/api/images/avatar')
+}
+
+export function readAsDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(new Error('Could not load this image'))
+    reader.readAsDataURL(file)
+  })
+}
+
+/**
+ * What the profile update accepts to bring this photo or banner back once it has been replaced: the
+ * server deletes the old file, so its content has to be read first. `null` when it cannot be read.
+ */
+export async function readProfileImage(rawUrl?: string | null): Promise<string | null> {
+  if (!rawUrl || !rawUrl.startsWith(STORED_AVATAR_PATH_PREFIX)) return rawUrl || null
+  try {
+    const response = await fetch(resolveAvatarUrl(rawUrl, { animated: true })!, { signal: AbortSignal.timeout(5000) })
+    if (!response.ok) return null
+    return await readAsDataUrl(await response.blob())
+  } catch {
+    return null
+  }
 }
 
 /** `grant` overrides the session grant, e.g. the icon grant of an invite preview shown before sign-in. */

@@ -5,6 +5,7 @@ import './index.css'
 import App from './App'
 import { DesktopWindowChrome } from './components/WindowControls'
 import { isTauri } from './secureStorage'
+import { installDesktopReloadKeyGuard } from './desktopReloadKey'
 import { registerPwaServiceWorker } from './pwa'
 import { installGlobalObservabilityHandlers } from './observability'
 import { initializeTheme } from './theme'
@@ -17,6 +18,7 @@ initializeMessageTextSize()
 registerPwaServiceWorker()
 installGlobalObservabilityHandlers()
 installStaleBuildRecovery()
+installDesktopReloadKeyGuard()
 
 function renderApp() {
   createRoot(document.getElementById('root')!).render(

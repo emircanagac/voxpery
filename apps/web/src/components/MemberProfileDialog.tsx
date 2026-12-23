@@ -1,10 +1,14 @@
 import { t } from '../i18n'
 import { useEffect, useRef } from 'react'
 import { MessageCircle, Settings, UserPlus, X } from 'lucide-react'
-import { resolveAvatarUrl } from '../api'
+import AvatarImage from './AvatarImage'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { formatDate } from '../dateFormat'
+import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
+import { knownBannerUrl, knownStatusMessage } from '../knownProfiles'
+import { useStatusMessageText } from '../statusMessage'
+import type { StatusMessage } from '../types'
 import MemberNoteField from './MemberNoteField'
 
 export interface MemberProfileMember {
@@ -12,8 +16,10 @@ export interface MemberProfileMember {
   username: string
   role: string
   avatar_url?: string | null
+  banner_url?: string | null
   about_me?: string | null
   status?: string | null
+  status_message?: StatusMessage | null
   role_color?: string | null
   roles?: string[]
   account_created_at?: string | null
@@ -35,6 +41,12 @@ interface MemberProfileDialogProps {
   }
 }
 
+function profileStatusLabel(status?: string | null) {
+  if (status === 'online') return t('ONLINE')
+  if (status === 'dnd') return t('DND')
+  return status === 'invisible' ? t('INVISIBLE') : t('OFFLINE')
+}
+
 function formatProfileDate(value?: string | null) {
   if (!value) return null
   return formatDate(value) || null
@@ -43,6 +55,15 @@ function formatProfileDate(value?: string | null) {
 export default function MemberProfileDialog({ member, isServerOwner, onClose, actions, onEditProfile, focusNote }: MemberProfileDialogProps) {
   const currentUserId = useAuthStore((state) => state.user?.id)
   const readableTextColor = useReadableTextColor()
+  // Messages and friend rows open the card with a short record; the lists know the banner.
+  const listedBannerUrl = useAppStore((state) => knownBannerUrl(state, member.user_id))
+  const bannerUrl = listedBannerUrl === undefined ? member.banner_url : listedBannerUrl
+  // The lists hold what others see; the user's own message also shows to them while invisible.
+  const ownStatusMessage = useAuthStore((state) => state.user?.status_message)
+  const listedStatusMessage = useAppStore((state) => knownStatusMessage(state, member.user_id))
+  const statusText = useStatusMessageText(member.user_id === currentUserId
+    ? ownStatusMessage
+    : listedStatusMessage === undefined ? member.status_message : listedStatusMessage)
   const roleColor = readableTextColor(member.role_color)
   const dialogRef = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
@@ -96,7 +117,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
     <div className="modal-overlay member-profile-dialog-overlay" onClick={onClose}>
       <section
         ref={dialogRef}
-        className="member-profile-popout member-profile-dialog"
+        className={`member-profile-popout member-profile-dialog${bannerUrl ? ' has-banner' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="member-profile-dialog-title"
@@ -111,17 +132,19 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
         >
           <X size={16} />
         </button>
+        {bannerUrl && <div className="member-profile-banner"><AvatarImage url={bannerUrl} playing /></div>}
         <div className="member-profile-header">
           <div className="member-profile-avatar">
             {member.avatar_url ? (
-              <img src={resolveAvatarUrl(member.avatar_url) ?? ''} alt="" className="member-avatar-image" />
+              <AvatarImage url={member.avatar_url} playing className="member-avatar-image" />
             ) : (
               member.username.charAt(0).toUpperCase()
             )}
           </div>
           <div className="member-profile-meta">
             <div id="member-profile-dialog-title" className="member-profile-username">{member.username}</div>
-            <div className="member-profile-status">{(member.status ?? 'offline').toString().toUpperCase()}</div>
+            <div className="member-profile-status">{profileStatusLabel(member.status)}</div>
+            {statusText && <div className="member-profile-status-message">{statusText}</div>}
           </div>
         </div>
         <div className="member-profile-badges">

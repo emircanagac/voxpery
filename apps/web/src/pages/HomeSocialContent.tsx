@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import StatusMessageText from '../components/StatusMessageText'
 import type { NavigateFunction } from 'react-router'
 import type { Message, Server, User } from '../api'
 import { presenceLabel, type SocialContextMenu } from './homeSocialModel'
@@ -65,6 +66,7 @@ interface HomeSocialContentProps {
   openOfficialCommunity: () => Promise<void>
   openSocialContextMenu: (event: ReactMouseEvent<HTMLElement>, target: Omit<SocialContextMenu, "x" | "y">) => void
   openingDmPeerId: string | null
+  pendingRequestIds: ReadonlySet<string>
   rejectRequest: (requestId: string) => Promise<void>
   replyingToDm: { id: string; username: string; contentSnippet: string; } | null
   requestQuery: string
@@ -142,6 +144,7 @@ export default function HomeSocialContent({
   openOfficialCommunity,
   openSocialContextMenu,
   openingDmPeerId,
+  pendingRequestIds,
   rejectRequest,
   replyingToDm,
   requestQuery,
@@ -290,7 +293,8 @@ export default function HomeSocialContent({
                             className="home-request-btn accept"
                             aria-label={t('Accept friend request from {{requester_username}}', { requester_username: r.requester_username })}
                             title={t('Accept request')}
-                            onClick={() => acceptRequest(r.id)}
+                            disabled={pendingRequestIds.has(r.id)}
+                            onClick={() => void acceptRequest(r.id)}
                           >
                             <Check size={14} />
                           </button>
@@ -299,7 +303,8 @@ export default function HomeSocialContent({
                             className="home-request-btn reject"
                             aria-label={t('Reject friend request from {{requester_username}}', { requester_username: r.requester_username })}
                             title={t('Reject request')}
-                            onClick={() => rejectRequest(r.id)}
+                            disabled={pendingRequestIds.has(r.id)}
+                            onClick={() => void rejectRequest(r.id)}
                           >
                             <X size={14} />
                           </button>
@@ -327,6 +332,7 @@ export default function HomeSocialContent({
                             className="home-request-btn reject"
                             title={t('Cancel request')}
                             aria-label={t('Cancel request to {{receiver_username}}', { receiver_username: r.receiver_username })}
+                            disabled={pendingRequestIds.has(r.id)}
                             onClick={() => void cancelOutgoingRequest(r.id)}
                           >
                             <X size={14} />
@@ -423,9 +429,9 @@ export default function HomeSocialContent({
                             <div className="home-member-meta">
                               <div title={friend.username}>{friend.username}</div>
                               <span>
-                                <span title={presenceLabel(friend.status)} className={`home-presence-pill home-presence-pill-${normalizePresence(friend.status)}`}>
+                                <span className={`home-presence-pill home-presence-pill-${normalizePresence(friend.status)}`}>
                                   <span className="home-presence-pill-dot" aria-hidden />
-                                  {presenceLabel(friend.status)}
+                                  <StatusMessageText message={friend.status_message} fallback={presenceLabel(friend.status)} />
                                 </span>
                               </span>
                             </div>

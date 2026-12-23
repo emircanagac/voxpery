@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import type { Dispatch, RefObject, SetStateAction } from 'react'
+import { useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import {
   ChevronsUpDown,
   Download,
@@ -16,7 +16,10 @@ import {
 } from 'lucide-react'
 import type { StatusValue } from './StatusIcon'
 import { isTauri } from '../secureStorage'
-import { authApi, resolveAvatarUrl, type UserPublic } from '../api'
+import { authApi, type UserPublic } from '../api'
+import ModalSurface from './ModalSurface'
+import AvatarImage from './AvatarImage'
+import AvatarDrawingPicker from './AvatarDrawingPicker'
 import { openExternalUrl } from '../openExternalUrl'
 import { SPEAKING_PRESET_KEY, thresholdByPreset, type SpeakingPreset } from '../webrtc/sensitivityThreshold'
 import SensitivityBar from './SensitivityBar'
@@ -52,6 +55,9 @@ import {
   statusLabel,
   VOXPERY_RELEASES_URL,
   type PhotoLeavePrompt,
+  type ProfileImageDraft,
+  type ProfileImageUndo,
+  type ProfileImageKind,
   type SettingsSection,
   type VoiceDeviceMenu,
 } from './userSettingsShared'
@@ -137,15 +143,17 @@ export type UserSettingsWindowProps = {
   minimizeToTrayOnCloseEnabled: boolean
   toggleMinimizeToTrayOnClose: () => Promise<void>
   minimizeToTrayLoading: boolean
-  avatarDraft: { file: File; key: number; } | null
+  avatarDraft: ProfileImageDraft | null
   avatarSelectionError: string | null
+  profileImageUndo: ProfileImageUndo | null
   avatarInputRef: RefObject<HTMLInputElement | null>
-  onPickProfileAvatar: (files: FileList | null) => void
+  onPickProfileImage: (kind: ProfileImageKind, files: FileList | null) => void
   avatarSaveRef: RefObject<(() => Promise<boolean>) | null>
-  setAvatarDraft: Dispatch<SetStateAction<{ file: File; key: number; } | null>>
+  setAvatarDraft: Dispatch<SetStateAction<ProfileImageDraft | null>>
   setAvatarSelectionError: Dispatch<SetStateAction<string | null>>
-  updateProfileAvatar: (avatarUrl: string | null) => Promise<boolean>
+  updateProfileImage: (kind: ProfileImageKind, dataUrl: string | null, canUndo?: boolean) => Promise<boolean>
   updateMyStatus: (status: "online" | "dnd" | "invisible") => Promise<void>
+  statusMessageRow: ReactNode
   statusSaving: boolean
   aboutMe: string
   setAboutMe: Dispatch<SetStateAction<string>>
@@ -264,13 +272,15 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     minimizeToTrayLoading,
     avatarDraft,
     avatarSelectionError,
+    profileImageUndo,
     avatarInputRef,
-    onPickProfileAvatar,
+    onPickProfileImage,
     avatarSaveRef,
     setAvatarDraft,
     setAvatarSelectionError,
-    updateProfileAvatar,
+    updateProfileImage,
     updateMyStatus,
+    statusMessageRow,
     statusSaving,
     aboutMe,
     setAboutMe,
@@ -304,6 +314,13 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     completePhotoLeave,
     saveAndCompletePhotoLeave,
   } = props
+  const [drawingsOpen, setDrawingsOpen] = useState(false)
+  const pickingRef = useRef<ProfileImageKind>('avatar')
+  const pickImage = (kind: ProfileImageKind) => {
+    pickingRef.current = kind
+    avatarInputRef.current?.click()
+  }
+  const draftIsBanner = avatarDraft?.kind === 'banner'
   return (
     <div className="modal-overlay" onMouseDown={requestCloseSettings}>
       <div
@@ -359,6 +376,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             <button
               type="button"
               className={`user-settings-nav__item ${activeSettingsSection === 'profile' ? 'user-settings-nav__item--active' : ''}`}
+              aria-current={activeSettingsSection === 'profile' ? 'true' : undefined}
               onClick={() => changeSettingsSection('profile')}
             >
               <User size={16} />
@@ -367,6 +385,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             <button
               type="button"
               className={`user-settings-nav__item ${activeSettingsSection === 'appearance' ? 'user-settings-nav__item--active' : ''}`}
+              aria-current={activeSettingsSection === 'appearance' ? 'true' : undefined}
               onClick={() => changeSettingsSection('appearance')}
             >
               <Palette size={16} />
@@ -375,6 +394,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             <button
               type="button"
               className={`user-settings-nav__item ${activeSettingsSection === 'communication' ? 'user-settings-nav__item--active' : ''}`}
+              aria-current={activeSettingsSection === 'communication' ? 'true' : undefined}
               onClick={() => changeSettingsSection('communication')}
             >
               <MessageSquare size={16} />
@@ -383,6 +403,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             <button
               type="button"
               className={`user-settings-nav__item ${activeSettingsSection === 'voice' ? 'user-settings-nav__item--active' : ''}`}
+              aria-current={activeSettingsSection === 'voice' ? 'true' : undefined}
               onClick={() => changeSettingsSection('voice')}
             >
               <Mic size={16} />
@@ -391,6 +412,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             <button
               type="button"
               className={`user-settings-nav__item ${activeSettingsSection === 'privacy' ? 'user-settings-nav__item--active' : ''}`}
+              aria-current={activeSettingsSection === 'privacy' ? 'true' : undefined}
               onClick={() => changeSettingsSection('privacy')}
             >
               <Shield size={16} />
@@ -400,6 +422,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
               <button
                 type="button"
                 className={`user-settings-nav__item ${activeSettingsSection === 'desktop' ? 'user-settings-nav__item--active' : ''}`}
+                aria-current={activeSettingsSection === 'desktop' ? 'true' : undefined}
                 onClick={() => changeSettingsSection('desktop')}
               >
                 <Monitor size={16} />
@@ -592,6 +615,9 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       ref={inputDeviceTriggerRef}
                       type="button"
                       className={`device-select-trigger ${openDeviceMenu === 'input' ? 'is-open' : ''}`}
+                      aria-haspopup="listbox"
+                      aria-expanded={openDeviceMenu === 'input'}
+                      aria-controls="settings-voice-device-menu"
                       title={currentInputDevice.fullLabel}
                       disabled={voiceDevicesLoading || voiceDevicesUnlocking || voiceDevicesNeedAccess}
                       onClick={() => toggleDeviceMenu('input')}
@@ -610,6 +636,9 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       ref={outputDeviceTriggerRef}
                       type="button"
                       className={`device-select-trigger ${openDeviceMenu === 'output' ? 'is-open' : ''}`}
+                      aria-haspopup="listbox"
+                      aria-expanded={openDeviceMenu === 'output'}
+                      aria-controls="settings-voice-device-menu"
                       title={currentOutputDevice.fullLabel}
                       disabled={voiceDevicesLoading || voiceDevicesUnlocking || voiceDevicesNeedAccess || !canSelectOutputDevice}
                       onClick={() => toggleDeviceMenu('output')}
@@ -919,30 +948,39 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
           )}
           {activeSettingsSection === 'profile' && (
           <section className="user-settings-section user-settings-section--profile">
-            <h3 className="user-settings-section-title">{avatarDraft ? t('Edit profile photo') : t('Profile')}</h3>
+            <h3 className="user-settings-section-title">{avatarDraft ? (draftIsBanner ? t('Edit banner') : t('Edit profile photo')) : t('Profile')}</h3>
             {avatarDraft && <div className="profile-avatar-selection-feedback" aria-live="polite">
               {avatarSelectionError && <p role="alert">{avatarSelectionError && t(avatarSelectionError)}</p>}
             </div>}
             <input ref={avatarInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden
               onChange={(event) => {
-                onPickProfileAvatar(event.currentTarget.files)
+                onPickProfileImage(pickingRef.current, event.currentTarget.files)
                 event.currentTarget.value = ''
               }} />
-            {avatarDraft && <ProfileAvatarEditor key={avatarDraft.key} file={avatarDraft.file}
-              onChooseAnother={() => avatarInputRef.current?.click()}
+            {avatarDraft && <ProfileAvatarEditor key={avatarDraft.key} file={avatarDraft.file} keepGif
+              shape={draftIsBanner ? 'banner' : 'circle'}
+              onChooseAnother={() => pickImage(avatarDraft.kind)}
               saveRef={avatarSaveRef}
               onCancel={() => { setAvatarDraft(null); setAvatarSelectionError(null) }}
               onSave={async (dataUrl) => {
-                const saved = await updateProfileAvatar(dataUrl)
+                const saved = await updateProfileImage(avatarDraft.kind, dataUrl)
                 if (saved) { setAvatarDraft(null); setAvatarSelectionError(null) }
                 return saved
               }} />}
             {!avatarDraft && <>
             <div className="user-profile-preview-card">
+              {user?.banner_url && (
+                <div className="user-profile-preview-banner">
+                  <AvatarImage url={user.banner_url} playing />
+                  <button type="button" className="user-toggle" onClick={() => void updateProfileImage('banner', null)}>
+                    {t('Remove banner')}
+                  </button>
+                </div>
+              )}
               <div className="user-profile-preview-header">
                 <div className={`user-profile-preview-avatar avatar-status-${(user?.status ?? 'online') as StatusValue}`} aria-hidden>
                   {user?.avatar_url ? (
-                    <img src={resolveAvatarUrl(user.avatar_url) ?? ''} alt="" className="user-avatar-image" />
+                    <AvatarImage url={user.avatar_url} playing className="user-avatar-image" />
                   ) : (
                     user ? getInitial(user.username) : '?'
                   )}
@@ -971,24 +1009,48 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   </div>
                 </div>
                 <div className="user-profile-preview-actions">
-                  <button type="button" className="user-toggle account-action-btn"
-                    onClick={() => avatarInputRef.current?.click()}>
-                    {t('Upload')}
-                  </button>
-                  {user?.avatar_url && (
-                    <button
-                      type="button"
-                      className="user-toggle account-action-btn"
-                      onClick={() => void updateProfileAvatar(null)}
-                    >
-                      {t('Remove')}
+                  <div className="user-profile-preview-action-group" role="group" aria-label={t('Profile photo')}>
+                    <button type="button" className="user-toggle account-action-btn"
+                      onClick={() => pickImage('avatar')}>
+                      {t('Upload')}
                     </button>
-                  )}
+                    <button type="button" className="user-toggle account-action-btn" aria-expanded={drawingsOpen}
+                      aria-controls={drawingsOpen ? 'profile-avatar-drawings' : undefined}
+                      onClick={() => setDrawingsOpen((open) => !open)}>
+                      {t('Drawings')}
+                    </button>
+                    {user?.avatar_url && (
+                      <button
+                        type="button"
+                        className="user-toggle account-action-btn"
+                        onClick={() => void updateProfileImage('avatar', null)}
+                      >
+                        {t('Remove photo')}
+                      </button>
+                    )}
+                  </div>
+                  <button type="button" className="user-toggle account-action-btn" onClick={() => pickImage('banner')}>
+                    {t('Banner')}
+                  </button>
                   {/* Sits under the photo actions on desktop so errors never move the profile. */}
                   <div className="profile-avatar-selection-feedback profile-avatar-selection-feedback--inline" aria-live="polite">
                     {avatarSelectionError && <p role="alert">{avatarSelectionError && t(avatarSelectionError)}</p>}
                   </div>
                 </div>
+              </div>
+              {/* The status menu of the bottom bar is not on phones. */}
+              {isMobileViewport && statusMessageRow}
+              {drawingsOpen && <AvatarDrawingPicker id="profile-avatar-drawings" onSave={(dataUrl) => updateProfileImage('avatar', dataUrl)} />}
+              {/* Below the buttons and drawings, so it moves neither while they are used. */}
+              <div className="profile-image-undo" role="status">
+                {profileImageUndo && <>
+                  <span>{profileImageUndo.kind === 'banner'
+                    ? (profileImageUndo.removed ? t('Banner removed.') : t('Banner changed.'))
+                    : (profileImageUndo.removed ? t('Profile photo removed.') : t('Profile photo changed.'))}</span>
+                  <button type="button" className="user-toggle" onClick={() => void updateProfileImage(profileImageUndo.kind, profileImageUndo.previous, false)}>
+                    {t('Undo')}
+                  </button>
+                </>}
               </div>
               <div className="user-profile-fields">
                 <div className="user-profile-field">
@@ -1171,22 +1233,22 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
         {/* Rendered inside the settings dialog so its focus trap and stacking include the prompt. */}
         {photoLeavePrompt && (
           <div className="settings-photo-leave-overlay" onMouseDown={() => setPhotoLeavePrompt(null)}>
-            <div
+            <ModalSurface
               className="modal confirm-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="photo-leave-title"
+              name={draftIsBanner ? t('Save your new banner?') : t('Save your new profile photo?')}
               aria-describedby="photo-leave-description"
               onMouseDown={(e) => e.stopPropagation()}
             >
-              <h2 id="photo-leave-title">{t('Save your new profile photo?')}</h2>
-              <p id="photo-leave-description">{t('You haven\'t saved the photo you\'re editing. Save it before leaving, or discard it.')}</p>
+              <h2>{draftIsBanner ? t('Save your new banner?') : t('Save your new profile photo?')}</h2>
+              <p id="photo-leave-description">{draftIsBanner
+                ? t('You haven\'t saved the banner you\'re editing. Save it before leaving, or discard it.')
+                : t('You haven\'t saved the photo you\'re editing. Save it before leaving, or discard it.')}</p>
               <div className="modal-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setPhotoLeavePrompt(null)}>{t('Keep editing')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => completePhotoLeave(photoLeavePrompt)}>{t('Discard')}</button>
-                <button type="button" className="btn btn-primary" autoFocus onClick={() => void saveAndCompletePhotoLeave(photoLeavePrompt)}>{t('Save photo')}</button>
+                <button type="button" className="btn btn-primary" onClick={() => void saveAndCompletePhotoLeave(photoLeavePrompt)}>{draftIsBanner ? t('Save banner') : t('Save photo')}</button>
               </div>
-            </div>
+            </ModalSurface>
           </div>
         )}
       </div>

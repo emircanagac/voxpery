@@ -209,6 +209,13 @@ async fn main() {
         let mut interval = tokio::time::interval(Duration::from_secs(10 * 60));
         loop {
             interval.tick().await;
+            if let Err(error) = voxpery_server::services::privacy::cleanup_expired_status_messages(
+                &release_state.db,
+            )
+            .await
+            {
+                tracing::warn!("Expired status message cleanup failed: {error}");
+            }
             if let Err(error) = voxpery_server::services::attachment_release::release_due_uploads(
                 &release_state.db,
                 &release_state.attachment_service,

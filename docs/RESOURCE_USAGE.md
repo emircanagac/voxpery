@@ -4,7 +4,7 @@ How much a Voxpery server uses, measured on the hosted service at voxpery.com. T
 
 ## Server
 
-voxpery.com runs the Docker Compose stack from this repository on one Hetzner cloud server with 4 vCPUs, 8 GB of RAM, 80 GB of local disk and 20 TB of traffic, listed at €7.99 a month in the provider's panel (November 2026). The stack needs far less than this server offers.
+voxpery.com runs the Docker Compose stack from this repository on one Hetzner cloud server with 4 vCPUs, 8 GB of RAM, 80 GB of local disk and 20 TB of traffic. The stack needs far less than this server offers, so a smaller one works too; see [what to plan for](#what-to-plan-for).
 
 ## Method
 

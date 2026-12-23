@@ -28,13 +28,13 @@ use crate::{
     },
     models::{
         AuthResponse, ForgotPasswordRequest, LoginRequest, RegisterRequest, ResetPasswordRequest,
-        User, UserBroadcastProfile, UserPublic,
+        StatusMessage, User, UserBroadcastProfile, UserPublic,
     },
     services::auth::{
         ensure_password_within_limit, generate_token, hash_password, hash_password_async,
         revoke_pending_account_tokens, run_password_work, verify_password, verify_password_async,
     },
-    services::avatar_images::validate_profile_avatar_url,
+    services::avatar_images::{validate_profile_avatar_url, validate_profile_banner},
     services::client_ip::resolve_client_ip,
     services::privacy::{
         current_kvkk_notice_version, current_privacy_notice_version, current_terms_version,

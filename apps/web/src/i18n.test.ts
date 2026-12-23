@@ -4,14 +4,14 @@ import en from './locales/en.json'
 import tr from './locales/tr.json'
 import { applyLanguage, getLanguage, getLocaleTag, LANGUAGE_STORAGE_KEY, preferredLanguage, t } from './i18n'
 import { tRich } from './i18nRich'
-import { extractServerErrorMessages, extractTranslationKeys } from './i18nKeys'
+import { extractServerMessages, extractTranslationKeys } from './i18nKeys'
 
 const sources = import.meta.glob(['./**/*.ts', './**/*.tsx', '!./**/*.test.ts', '!./**/*.test.tsx'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 // The server's error messages are shown translated too (vitest.config.ts allows reading them).
 const serverSources = import.meta.glob('../../server/src/**/*.rs', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
-const placeholders = (text: string) => [...text.matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]).sort()
+const placeholders = (text: string) => [...text.matchAll(/\{(\w*)\}/g)].map((match) => match[1]).sort()
 
 describe('translations', () => {
     afterEach(async () => {
@@ -23,7 +23,7 @@ describe('translations', () => {
         const used = new Set(Object.values(sources).flatMap(extractTranslationKeys))
         expect(Object.keys(serverSources).length).toBeGreaterThan(10)
         for (const source of Object.values(serverSources)) {
-            for (const message of extractServerErrorMessages(source)) used.add(message)
+            for (const message of extractServerMessages(source)) used.add(message)
         }
         expect(used.size).toBeGreaterThan(1000)
         expect(Object.keys(en).sort()).toEqual([...used].sort())
@@ -47,6 +47,11 @@ describe('translations', () => {
         expect(t('Authentication required')).toBe(dictionary['Authentication required'])
         expect(t('FEATURE_DISABLED:Authentication required')).toBe(`FEATURE_DISABLED:${dictionary['Authentication required']}`)
         expect(t('Missing text stays {{what}}', { what: 'English' })).toBe('Missing text stays English')
+        // Server messages with values in them: the server's own words are translated, people's are not.
+        expect(t('About me must be 190 characters or fewer')).toBe('Hakkımda en fazla 190 karakter olmalı')
+        expect(t('Channel name must be 1-100 characters')).toBe('Kanal adı 1-100 karakter olmalı')
+        expect(t('CONFLICT:A group can have at most 10 members')).toBe('CONFLICT:Bir grupta en fazla 10 üye olabilir')
+        expect(t('Message blocked by AutoMod rule: Settings')).toBe('Mesaj AutoMod kuralı tarafından engellendi: Settings')
         const parts = tRich('Kick {{name}}? They will be removed from the server.', { name: 'Ada' })
         expect(parts.every(isValidElement)).toBe(true)
     })

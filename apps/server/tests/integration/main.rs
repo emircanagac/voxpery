@@ -22,11 +22,12 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use dashmap::DashMap;
 use futures::{SinkExt, StreamExt};
 use http_body_util::BodyExt;
+use p256::elliptic_curve::Generate;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::{
     postgres::{PgConnection, PgPoolOptions},
-    Connection,
+    AssertSqlSafe, Connection,
 };
 use std::{
     io::{Cursor, Read},
@@ -123,7 +124,7 @@ tokio::task_local! {
 /// A freshly generated VAPID key pair; tests never send to a real push service.
 fn test_web_push_config() -> voxpery_server::services::web_push::WebPushConfig {
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-    let secret = p256::SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+    let secret = p256::SecretKey::generate();
     voxpery_server::services::web_push::WebPushConfig::from_parts(
         &URL_SAFE_NO_PAD.encode(secret.public_key().to_sec1_bytes()),
         &URL_SAFE_NO_PAD.encode(secret.to_bytes()),

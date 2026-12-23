@@ -48,6 +48,13 @@ requireText('production deploy', deploy, 'Checkout current smoke tooling')
 requireText('production deploy', deploy, 'ref: main')
 requireText('production deploy', deploy, './scripts/ops/stack_healthcheck.sh')
 requireText('production deploy', deploy, 'three consecutive health checks')
+requireText('production deploy', deploy, 'cd /opt/voxpery || exit 1')
+requireText('production deploy', deploy, './scripts/ops/prune_release_images.sh "${IMAGE_TAG}"')
+// The production host also runs other applications: a deploy may only delete Voxpery images.
+if (/docker (image|system) prune/.test(deploy)) failures.push('production deploy must not prune images of other applications')
+if (deploy.indexOf('prune_release_images.sh') < deploy.indexOf('three consecutive health checks')) {
+  failures.push('production deploy must delete old images only after the health checks passed')
+}
 requireText('release deploy smoke', releaseSmoke, "`${WEB_BASE}/sw.js`")
 requireText('release deploy smoke', releaseSmoke, "`${WEB_BASE}/version.json`")
 requireText('release deploy smoke', releaseSmoke, 'metadata.imageTag === EXPECTED_IMAGE_TAG')

@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useEffect, useState } from 'react'
 import type { EmojiCategory, EmojiOption } from './emoji'
 import { recoverFromStaleBuild } from './staleBuild'
@@ -23,15 +24,15 @@ export type EmojiCatalog = {
  * its own and is left out, as are entries without a group (regional indicator letters).
  */
 const CATEGORY_BY_GROUP: Record<number, { id: string; label: string; icon: string }> = {
-    0: { id: 'smileys', label: 'Smileys & emotion', icon: '😀' },
-    1: { id: 'people', label: 'People & body', icon: '👋' },
-    3: { id: 'nature', label: 'Animals & nature', icon: '🐱' },
-    4: { id: 'food', label: 'Food & drink', icon: '🍕' },
-    5: { id: 'travel', label: 'Travel & places', icon: '✈️' },
-    6: { id: 'activities', label: 'Activities', icon: '⚽' },
-    7: { id: 'objects', label: 'Objects', icon: '💡' },
-    8: { id: 'symbols', label: 'Symbols', icon: '❤️' },
-    9: { id: 'flags', label: 'Flags', icon: '🏁' },
+    0: { id: 'smileys', label: t('Smileys & emotion'), icon: '😀' },
+    1: { id: 'people', label: t('People & body'), icon: '👋' },
+    3: { id: 'nature', label: t('Animals & nature'), icon: '🐱' },
+    4: { id: 'food', label: t('Food & drink'), icon: '🍕' },
+    5: { id: 'travel', label: t('Travel & places'), icon: '✈️' },
+    6: { id: 'activities', label: t('Activities'), icon: '⚽' },
+    7: { id: 'objects', label: t('Objects'), icon: '💡' },
+    8: { id: 'symbols', label: t('Symbols'), icon: '❤️' },
+    9: { id: 'flags', label: t('Flags'), icon: '🏁' },
 }
 
 /**

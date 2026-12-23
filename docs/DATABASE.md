@@ -41,9 +41,12 @@ Key columns:
 - `id`, `username` (case-preserving and case-insensitively unique), `email` (unique), `password_hash`
 - `email_verified` (`BOOLEAN`)
 - `token_version` (session invalidation counter)
+- `about_me` (at most 190 characters, empty by default)
 - `avatar_url`
-- `avatar_file_backend`, `avatar_file_key`: where an uploaded avatar is stored (migration `064`). Uploaded avatars are files in the attachment storage and `avatar_url` holds `file:<version>`; a background job moves older data URLs there and keeps their version.
+- `avatar_file_backend`, `avatar_file_key`: where an uploaded avatar is stored (migration `064`). Uploaded avatars are files in the attachment storage and `avatar_url` holds `file:<version>` (`file:<version>-gif` for a GIF that moves); a background job moves older data URLs there and keeps their version.
 - `avatar_version` (generated: the first 16 hex characters of the MD5 of `avatar_url` when it is a data URL, otherwise `NULL`). `public_avatar_url(id, avatar_version, avatar_url)` turns it into the `/api/images/users/:user_id/avatar?v=` path that list queries return instead of the inline image.
+- `banner_version`, `banner_file_backend`, `banner_file_key`: the profile banner, a file in the attachment storage like an avatar (migration `069`); all `NULL` without one. `public_banner_url(id, banner_version)` returns its `/api/images/users/:user_id/banner?v=` path.
+- `status_text` (1 to 80 characters, nullable), `status_expires_at` (nullable; `NULL` keeps the message until it is changed): the status message (migration `069`). `public_status_message(status_text, status_expires_at)` returns it as JSON, or `NULL` once it has ended; the server clears ended messages every ten minutes.
 - `status` (string; runtime uses `online`/`dnd`/`offline`)
 - `dm_privacy` (`everyone` or `friends`; new accounts default to `everyone`)
 - `google_id` (nullable unique)
@@ -71,7 +74,7 @@ Key columns:
 
 ### `servers`
 
-- `id`, `name`, `icon_url`, `description`, `owner_id`, `invite_code`, `created_at`
+- `id`, `name`, `icon_url`, `description`, `owner_id`, `invite_code`, `created_at`, `client_request_id` (nullable; the client's id for a create request, so a retry returns the same server)
 
 ### `server_onboarding_guides`
 
@@ -135,7 +138,7 @@ Uniqueness (case-insensitive):
 
 ### `messages`
 
-- `id`, `channel_id`, `user_id`, `content`, `attachments`, `edited_at`, `created_at`
+- `id`, `channel_id`, `user_id`, `content`, `attachments`, `edited_at`, `created_at`, `client_request_id` (nullable; makes a retried send return the first message)
 
 ### `message_reactions`
 
@@ -205,7 +208,7 @@ Uniqueness (case-insensitive):
 
 ### `dm_messages`
 
-- `id`, `channel_id`, `user_id`, `content`, `attachments`, `edited_at`, `created_at`
+- `id`, `channel_id`, `user_id`, `content`, `attachments`, `edited_at`, `created_at`, `client_request_id` (nullable; makes a retried send return the first message)
 
 ### `dm_message_reactions`
 

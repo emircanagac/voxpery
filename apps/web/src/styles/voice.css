@@ -394,7 +394,13 @@
   font-size: 13px;
 }
 
-.screen-share-stage--strip .voice-stage-hidden-media-tile:has(.voice-stage-hidden-media-show) .voice-stage-hidden-media-title {
+.screen-share-stage--strip .voice-stage-hidden-media-tile:has(> .voice-stage-hidden-media-show) .voice-stage-hidden-media-title {
+  display: none;
+}
+
+/* A stream being connected says so there; only "Try again" stays, and stopping is in the tile. */
+.screen-share-stage--strip .voice-stage-hidden-media-tile:has(> .voice-stage-connecting-actions) .voice-stage-media-avatar,
+.screen-share-stage--strip .voice-stage-connecting-actions > :last-child {
   display: none;
 }
 
@@ -516,7 +522,48 @@
   background: #000;
 }
 
-/* Over a black screen share tile: why no picture arrives (a minimized or hidden window). */
+/* A watched stream whose picture has not arrived yet: covers its video, which must exist already. */
+.voice-stage-connecting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  background: linear-gradient(180deg, var(--bg-elevated), var(--bg-surface));
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.voice-stage-connecting-actions {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* On screen and never empty, so LiveKit counts the camera as visible and asks for its picture. */
+.voice-stage-pending-camera {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 2px;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.voice-stage-pending-camera video {
+  width: 2px;
+  height: 2px;
+}
+
+/* Covers a screen share tile without a picture: why none arrives (a minimized or hidden window). */
 .voice-stage-picture-notice {
   position: absolute;
   inset: 0;
@@ -526,6 +573,7 @@
   justify-content: center;
   gap: 6px;
   padding: 16px;
+  background: var(--bg-surface);
   text-align: center;
   color: var(--text-secondary);
   font-size: 13px;
@@ -540,6 +588,28 @@
 .voice-stage-picture-notice strong {
   color: var(--text-primary);
   font-size: 14px;
+}
+
+/* The last picture stays visible behind it; light on dark in every theme, like the stream's own labels. */
+.voice-stage-picture-notice--frozen {
+  inset: auto 12px 52px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  gap: 2px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #d9e1f6;
+  z-index: 2;
+}
+
+.voice-stage-picture-notice--frozen strong {
+  color: #fff;
+}
+
+.screen-share-stage--strip .voice-stage-picture-notice--frozen {
+  bottom: 8px;
 }
 
 .screen-share-stage--strip .voice-stage-picture-notice span {
@@ -557,7 +627,7 @@
   gap: 8px;
   text-align: center;
   color: var(--text-secondary);
-  background: #000;
+  background: var(--bg-surface);
 }
 
 .screen-share-stage--strip .screen-share-preview-paused .voice-stage-hidden-media-sub {

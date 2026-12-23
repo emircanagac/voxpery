@@ -299,6 +299,30 @@ describe('HomePage friends list', () => {
     expect(apiMocks.sendFriendRequest).toHaveBeenCalledTimes(2)
   })
 
+  it.each([
+    ['accept', 'Accept friend request from Alice', 'Could not accept request', apiMocks.acceptFriendRequest],
+    ['reject', 'Reject friend request from Alice', 'Could not reject request', apiMocks.rejectFriendRequest],
+    ['cancel', 'Cancel request to Bob', 'Could not cancel request', apiMocks.rejectFriendRequest],
+  ])('says why a request could not be answered, keeps its row and sends it once (%s)', async (_action, name, title, request) => {
+    let fail!: (error: Error) => void
+    request.mockReset()
+    request.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { fail = reject }))
+    apiMocks.listFriendRequests.mockResolvedValue({
+      incoming: [{ id: 'in', requester_username: 'Alice', requester_id: 'alice' }],
+      outgoing: [{ id: 'out', receiver_username: 'Bob', receiver_id: 'bob' }],
+    })
+    renderHomePage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Pending, 1 incoming friend request' }))
+    const button = screen.getByRole('button', { name })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(button).toBeDisabled()
+    expect(request).toHaveBeenCalledTimes(1)
+    await act(async () => fail(new Error('Server is busy')))
+    expect(useToastStore.getState().toasts).toEqual([expect.objectContaining({ level: 'error', title, message: 'Server is busy' })])
+    expect(screen.getByRole('button', { name })).toBeEnabled()
+  })
+
   it('opens a DM from the visible message icon', async () => {
     apiMocks.getOrCreateDmChannel.mockResolvedValue(dmChannel('dm-cilo'))
     renderHomePage()

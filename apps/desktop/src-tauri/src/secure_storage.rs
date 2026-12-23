@@ -5,7 +5,7 @@
 //! `plugin:secure-storage|get_item` and so on, and entries written by the old plugin remain
 //! readable: the keyring service is the product name and the account is the prefixed key.
 
-use keyring::Entry;
+use keyring_core::{api::CredentialStoreApi, Entry, Error};
 use serde::{Deserialize, Serialize};
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{command, AppHandle, Manager, Runtime};
@@ -25,7 +25,13 @@ struct GetItemResponse {
 /// The only items the web app stores: its session token and tokens awaiting revocation.
 const ALLOWED_KEYS: [&str; 2] = ["voxpery-auth-token", "voxpery-pending-revocations"];
 
-fn entry<R: Runtime>(app: &AppHandle<R>, payload: &OptionsRequest) -> Result<Entry, String> {
+/// Service and account of the keyring entry a request names.
+type EntryName = (String, String);
+
+fn entry_name<R: Runtime>(
+    app: &AppHandle<R>,
+    payload: &OptionsRequest,
+) -> Result<EntryName, String> {
     let key = payload
         .prefixed_key
         .as_deref()
@@ -42,7 +48,21 @@ fn entry<R: Runtime>(app: &AppHandle<R>, payload: &OptionsRequest) -> Result<Ent
         key,
         active.as_ref().and_then(|state| state.0.as_ref()),
     );
-    Entry::new(&service, &account).map_err(|_| "Secure storage is unavailable".to_string())
+    Ok((service, account))
+}
+
+/// Opens the entry in the store of the operating system. Linux connects to the Secret Service here,
+/// each time anew, so a keyring that starts late or restarts is found again.
+fn open((service, account): &EntryName) -> Result<Entry, String> {
+    #[cfg(target_os = "windows")]
+    let store = windows_native_keyring_store::Store::new();
+    #[cfg(target_os = "macos")]
+    let store = apple_native_keyring_store::keychain::Store::new();
+    #[cfg(target_os = "linux")]
+    let store = dbus_secret_service_keyring_store::Store::new();
+    store
+        .and_then(|store| store.build(service, account, None))
+        .map_err(|_| "Secure storage is unavailable".to_string())
 }
 
 /// Runs a keyring call on the blocking pool: the OS keyring (Secret Service over D-Bus on Linux,
@@ -61,8 +81,10 @@ async fn get_item<R: Runtime>(
     app: AppHandle<R>,
     payload: OptionsRequest,
 ) -> Result<GetItemResponse, String> {
-    let entry = entry(&app, &payload)?;
-    let data = run_keyring(move || Ok(entry.get_password().ok())).await?;
+    let name = entry_name(&app, &payload)?;
+    let data =
+        run_keyring(move || Ok(open(&name).ok().and_then(|entry| entry.get_password().ok())))
+            .await?;
     Ok(GetItemResponse { data })
 }
 
@@ -72,10 +94,10 @@ async fn set_item<R: Runtime>(
     payload: OptionsRequest,
 ) -> Result<Option<String>, String> {
     let data = payload.data.clone().ok_or("Data not found")?;
-    let entry = entry(&app, &payload)?;
+    let name = entry_name(&app, &payload)?;
     let value = data.clone();
     run_keyring(move || {
-        entry
+        open(&name)?
             .set_password(&value)
             .map_err(|_| "Secure storage could not save the value".to_string())
     })
@@ -88,9 +110,9 @@ async fn remove_item<R: Runtime>(
     app: AppHandle<R>,
     payload: OptionsRequest,
 ) -> Result<bool, String> {
-    let entry = entry(&app, &payload)?;
-    run_keyring(move || match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(true),
+    let name = entry_name(&app, &payload)?;
+    run_keyring(move || match open(&name)?.delete_credential() {
+        Ok(()) | Err(Error::NoEntry) => Ok(true),
         Err(_) => Err("Secure storage could not remove the value".to_string()),
     })
     .await

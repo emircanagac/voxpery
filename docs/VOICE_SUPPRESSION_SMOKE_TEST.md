@@ -9,7 +9,7 @@ Use this smoke test before production releases that touch voice, WebRTC, LiveKit
 - Use the same microphone device for local Docker and production.
 - Set Voice Settings:
   - Noise suppression: `On`
-  - Input tuning preset: `Noisy room`
+  - Input sensitivity preset: `Noisy room`
   - Activation mode: `Voice Activity`
 
 ## Runtime Diagnostic Gate

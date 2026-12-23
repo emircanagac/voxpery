@@ -1,4 +1,5 @@
-# Template for the AUR package voxpery-bin, built from the release .deb.
+# Template for the Arch package voxpery-bin, built from the release .deb. The same file serves
+# Omarchy's package repository (pkgbuilds/voxpery-bin in omacom/omarchy-pkgs) and the AUR.
 # The release workflow fills in @VERSION@ and @SHA256@ with
 # .github/scripts/render-aur-package.mjs and attaches the result as the
 # `aur-voxpery-bin` artifact; see docs/DESKTOP_RELEASE_HARDENING.md.
@@ -18,11 +19,13 @@ optdepends=('gnome-keyring: keeps you signed in (or another Secret Service provi
 provides=('voxpery')
 conflicts=('voxpery')
 options=('!strip' '!debug')
-source=("https://github.com/emircanagac/voxpery/releases/download/v${pkgver}/Voxpery_${pkgver}_amd64.deb")
+source=("${pkgname}-${pkgver}.deb::https://github.com/emircanagac/voxpery/releases/download/v${pkgver}/Voxpery_${pkgver}_amd64.deb")
+noextract=("${pkgname}-${pkgver}.deb")
 sha256sums=('@SHA256@')
 
 package() {
-  bsdtar -xf data.tar.* -C "$pkgdir"
+  # Every file must belong to root, whoever built the .deb.
+  bsdtar -xOf "${pkgname}-${pkgver}.deb" 'data.tar.*' | bsdtar --no-same-owner -xf - -C "$pkgdir"
   # The app and CEF live in /usr/share/Voxpery; fail if the .deb layout changes.
   test -x "$pkgdir/usr/share/Voxpery/voxpery-desktop"
   # Chromium's sandbox helper must stay setuid root, as in the .deb.

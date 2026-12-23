@@ -64,7 +64,7 @@
 .pw-input-wrap {
   display: flex;
   align-items: center;
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--bg-input);
   border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
   border-radius: 8px;
   padding: 0 10px;
@@ -95,10 +95,6 @@
   min-width: 0;
 }
 
-.pw-input::placeholder {
-  color: var(--text-muted);
-  opacity: 0.5;
-}
 
 /* Override browser autofill yellow background so input stays dark */
 .pw-input:-webkit-autofill,
@@ -571,8 +567,8 @@
 }
 
 .user-settings-modal .account-action-btn {
-  width: 112px;
-  min-width: 112px;
+  width: 121px;
+  min-width: 121px;
 }
 
 .user-settings-modal .account-action-btn.active {

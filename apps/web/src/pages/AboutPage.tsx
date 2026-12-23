@@ -82,7 +82,7 @@ export default function AboutPage() {
             <h1>Voxpery</h1>
             <p className="about-subtitle">
               Voice, chat and screen sharing for your friend group, on a server you own.
-              Install it with one command and run it on a server that costs about €8 a month, or try it here first with nothing to set up.
+              It installs with one command and runs on a small server with 1 GB of memory, or try it here first with nothing to set up.
             </p>
           </div>
 

@@ -1,3 +1,4 @@
+import type { StatusMessage } from '../types'
 import { t } from '../i18n'
 import type { SocialContextMenu } from './homeSocialModel'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react'
@@ -8,13 +9,14 @@ import {
   attachmentApi,
   dmApi,
   friendApi,
-  resolveAvatarUrl,
   serverApi,
   type DmChannel,
   type Friend,
   type FriendRequest,
   type MessageWithAuthor,
 } from '../api'
+import AvatarImage from '../components/AvatarImage'
+import StatusMessageText from '../components/StatusMessageText'
 import SocialInfoPanel from '../components/SocialInfoPanel'
 import '../styles/friends.css'
 import useViewportMenu from '../useViewportMenu'
@@ -73,6 +75,7 @@ import ModalSurface from '../components/ModalSurface'
 import HomeContextMenu from './HomeContextMenu'
 import HomeSocialContent from './HomeSocialContent'
 import { applyMessageUpdate } from '../messageUpdates'
+import { applyProfileFields } from '../knownProfiles'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
 
 function isDmAccessForbidden(err: unknown): boolean {
@@ -152,6 +155,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const [addFriendMessage, setAddFriendMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null)
   const [sendingFriendRequest, setSendingFriendRequest] = useState(false)
   const sendingFriendRequestRef = useRef(false)
+  const [pendingRequestIds, setPendingRequestIds] = useState<ReadonlySet<string>>(new Set())
+  const pendingRequestIdsRef = useRef<ReadonlySet<string>>(pendingRequestIds)
   const [removeFriendTarget, setRemoveFriendTarget] = useState<Friend | null>(null)
   const [removingFriend, setRemovingFriend] = useState(false)
   const [openingDmPeerId, setOpeningDmPeerId] = useState<string | null>(null)
@@ -352,9 +357,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   }, [activeDmChannelId])
 
   const closeSocialContextMenu = useCallback((restoreFocus = false) => {
+    // Before the menu goes away, so a dialog opened from it knows where to return the focus.
+    if (restoreFocus) socialContextMenuTriggerRef.current?.focus()
     setSocialContextMenu(null)
-    if (!restoreFocus) return
-    queueMicrotask(() => socialContextMenuTriggerRef.current?.focus())
   }, [])
 
   const openSocialContextMenu = useCallback((
@@ -836,28 +841,14 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   // Keep friends list and DM channel peer status in sync with PresenceUpdate (online/offline)
   useEffect(() => {
     const unsub = subscribe((evt: unknown) => {
-      const e = evt as { type?: string; data?: { user_id?: string; status?: string } }
+      const e = evt as { type?: string; data?: { user_id?: string; status?: string; status_message?: StatusMessage | null } }
       if (e?.type !== 'PresenceUpdate') return
-      const { user_id, status } = e.data ?? {}
+      const { user_id, status, status_message } = e.data ?? {}
       if (!user_id || status == null) return
-      const prevFriends = useAppStore.getState().friends
-      if (prevFriends.some((f) => f.id === user_id)) {
-        setStoreFriends(prevFriends.map((f) => (f.id === user_id ? { ...f, status } : f)))
-      }
-      const prevChannels = useAppStore.getState().dmChannels
-      const inChannel = (c: DmChannel) => c.peer_id === user_id || !!c.members?.some((m) => m.id === user_id)
-      if (prevChannels.some(inChannel)) {
-        setStoreDmChannels(prevChannels.map((c) => (inChannel(c)
-          ? {
-              ...c,
-              peer_status: c.peer_id === user_id ? status : c.peer_status,
-              members: c.members?.map((m) => (m.id === user_id ? { ...m, status } : m)),
-            }
-          : c)))
-      }
+      applyProfileFields(user_id, { status, status_message: status_message ?? null })
     })
     return () => unsub()
-  }, [setStoreFriends, setStoreDmChannels, subscribe])
+  }, [subscribe])
 
   // Instant social refresh when friend requests/friendships change on either side.
   useEffect(() => {
@@ -895,33 +886,55 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     }
   }
 
-  const acceptRequest = async (requestId: string) => {
-    if (!user) return
-    await friendApi.acceptRequest(requestId, token)
-    const [friendList] = await Promise.all([
-      friendApi.list(token),
-      refreshFriendRequests(),
-    ])
-    setStoreFriends(friendList)
+  /** Runs one accept, reject or cancel at a time per request; a failure keeps the row and says why. */
+  const runRequestAction = async (requestId: string, failureTitle: string, action: () => Promise<unknown>, refresh: () => Promise<unknown>) => {
+    if (!user || pendingRequestIdsRef.current.has(requestId)) return
+    const setPending = (pending: boolean) => {
+      const next = new Set(pendingRequestIdsRef.current)
+      if (pending) next.add(requestId)
+      else next.delete(requestId)
+      pendingRequestIdsRef.current = next
+      setPendingRequestIds(next)
+    }
+    setPending(true)
+    try {
+      await action()
+      // The request is answered even when the lists cannot be refreshed right now.
+      await refresh().catch((err: unknown) => console.warn('[Voxpery] Friend requests could not be refreshed.', err))
+    } catch (err) {
+      pushToast({
+        level: 'error',
+        title: failureTitle,
+        message: err instanceof Error ? err.message : t('Could not update this friend request.'),
+      })
+    } finally {
+      setPending(false)
+    }
   }
 
-  const rejectRequest = async (requestId: string) => {
-    if (!user) return
-    await friendApi.rejectRequest(requestId, token)
-    const req = await friendApi.requests(token)
-    setIncomingRequests(req.incoming)
-    setIncomingRequestCount(req.incoming.length)
-    setOutgoingRequests(req.outgoing)
-  }
+  const acceptRequest = (requestId: string) => runRequestAction(
+    requestId,
+    t('Could not accept request'),
+    () => friendApi.acceptRequest(requestId, token),
+    async () => {
+      const [friendList] = await Promise.all([friendApi.list(token), refreshFriendRequests()])
+      setStoreFriends(friendList)
+    },
+  )
 
-  const cancelOutgoingRequest = async (requestId: string) => {
-    if (!user) return
-    await friendApi.rejectRequest(requestId, token)
-    const req = await friendApi.requests(token)
-    setIncomingRequests(req.incoming)
-    setIncomingRequestCount(req.incoming.length)
-    setOutgoingRequests(req.outgoing)
-  }
+  const rejectRequest = (requestId: string) => runRequestAction(
+    requestId,
+    t('Could not reject request'),
+    () => friendApi.rejectRequest(requestId, token),
+    refreshFriendRequests,
+  )
+
+  const cancelOutgoingRequest = (requestId: string) => runRequestAction(
+    requestId,
+    t('Could not cancel request'),
+    () => friendApi.rejectRequest(requestId, token),
+    refreshFriendRequests,
+  )
 
   const confirmRemoveFriend = async () => {
     if (!user || !removeFriendTarget || removingFriend) return
@@ -1447,7 +1460,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                   {channel.is_group ? (
                     <Users size={16} aria-hidden="true" />
                   ) : channel.peer_avatar_url ? (
-                    <img src={resolveAvatarUrl(channel.peer_avatar_url) ?? ''} alt="" />
+                    <AvatarImage url={channel.peer_avatar_url} playOnHoverOf=".social-dm-item" />
                   ) : (
                     channel.peer_username.charAt(0).toUpperCase()
                   )}
@@ -1456,7 +1469,10 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                   <div title={channel.peer_username}>{channel.peer_username}</div>
                   <span className="social-dm-status">{channel.is_group
                     ? t('{{count}} members', { count: channel.members?.length ?? 0 })
-                    : channel.peer_status === 'online' ? t('Online') : channel.peer_status === 'dnd' ? t('Do Not Disturb') : t('Offline')}</span>
+                    : <StatusMessageText
+                        message={channel.peer_status_message}
+                        fallback={channel.peer_status === 'online' ? t('Online') : channel.peer_status === 'dnd' ? t('Do Not Disturb') : t('Offline')}
+                      />}</span>
                 </div>
               </button>
               <div className="social-dm-actions">
@@ -1534,6 +1550,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           openOfficialCommunity={openOfficialCommunity}
           openSocialContextMenu={openSocialContextMenu}
           openingDmPeerId={openingDmPeerId}
+          pendingRequestIds={pendingRequestIds}
           rejectRequest={rejectRequest}
           replyingToDm={replyingToDm}
           requestQuery={requestQuery}
@@ -1665,7 +1682,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
 
       {removeFriendTarget && createPortal(
         <div className="modal-overlay" onClick={() => !removingFriend && setRemoveFriendTarget(null)}>
-          <ModalSurface name="Remove friend" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => { if (!removingFriend) setRemoveFriendTarget(null) }}>
+          <ModalSurface name={t('Remove friend')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => { if (!removingFriend) setRemoveFriendTarget(null) }}>
             <h2>{t('Remove friend?')}</h2>
             <p>
               {t('This will remove {{username}} from your friends list.', { username: removeFriendTarget.username })}
@@ -1698,7 +1715,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       {deleteDmConfirmMessageId &&
         createPortal(
           <div className="modal-overlay" onClick={() => setDeleteDmConfirmMessageId(null)}>
-            <div className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+            <ModalSurface name={t('Delete message')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setDeleteDmConfirmMessageId(null)}>
               <h2>{t('Delete message')}</h2>
               <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                 {t('Are you sure you want to delete this message?')}
@@ -1711,7 +1728,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                   {t('Delete')}
                 </button>
               </div>
-            </div>
+            </ModalSurface>
           </div>,
           document.body
         )}

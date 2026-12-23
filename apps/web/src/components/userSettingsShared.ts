@@ -26,3 +26,9 @@ export function statusLabel(status?: string) {
   return t('Online')
 }
 
+export type ProfileImageKind = 'avatar' | 'banner'
+
+/** A chosen photo or banner that is being cropped and is not saved yet. */
+export type ProfileImageDraft = { kind: ProfileImageKind; file: File; key: number }
+/** What the last change of the photo or banner replaced (`previous` is a data URL). */
+export type ProfileImageUndo = { kind: ProfileImageKind; previous: string; removed: boolean }

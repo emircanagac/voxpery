@@ -160,7 +160,7 @@ if [ "$domains_given" -eq 3 ]; then
   cat <<EOF
 Next:
   1. Point $web_domain, $api_domain and $livekit_domain at this server.
-  2. Open ports 80/tcp, 443/tcp, 443/udp, 7881/tcp, 7882/udp and 50000-50200/udp.
+  2. Open ports 80/tcp, 443/tcp, 443/udp, 7881/tcp and 7882/udp.
   3. docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --no-build
 EOF
   if [ -z "$node_ip" ]; then

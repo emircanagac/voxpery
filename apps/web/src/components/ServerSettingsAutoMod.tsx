@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import { tRich } from '../i18nRich'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState, type HTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
 import { serverApi, type AuthToken, type AutoModRule, type AutoModTriggerType, type Channel, type ServerRole } from '../api'
 import { autoModRuleMatches } from '../autoModRules'
@@ -9,6 +9,7 @@ import ModalSurface from './ModalSurface'
 type ServerSettingsAutoModProps = {
     serverId: string
     token: AuthToken
+    panelProps?: HTMLAttributes<HTMLElement>
 }
 
 type DraftState = {
@@ -54,7 +55,7 @@ function triggerLabel(value: AutoModTriggerType) {
     return TRIGGER_OPTIONS.find((option) => option.value === value)?.label ?? value
 }
 
-export default function ServerSettingsAutoMod({ serverId, token }: ServerSettingsAutoModProps) {
+export default function ServerSettingsAutoMod({ serverId, token, panelProps }: ServerSettingsAutoModProps) {
     const fieldId = useId()
     const [rules, setRules] = useState<AutoModRule[]>([])
     const [roles, setRoles] = useState<ServerRole[]>([])
@@ -229,7 +230,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
     }
 
     return (
-        <section className="server-settings-card server-settings-card--stack server-settings-safety-section">
+        <section {...panelProps} className="server-settings-card server-settings-card--stack server-settings-safety-section">
             <h3 className="server-settings-card__title">{t('AutoMod')}</h3>
             {error && <div className="auth-error" role="alert" style={{ marginBottom: 12 }}>{error && t(error)}</div>}
             {loading ? (
@@ -478,7 +479,7 @@ export default function ServerSettingsAutoMod({ serverId, token }: ServerSetting
             {deleteConfirmRule && typeof document !== 'undefined' && createPortal((
                 <div className="modal-overlay" onClick={() => setDeleteConfirmRule(null)}>
                     <ModalSurface
-                        name="Delete AutoMod rule"
+                        name={t('Delete AutoMod rule')}
                         className="modal confirm-modal"
                         onClick={(e) => e.stopPropagation()}
                         onEscape={() => setDeleteConfirmRule(null)}

@@ -1200,6 +1200,130 @@ async fn avatars_live_in_file_storage_and_older_ones_move_there() {
     assert!(!has_file(), "the file goes with the account");
 }
 
+#[tokio::test]
+async fn profile_banners_are_served_exported_replaced_and_deleted() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (auth, user_id, password) = register_named_user(&mut app, "banner").await;
+    let root = state.attachment_service.local_storage_dir().unwrap();
+    let png = |fill: u8| {
+        [
+            &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a][..],
+            &[fill; 256][..],
+        ]
+        .concat()
+    };
+    let data_url = |bytes: &[u8]| format!("data:image/png;base64,{}", BASE64.encode(bytes));
+
+    for refused in [
+        "https://example.com/banner.png".to_string(),
+        data_url(b"<html>"),
+    ] {
+        let (status, _) = api_json(
+            &mut app,
+            "PATCH",
+            "/api/auth/profile",
+            &auth,
+            Some(json!({ "banner": refused })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    }
+    assert!(stored_files(&root).is_empty());
+
+    // The avatar and the banner are kept apart: a new banner replaces only the old banner's file.
+    let mut banner_urls = Vec::new();
+    for body in [
+        json!({ "avatar_url": data_url(&png(1)), "banner": data_url(&png(2)) }),
+        json!({ "banner": data_url(&png(3)) }),
+    ] {
+        let (status, profile) =
+            api_json(&mut app, "PATCH", "/api/auth/profile", &auth, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{profile}");
+        assert!(profile["avatar_url"].is_string());
+        banner_urls.push(profile["banner_url"].as_str().unwrap().to_string());
+        assert_eq!(stored_files(&root).len(), 2);
+    }
+    assert_ne!(banner_urls[0], banner_urls[1]);
+    let banner_url = banner_urls.pop().unwrap();
+    assert!(banner_url.starts_with(&format!("/api/images/users/{user_id}/banner?v=")));
+
+    let (status, server) = api_json(
+        &mut app,
+        "POST",
+        "/api/servers",
+        &auth,
+        Some(json!({ "name": "Banner Guild" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let uri = format!("/api/servers/{}", server["id"].as_str().unwrap());
+    let (_, detail) = api_json(&mut app, "GET", &uri, &auth, None).await;
+    assert_eq!(detail["members"][0]["banner_url"], banner_url);
+
+    let get = |uri: String| Request::builder().uri(uri).body(Body::empty()).unwrap();
+    let (status, _) = oneshot(&mut app, get(banner_url.clone())).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (_, grant) = api_json(&mut app, "GET", "/api/images/grant", &auth, None).await;
+    let grant = grant["grant"].as_str().unwrap();
+    let (status, served) = oneshot(&mut app, get(format!("{banner_url}&grant={grant}"))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(served, png(3));
+
+    let export = Request::builder()
+        .method("POST")
+        .uri("/api/auth/data-export")
+        .header("Authorization", &auth)
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::to_vec(&json!({ "password": password })).unwrap(),
+        ))
+        .unwrap();
+    let (status, body) = oneshot(&mut app, export).await;
+    assert_eq!(status, StatusCode::OK);
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(body.to_vec())).unwrap();
+    assert!(archive.by_name("files/banner.png").is_ok());
+    assert!(archive.by_name("files/avatar.png").is_ok());
+
+    let (status, profile) = api_json(
+        &mut app,
+        "PATCH",
+        "/api/auth/profile",
+        &auth,
+        Some(json!({ "clear_banner": true })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(profile["banner_url"].is_null() && profile["avatar_url"].is_string());
+    assert_eq!(stored_files(&root).len(), 1);
+    let (status, _) = oneshot(&mut app, get(format!("{banner_url}&grant={grant}"))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Deleting the account removes the banner too.
+    let (status, _) = api_json(
+        &mut app,
+        "PATCH",
+        "/api/auth/profile",
+        &auth,
+        Some(json!({ "banner": data_url(&png(4)) })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, body) = api_json(
+        &mut app,
+        "DELETE",
+        "/api/auth/account",
+        &auth,
+        Some(json!({ "confirm": "DELETE", "password": password })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "delete failed: {body}");
+    assert!(stored_files(&root).is_empty());
+}
+
 /// A multipart upload of one text file; returns the status and body.
 async fn try_upload(
     app: &mut axum::Router,

@@ -49,4 +49,26 @@ test.describe('interface language', () => {
     await expect(page.getByRole('button', { name: 'Ayarlar', exact: true })).toBeVisible()
     await context.close()
   })
+
+  test('names dialogs, emoji categories and presence in Turkish', async ({ page }) => {
+    const server = buildCoreServer({ id: 'lang-server', name: 'Kurtlar' })
+    await installMockCoreApi(page, createMockCoreState({
+      servers: [server],
+      channelsByServerId: { [server.id]: buildCoreChannels(server.id) },
+      membersByServerId: { [server.id]: buildCoreMembers() },
+    }))
+    await page.addInitScript((key) => localStorage.setItem(key, 'tr'), LANGUAGE_KEY)
+    await page.goto(`/servers/${server.id}`)
+
+    await page.getByRole('button', { name: 'Emoji ve GIF' }).click()
+    await expect(page.getByRole('button', { name: 'Yiyecek ve içecek' })).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    await page.locator('.member-item', { hasText: 'Friend 01' }).click()
+    await expect(page.locator('.member-profile-status')).toHaveText('ÇEVRİMİÇİ')
+    await page.keyboard.press('Escape')
+
+    await page.getByTitle('Kanal oluştur').first().click()
+    await expect(page.getByRole('dialog', { name: 'Kanal Oluştur' })).toBeVisible()
+  })
 })

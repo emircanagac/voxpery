@@ -20,3 +20,9 @@ export function formatDateTime(value: Date | string | number): string {
   const date = toValidDate(value)
   return date ? `${DATE_FORMAT.format(date)} ${TIME_FORMAT.format(date)}` : ''
 }
+
+/** "06:09 PM", or an empty string for an invalid date. */
+export function formatTime(value: Date | string | number): string {
+  const date = toValidDate(value)
+  return date ? TIME_FORMAT.format(date) : ''
+}

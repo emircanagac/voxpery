@@ -1,11 +1,6 @@
-use argon2::{
-    password_hash::{
-        rand_core::{OsRng, RngCore},
-        SaltString,
-    },
-    Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
-};
+use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use jsonwebtoken::{encode, EncodingKey, Header};
+use rand::RngExt;
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
@@ -133,10 +128,9 @@ pub async fn verify_password_async(password: &str, hash: &str) -> Result<bool, A
 
 /// Hash a password using Argon2id.
 pub fn hash_password(password: &str) -> Result<String, AppError> {
-    let salt = SaltString::generate(&mut OsRng);
-    let argon2 = Argon2::default();
-    let hash = argon2
-        .hash_password(password.as_bytes(), &salt)
+    // Salted from the operating system's random source.
+    let hash = Argon2::default()
+        .hash_password(password.as_bytes())
         .map_err(|e| AppError::Internal(format!("Failed to hash password: {}", e)))?
         .to_string();
     Ok(hash)
@@ -179,21 +173,11 @@ pub fn generate_invite_code() -> String {
     const INVITE_CHARSET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
     const INVITE_LEN: usize = 10;
 
-    let mut rng = OsRng;
-    let mut code = String::with_capacity(INVITE_LEN);
-    let range = INVITE_CHARSET.len() as u32;
-    let max_acceptable = u32::MAX - (u32::MAX % range);
-
-    while code.len() < INVITE_LEN {
-        let value = rng.next_u32();
-        if value >= max_acceptable {
-            continue;
-        }
-        let idx = (value % range) as usize;
-        code.push(INVITE_CHARSET[idx] as char);
-    }
-
-    code
+    // Cryptographically secure, seeded by the operating system.
+    let mut rng = rand::rng();
+    (0..INVITE_LEN)
+        .map(|_| INVITE_CHARSET[rng.random_range(0..INVITE_CHARSET.len())] as char)
+        .collect()
 }
 
 #[cfg(test)]
@@ -207,6 +191,20 @@ mod tests {
         let hash = hash_password(&password).expect("hash should succeed");
         assert!(verify_password(&password, &hash).unwrap());
         assert!(!verify_password(&wrong_password, &hash).unwrap());
+    }
+
+    #[test]
+    fn verifies_a_hash_stored_by_an_earlier_release() {
+        // Written by 0.9.0 (argon2 0.5).
+        let stored = "$argon2id$v=19$m=19456,t=2,p=1$vdDA/ZC54sHYdaYyZsYGyQ$EZ4EhnHbkmOc8Js5vzS6lKltE8hG9GYPAy2xKG3p05w";
+        assert!(verify_password("correct horse battery", stored).unwrap());
+        assert!(!verify_password("correct horse", stored).unwrap());
+        // New hashes keep the same cost.
+        let fresh = hash_password("correct horse battery").unwrap();
+        assert!(
+            fresh.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"),
+            "{fresh}"
+        );
     }
 
     #[test]

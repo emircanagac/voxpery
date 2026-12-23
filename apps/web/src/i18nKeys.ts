@@ -6,10 +6,13 @@
 const T_CALL = /(?<![\w.$])(?:t|tRich)\(\s*(['"])((?:\\.|(?!\1)[^\\\r\n])*)\1/g
 
 /**
- * Finds the messages the server sends with its errors (`AppError::Validation("...")` and the
- * fixed `#[error("...")]` texts) in Rust source. The interface shows them translated.
+ * Server calls whose text reaches the user: errors, rate limits, disabled features, and the names
+ * filled into messages such as "About me must be 190 characters or fewer".
  */
-const SERVER_ERROR = /AppError::(?:NotFound|Forbidden|Validation|Conflict|TooManyRequests|FeatureDisabled|ReauthenticationRequired)\(\s*"((?:[^"\\]|\\.)*)"|#\[error\("([^"{}]*)"\)\]/g
+const SERVER_CALL = /\b(?:AppError::(?:NotFound|Forbidden|Validation|Conflict|TooManyRequests|FeatureDisabled|ReauthenticationRequired)|feature_disabled|(enforce_rate_limit|validate_profile_text|validate_onboarding_text|normalize_moderation_reason|validate_stored_image_url|validate_external_image_url|proxy_remote_image_with_label))\(/g
+/** The fixed `#[error("...")]` texts, errors given as plain strings, and answers that are whole sentences. */
+const SERVER_TEXTS = [/#\[error\("([^"{}]*)"\)\]/g, /-> Result<\(\), &'static str> \{[^]*?\n\}/g, /"message":\s*"([^"]*\.)"/g]
+const RUST_TEXT = /"((?:[^"\\]|\\[^])*)"/g
 
 const unescape = (text: string) => text.replace(/\\(['"\\])/g, '$1')
 
@@ -17,6 +20,32 @@ export function extractTranslationKeys(source: string): string[] {
     return [...source.matchAll(T_CALL)].map((match) => unescape(match[2]))
 }
 
-export function extractServerErrorMessages(source: string): string[] {
-    return [...source.matchAll(SERVER_ERROR)].map((match) => unescape(match[1] ?? match[2]))
+/** The source up to the parenthesis that closes a call whose arguments start at `start`. */
+function callArguments(source: string, start: number): string {
+    let depth = 1
+    for (const token of source.slice(start).matchAll(/"(?:[^"\\]|\\[^])*"|[()]/g)) {
+        if (token[0] === '(') depth++
+        else if (token[0] === ')' && --depth === 0) return source.slice(start, start + token.index)
+    }
+    return ''
+}
+
+const rustTexts = (source: string) => [...source.matchAll(RUST_TEXT)].map((match) => unescape(match[1].replace(/\\\r?\n\s*/g, '')))
+
+/**
+ * Finds the texts the server sends to the interface in Rust source. Formatted ones keep their
+ * slots as written (`{max_chars}`, `{}`), which is how the dictionaries list them.
+ */
+export function extractServerMessages(source: string): string[] {
+    const code = source.replace(/#\[cfg\(test\)\]\s*(?:pub )?mod \w+ \{[^]*?\n\}/g, '')
+    const messages: string[] = []
+    for (const call of code.matchAll(SERVER_CALL)) {
+        const texts = rustTexts(callArguments(code, call.index + call[0].length))
+        // Calls to these name something first (a rate limit key) and take the text last.
+        messages.push(...(call[1] ? texts.slice(-1) : texts))
+    }
+    for (const pattern of SERVER_TEXTS) {
+        for (const match of code.matchAll(pattern)) messages.push(...(match[1] === undefined ? rustTexts(match[0]).filter((text) => text.includes(' ')) : [unescape(match[1])]))
+    }
+    return messages
 }

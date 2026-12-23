@@ -1,12 +1,14 @@
 import { t } from '../i18n'
 import { useState, type FormEvent, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
-import { authApi, getAuthErrorMessage } from '../api'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { authApi, describeAuthError } from '../api'
 import { ROUTES } from '../routes'
 import { useFeatureStore } from '../stores/features'
 import AuthIntegrationStatus from '../components/AuthIntegrationStatus'
+import { useDocumentTitle } from './publicPageMetadata'
 
 export default function ResetPasswordPage() {
+    useDocumentTitle(t('Set New Password | Voxpery'))
     const [searchParams] = useSearchParams()
     const token = searchParams.get('token')
     const [password, setPassword] = useState('')
@@ -51,8 +53,7 @@ export default function ResetPasswordPage() {
             setMessage(res.message)
             setTimeout(() => navigate(ROUTES.login), 3000)
         } catch (err: unknown) {
-            const { message, code } = getAuthErrorMessage(err)
-            setError(code ? t('{{message}} (Error code: {{code}})', { message, code }) : message || t('Failed to reset password'))
+            setError(describeAuthError(err, t('Failed to reset password')))
         } finally {
             setLoading(false)
         }
@@ -70,9 +71,9 @@ export default function ResetPasswordPage() {
                     />
 
                     <div className="auth-footer" style={{ marginTop: '1.5rem' }}>
-                        <a onClick={() => navigate(ROUTES.login)} style={{ cursor: 'pointer', color: 'var(--text-link)' }}>
+                        <Link to={ROUTES.login}>
                             {t('Back to Login')}
-                        </a>
+                        </Link>
                     </div>
                 </div>
             </main>
@@ -88,9 +89,9 @@ export default function ResetPasswordPage() {
                     <p>{t('Password reset is not available because this server has not configured email delivery.')}</p>
 
                     <div className="auth-footer" style={{ marginTop: '1.5rem' }}>
-                        <a onClick={() => navigate(ROUTES.login)} style={{ cursor: 'pointer', color: 'var(--text-link)' }}>
+                        <Link to={ROUTES.login}>
                             {t('Back to Login')}
-                        </a>
+                        </Link>
                     </div>
                 </div>
             </main>
@@ -110,8 +111,8 @@ export default function ResetPasswordPage() {
                     </div>
                 )}
                 {message && (
-                    <div style={{ padding: '0.75rem', backgroundColor: 'color-mix(in srgb, var(--text-positive) 10%, transparent)', color: 'var(--text-positive)', borderRadius: '6px', marginBottom: '1rem', fontSize: '0.9em' }}>
-                        {message}
+                    <div role="status" style={{ padding: '0.75rem', backgroundColor: 'color-mix(in srgb, var(--text-positive) 10%, transparent)', color: 'var(--text-positive)', borderRadius: '6px', marginBottom: '1rem', fontSize: '0.9em' }}>
+                        {t(message)}
                     </div>
                 )}
 
@@ -142,9 +143,9 @@ export default function ResetPasswordPage() {
                 </button>
 
                 <div className="auth-footer" style={{ marginTop: '1.5rem' }}>
-                    <a onClick={() => navigate(ROUTES.login)} style={{ cursor: 'pointer', color: 'var(--text-link)' }}>
+                    <Link to={ROUTES.login}>
                         {t('Back to Login')}
-                    </a>
+                    </Link>
                 </div>
             </form>
         </main>

@@ -1,4 +1,4 @@
-import type { User, Server, ServerInvitePreview, Channel, Message, WsEvent } from '../types'
+import type { User, Server, ServerInvitePreview, Channel, Message, StatusMessage, WsEvent } from '../types'
 
 export type { User, Server, ServerInvitePreview, Channel, Message, WsEvent }
 
@@ -64,6 +64,7 @@ export interface DataExportPayload {
     profile: {
         has_avatar: boolean
         avatar_in_archive: boolean
+        has_banner: boolean
         about_me: string
     }
     servers: unknown[]
@@ -151,9 +152,11 @@ export interface MemberInfo {
     user_id: string
     username: string
     avatar_url: string | null
+    banner_url?: string | null
     about_me?: string | null
     role: string
     status: string
+    status_message?: StatusMessage | null
     account_created_at?: string | null
     server_joined_at?: string | null
     role_color: string | null
@@ -178,7 +181,9 @@ export interface Friend {
     id: string
     username: string
     avatar_url: string | null
+    banner_url?: string | null
     status: string
+    status_message?: StatusMessage | null
 }
 
 export interface FriendRequest {
@@ -201,7 +206,9 @@ export interface DmChannel {
     peer_id: string
     peer_username: string
     peer_avatar_url: string | null
+    peer_banner_url?: string | null
     peer_status: string
+    peer_status_message?: StatusMessage | null
     last_message_at: string | null
     unread_count: number
     pinned_at: string | null
@@ -218,7 +225,9 @@ export interface DmMember {
     id: string
     username: string
     avatar_url: string | null
+    banner_url?: string | null
     status: string
+    status_message?: StatusMessage | null
 }
 
 export interface DmReadState {

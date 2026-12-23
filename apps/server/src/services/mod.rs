@@ -7,6 +7,7 @@ pub mod avatar_files;
 pub mod avatar_images;
 pub mod client_ip;
 pub mod email;
+pub mod gif_images;
 pub mod idempotency;
 pub mod image_proxy_grant;
 pub mod jwt_blacklist;

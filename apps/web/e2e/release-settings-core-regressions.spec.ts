@@ -615,6 +615,187 @@ test.describe('mocked release and settings regressions', () => {
     expect(center[0]).toBeGreaterThan(center[2])
   })
 
+  test('keeps a GIF profile photo moving and names the size limit', async ({ page }) => {
+    const state = createMockCoreState()
+    await installMockCoreApi(page, state)
+    const frame = [0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0]
+    const gif = Buffer.from([...Buffer.from('GIF89a'), 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255, ...frame, ...frame, 0x3b])
+    let submitted = ''
+    await page.route('**/api/auth/profile', async (route) => {
+      submitted = (route.request().postDataJSON() as { avatar_url: string }).avatar_url
+      state.user.avatar_url = `/api/images/users/${state.user.id}/avatar?v=0123456789abcdef-gif`
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state.user) })
+    })
+    await page.route('**/api/images/users/**', (route) => route.fulfill({ contentType: 'image/gif', body: gif }))
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const profile = page.locator('.user-settings-section--profile')
+    const input = profile.locator('input[type="file"]')
+    await input.setInputFiles({ name: 'large.gif', mimeType: 'image/gif', buffer: Buffer.alloc(730 * 1024 + 1) })
+    await expect(profile.getByRole('alert')).toContainText('A GIF must be 730 KB or smaller.')
+    await input.setInputFiles({ name: 'moving.gif', mimeType: 'image/gif', buffer: gif })
+    const editor = profile.locator('.profile-avatar-editor')
+    await expect(editor.getByRole('group', { name: 'Photo preview' })).toBeVisible()
+    await expect(editor.getByRole('slider')).toHaveCount(0)
+    await editor.getByRole('button', { name: 'Save photo' }).click()
+    await expect(editor).toHaveCount(0)
+    expect(submitted).toBe(`data:image/gif;base64,${gif.toString('base64')}`)
+    // It plays in the open profile and shows its first frame elsewhere.
+    await expect(profile.locator('.user-profile-preview-avatar img')).toHaveAttribute('src', /-gif$/)
+    await expect(page.locator('.user-panel .user-avatar-image')).toHaveAttribute('src', /-gif&still=1$/)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(profile.locator('.user-profile-preview-avatar img')).toHaveAttribute('src', /still=1$/)
+  })
+
+  test('saves a ready-made drawing as the profile photo', async ({ page }) => {
+    const state = createMockCoreState()
+    await installMockCoreApi(page, state)
+    await page.route('**/api/auth/profile', async (route) => {
+      state.user.avatar_url = (route.request().postDataJSON() as { avatar_url?: string }).avatar_url
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state.user) })
+    })
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const profile = page.locator('.user-settings-section--profile')
+    await profile.getByRole('button', { name: 'Drawings', exact: true }).click()
+    const drawings = profile.getByRole('group', { name: 'Drawings to use as your photo' })
+    await expect(drawings.getByRole('button')).toHaveCount(12)
+    await drawings.getByRole('button', { name: 'Use the Fox drawing' }).click()
+    const saved = profile.locator('.user-profile-preview-avatar img')
+    await expect(saved).toHaveAttribute('src', /^data:image\/png;base64,/)
+    expect(await saved.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([256, 256])
+    const fox = await saved.getAttribute('src')
+    // Another drawing and the removal can each be taken back.
+    await drawings.getByRole('button', { name: 'Use the Owl drawing' }).click()
+    await expect(saved).not.toHaveAttribute('src', fox!)
+    await profile.getByRole('status').filter({ hasText: 'Profile photo changed.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect(saved).toHaveAttribute('src', fox!)
+    await expect(profile.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+    await profile.getByRole('group', { name: 'Profile photo' }).getByRole('button', { name: 'Remove photo' }).click()
+    await expect(saved).toHaveCount(0)
+    await profile.getByRole('status').filter({ hasText: 'Profile photo removed.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect(saved).toHaveAttribute('src', fox!)
+  })
+
+  test('crops, shows and removes a profile banner', async ({ page }) => {
+    const friends = buildFriends(1)
+    const state = createMockCoreState({ friends })
+    await installMockCoreApi(page, state)
+    let banner = ''
+    await page.route('**/api/auth/profile', async (route) => {
+      const body = route.request().postDataJSON() as { banner?: string; clear_banner?: boolean }
+      banner = body.banner ?? ''
+      const user = { ...state.user, banner_url: body.clear_banner ? null : `/api/images/users/${state.user.id}/banner?v=1` }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(user) })
+    })
+    let bannerRequests = 0
+    await page.route('**/api/images/users/*/banner**', async (route) => {
+      bannerRequests += 1
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="1"/>' })
+    })
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const profile = page.locator('.user-settings-section--profile')
+    const source = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 400
+      canvas.height = 300
+      canvas.getContext('2d')!.fillRect(0, 0, 400, 300)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    const chooser = page.waitForEvent('filechooser')
+    await profile.getByRole('button', { name: 'Banner', exact: true }).click()
+    await (await chooser).setFiles({ name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from(source, 'base64') })
+    await expect(profile.getByRole('heading', { name: 'Edit banner' })).toBeVisible()
+    await profile.getByRole('button', { name: 'Save banner' }).click()
+    await expect(profile.locator('.user-profile-preview-banner img')).toBeVisible()
+    expect(await page.evaluate(async (url) => {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return [image.naturalWidth, image.naturalHeight]
+    }, banner)).toEqual([960, 320])
+    await profile.getByRole('button', { name: 'Remove banner' }).click()
+    await expect(profile.locator('.user-profile-preview-banner')).toHaveCount(0)
+    // Shown once, and read once more so that Undo can bring it back.
+    expect(bannerRequests).toBe(2)
+    await profile.getByRole('status').filter({ hasText: 'Banner removed.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect(profile.locator('.user-profile-preview-banner img')).toBeVisible()
+    expect(banner).toMatch(/^data:image\/svg\+xml;base64,/)
+  })
+
+  test('sets, shows and removes a status message', async ({ page }) => {
+    const friends = buildFriends(1)
+    const long = `Raiding until late ${'zzz'.repeat(20)}`
+    Object.assign(friends[0], { status_message: { text: long, expires_at: null } })
+    const state = createMockCoreState({ friends })
+    await installMockCoreApi(page, state)
+    const saved: Array<{ status_text?: string; status_duration_secs?: number }> = []
+    await page.route('**/api/auth/profile', async (route) => {
+      const body = route.request().postDataJSON() as (typeof saved)[number]
+      saved.push(body)
+      const status_message = body.status_text
+        ? { text: body.status_text, expires_at: new Date(Date.now() + (body.status_duration_secs ?? 0) * 1000).toISOString() }
+        : null
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...state.user, status_message }) })
+    })
+    await page.goto('/social')
+
+    const friendMessage = page.locator('.social-content--friends .status-message-text', { hasText: 'Raiding until late' })
+    await expect(friendMessage).toBeVisible()
+    expect(await friendMessage.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(22)
+
+    const statusButton = page.getByRole('button', { name: 'Set status', exact: true })
+    await statusButton.click()
+    await page.getByRole('button', { name: 'Set status message' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Status message' })
+    const input = dialog.getByLabel('What are you up to?')
+    await expect(input).toBeFocused()
+    await input.fill('In a match ')
+    await dialog.getByRole('button', { name: 'Choose an emoji' }).click()
+    await dialog.locator('.chat-emoji-item').first().click()
+    await expect(input).toHaveValue(/^In a match .+/)
+    await dialog.getByLabel('Clear after').selectOption('30m')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(saved[0].status_duration_secs).toBe(1800)
+    await expect(statusButton).toContainText('In a match')
+
+    await statusButton.click()
+    await expect(page.getByRole('button', { name: /^Change status message: In a match/ })).toContainText('Until')
+    await page.getByRole('button', { name: 'Remove status message' }).click()
+    await expect(page.getByRole('button', { name: 'Set status message' })).toBeVisible()
+    expect(saved[1]).toEqual({ status_text: '' })
+    await expect(statusButton).toContainText('Online')
+  })
+
+  test('changes the status message on a phone from the profile settings', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    const state = createMockCoreState()
+    Object.assign(state.user, { status_message: { text: 'On the train', expires_at: null } })
+    await installMockCoreApi(page, state)
+    await page.route('**/api/auth/profile', async (route) => {
+      const { status_text } = route.request().postDataJSON() as { status_text: string }
+      const status_message = status_text ? { text: status_text, expires_at: null } : null
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...state.user, status_message }) })
+    })
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'View my profile', exact: true }).click()
+    await page.getByRole('button', { name: 'Edit profile', exact: true }).click()
+    const settings = page.locator('.user-settings-modal')
+    await settings.getByRole('button', { name: 'Change status message: On the train' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Status message' })
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(settings).toBeVisible()
+    await settings.getByRole('button', { name: 'Change status message: On the train' }).click()
+    await dialog.getByLabel('What are you up to?').fill('Home')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await settings.getByRole('button', { name: 'Change status message: Home' }).waitFor()
+    await settings.getByRole('button', { name: 'Remove status message' }).click()
+    await expect(settings.getByRole('button', { name: 'Set status message' })).toBeVisible()
+  })
+
   test('asks before leaving an unsaved profile photo and can save it from the prompt', async ({ page }) => {
     const state = createMockCoreState()
     await installMockCoreApi(page, state)
@@ -1124,6 +1305,25 @@ test.describe('mocked release and settings regressions', () => {
     await expect(modal.getByText('Benchmark diagnostics', { exact: true })).toHaveCount(0)
   })
 
+  test('cancels only the key capture when Escape is pressed while choosing the push-to-talk key', { tag: '@core' }, async ({ page }) => {
+    await installMockCoreApi(page, createMockCoreState())
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.getByRole('button', { name: 'Voice & Microphone' }).click()
+    const modal = page.locator('.user-settings-modal')
+    await modal.getByRole('combobox', { name: 'Activation mode', exact: true }).selectOption('push_to_talk')
+    const key = modal.locator('.user-setting-row').filter({ hasText: 'Push-to-talk key' }).getByRole('button').first()
+    const label = await key.innerText()
+    await key.click()
+    await expect(key).not.toHaveText(label)
+    await page.keyboard.press('Escape')
+    await expect(key).toHaveText(label)
+    await expect(key).toBeFocused()
+    await expect(modal).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
+  })
+
   test('captures an unmodified mute key without assigning mouse buttons', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState())
     await page.goto('/social')
@@ -1402,7 +1602,7 @@ test.describe('mocked release and settings regressions', () => {
       return { width: style.width, height: style.height }
     }))
     expect(profileActionSizes.length).toBeGreaterThan(3)
-    expect(new Set(profileActionSizes.map(({ width }) => width))).toEqual(new Set(['112px']))
+    expect(new Set(profileActionSizes.map(({ width }) => width))).toEqual(new Set(['121px']))
     expect(new Set(profileActionSizes.map(({ height }) => height))).toEqual(new Set(['32px']))
 
     const profileCard = page.locator('.user-profile-preview-card')

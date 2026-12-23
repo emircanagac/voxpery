@@ -2,7 +2,7 @@
 
 ## Product Direction
 
-Voxpery is a small group's own voice and chat server: voice channels, screen sharing and chat for a friend group, a gaming group or a small community of about 5 to 50 people, on a server they own and can run for about the price of a chat subscription.
+Voxpery is a small group's own voice and chat server: voice channels, screen sharing and chat for a friend group, a gaming group or a small community of about 5 to 50 people, on a server they own; a small one is enough.
 
 The near-term goal is not to match every feature of larger platforms. It is to be the easiest way for such a group to have reliable voice, screen sharing and chat that they control: one command to install, low running costs, a familiar layout, and no telemetry.
 
@@ -17,7 +17,7 @@ Voice should feel reliable enough for every evening:
 - Screen sharing that stays light on the computer sharing it.
 - Clear diagnostics for permission denial, reconnects and token errors.
 
-### 2. Easy and Cheap Self-Hosting
+### 2. Easy and Light Self-Hosting
 
 Running Voxpery should not need a sysadmin:
 
@@ -43,6 +43,7 @@ The app should feel calm and dependable during normal use:
 
 ## Recently Completed
 
+- 0.9.1: GIF profile photos, banners and status messages, one UDP port for all voice traffic, a push-to-talk key that works everywhere on Windows, steadier screen shares, and better use with the keyboard and screen readers.
 - 0.9.0: screen sharing that uses the graphics card and keeps 60 fps next to a game, much less CPU in calls, push-to-talk that leaves the key to other programs, a quality choice before sharing, and a more consistent Settings window.
 - 0.8.0: a Turkish interface, shareable addresses for channels and messages, keyboard shortcuts, a message menu with Mark unread, a message text size setting, a member list grouped by role, and steadier voice tiles.
 - 0.7.0: listening in voice without a microphone, phone calls that go on in the background, a typing indicator, invite previews for visitors, timeouts that cover voice, account disabling for operators, arm64 server images, system notifications on Windows, and steadier chat switching.
@@ -93,6 +94,6 @@ We value community feedback:
 
 ---
 
-Last updated: November 28, 2026.
+Last updated: December 23, 2026.
 
 This roadmap is directional and may change based on user reports, security priorities, maintainer capacity, and production feedback.

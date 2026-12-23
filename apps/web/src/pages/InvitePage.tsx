@@ -12,6 +12,7 @@ import { useAppStore } from '../stores/app'
 import { useFeatureStore } from '../stores/features'
 import type { Server, ServerInvitePreview } from '../types'
 import { useDocumentTitle } from './publicPageMetadata'
+import { isServerConnectionError } from '../connectionError'
 
 function getServerInitial(name: string) {
     return name.charAt(0).toUpperCase()
@@ -67,8 +68,7 @@ export default function InvitePage() {
             })
             .catch((err: unknown) => {
                 setPreview(null)
-                const message = err instanceof Error ? err.message : ''
-                setPreviewError(message.startsWith('CONNECTION_ERROR:') ? 'unreachable' : 'invalid')
+                setPreviewError(isServerConnectionError(err) ? 'unreachable' : 'invalid')
             })
             .finally(() => setPreviewLoading(false))
     }, [trimmedCode, user, isDesktopApp])

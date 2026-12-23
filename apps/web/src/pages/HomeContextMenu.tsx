@@ -71,7 +71,7 @@ export default function HomeContextMenu({
                 role="menuitem"
                 autoFocus
                 onClick={() => {
-                  closeSocialContextMenu()
+                  closeSocialContextMenu(true)
                   setGroupDmDialog({ kind: 'settings', channelId: channel.id })
                 }}
               >
@@ -85,7 +85,7 @@ export default function HomeContextMenu({
                 role="menuitem"
                 autoFocus
                 onClick={() => {
-                  closeSocialContextMenu()
+                  closeSocialContextMenu(true)
                   setProfileCard(profileMember)
                 }}
               >
@@ -129,7 +129,7 @@ export default function HomeContextMenu({
                 className="server-context-menu-item danger"
                 role="menuitem"
                 onClick={() => {
-                  closeSocialContextMenu()
+                  closeSocialContextMenu(true)
                   setRemoveFriendTarget(friend)
                 }}
               >

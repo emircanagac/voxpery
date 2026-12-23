@@ -26,13 +26,31 @@ For releases that touch voice, WebRTC, LiveKit, service workers, build output, o
 
 ## Release Candidate Info
 
-### v0.9.0 preparation (not release sign-off)
+### v0.9.1 preparation (not release sign-off)
 
-Version metadata is prepared for `0.9.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
+Version metadata is prepared for `0.9.1`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
 
 Record real desktop smoke results, two-user voice/screen-share and moderation/reconnect checks, real-device mobile results, required CI/security/build results, and any platform limitations before publishing. Confirm that the glib 0.18 advisory (#242) still stays out of every shipped build (see `docs/DESKTOP_RELEASE_HARDENING.md`, Upstream issues tracked).
 
-For the final tag build, verify Docker images `voxpery/voxpery-server:v0.9.0` and `voxpery/voxpery-web:v0.9.0`, the embedded web badge/build tag, desktop version `0.9.0`, the `Voxpery_0.9.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version and .deb SHA-256) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+For the final tag build, verify Docker images `voxpery/voxpery-server:v0.9.1` and `voxpery/voxpery-web:v0.9.1`, the embedded web badge/build tag, desktop version `0.9.1`, the `Voxpery_0.9.1_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+
+### v0.9.1 checks
+
+This release adds database migration `069_profile_banner_and_status.sql`. Take a fresh database backup before the deploy, and copy every new setting from `.env.example` into the production `.env`.
+
+- [ ] Before the deploy: `7882/udp` is open in the host and provider firewalls, and `net.core.rmem_max` is at least 5000000 (see `docs/DEPLOYMENT.md`). Afterwards voice, camera and a 1080p 60 share connect over UDP with four people, and `50000-50200/udp` is closed.
+- [ ] voxpery.com `/version.json` reports `v0.9.1` after the deploy, the header badge shows `v0.9.1`, and the server starts without migration errors. Signed-in users stay signed in.
+- [ ] The deploy ran from `/opt/voxpery`, and only the release images of `v0.9.1` and `v0.9.0` are left on the server.
+- [ ] `docker buildx imagetools inspect voxpery/voxpery-server:v0.9.1` and the same for `voxpery/voxpery-web:v0.9.1` list `linux/amd64` and `linux/arm64`; the `docker_arm64_smoke` job of the tag run passed.
+- [ ] Windows desktop: push-to-talk and the microphone shortcut work with Voxpery in front, behind another window, minimized and in the tray, and the key still types in other programs.
+- [ ] Windows and Linux desktop, in a call: F5 and Ctrl+F5 do nothing unless F5 is a shortcut, and Ctrl+R reloads.
+- [ ] Windows with a graphics card that encodes H.264: about 20 shares in a row, one of a full-screen game, all use the hardware encoder.
+- [ ] Two shares opened at the same moment both show a picture. When one does not arrive, the tile offers Try again and Stop watching.
+- [ ] A shared game window that is minimized shows its notice to the sharer and the viewers within about five seconds, and the notice goes away when the window is back.
+- [ ] A game shared from Chrome or Edge keeps moving for the viewer through sudden scene changes, and the sharer's own preview is as smooth as the stream.
+- [ ] Profile: a moving GIF photo plays only on hover, in the open card and while speaking; a banner, a ready-made drawing and a status message with an end time show on the profile card, on desktop and phone.
+- [ ] The updated desktop app (Tauri 3.0.0-alpha.7, CEF 156 on Linux) installs over 0.9.0 through the updater and keeps the session, tray, notifications and the custom server address.
+- [ ] Voice works in Chrome, Firefox, Brave and Opera, and file uploads still pass the virus scan.
 
 ### v0.9.0 checks
 
@@ -145,8 +163,8 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 
 - [ ] The release run builds every platform: the GitHub release has `Voxpery_0.5.2_amd64.deb`, the `.rpm`, `Voxpery_0.5.2_x86_64.flatpak`, the Windows and macOS installers, and `latest.json` lists all platforms at 0.5.2; the `aur-voxpery-bin` artifact exists.
 - [ ] A desktop app on 0.5.0 is offered 0.5.2 and updates with the in-app updater.
-- [ ] Desktop on Tauri 3.0.0-alpha.5 (Windows, macOS, Linux .deb, .rpm and Flatpak): sign in with Google through `voxpery://`, restart and stay signed in (keyring), log out, check the custom server dialog against a self-hosted server (it uses the TLS provider installed in `custom_server.rs`), and update an installed 0.5.0 to 0.5.1 with the in-app updater (new signature verifier `minisign-verify` 0.3).
-- [ ] Linux on CEF 152: typing after startup, tray restore and window switches (`linux_focus.rs`), microphone, camera and screen sharing in the installed app.
+- [ ] Desktop on Tauri 3.0.0-alpha.7 (Windows, macOS, Linux .deb, .rpm and Flatpak): sign in with Google through `voxpery://`, restart and stay signed in (keyring), log out, check the custom server dialog against a self-hosted server (it uses the TLS provider installed in `custom_server.rs`), and update an installed 0.5.0 to 0.5.1 with the in-app updater (new signature verifier `minisign-verify` 0.3).
+- [ ] Linux on CEF 156: typing after startup, tray restore and window switches (`linux_focus.rs`), microphone, camera and screen sharing in the installed app.
 - [ ] `cargo tree --locked --target x86_64-unknown-linux-gnu -i glib` in `apps/desktop/src-tauri` shows only `glib` 0.22; then dismiss the Dependabot glib alert as "vulnerable code is not actually used" and close #242 with that output.
 - [ ] Arch Linux (clean system, Wayland/Hyprland and X11): build the `aur-voxpery-bin` artifact with `makepkg -si`; the launcher starts the app, Google sign-in returns through `voxpery://`, microphone and screen sharing work, and Settings > Desktop says updates come from the package manager. Then push `PKGBUILD` and `.SRCINFO` to the AUR `voxpery-bin` repository.
 - [ ] `curl -s https://voxpery.com/`, `/about` and `/compare` return the static title, summary and JSON-LD before any JavaScript runs, `/about/` redirects to `/about`, and a shared link shows the large `social-preview.png` card. Sign-in and app routes still load the normal shell without a flash of landing text.
@@ -184,7 +202,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] The candidate commit passes the server `security` integration module and the web `EmailVerificationGate` tests in CI.
 - [ ] Signed-in web and desktop sessions keep working after the deploy: messages, voice join/leave, server settings, account data export and account deletion.
 - [ ] Channel managers can still move a channel between categories that have the same permissions; the owner can move any channel and delete any category.
-- [ ] Uploading a profile photo and a server icon still works for PNG, JPEG, WebP and GIF, and existing avatars still load.
+- [ ] Uploading a profile photo and a server icon still works for PNG, JPEG, WebP and GIF, and existing avatars still load. A moving GIF profile photo plays in the profile card and on hover, and is still in lists. A profile banner can be added, is seen by another account on the profile card and can be removed. A status message appears for another account without a reload, disappears when its time is up, and is hidden while its writer is invisible.
 
 ### v0.4.9 checks
 
@@ -486,6 +504,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] Desktop release workflow ran against the exact release tag/ref, with `smoke_checklist_confirmed=yes`.
 - [ ] Production desktop releases used `platform=all`; single-platform workflow runs are recorded as test/hotfix-only.
 - [ ] GitHub Release assets include `latest.json`, installer artifacts for the intended platforms, and matching `.sig` files for updater assets.
+- [ ] The release was published without **Set as the latest release**, and marked as latest only after the installers for all three platforms, `latest.json` and the Flatpak were attached and production was deployed.
 - [ ] Desktop release workflow artifact validation passed for every built platform.
 - [ ] `latest.json` version matches the release tag and desktop app version.
 - [ ] `latest.json` URLs point to assets on the same GitHub Release, not a draft-only, private, or unrelated artifact URL.

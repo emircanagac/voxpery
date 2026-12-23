@@ -1,7 +1,7 @@
 //! Signed-in account settings: status, profile, username check, email change and passwords.
 use super::*;
 use crate::services::attachment_release::{delete_queued_files, queue_file_deletions};
-use crate::services::avatar_files::store_avatar;
+use crate::services::avatar_files::{store_profile_image, StoredImage};
 
 #[derive(Debug, serde::Deserialize)]
 pub(super) struct UpdateStatusRequest {
@@ -12,9 +12,16 @@ pub(super) struct UpdateStatusRequest {
 pub(super) struct UpdateProfileRequest {
     pub(super) avatar_url: Option<String>,
     pub(super) clear_avatar: Option<bool>,
+    /// A `data:` image.
+    pub(super) banner: Option<String>,
+    pub(super) clear_banner: Option<bool>,
     pub(super) dm_privacy: Option<String>,
     pub(super) username: Option<String>,
     pub(super) about_me: Option<String>,
+    /// The status message; an empty text removes it.
+    pub(super) status_text: Option<String>,
+    /// How long the new status message stays; without it, until it is changed.
+    pub(super) status_duration_secs: Option<i64>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -233,17 +240,51 @@ pub(super) async fn update_status(
     // applies when they next connect.
     if state.is_online(claims.sub) {
         let visible_presence = visible_presence_from_preference(status).to_string();
+        let status_message =
+            StatusMessage::current(user.status_text.clone(), user.status_expires_at)
+                .filter(|_| visible_presence != "offline");
         crate::ws::publish_event(
             &state,
             WsEvent::PresenceUpdate {
                 user_id: claims.sub,
                 status: visible_presence,
+                status_message,
             },
         )
         .await;
     }
 
     Ok(Json(UserPublic::from(user)))
+}
+
+const MAX_STATUS_MESSAGE_SECS: i64 = 7 * 24 * 60 * 60;
+
+/// Tells related users about a changed profile, with the presence they may see.
+async fn publish_profile(state: &Arc<AppState>, user: &UserPublic) {
+    let visible_status = if state.is_online(user.id) {
+        visible_presence_from_preference(&user.status)
+    } else {
+        "offline"
+    };
+    crate::ws::publish_event(
+        state,
+        WsEvent::UserUpdated {
+            user: UserBroadcastProfile::for_others(user, visible_status),
+        },
+    )
+    .await;
+}
+
+async fn remove_unused_images<const N: usize>(state: &AppState, images: [&Option<StoredImage>; N]) {
+    for stored in images.into_iter().flatten() {
+        if let Err(error) = state
+            .attachment_service
+            .delete_file_by_storage_key(&stored.key)
+            .await
+        {
+            tracing::warn!(error = %error, "Failed to remove an unused profile image");
+        }
+    }
 }
 
 /// PATCH /api/auth/profile
@@ -267,10 +308,9 @@ pub(super) async fn update_profile(
         .await?
         .ok_or(AppError::NotFound("User not found".into()))?;
 
-    let mut next_avatar = user.avatar_url.clone();
-    let mut next_dm_privacy = user.dm_privacy.clone();
-    let mut next_username = user.username.clone();
-    let mut next_about_me = user.about_me.clone();
+    // Only what the request names is written: storing an image takes a while, and another request
+    // may save something else meanwhile.
+    let mut next_username = None;
 
     if let Some(raw_username) = body.username {
         let username = raw_username.trim();
@@ -297,55 +337,101 @@ pub(super) async fn update_profile(
                     "That username is already taken".into(),
                 ));
             }
-            next_username = username.to_string();
+            next_username = Some(username.to_string());
         }
     }
 
-    if body.clear_avatar.unwrap_or(false) {
-        next_avatar = None;
-    } else if let Some(url) = body.avatar_url {
-        next_avatar = Some(validate_profile_avatar_url(&url)?);
+    let clear_avatar = body.clear_avatar.unwrap_or(false);
+    let mut next_avatar = match body.avatar_url {
+        Some(url) if !clear_avatar => Some(validate_profile_avatar_url(&url)?),
+        _ => None,
+    };
+
+    let clear_banner = body.clear_banner.unwrap_or(false);
+    let next_banner = match body.banner {
+        Some(banner) if !clear_banner => Some(validate_profile_banner(&banner)?),
+        _ => None,
+    };
+
+    let next_dm_privacy = body.dm_privacy.map(|value| value.trim().to_lowercase());
+    if next_dm_privacy
+        .as_deref()
+        .is_some_and(|value| !matches!(value, "everyone" | "friends"))
+    {
+        return Err(AppError::Validation(
+            "DM privacy must be one of: everyone, friends".into(),
+        ));
     }
 
-    if let Some(dm_privacy) = body.dm_privacy {
-        let value = dm_privacy.trim().to_lowercase();
-        if !matches!(value.as_str(), "everyone" | "friends") {
-            return Err(AppError::Validation(
-                "DM privacy must be one of: everyone, friends".into(),
-            ));
-        }
-        next_dm_privacy = value;
+    let next_about_me = body
+        .about_me
+        .map(|about_me| validate_profile_text(about_me, "About me", 190))
+        .transpose()?;
+
+    let status_changed = body.status_text.is_some();
+    let next_status_text = body
+        .status_text
+        .map(|text| validate_profile_text(text.replace('\n', " "), "Status message", 80))
+        .transpose()?
+        .filter(|text| !text.is_empty());
+    let next_status_duration = body
+        .status_duration_secs
+        .filter(|_| next_status_text.is_some());
+    if next_status_duration.is_some_and(|secs| !(60..=MAX_STATUS_MESSAGE_SECS).contains(&secs)) {
+        return Err(AppError::Validation(
+            "A status message can last from one minute to seven days".into(),
+        ));
     }
 
-    if let Some(about_me) = body.about_me {
-        next_about_me = validate_profile_text(about_me, "About me", 190)?;
-    }
-
-    let avatar_changed = next_avatar != user.avatar_url;
+    let avatar_changed = clear_avatar || next_avatar.is_some();
     let new_avatar_file = match next_avatar.as_deref() {
-        Some(url) if avatar_changed && url.starts_with("data:") => {
-            Some(store_avatar(&state.attachment_service, url).await?)
+        Some(url) if url.starts_with("data:") => {
+            Some(store_profile_image(&state.attachment_service, "avatar", url).await?)
         }
         _ => None,
     };
     if let Some(stored) = &new_avatar_file {
-        next_avatar = Some(stored.avatar_url.clone());
+        next_avatar = Some(stored.avatar_url());
     }
+    let banner_changed = clear_banner || next_banner.is_some();
+    let new_banner_file = match next_banner.as_deref() {
+        Some(banner) => {
+            match store_profile_image(&state.attachment_service, "banner", banner).await {
+                Ok(stored) => Some(stored),
+                Err(error) => {
+                    remove_unused_images(&state, [&new_avatar_file]).await;
+                    return Err(error);
+                }
+            }
+        }
+        None => None,
+    };
 
-    let username_changed = next_username != user.username;
     let saved: Result<(User, Vec<String>), AppError> = async {
         let mut tx = state.db.begin().await?;
-        let previous_file_key: Option<String> =
-            sqlx::query_scalar("SELECT avatar_file_key FROM users WHERE id = $1 FOR UPDATE")
-                .bind(claims.sub)
-                .fetch_one(&mut *tx)
-                .await?;
+        let (previous_avatar_key, previous_banner_key): (Option<String>, Option<String>) =
+            sqlx::query_as(
+                "SELECT avatar_file_key, banner_file_key FROM users WHERE id = $1 FOR UPDATE",
+            )
+            .bind(claims.sub)
+            .fetch_one(&mut *tx)
+            .await?;
         let updated = sqlx::query_as::<_, User>(
             r#"UPDATE users
-                SET avatar_url = $1, dm_privacy = $2, username = $3, about_me = $4,
+                SET avatar_url = CASE WHEN $7 THEN $1 ELSE avatar_url END,
+                    dm_privacy = COALESCE($2, dm_privacy),
+                    username = COALESCE($3, username),
+                    about_me = COALESCE($4, about_me),
                     username_changed_at = CASE WHEN $6 THEN NOW() ELSE username_changed_at END,
                     avatar_file_backend = CASE WHEN $7 THEN $8 ELSE avatar_file_backend END,
-                    avatar_file_key = CASE WHEN $7 THEN $9 ELSE avatar_file_key END
+                    avatar_file_key = CASE WHEN $7 THEN $9 ELSE avatar_file_key END,
+                    banner_version = CASE WHEN $10 THEN $11 ELSE banner_version END,
+                    banner_file_backend = CASE WHEN $10 THEN $12 ELSE banner_file_backend END,
+                    banner_file_key = CASE WHEN $10 THEN $13 ELSE banner_file_key END,
+                    status_text = CASE WHEN $14 THEN $15 ELSE status_text END,
+                    status_expires_at = CASE WHEN $14
+                        THEN NOW() + make_interval(secs => $16::DOUBLE PRECISION)
+                        ELSE status_expires_at END
                 WHERE id = $5
                RETURNING *"#,
         )
@@ -354,10 +440,21 @@ pub(super) async fn update_profile(
         .bind(&next_username)
         .bind(next_about_me)
         .bind(claims.sub)
-        .bind(username_changed)
+        .bind(next_username.is_some())
         .bind(avatar_changed)
         .bind(new_avatar_file.as_ref().map(|stored| stored.backend))
         .bind(new_avatar_file.as_ref().map(|stored| stored.key.as_str()))
+        .bind(banner_changed)
+        .bind(
+            new_banner_file
+                .as_ref()
+                .map(|stored| stored.version.as_str()),
+        )
+        .bind(new_banner_file.as_ref().map(|stored| stored.backend))
+        .bind(new_banner_file.as_ref().map(|stored| stored.key.as_str()))
+        .bind(status_changed)
+        .bind(next_status_text)
+        .bind(next_status_duration)
         .fetch_one(&mut *tx)
         .await
         .map_err(|error| match error {
@@ -367,9 +464,10 @@ pub(super) async fn update_profile(
             }
             other => other.into(),
         })?;
-        let replaced_files: Vec<String> = previous_file_key
+        let replaced_files: Vec<String> = previous_avatar_key
             .filter(|_| avatar_changed)
             .into_iter()
+            .chain(previous_banner_key.filter(|_| banner_changed))
             .collect();
         queue_file_deletions(&mut tx, &replaced_files).await?;
         tx.commit().await?;
@@ -379,29 +477,15 @@ pub(super) async fn update_profile(
     let (updated, replaced_files) = match saved {
         Ok(saved) => saved,
         Err(error) => {
-            // The new avatar was written before the transaction; nothing refers to it now.
-            if let Some(stored) = &new_avatar_file {
-                if let Err(cleanup) = state
-                    .attachment_service
-                    .delete_file_by_storage_key(&stored.key)
-                    .await
-                {
-                    tracing::warn!(error = %cleanup, "Failed to remove an unused avatar file");
-                }
-            }
+            // The new images were written before the transaction; nothing refers to them now.
+            remove_unused_images(&state, [&new_avatar_file, &new_banner_file]).await;
             return Err(error);
         }
     };
     delete_queued_files(&state.db, &state.attachment_service, &replaced_files).await;
 
     let public_user = UserPublic::from(updated);
-    crate::ws::publish_event(
-        &state,
-        WsEvent::UserUpdated {
-            user: UserBroadcastProfile::from(&public_user),
-        },
-    )
-    .await;
+    publish_profile(&state, &public_user).await;
 
     Ok(Json(public_user))
 }
@@ -673,13 +757,7 @@ pub(super) async fn confirm_email_verification(
     tx.commit().await?;
 
     let public_user = UserPublic::from(updated);
-    crate::ws::publish_event(
-        &state,
-        WsEvent::UserUpdated {
-            user: UserBroadcastProfile::from(&public_user),
-        },
-    )
-    .await;
+    publish_profile(&state, &public_user).await;
 
     Ok(Json(ConfirmEmailVerificationResponse {
         message: if email_changed {

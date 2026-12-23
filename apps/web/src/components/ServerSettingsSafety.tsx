@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import { tRich } from '../i18nRich'
-import { useState } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Ban, Flag, ShieldAlert } from 'lucide-react'
 import ModalSurface from './ModalSurface'
@@ -94,43 +94,48 @@ export default function ServerSettingsSafety({
             setReportActionBusy(false)
         }
     }
+    const tabs = [
+        { id: 'reports' as const, label: t('Reports'), icon: Flag, visible: canViewReports },
+        { id: 'automod' as const, label: t('AutoMod'), icon: ShieldAlert, visible: canManageAutoMod },
+        { id: 'bans' as const, label: t('Bans'), icon: Ban, visible: canManageBans },
+    ].filter((tab) => tab.visible)
+    const panelProps = { id: 'server-safety-panel', role: 'tabpanel', 'aria-labelledby': `server-safety-tab-${activeTab}` }
+
+    const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        const current = tabs.findIndex((tab) => tab.id === activeTab)
+        const next = event.key === 'ArrowRight' ? tabs[(current + 1) % tabs.length]
+            : event.key === 'ArrowLeft' ? tabs.at(current - 1)
+                : event.key === 'Home' ? tabs[0]
+                    : event.key === 'End' ? tabs.at(-1) : undefined
+        if (!next || event.altKey || event.ctrlKey || event.metaKey) return
+        event.preventDefault()
+        onTabChange(next.id)
+        document.getElementById(`server-safety-tab-${next.id}`)?.focus()
+    }
+
     return (
         <>
-            <div className="server-settings-subnav" role="tablist" aria-label={t('Safety sections')}>
-                {canViewReports && (
+            <div className="server-settings-subnav" role="tablist" aria-label={t('Safety sections')} onKeyDown={handleTabKeyDown}>
+                {tabs.map(({ id, label, icon: Icon }) => (
                     <button
+                        key={id}
+                        id={`server-safety-tab-${id}`}
                         type="button"
-                        className={`server-settings-subnav__item ${activeTab === 'reports' ? 'server-settings-subnav__item--active' : ''}`}
-                        onClick={() => onTabChange('reports')}
+                        role="tab"
+                        aria-selected={activeTab === id}
+                        aria-controls="server-safety-panel"
+                        tabIndex={activeTab === id ? 0 : -1}
+                        className={`server-settings-subnav__item ${activeTab === id ? 'server-settings-subnav__item--active' : ''}`}
+                        onClick={() => onTabChange(id)}
                     >
-                        <Flag size={15} />
-                        <span>{t('Reports')}</span>
+                        <Icon size={15} />
+                        <span>{label}</span>
                     </button>
-                )}
-                {canManageAutoMod && (
-                    <button
-                        type="button"
-                        className={`server-settings-subnav__item ${activeTab === 'automod' ? 'server-settings-subnav__item--active' : ''}`}
-                        onClick={() => onTabChange('automod')}
-                    >
-                        <ShieldAlert size={15} />
-                        <span>{t('AutoMod')}</span>
-                    </button>
-                )}
-                {canManageBans && (
-                    <button
-                        type="button"
-                        className={`server-settings-subnav__item ${activeTab === 'bans' ? 'server-settings-subnav__item--active' : ''}`}
-                        onClick={() => onTabChange('bans')}
-                    >
-                        <Ban size={15} />
-                        <span>{t('Bans')}</span>
-                    </button>
-                )}
+                ))}
             </div>
 
             {activeTab === 'reports' && canViewReports && (
-                <section className="server-settings-card server-settings-card--audit server-settings-card--stack server-settings-safety-section">
+                <section {...panelProps} className="server-settings-card server-settings-card--audit server-settings-card--stack server-settings-safety-section">
                     <h3 className="server-settings-card__title">{t('Reports')}</h3>
                     <div className="server-settings-panel-copy">
                         <p className="server-settings-note">
@@ -328,13 +333,14 @@ export default function ServerSettingsSafety({
 
             {activeTab === 'automod' && serverId && canManageAutoMod && (
                 <ServerSettingsAutoMod
+                    panelProps={panelProps}
                     serverId={serverId}
                     token={token}
                 />
             )}
 
             {activeTab === 'bans' && canManageBans && (
-                <section className="server-settings-card server-settings-card--audit server-settings-card--stack server-settings-safety-section">
+                <section {...panelProps} className="server-settings-card server-settings-card--audit server-settings-card--stack server-settings-safety-section">
                     <h3 className="server-settings-card__title">{t('Banned Users')}</h3>
                     <div className="server-settings-panel-copy">
                         <p className="server-settings-note">
@@ -387,7 +393,7 @@ export default function ServerSettingsSafety({
             {reportAction && typeof document !== 'undefined' && createPortal((
                 <div className="modal-overlay" onClick={() => setReportAction(null)}>
                     <ModalSurface
-                        name={reportAction.kind === 'delete' ? 'Delete reported message' : 'Timeout member'}
+                        name={reportAction.kind === 'delete' ? t('Delete reported message') : t('Timeout member')}
                         className="modal confirm-modal"
                         onClick={(e) => e.stopPropagation()}
                         onEscape={() => setReportAction(null)}

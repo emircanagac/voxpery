@@ -47,7 +47,7 @@ export default function GroupDmSettingsDialog({
     <div className="modal-overlay" onClick={() => !busy && onClose()}>
       <ModalSurface
         as="form"
-        name="Group settings"
+        name={t('Group settings')}
         className="modal dm-group-settings-modal"
         returnFocusRef={returnFocusRef}
         onClick={(event) => event.stopPropagation()}

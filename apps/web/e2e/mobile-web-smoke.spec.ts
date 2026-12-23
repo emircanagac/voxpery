@@ -48,6 +48,7 @@ test.describe('mocked mobile web smoke', () => {
         await installMockCoreApi(page, createMockCoreState({
           servers: [server], channelsByServerId: { [server.id]: buildCoreChannels(server.id) },
         }))
+        await page.clock.install()
         await page.goto(path)
         await expect(page.locator('.shell-topbar')).toBeVisible()
         const banner = page.getByRole('status').filter({ hasText: 'Connection lost' })
@@ -83,8 +84,14 @@ test.describe('mocked mobile web smoke', () => {
         expect(overlap.contentTop).toBeGreaterThanOrEqual(overlap.bannerBottom - 0.5)
         await page.getByRole('button', { name: 'Voxpery', exact: false }).first().click({ trial: true })
 
+        // With the clock stopped no automatic retry can clear the banner: only the button reconnects.
+        await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+        // A retry that began just before fails first, while the server is still down.
+        await page.clock.runFor(100)
         await restoreMockSocketServer(page)
+        await expect(banner).toBeVisible()
         await banner.getByRole('button', { name: 'Try now' }).click()
+        await page.clock.runFor(100)
         await expect(banner).toHaveCount(0)
       })
     }
@@ -289,6 +296,71 @@ test.describe('mocked mobile web smoke', () => {
     await expect(page.locator('html')).toHaveAttribute('data-custom-accent', 'true')
     await expect(page.locator('.support-dock')).not.toBeVisible()
   })
+
+  for (const width of [320, 390]) {
+    for (const language of ['en', 'tr'] as const) {
+      test(`keeps report actions and text size choices on a ${width} px screen (${language})`, async ({ page }) => {
+        const say = (en: string, tr: string) => language === 'tr' ? tr : en
+        const server = buildCoreServer()
+        await page.setViewportSize({ width, height: 740 })
+        await page.addInitScript((value) => localStorage.setItem('voxpery-settings-language', value), language)
+        await installMockCoreApi(page, createMockCoreState({
+          servers: [server],
+          channelsByServerId: { [server.id]: buildCoreChannels(server.id) },
+          membersByServerId: { [server.id]: buildCoreMembers() },
+        }))
+        const expectButtonsInside = async (buttons: Locator, container: Locator) => {
+          await expect(buttons.first()).toBeVisible()
+          const bounds = (await container.boundingBox())!
+          for (const button of await buttons.all()) {
+            const box = (await button.boundingBox())!
+            expect(box.x).toBeGreaterThanOrEqual(bounds.x)
+            expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+            await button.click({ trial: true })
+          }
+        }
+
+        await page.goto('/servers')
+        await page.getByRole('button', { name: say('Open channel list', 'Kanal listesini aç'), exact: true }).click()
+        await page.locator('.channel-header-server').click()
+        await page.getByRole('menuitem', { name: say('Server Settings', 'Sunucu Ayarları'), exact: true }).click()
+        const serverSettings = page.locator('.modal-server-settings')
+        await serverSettings.locator('.server-settings-nav').getByRole('button', { name: say('Safety', 'Güvenlik'), exact: true }).click()
+        await expectButtonsInside(serverSettings.locator('.server-report-actions button'), serverSettings.locator('.server-settings-content'))
+        await page.keyboard.press('Escape')
+        await expect(serverSettings).toHaveCount(0)
+
+        await page.goto('/social')
+        await page.locator('.user-avatar-btn').click()
+        await page.getByRole('button', { name: say('Edit profile', 'Profili düzenle'), exact: true }).click()
+        const settings = page.locator('.user-settings-modal')
+        await settings.getByRole('combobox').first().selectOption('appearance')
+        await expectButtonsInside(settings.locator('.message-text-size-options button'), settings)
+      })
+    }
+  }
+
+  for (const language of ['en', 'tr'] as const) {
+    test(`keeps the status choices inside their buttons on narrow phones (${language})`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 })
+      await installMockCoreApi(page, createMockCoreState())
+      await page.addInitScript((value) => localStorage.setItem('voxpery-settings-language', value), language)
+      await page.goto('/social')
+      await page.getByRole('button', { name: language === 'tr' ? 'Ayarlar' : 'Settings', exact: true }).click()
+      const buttons = page.locator('.profile-status-btn')
+      await expect(buttons).toHaveCount(3)
+      for (const width of [320, 360, 390, 430]) {
+        await page.setViewportSize({ width, height: 740 })
+        const clipped = await buttons.evaluateAll((all) => all.filter((button) => {
+          const range = document.createRange()
+          range.selectNodeContents(button)
+          const [box, content, group] = [button.getBoundingClientRect(), range.getBoundingClientRect(), button.parentElement!.getBoundingClientRect()]
+          return content.left < box.left + 4 || content.right > box.right - 4 || box.left < group.left - 1 || box.right > group.right + 1
+        }).map((button) => button.textContent))
+        expect(clipped, `${width}px`).toEqual([])
+      }
+    })
+  }
 
   test('keeps profile photo editing usable at phone width without uploading on cancel', async ({ page }, testInfo) => {
     await installMockCoreApi(page, createMockCoreState())

@@ -78,8 +78,9 @@ Voxpery follows Semantic Versioning:
 9. Create and push the Git tag (for example `v0.1.5`) from the exact signed-off commit.
 10. Confirm tag-triggered release jobs, Docker publish jobs, and desktop artifact jobs ran against that exact tag/ref.
 11. Record the exact Docker image tag selected for production deploy and verify the automatic release deploy, or an intentional manual deploy, used that tag.
-12. Verify release assets and updater metadata before publishing or announcing the release.
-13. Publish GitHub Release notes only after artifacts, signatures, and smoke sign-off are complete.
+12. Publish the GitHub Release for the tag with **Set as the latest release** turned off. It must be published, not a draft: CI refuses to deploy a draft. Until the installers are attached, the download links and the desktop updater keep using the previous release.
+13. When every job of the tag is green (the three desktop platforms, `latest.json`, the Flatpak and the deploy), verify the release assets and updater metadata, then edit the release and turn on **Set as the latest release**.
+14. Announce the release only after that and after the smoke sign-off.
 
 ### Release Workflow Rules
 
@@ -88,7 +89,7 @@ Voxpery follows Semantic Versioning:
 - Publishing a stable GitHub Release automatically deploys its exact `vX.Y.Z` images after CI publishing and registry verification. Manual production deploys remain available: use `latest-release` to redeploy the newest stable release, `main-candidate` for one-click pre-release build-and-deploy verification, and `custom` only for explicit rollback or advanced operations. Every path resolves to a concrete image tag before deploying.
 - If a GitHub Release is created manually and workflows do not run, do not announce it as ready. Run the appropriate manual workflow against the exact tag/ref or recreate the tag/release intentionally.
 - Manual desktop release workflow runs must use the exact release tag/ref, set `smoke_checklist_confirmed=yes`, and use `platform=all` for production releases unless the release is explicitly a single-platform hotfix/test.
-- Keep the release draft until `latest.json`, installer assets, signature files, and release notes all point to the same version and tag.
+- Keep **Set as the latest release** off until `latest.json`, installer assets, signature files, and release notes all point to the same version and tag.
 - Record the workflow run URLs and GO/NO-GO decision in the release checklist so rollback and audit history are clear.
 
 ### Changelog Sections

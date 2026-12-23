@@ -5,7 +5,7 @@ Thanks for helping improve Voxpery.
 ## Prerequisites
 
 - Rust (stable)
-- Node.js `>=24.0.0`
+- Node.js `>=24.15.0`
 - Docker
 
 ## Local Setup
@@ -102,11 +102,12 @@ link use `tRich()` from `apps/web/src/i18nRich.ts`. Plurals are two texts
 (`count === 1 ? t('{{count}} member', { count }) : t('{{count}} members', { count })`).
 Error messages the server sends are English sentences too and are translated where they are shown.
 
-- `apps/web/src/locales/en.json` lists every text, including the server's error messages;
+- `apps/web/src/locales/en.json` lists every text, including the server's messages (their
+  values are written with single braces, as in the server code: `{max_chars}`);
   `node scripts/i18n-extract.mjs` (in `apps/web`) rebuilds it and, with `--list`, names the texts a
   translation still lacks.
 - A translation is a JSON file from that English text to the translated one, for example
-  `apps/web/src/locales/tr.json`. Keep `{{placeholders}}` unchanged. It is downloaded only by people
+  `apps/web/src/locales/tr.json`. Keep `{{placeholders}}` and `{slots}` unchanged. It is downloaded only by people
   who choose that language.
 - To add a language: add its file, its loader in `apps/web/src/i18n.ts` and its entry in
   `apps/web/src/components/LanguageSetting.tsx`, then run the extract script. The unit test
@@ -121,12 +122,9 @@ Error messages the server sends are English sentences too and are translated whe
 3. Open PR
 4. Ensure CI passes
 
-## Current Priority Areas
+## Current Priorities
 
-- Desktop release hardening and updater readiness
-- Media parity work (GIF/custom emoji, image previews)
-- Scaling/self-host operations docs
-- Public contributor onboarding and issue quality
+The [roadmap](ROADMAP.md) lists what comes next.
 
 ## Community Standards
 

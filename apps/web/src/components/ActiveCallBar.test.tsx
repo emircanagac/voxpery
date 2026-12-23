@@ -194,6 +194,7 @@ function voiceState(overrides?: Record<string, unknown>): UseLiveKitVoiceState {
     remoteStreams: new Map<string, MediaStream>(),
     remoteScreenTrackIds: new Set<string>(),
     watchedRemoteScreenPeerIds: new Set<string>(),
+    stalledRemoteScreenPeerIds: new Set<string>(),
     lastJoinMs: null,
     lastError: null,
     livekit: {
@@ -229,6 +230,7 @@ function renderActiveCallBar(
     enableMicrophone: vi.fn(),
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed: vi.fn(),
+    retryRemoteScreenShare: vi.fn(),
     playVoiceCue: vi.fn(),
   }
   setRemoteMicrophonePlaybackMuted.mockImplementation((muted) => {
@@ -375,7 +377,7 @@ describe('ActiveCallBar regressions', () => {
       await act(async () => { await join('voice-listen') })
       fireEvent.click(screen.getByRole('button', { name: 'Turn on microphone' }))
       await waitFor(() => expect(voice.enableMicrophone).toHaveBeenCalledTimes(1))
-      expect(screen.getByRole('status', { name: 'Joined as a listener' })).toHaveTextContent('You are muted by the server.')
+      await waitFor(() => expect(screen.getByRole('status', { name: 'Joined as a listener' })).toHaveTextContent('You are muted by the server.'))
       expect(voice.setVoiceControls).not.toHaveBeenCalledWith(false, false, false)
     } finally {
       capture.mockRestore()
@@ -393,7 +395,7 @@ describe('ActiveCallBar regressions', () => {
       await act(async () => { await join('voice-listen') })
       fireEvent.click(screen.getByRole('button', { name: 'Turn on microphone' }))
       await waitFor(() => expect(voice.enableMicrophone).toHaveBeenCalledTimes(1))
-      expect(screen.getByRole('status', { name: 'Joined as a listener' })).toHaveTextContent('No microphone device detected')
+      await waitFor(() => expect(screen.getByRole('status', { name: 'Joined as a listener' })).toHaveTextContent('No microphone device detected'))
       expect(voice.setVoiceControls).not.toHaveBeenCalledWith(false, false, false)
     } finally {
       capture.mockRestore()
@@ -649,6 +651,43 @@ describe('ActiveCallBar regressions', () => {
 
     expect(voice.setRemoteMediaSubscribed).toHaveBeenCalledWith('peer-1', 'screen', false)
     expect(voice.leaveVoice).not.toHaveBeenCalled()
+  })
+
+  it('attaches a watched stream before its picture arrives and offers a way out', () => {
+    // LiveKit asks for the picture only while a video element shows the track.
+    const pending = {
+      remoteStreams: new Map([['peer-1', new MediaStream([mediaTrack('video', 'screen-track', { muted: true })])]]),
+      remoteScreenTrackIds: new Set(['screen-track']),
+      watchedRemoteScreenPeerIds: new Set(['peer-1']),
+    }
+    const { container, voice, rerender } = renderActiveCallBar(pending)
+    const video = container.querySelector('.remote-screen-preview video')
+    expect(video).not.toBeNull()
+    expect(screen.getByText('Connecting to stream')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    fireEvent.click(within(container.querySelector<HTMLElement>('.voice-stage-connecting')!).getByRole('button', { name: 'Stop watching' }))
+    expect(voice.setRemoteMediaSubscribed).toHaveBeenCalledWith('peer-1', 'screen', false)
+
+    const renderAgain = (overrides: Record<string, unknown>) => {
+      voice.state = voiceState({ ...pending, ...overrides })
+      rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
+    }
+    renderAgain({ stalledRemoteScreenPeerIds: new Set(['peer-1']) })
+    expect(screen.getByText('The picture is not arriving')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(voice.retryRemoteScreenShare).toHaveBeenCalledWith('peer-1')
+
+    renderAgain({ remoteStreams: new Map([['peer-1', new MediaStream([mediaTrack('video', 'screen-track')])]]) })
+    expect(container.querySelector('.voice-stage-connecting')).toBeNull()
+    expect(container.querySelector('.remote-screen-preview video')).toBe(video)
+  })
+
+  it('attaches a camera without a picture unseen, without a tile of its own', () => {
+    const { container } = renderActiveCallBar({
+      remoteStreams: new Map([['peer-1', new MediaStream([mediaTrack('video', 'camera-track', { muted: true, label: 'camera' })])]]),
+    })
+    expect(container.querySelector('.voice-stage-pending-camera video')).not.toBeNull()
+    expect(container.querySelector('.remote-screen-preview')).toBeNull()
   })
 
   it('keeps a watched screen share available as a mini player outside the voice view', () => {
@@ -1715,6 +1754,16 @@ describe('ActiveCallBar regressions', () => {
 
     expect(localMic.enabled).toBe(false)
     expect(voice.setVoiceControls).toHaveBeenCalledWith(true, false, false)
+  })
+
+  it('uses F5 as the shortcut although the desktop app already keeps it from reloading', () => {
+    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F5')
+    const localMic = mediaTrack('audio', 'local-mic')
+    renderActiveCallBar({ localStream: new MediaStream([localMic]) })
+    const press = new KeyboardEvent('keydown', { key: 'F5', code: 'F5', cancelable: true })
+    press.preventDefault()
+    act(() => { window.dispatchEvent(press) })
+    expect(localMic.enabled).toBe(false)
   })
 
   it('uses a single key without triggering while typing or conflicting with push-to-talk', () => {

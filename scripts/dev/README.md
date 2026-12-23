@@ -1,7 +1,7 @@
 # Local Development Tools
 
 Reusable development helpers, not deployed application services. Run commands
-from the repository root with Node.js >= 24 and a local development `.env`.
+from the repository root with Node.js >= 24.15 and a local development `.env`.
 See [Development](../../docs/DEVELOPMENT.md) for supporting Docker services.
 
 Run `node scripts/dev/local-qa.mjs <command>`:

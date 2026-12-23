@@ -26,7 +26,7 @@ If applicable, add screenshots to help explain your problem.
 ## Environment
 - **OS**: Windows / macOS / Linux
 - **Browser**: Chrome / Firefox / Safari / Other
-- **Voxpery Version**: 0.1.0 / Web / Desktop
+- **Voxpery**: web or desktop app, and the version shown at the top (for example v0.9.1)
 - **Other relevant software**: ...
 
 ## Additional Context

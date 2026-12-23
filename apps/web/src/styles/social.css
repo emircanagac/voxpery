@@ -1104,6 +1104,11 @@
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
+.home-request-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .home-request-btn:hover {
   transform: scale(1.05);
 }
@@ -2015,4 +2020,12 @@ button.message-author {
     width: 100%;
     opacity: 0.45;
   }
+}
+
+.status-message-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

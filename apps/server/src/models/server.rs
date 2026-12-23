@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
+use super::StatusMessage;
+
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct Server {
     pub id: Uuid,
@@ -69,9 +71,11 @@ pub struct MemberInfo {
     pub user_id: Uuid,
     pub username: String,
     pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
     pub about_me: String,
     pub role: String,
     pub status: String,
+    pub status_message: Option<sqlx::types::Json<StatusMessage>>,
     pub account_created_at: Timestamp,
     pub server_joined_at: Timestamp,
     /// Display color derived from the highest-positioned role with a color,

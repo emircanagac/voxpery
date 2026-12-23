@@ -424,6 +424,12 @@ fn main() {
     let builder = tauri::Builder::default();
     #[cfg(not(target_os = "linux"))]
     let builder = builder.runtime(tauri_runtime_wry::Wry::default());
+    // The window library also reads the keyboard and mouse as raw input while its window is
+    // focused, and Windows then stops calling this process's own keyboard hook, so push-to-talk
+    // and the microphone shortcut (input_hook/windows.rs) worked only behind other windows.
+    // Nothing here uses those raw events: `Always` filters them out and unregisters raw input.
+    #[cfg(target_os = "windows")]
+    let builder = builder.device_event_filter(tauri::DeviceEventFilter::Always);
     // System WebKitGTK builds ship without WebRTC, so Linux uses the Chromium runtime.
     #[cfg(target_os = "linux")]
     let builder = {
@@ -741,7 +747,7 @@ mod icon_tests {
     fn tray_artwork_has_visible_color_and_transparent_margins() {
         let icon = make_base_tray_icon(false).expect("embedded tray PNG must decode");
         assert_eq!((icon.width(), icon.height()), (64, 64));
-        let pixels: Vec<_> = icon.rgba().chunks_exact(4).collect();
+        let pixels: Vec<_> = icon.rgba().as_chunks::<4>().0.iter().collect();
         // The original logo has a narrower silhouette than the former small-icon redraw.
         assert!(pixels.iter().filter(|p| p[3] > 200).count() > pixels.len() / 3);
         assert!(pixels
@@ -759,8 +765,10 @@ mod icon_tests {
         let alternate = make_base_tray_icon(true).unwrap();
         for (a, b) in base
             .rgba()
-            .chunks_exact(4)
-            .zip(alternate.rgba().chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(alternate.rgba().as_chunks::<4>().0)
         {
             assert_eq!(a[3], b[3]);
             if a[3] > 0 {

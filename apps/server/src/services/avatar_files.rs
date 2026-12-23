@@ -1,6 +1,7 @@
-//! Uploaded avatars live in the attachment file storage, on disk or in a bucket. `users.avatar_url`
+//! Uploaded avatars and profile banners live in the attachment file storage, on disk or in a bucket. `users.avatar_url`
 //! then holds `file:<version>`: the version is what clients see in the image URL, and the
-//! `avatar_file_*` columns say where the file is.
+//! `avatar_file_*` columns say where the file is. `users.banner_version` and `banner_file_*` hold
+//! the same for the banner.
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -9,54 +10,73 @@ use crate::errors::AppError;
 use crate::services::attachment_release::{delete_queued_files, queue_file_deletions};
 use crate::services::attachments::AttachmentService;
 use crate::services::avatar_images::{decode_stored_image_data_url, sniff_image_type};
+use crate::services::gif_images::read_gif;
 
 pub const STORED_AVATAR_PREFIX: &str = "file:";
+
+/// Ends the version of an avatar that moves. Clients then show its first frame (`still=1`) until
+/// the picture should play.
+const ANIMATED_VERSION_SUFFIX: &str = "-gif";
 
 /// Data URLs moved per pass of the background job.
 const MOVE_BATCH_SIZE: i64 = 50;
 
-pub struct StoredAvatar {
-    /// The value for `users.avatar_url`.
-    pub avatar_url: String,
+pub struct StoredImage {
+    /// Changes with the image; part of the URL clients load it from.
+    pub version: String,
     pub backend: &'static str,
     pub key: String,
 }
 
+impl StoredImage {
+    /// The value for `users.avatar_url`.
+    pub fn avatar_url(&self) -> String {
+        format!("{STORED_AVATAR_PREFIX}{}", self.version)
+    }
+}
+
 async fn store_data_url(
     attachments: &AttachmentService,
+    name: &str,
     data_url: &str,
     version: Option<&str>,
-) -> Result<StoredAvatar, AppError> {
+) -> Result<StoredImage, AppError> {
     let (content_type, bytes) = decode_stored_image_data_url(data_url)
-        .ok_or_else(|| AppError::Validation("Avatar image is not valid".into()))?;
+        .ok_or_else(|| AppError::Validation("This image is not valid".into()))?;
+    let animated = read_gif(&bytes).is_some_and(|gif| gif.frames > 1);
     let stored = attachments
-        .store_generated_file("avatar", content_type, bytes)
+        .store_generated_file(name, content_type, bytes)
         .await?;
-    let version = version.unwrap_or(&stored.sha256[..16]);
-    Ok(StoredAvatar {
-        avatar_url: format!("{STORED_AVATAR_PREFIX}{version}"),
+    let version = match version {
+        Some(version) => version.to_string(),
+        None if animated => format!("{}{ANIMATED_VERSION_SUFFIX}", &stored.sha256[..16]),
+        None => stored.sha256[..16].to_string(),
+    };
+    Ok(StoredImage {
+        version,
         backend: stored.storage_backend,
         key: stored.storage_key,
     })
 }
 
-/// Stores an uploaded `data:` image that passed validation.
-pub async fn store_avatar(
+/// Stores an uploaded `data:` image that passed validation; `name` says what it is.
+pub async fn store_profile_image(
     attachments: &AttachmentService,
+    name: &str,
     data_url: &str,
-) -> Result<StoredAvatar, AppError> {
-    store_data_url(attachments, data_url, None).await
+) -> Result<StoredImage, AppError> {
+    store_data_url(attachments, name, data_url, None).await
 }
 
 /// The stored image and the type its content has.
-pub async fn read_avatar(
+pub async fn read_profile_image(
     attachments: &AttachmentService,
     backend: &str,
     key: &str,
 ) -> Result<(&'static str, Vec<u8>), AppError> {
     let bytes = attachments.read_attachment_bytes(backend, key).await?;
     let content_type =
-        sniff_image_type(&bytes).ok_or_else(|| AppError::NotFound("Avatar not found".into()))?;
+        sniff_image_type(&bytes).ok_or_else(|| AppError::NotFound("Image not found".into()))?;
     Ok((content_type, bytes))
 }
 
@@ -80,7 +100,8 @@ pub async fn move_data_url_avatars(
     let mut moved = 0;
     for (user_id, data_url, version) in rows {
         // An image that cannot be decoded was never servable; it stays as it is.
-        let Ok(stored) = store_data_url(attachments, &data_url, Some(&version)).await else {
+        let Ok(stored) = store_data_url(attachments, "avatar", &data_url, Some(&version)).await
+        else {
             continue;
         };
         let updated = sqlx::query(
@@ -88,7 +109,7 @@ pub async fn move_data_url_avatars(
                SET avatar_url = $1, avatar_file_backend = $2, avatar_file_key = $3
                WHERE id = $4 AND avatar_url = $5"#,
         )
-        .bind(&stored.avatar_url)
+        .bind(stored.avatar_url())
         .bind(stored.backend)
         .bind(&stored.key)
         .bind(user_id)

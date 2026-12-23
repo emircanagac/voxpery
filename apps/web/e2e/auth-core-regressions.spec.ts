@@ -343,6 +343,7 @@ test.describe('mocked auth and account regressions', () => {
     await installMockCoreApi(page, state)
 
     await page.goto('/verify-email?token=valid-email-token')
+    await expect(page).toHaveTitle('Verify Email | Voxpery')
 
     await expect.poll(() => state.emailVerificationConfirmCountByToken['valid-email-token'] ?? 0).toBe(1)
     await expect(page.getByText('Your email address has been verified.')).toBeVisible()
@@ -373,12 +374,14 @@ test.describe('mocked auth and account regressions', () => {
 
     await page.goto('/forgot-password')
     await expect(page.getByRole('heading', { name: 'Reset Password' })).toBeVisible()
+    await expect(page).toHaveTitle('Reset Password | Voxpery')
     await page.getByPlaceholder('user@example.com').fill('localuser@example.test')
     await page.getByRole('button', { name: 'Send Reset Link' }).click()
     await expect(page.getByText('If that email exists, a reset link has been sent.')).toBeVisible()
     expect(state.forgotPasswordRequestCount).toBe(1)
 
     await page.goto('/reset-password?token=valid-reset-token')
+    await expect(page).toHaveTitle('Set New Password | Voxpery')
     const passwordInputs = page.locator('input[type="password"]')
     await passwordInputs.nth(0).fill('new-password-123')
     await passwordInputs.nth(1).fill('different-password')

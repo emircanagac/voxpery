@@ -46,6 +46,7 @@ interface HexColorControlProps {
   fallbackColor: string
   pickerLabel: string
   inputLabel: string
+  errorId: string
   onDraftChange: (value: string) => void
   onCommit: (value: string) => void
   onReset?: () => void
@@ -58,6 +59,7 @@ function HexColorControl({
   fallbackColor,
   pickerLabel,
   inputLabel,
+  errorId,
   onDraftChange,
   onCommit,
   onReset,
@@ -95,7 +97,7 @@ function HexColorControl({
         }}
         aria-label={inputLabel}
         aria-invalid={Boolean(error)}
-        aria-describedby={error ? `${inputLabel.replace(/\s+/g, '-').toLowerCase()}-error` : undefined}
+        aria-describedby={error ? errorId : undefined}
         spellCheck={false}
         autoCapitalize="none"
       />
@@ -314,6 +316,7 @@ export default function ThemeSettings() {
             fallbackColor={activeTheme.defaultAccent}
             pickerLabel={t("Choose custom theme color")}
             inputLabel={t("Custom theme hex color")}
+            errorId="custom-theme-hex-color-error"
             onDraftChange={(value) => {
               setThemeColorDraft(value)
               setThemeColorError(null)
@@ -351,6 +354,7 @@ export default function ThemeSettings() {
             fallbackColor={automaticAccent}
             pickerLabel={t("Choose accent color")}
             inputLabel={t("Custom accent hex color")}
+            errorId="custom-accent-hex-color-error"
             onDraftChange={(value) => {
               setAccentDraft(value)
               setAccentError(null)

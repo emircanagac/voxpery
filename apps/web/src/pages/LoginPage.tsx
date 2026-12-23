@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { lazy, Suspense, useEffect, useState, type FormEvent, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { authApi, getAuthErrorMessage, getDesktopGoogleAuthUrl, getGoogleAuthUrl } from '../api'
+import { authApi, describeAuthError, getDesktopGoogleAuthUrl, getGoogleAuthUrl } from '../api'
 import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
 import { useFeatureStore } from '../stores/features'
@@ -90,8 +90,7 @@ export default function LoginPage() {
             setPersistedSocialView('friends')
             navigate(resolvePostAuthRoute(redirectTo))
         } catch (err: unknown) {
-            const { message, code } = getAuthErrorMessage(err)
-            setError(code ? t('{{message}} (Error code: {{code}})', { message, code }) : message || t('Login failed'))
+            setError(describeAuthError(err, t('Login failed')))
         } finally {
             setLoading(false)
         }

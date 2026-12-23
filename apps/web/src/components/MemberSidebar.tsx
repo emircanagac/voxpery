@@ -1,10 +1,12 @@
+import type { StatusMessage } from '../types'
 import { t } from '../i18n'
 import { tRich } from '../i18nRich'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
-import { dmApi, friendApi, resolveAvatarUrl, serverApi, type ServerRole } from '../api'
+import { dmApi, friendApi, serverApi, type ServerRole } from '../api'
+import AvatarImage from './AvatarImage'
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
 import { useToastStore } from '../stores/toast'
 import type { StatusValue } from './StatusIcon'
@@ -18,6 +20,7 @@ import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 import ModalSurface from './ModalSurface'
 import { groupMembersForSidebar, withLiveMemberState } from './memberSidebarModel'
 import { Clock } from 'lucide-react'
+import { useStatusMessageText } from '../statusMessage'
 import { activeTimeoutUntil, timeoutLabel, useTimeoutExpiryRerender } from '../timeouts'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 
@@ -66,6 +69,7 @@ const MemberItem = memo(function MemberItem({
     // The row is memoized, so it redraws itself when the timeout ends instead of keeping the badge.
     useTimeoutExpiryRerender(member.timed_out_until)
     const timedOutLabel = timeoutLabel(member.timed_out_until)
+    const statusText = useStatusMessageText(member.status_message)
     const roleColor = member.role_color ?? (isServerOwner ? '#f97316' : undefined) // fox-like orange for owner when no role color
     const hasColor = !!roleColor
     // Role/owner color or default. Offline = blended toward the muted tone, still readable on the theme.
@@ -124,7 +128,7 @@ const MemberItem = memo(function MemberItem({
         >
             <div className={`member-avatar avatar-status-${status(member) as StatusValue}`} title={statusLabel(member.status || 'offline')}>
                 {member.avatar_url ? (
-                    <img src={resolveAvatarUrl(member.avatar_url) ?? ''} alt="" className="member-avatar-image" />
+                    <AvatarImage url={member.avatar_url} playOnHoverOf=".member-item" className="member-avatar-image" />
                 ) : (
                     getInitial(member.username)
                 )}
@@ -145,6 +149,7 @@ const MemberItem = memo(function MemberItem({
                         <Clock size={12} aria-hidden="true" />
                     </span>
                 )}
+                {statusText && <span className="member-status-message" title={statusText}>{statusText}</span>}
             </span>
         </div>
     )
@@ -395,7 +400,8 @@ export default function MemberSidebar({
                 data?: {
                     user_id?: string
                     status?: string
-                    user?: { id?: string; username?: string; avatar_url?: string | null; status?: string }
+                    status_message?: StatusMessage | null
+                    user?: { id?: string; username?: string; avatar_url?: string | null; banner_url?: string | null; status?: string; status_message?: StatusMessage | null }
                 }
             }
 
@@ -403,7 +409,7 @@ export default function MemberSidebar({
                 const userId = evt.data?.user_id
                 const status = evt.data?.status
                 if (!userId || !status) return
-                patchScopedMembers(userId, { status })
+                patchScopedMembers(userId, { status, status_message: evt.data?.status_message ?? null })
                 return
             }
 
@@ -414,7 +420,9 @@ export default function MemberSidebar({
                 const patch: Partial<MemberItemProps['member']> = {}
                 if (typeof updated.username === 'string') patch.username = updated.username
                 if ('avatar_url' in (updated ?? {})) patch.avatar_url = updated.avatar_url ?? null
+                if ('banner_url' in (updated ?? {})) patch.banner_url = updated.banner_url ?? null
                 if (typeof updated.status === 'string') patch.status = updated.status
+                if ('status_message' in (updated ?? {})) patch.status_message = updated.status_message ?? null
                 if (Object.keys(patch).length === 0) return
                 patchScopedMembers(userId, patch)
             }
@@ -882,7 +890,7 @@ export default function MemberSidebar({
             {roleEditor && (
                 <div className="modal-overlay" onClick={() => setRoleEditor(null)}>
                     <ModalSurface
-                        name={`Manage roles for ${roleEditor.username}`}
+                        name={t('Manage roles for {{username}}', { username: roleEditor.username })}
                         className="modal"
                         style={{ maxWidth: 380 }}
                         onClick={(e) => e.stopPropagation()}
@@ -983,7 +991,7 @@ export default function MemberSidebar({
 
             {kickConfirm && (
                 <div className="modal-overlay" onClick={() => setKickConfirm(null)}>
-                    <ModalSurface name="Kick member" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setKickConfirm(null)} returnFocusRef={menuTriggerRef}>
+                    <ModalSurface name={t('Kick member')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setKickConfirm(null)} returnFocusRef={menuTriggerRef}>
                         <h2>{t('Kick member')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {tRich('Kick {{name}}? They will be removed from the server.', { name: <strong>{kickConfirm.username}</strong> })}
@@ -1016,7 +1024,7 @@ export default function MemberSidebar({
             )}
             {banConfirm && (
                 <div className="modal-overlay" onClick={() => setBanConfirm(null)}>
-                    <ModalSurface name="Ban member" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setBanConfirm(null)} returnFocusRef={menuTriggerRef}>
+                    <ModalSurface name={t('Ban member')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setBanConfirm(null)} returnFocusRef={menuTriggerRef}>
                         <h2>{t('Ban member')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {tRich('Ban {{name}}? They will be removed and blocked from rejoining.', { name: <strong>{banConfirm.username}</strong> })}
@@ -1049,7 +1057,7 @@ export default function MemberSidebar({
             )}
             {timeoutConfirm && (
                 <div className="modal-overlay" onClick={() => setTimeoutConfirm(null)}>
-                    <ModalSurface name="Timeout member" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setTimeoutConfirm(null)} returnFocusRef={menuTriggerRef}>
+                    <ModalSurface name={t('Timeout member')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setTimeoutConfirm(null)} returnFocusRef={menuTriggerRef}>
                         <h2>{t('Timeout member')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {tRich('Timeout {{name}} from sending messages and talking in voice. If they are in a voice channel, they are disconnected.', { name: <strong>{timeoutConfirm.username}</strong> })}

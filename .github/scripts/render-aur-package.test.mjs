@@ -24,9 +24,34 @@ test('renders both AUR files with the release version and .deb checksum', () => 
     assert.ok(pkgbuild.split('\n').includes('pkgver=1.2.3'))
     assert.ok(pkgbuild.split('\n').includes(`sha256sums=('${sha256}')`))
     assert.ok(srcinfo.split('\n').includes('\tpkgver = 1.2.3'))
-    assert.ok(srcinfo.split('\n').includes('\tsource = https://github.com/emircanagac/voxpery/releases/download/v1.2.3/Voxpery_1.2.3_amd64.deb'))
+    assert.ok(srcinfo.split('\n').includes('\tsource = voxpery-bin-1.2.3.deb::https://github.com/emircanagac/voxpery/releases/download/v1.2.3/Voxpery_1.2.3_amd64.deb'))
     assert.ok(srcinfo.split('\n').includes(`\tsha256sums = ${sha256}`))
     for (const text of [pkgbuild, srcinfo]) assert.doesNotMatch(text, /@[A-Z0-9]+@|\r/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('follows the rules of the Omarchy package repository', () => {
+  const pkgbuild = readTemplate('PKGBUILD')
+  // Files owned by anyone but root fail their build, and generic source names collide there.
+  assert.match(pkgbuild, /bsdtar --no-same-owner -xf - -C "\$pkgdir"/)
+  assert.match(pkgbuild, /^source=\("\$\{pkgname\}-\$\{pkgver\}\.deb::https:/m)
+  assert.match(pkgbuild, /^arch=\('x86_64'\)$/m)
+
+  const { source, upstream } = JSON.parse(readTemplate('.omarchy/package.json'))
+  assert.equal(source, 'local')
+  assert.equal(upstream.watch.github, 'emircanagac/voxpery')
+  const pattern = new RegExp(`^(?:${upstream.watch.pattern.replace('?P<', '?<')})$`)
+  assert.equal('v1.2.3'.match(pattern)?.groups?.version, '1.2.3')
+  for (const tag of ['v1.2.3-beta.1', '1.2.3', 'v1.2']) assert.doesNotMatch(tag, pattern)
+
+  const dir = mkdtempSync(join(tmpdir(), 'voxpery-omarchy-'))
+  try {
+    const deb = join(dir, 'Voxpery_1.2.3_amd64.deb')
+    writeFileSync(deb, 'deb bytes')
+    renderAurPackage(deb, '1.2.3', join(dir, 'out'), readTemplate)
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'out', '.omarchy', 'package.json'), 'utf8')), { source, upstream })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

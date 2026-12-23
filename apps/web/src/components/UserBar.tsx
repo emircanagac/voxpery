@@ -1,5 +1,9 @@
+import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 import { t } from '../i18n'
-import { Settings, ChevronsUpDown } from 'lucide-react'
+import { Settings, ChevronsUpDown, MessageSquareText, X } from 'lucide-react'
+import StatusMessageDialog from './StatusMessageDialog'
+import { formatTime } from '../dateFormat'
+import { useStatusMessageText } from '../statusMessage'
 import type { StatusValue } from './StatusIcon'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
@@ -12,7 +16,7 @@ import { useAppStore } from '../stores/app'
 import { useFeatureStore } from '../stores/features'
 import { useToastStore } from '../stores/toast'
 import { isTauri } from '../secureStorage'
-import { authApi, getAuthErrorMessage, getDesktopGoogleAuthUrl, getGoogleAuthUrl, resolveAvatarUrl } from '../api'
+import { authApi, getAuthErrorMessage, getDesktopGoogleAuthUrl, getGoogleAuthUrl, readProfileImage, resolveAvatarUrl } from '../api'
 import { openExternalUrl } from '../openExternalUrl'
 import { useSocketStore } from '../stores/socket'
 import {
@@ -101,14 +105,22 @@ import {
   SPEAKING_THRESHOLD_KEY,
   statusLabel,
   type PhotoLeavePrompt,
+  type ProfileImageDraft,
+  type ProfileImageUndo,
+  type ProfileImageKind,
   type SettingsSection,
   type VoiceDeviceMenu,
 } from './userSettingsShared'
 import AccountCredentialDialogs from './AccountCredentialDialogs'
 import AccountDataDialogs from './AccountDataDialogs'
+import { applyProfileFields } from '../knownProfiles'
 import { isValidEmailAddress } from './accountValidation'
 
 const MAX_PROFILE_IMAGE_BYTES = 2 * 1024 * 1024
+/** Banners are cropped and saved smaller, so an ordinary phone photo may be chosen. */
+const MAX_BANNER_SOURCE_BYTES = 10 * 1024 * 1024
+/** GIFs are saved as they are, so they must fit the server's limit of 1,000,000 characters of base64. */
+const MAX_PROFILE_GIF_KB = 730
 const DEFAULT_INPUT_VOLUME = 80
 const DEFAULT_OUTPUT_VOLUME = 80
 const PTT_KEY_KEY = 'voxpery-settings-ptt-key'
@@ -155,6 +167,9 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const navigate = useNavigate()
   const pushToast = useToastStore((s) => s.pushToast)
   const [showStatusMenu, setShowStatusMenu] = useState(false)
+  const [showStatusMessageDialog, setShowStatusMessageDialog] = useState(false)
+  const statusMessageText = useStatusMessageText(user?.status_message)
+  const statusButtonRef = useRef<HTMLButtonElement>(null)
   const [pendingStatusMenuOpen, setPendingStatusMenuOpen] = useState(false)
   const [showOwnProfile, setShowOwnProfile] = useState(false)
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
@@ -200,10 +215,12 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   )
   const [aboutMe, setAboutMe] = useState(user?.about_me ?? '')
   const [profileDetailsSaving, setProfileDetailsSaving] = useState(false)
-  const [avatarDraft, setAvatarDraft] = useState<{ file: File; key: number } | null>(null)
+  const [avatarDraft, setAvatarDraft] = useState<ProfileImageDraft | null>(null)
   const [photoLeavePrompt, setPhotoLeavePrompt] = useState<PhotoLeavePrompt | null>(null)
   const avatarSaveRef = useRef<(() => Promise<boolean>) | null>(null)
   const [avatarSelectionError, setAvatarSelectionError] = useState<string | null>(null)
+  /** What the last change of the photo or banner replaced, until the settings close. */
+  const [profileImageUndo, setProfileImageUndo] = useState<ProfileImageUndo | null>(null)
   const avatarDraftKeyRef = useRef(0)
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const [speakingThreshold, setSpeakingThreshold] = useState(() => thresholdByPreset(DEFAULT_SPEAKING_PRESET))
@@ -302,6 +319,13 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     setOpenDeviceMenu(null)
     setDeviceMenuAnchor(null)
   }, [])
+
+  /** Closes the device list from the keyboard or by a choice: the focus goes back to its button. */
+  const dismissDeviceMenu = useCallback(() => {
+    const trigger = openDeviceMenu === 'input' ? inputDeviceTriggerRef.current : outputDeviceTriggerRef.current
+    trigger?.focus({ preventScroll: true })
+    closeDeviceMenu()
+  }, [closeDeviceMenu, openDeviceMenu])
 
   const closeExportModal = useCallback(() => {
     setShowExportModal(false)
@@ -506,6 +530,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
 
   const closeSettingsPanel = useCallback(() => {
     setAvatarDraft(null)
+    setProfileImageUndo(null)
     setAvatarSelectionError(null)
     setPhotoLeavePrompt(null)
     setShowSettingsPanel(false)
@@ -797,13 +822,14 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       setCapturingPtt(false)
     }
     const onKeyDown = (e: KeyboardEvent) => {
+      // Only this capture sees the key: Escape must not close Settings as well.
+      e.preventDefault()
+      e.stopImmediatePropagation()
       if (e.key === 'Escape') {
-        e.preventDefault()
         setPttShortcutError(null)
         setCapturingPtt(false)
         return
       }
-      e.preventDefault()
       const key = e.key?.length === 1 ? e.key.toUpperCase() : e.key
       if (!key) return
       const shortcut = pushToTalkShortcutFromKey(key)
@@ -820,11 +846,11 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       e.preventDefault()
       if (e.type === 'mouseup') assign(shortcut)
     }
-    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('mousedown', onMouseButton)
     window.addEventListener('mouseup', onMouseButton)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('mousedown', onMouseButton)
       window.removeEventListener('mouseup', onMouseButton)
       setGlobalPushToTalkCaptureActive(false)
@@ -849,7 +875,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
         return
       }
       if (openDeviceMenu) {
-        closeDeviceMenu()
+        dismissDeviceMenu()
         return
       }
       if (showExportModal) {
@@ -888,7 +914,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     photoLeavePrompt,
     requestCloseSettings,
     closeDeleteModal,
-    closeDeviceMenu,
+    dismissDeviceMenu,
     closeEmailModal,
     closeExportModal,
     closePasswordModal,
@@ -923,6 +949,12 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       closeDeviceMenu()
     }
   }, [activeSettingsSection, closeDeviceMenu, showSettingsPanel])
+
+  useEffect(() => {
+    if (!openDeviceMenu) return
+    const options = deviceMenuRef.current
+    ;(options?.querySelector<HTMLElement>('[aria-selected="true"]') ?? options?.querySelector('button'))?.focus()
+  }, [openDeviceMenu])
 
   useEffect(() => {
     if (!openDeviceMenu) return
@@ -1080,82 +1112,53 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     }
   }
 
-  const updateProfileAvatar = async (avatarUrl: string | null): Promise<boolean> => {
+  /** Saves the status message; an empty text removes it. Resolves to an error text or `null`. */
+  const updateStatusMessage = async (text: string, durationSecs?: number): Promise<string | null> => {
+    if (isTauri() && !token) return t('Failed to update status')
+    try {
+      const updated = await authApi.updateProfile({ status_text: text, status_duration_secs: durationSecs }, token ?? null)
+      setUser(updated)
+      return null
+    } catch (err: unknown) {
+      return err instanceof Error ? t(err.message) : t('Failed to update status')
+    }
+  }
+
+  const removeStatusMessage = async () => {
+    setStatusSaving(true)
+    setStatusError(await updateStatusMessage(''))
+    setStatusSaving(false)
+  }
+
+  /** Saves (`dataUrl`) or removes (`null`) the profile photo or the banner and offers the old one back. */
+  const updateProfileImage = async (kind: ProfileImageKind, dataUrl: string | null, canUndo = true): Promise<boolean> => {
     if (isTauri() && !token) return false
+    const banner = kind === 'banner'
+    const previous = canUndo ? await readProfileImage(banner ? user?.banner_url : user?.avatar_url) : null
     try {
       const updated = await authApi.updateProfile(
-        avatarUrl ? { avatar_url: avatarUrl } : { clear_avatar: true },
+        banner
+          ? (dataUrl ? { banner: dataUrl } : { clear_banner: true })
+          : (dataUrl ? { avatar_url: dataUrl } : { clear_avatar: true }),
         token ?? null,
       )
       setUser(updated)
-
-      const appStore = useAppStore.getState()
-      appStore.setMembers(
-        appStore.members.map((member) =>
-          member.user_id === updated.id
-            ? {
-              ...member,
-              username: updated.username,
-              avatar_url: updated.avatar_url ?? null,
-              status: updated.status,
-            }
-            : member,
-        ),
-      )
-
-      Object.entries(appStore.membersByServerId).forEach(([serverId, serverMembers]) => {
-        if (!serverMembers.some((member) => member.user_id === updated.id)) return
-        appStore.setMembersForServer(
-          serverId,
-          serverMembers.map((member) =>
-            member.user_id === updated.id
-              ? {
-                ...member,
-                username: updated.username,
-                avatar_url: updated.avatar_url ?? null,
-                status: updated.status,
-              }
-              : member,
-          ),
-        )
+      applyProfileFields(updated.id, {
+        username: updated.username,
+        avatar_url: updated.avatar_url ?? null,
+        banner_url: updated.banner_url ?? null,
       })
-
-      if (appStore.friends.some((friend) => friend.id === updated.id)) {
-        appStore.setFriends(
-          appStore.friends.map((friend) =>
-            friend.id === updated.id
-              ? {
-                ...friend,
-                username: updated.username,
-                avatar_url: updated.avatar_url ?? null,
-                status: updated.status,
-              }
-              : friend,
-          ),
-        )
-      }
-
-      if (appStore.dmChannels.some((channel) => channel.peer_id === updated.id)) {
-        appStore.setDmChannels(
-          appStore.dmChannels.map((channel) =>
-            channel.peer_id === updated.id
-              ? {
-                ...channel,
-                peer_username: updated.username,
-                peer_avatar_url: updated.avatar_url ?? null,
-                peer_status: updated.status,
-              }
-              : channel,
-          ),
-        )
-      }
+      setProfileImageUndo(previous ? { kind, previous, removed: !dataUrl } : null)
       return true
     } catch (err) {
-      console.error('Failed to update profile avatar:', err)
+      console.error('Failed to update a profile image:', err)
       pushToast({
         level: 'error',
-        title: avatarUrl ? t('Profile photo update failed') : t('Profile photo removal failed'),
-        message: err instanceof Error ? err.message : t('Could not update your profile photo.'),
+        title: dataUrl
+          ? (banner ? t('Banner update failed') : t('Profile photo update failed'))
+          : (banner ? t('Banner removal failed') : t('Profile photo removal failed')),
+        message: err instanceof Error ? err.message
+          : banner ? t('Could not update your banner.') : t('Could not update your profile photo.'),
       })
       return false
     }
@@ -1173,31 +1176,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       )
       setUser(updated)
 
-      const appStore = useAppStore.getState()
-      appStore.setMembers(
-        appStore.members.map((member) =>
-          member.user_id === updated.id
-            ? {
-              ...member,
-              about_me: updated.about_me ?? '',
-            }
-            : member,
-        ),
-      )
-      Object.entries(appStore.membersByServerId).forEach(([serverId, serverMembers]) => {
-        if (!serverMembers.some((member) => member.user_id === updated.id)) return
-        appStore.setMembersForServer(
-          serverId,
-          serverMembers.map((member) =>
-            member.user_id === updated.id
-              ? {
-                ...member,
-                about_me: updated.about_me ?? '',
-              }
-              : member,
-          ),
-        )
-      })
+      applyProfileFields(updated.id, { about_me: updated.about_me ?? '' })
 
       pushToast({
         level: 'info',
@@ -1215,21 +1194,28 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     }
   }
 
-  const onPickProfileAvatar = (files: FileList | null) => {
+  const onPickProfileImage = (kind: ProfileImageKind, files: FileList | null) => {
     if (!files || files.length === 0) return
     const file = files[0]
     if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'].includes(file.type)) {
       setAvatarSelectionError(t('Choose a JPEG, PNG, WebP, GIF, or AVIF image.'))
       return
     }
-    if (file.size > MAX_PROFILE_IMAGE_BYTES) {
-      const maxMb = Math.round(MAX_PROFILE_IMAGE_BYTES / (1024 * 1024))
-      setAvatarSelectionError(t('Profile photo must be {{maxMb}} MB or smaller.', { maxMb }))
+    if (file.type === 'image/gif' && file.size > MAX_PROFILE_GIF_KB * 1024) {
+      setAvatarSelectionError(t('A GIF must be {{maxKb}} KB or smaller.', { maxKb: MAX_PROFILE_GIF_KB }))
+      return
+    }
+    const maxBytes = kind === 'banner' ? MAX_BANNER_SOURCE_BYTES : MAX_PROFILE_IMAGE_BYTES
+    if (file.size > maxBytes) {
+      const maxMb = Math.round(maxBytes / (1024 * 1024))
+      setAvatarSelectionError(kind === 'banner'
+        ? t('Banner image must be {{maxMb}} MB or smaller.', { maxMb })
+        : t('Profile photo must be {{maxMb}} MB or smaller.', { maxMb }))
       return
     }
     setAvatarSelectionError(null)
     avatarDraftKeyRef.current += 1
-    setAvatarDraft({ file, key: avatarDraftKeyRef.current })
+    setAvatarDraft({ kind, file, key: avatarDraftKeyRef.current })
   }
 
   const exportMyData = async () => {
@@ -1494,6 +1480,11 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
         }}
         role="listbox"
         aria-label={openDeviceMenu === 'input' ? t('Input device') : t('Output device')}
+        onKeyDown={(event) => {
+          // Tab goes on from the button of the list, as in a native select.
+          if (event.key === 'Tab') dismissDeviceMenu()
+          else handleMenuKeyboardNavigation(event)
+        }}
       >
         {(openDeviceMenu === 'input' ? inputDevices : outputDevices).map((device) => {
           const isActive = openDeviceMenu === 'input'
@@ -1503,6 +1494,9 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             <button
               key={`${openDeviceMenu}-${device.id || 'default'}`}
               type="button"
+              role="option"
+              aria-selected={isActive}
+              tabIndex={-1}
               className={`device-select-menu__item ${isActive ? 'is-active' : ''}`}
               title={device.fullLabel}
               onClick={() => {
@@ -1516,7 +1510,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
                   else localStorage.removeItem(VOICE_OUTPUT_DEVICE_KEY)
                 }
                 window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
-                closeDeviceMenu()
+                dismissDeviceMenu()
               }}
             >
               <span className="device-select-menu__label">{device.label}</span>
@@ -1528,6 +1522,42 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       document.body,
     )
     : null
+
+  const isInvisible = user?.status === 'invisible' || user?.status === 'offline'
+  // While invisible nobody sees the message, so the bar keeps saying that.
+  const statusLine = statusMessageText && !isInvisible ? statusMessageText : statusLabel(user?.status)
+
+  const statusMessageRow = (
+    <div className="user-status-message-row">
+      <button
+        type="button"
+        className="user-status-option user-status-message-edit"
+        onClick={() => { closeStatusMenu(); setShowStatusMessageDialog(true) }}
+        disabled={statusSaving}
+        aria-label={statusMessageText ? t('Change status message: {{text}}', { text: statusMessageText }) : undefined}
+      >
+        <span className="user-status-option-icon" aria-hidden><MessageSquareText size={16} /></span>
+        <span className="user-status-option-meta">
+          <span className="user-status-option-label" title={statusMessageText ?? undefined}>{statusMessageText ?? t('Set status message')}</span>
+          {statusMessageText && user?.status_message?.expires_at && (
+            <span className="user-status-option-description">{t('Until {{time}}', { time: formatTime(user.status_message.expires_at) })}</span>
+          )}
+        </span>
+      </button>
+      {statusMessageText && (
+        <button
+          type="button"
+          className="user-status-message-remove"
+          onClick={() => void removeStatusMessage()}
+          disabled={statusSaving}
+          title={t('Remove status message')}
+          aria-label={t('Remove status message')}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  )
 
   const statusPopover = (
     <div
@@ -1569,6 +1599,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             )}
           </button>
         ))}
+        {statusMessageRow}
       </div>
       {statusSaving && (
         <div className="user-status-popover-saving">{t('Updating…')}</div>
@@ -1607,13 +1638,13 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             user ? getInitial(user.username) : '?'
           )}
         </button>
-        <button type="button" className="user-info user-info-btn user-status-button" onClick={toggleStatusMenu} title={t('Set status')} aria-label={t('Set status')} aria-haspopup="dialog" aria-expanded={showStatusMenu}>
+        <button type="button" ref={statusButtonRef} className="user-info user-info-btn user-status-button" onClick={toggleStatusMenu} title={t('Set status')} aria-label={t('Set status')} aria-haspopup="dialog" aria-expanded={showStatusMenu}>
           <span className="user-name" title={user?.username || t('User')}>
             {user?.username || t('User')}
           </span>
           <span className="user-status-row">
-            <span className="user-status" title={statusLabel(user?.status)}>
-              {statusLabel(user?.status)}
+            <span className="user-status" title={statusLine}>
+              {statusLine}
             </span>
             <span className="user-status-cue" aria-hidden>
               <span className="user-status-cue-label">{t('Status')}</span>
@@ -1640,9 +1671,17 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
         document.body,
       )}
       {voiceDeviceMenu}
+      {showStatusMessageDialog && (
+        <StatusMessageDialog
+          current={user?.status_message}
+          onSave={updateStatusMessage}
+          onClose={() => setShowStatusMessageDialog(false)}
+          returnFocusRef={statusButtonRef}
+        />
+      )}
       {showOwnProfile && user && createPortal(
         <MemberProfileDialog
-          member={{ user_id: user.id, username: user.username, avatar_url: user.avatar_url, about_me: user.about_me, status: user.status, account_created_at: user.created_at, role: '' }}
+          member={{ user_id: user.id, username: user.username, avatar_url: user.avatar_url, banner_url: user.banner_url, about_me: user.about_me, status: user.status, account_created_at: user.created_at, role: '' }}
           isServerOwner={false}
           onClose={() => setShowOwnProfile(false)}
           onEditProfile={() => { setShowOwnProfile(false); openSettingsPanel() }}
@@ -1733,13 +1772,15 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             minimizeToTrayLoading,
             avatarDraft,
             avatarSelectionError,
+            profileImageUndo,
             avatarInputRef,
-            onPickProfileAvatar,
+            onPickProfileImage,
             avatarSaveRef,
             setAvatarDraft,
             setAvatarSelectionError,
-            updateProfileAvatar,
+            updateProfileImage,
             updateMyStatus,
+            statusMessageRow,
             statusSaving,
             aboutMe,
             setAboutMe,

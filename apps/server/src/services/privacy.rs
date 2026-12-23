@@ -139,6 +139,16 @@ pub async fn cleanup_expired_desktop_registrations(db: &PgPool) -> Result<u64, s
     )
 }
 
+/// Ended status messages are no longer shown; this removes their text.
+pub async fn cleanup_expired_status_messages(db: &PgPool) -> Result<u64, sqlx::Error> {
+    Ok(sqlx::query(
+        "UPDATE users SET status_text = NULL, status_expires_at = NULL WHERE status_expires_at <= NOW()",
+    )
+    .execute(db)
+    .await?
+    .rows_affected())
+}
+
 pub fn validate_current_legal_documents(
     terms_accepted: bool,
     terms_version: &str,
@@ -195,6 +205,8 @@ pub struct SessionAccount {
     pub email_verified: bool,
     pub username: String,
     pub status: String,
+    pub status_text: Option<String>,
+    pub status_expires_at: Option<crate::timestamp::Timestamp>,
 }
 
 /// The account behind a token; `None` when it is gone, disabled, or the token's version is
@@ -216,7 +228,9 @@ pub async fn session_account(
                ) AS legal_consent_current,
                email_verified,
                username,
-               status
+               status,
+               status_text,
+               status_expires_at
            FROM users
            WHERE id = $1 AND token_version = $2 AND disabled_at IS NULL"#,
     )

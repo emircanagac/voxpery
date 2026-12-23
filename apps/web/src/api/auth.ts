@@ -180,9 +180,16 @@ export const authApi = {
         payload: {
             avatar_url?: string
             clear_avatar?: boolean
+            /** A `data:` image. */
+            banner?: string
+            clear_banner?: boolean
             dm_privacy?: 'everyone' | 'friends'
             username?: string
             about_me?: string
+            /** At most 80 characters; an empty text removes the status message. */
+            status_text?: string
+            /** Without it the new status message stays until it is changed. */
+            status_duration_secs?: number
         },
         token: string | null,
     ) =>

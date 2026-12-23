@@ -220,6 +220,9 @@ test('keeps public pages on the default theme and applies the chosen theme only 
   await page.goto('/social')
   await expect(html).toHaveAttribute('data-custom-theme', 'true')
   await expect(html).toHaveAttribute('data-custom-theme-mode', 'light')
+  // The app may still be loading its first screen, and Firefox reports a page left then as aborted.
+  await expect(page.locator('.shell-topbar')).toBeVisible()
+  await page.waitForLoadState('networkidle')
   await page.goto('/nonexistent-page')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   // nginx answers unknown paths with status 200, so the page keeps itself out of search results.

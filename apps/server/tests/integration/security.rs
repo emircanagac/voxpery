@@ -1820,7 +1820,7 @@ async fn voice_claims_without_a_session_are_cleaned_up_after_a_restart() {
 /// A subscription body as a browser sends it, for an FCM endpoint with a fresh browser key.
 fn push_subscription_body(endpoint: &str) -> serde_json::Value {
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-    let browser = p256::SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+    let browser = p256::SecretKey::generate();
     json!({
         "endpoint": endpoint,
         "expirationTime": null,

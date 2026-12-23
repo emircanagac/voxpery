@@ -44,6 +44,8 @@ export default function ServerSettingsOnboarding({
     const trimmedTasks = starterTasks.map((task) => task.trim()).filter(Boolean)
     const hasRequiredContent = title.trim().length > 0 || body.trim().length > 0 || trimmedTasks.length > 0 || selectedChannelIds.length > 0
 
+    const channelLimitReached = selectedChannelIds.length >= MAX_RECOMMENDED_CHANNELS
+
     const toggleChannel = (channelId: string) => {
         setSelectedChannelIds((current) => {
             if (current.includes(channelId)) return current.filter((id) => id !== channelId)
@@ -127,6 +129,7 @@ export default function ServerSettingsOnboarding({
                                         type="button"
                                         aria-label={channel.channel_type === 'voice' ? t('Voice channel {{name}}', { name: channel.name }) : t('Text channel {{name}}', { name: channel.name })}
                                         aria-pressed={selected}
+                                        disabled={!selected && channelLimitReached}
                                         className={`onboarding-channel-option ${selected ? 'onboarding-channel-option--selected' : ''}`}
                                         onClick={() => toggleChannel(channel.id)}
                                     >

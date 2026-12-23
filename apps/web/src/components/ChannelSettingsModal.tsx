@@ -276,7 +276,7 @@ export default function ChannelSettingsModal({
 
     return (
         <div className="modal-overlay" onClick={onClose}>
-            <ModalSurface name="Channel Settings" className="modal modal-server-settings channel-settings-modal" onClick={e => e.stopPropagation()}>
+            <ModalSurface name={t('Channel Settings')} className="modal modal-server-settings channel-settings-modal" onClick={e => e.stopPropagation()}>
                 <div className="server-settings-layout">
                     <div className="server-settings-nav channel-settings-nav">
                         <div className="channel-settings-nav-title">
@@ -391,6 +391,7 @@ export default function ChannelSettingsModal({
                                                         type="button"
                                                         key={role.id}
                                                         className={`server-role-list-item ${selectedRoleId === role.id ? 'server-role-list-item--active' : ''}`}
+                                                        aria-current={selectedRoleId === role.id ? 'true' : undefined}
                                                         onClick={() => setSelectedRoleId(role.id)}
                                                     >
                                                         <span className="channel-settings-role-dot" style={{ backgroundColor: role.color || 'var(--text-normal)' }} />
@@ -411,6 +412,7 @@ export default function ChannelSettingsModal({
                                                     <button
                                                         type="button"
                                                         className={`channel-permission-scope-btn ${permissionScope === 'channel' ? 'is-active' : ''}`}
+                                                        aria-pressed={permissionScope === 'channel'}
                                                         onClick={() => setPermissionScope('channel')}
                                                     >
                                                         {t('This channel')}
@@ -418,6 +420,7 @@ export default function ChannelSettingsModal({
                                                     <button
                                                         type="button"
                                                         className={`channel-permission-scope-btn ${permissionScope === 'category' ? 'is-active' : ''}`}
+                                                        aria-pressed={permissionScope === 'category'}
                                                         onClick={() => setPermissionScope('category')}
                                                     >
                                                         {t('Category ({{name}})', { name: channel.category })}
@@ -512,7 +515,7 @@ export default function ChannelSettingsModal({
                         if (!deletingChannel) setShowDeleteConfirm(false)
                     }}
                 >
-                    <ModalSurface name="Delete channel" className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+                    <ModalSurface name={t('Delete channel')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
                         <h2>{t('Delete channel')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {tRich('Are you sure you want to delete {{name}}? This action cannot be undone.', { name: <strong>{channel.name}</strong> })}

@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react'
-import { resolveAvatarUrl } from '../api'
+import AvatarImage from './AvatarImage'
 import { useIsSpeaking } from '../stores/voiceSpeaking'
 
 type SpeakingProps = {
@@ -9,8 +9,8 @@ type SpeakingProps = {
   quiet: boolean
 }
 
-function avatarContent(avatarUrl: string | null | undefined, initial: string): ReactNode {
-  return avatarUrl ? <img src={resolveAvatarUrl(avatarUrl) ?? ''} alt="" /> : initial
+function avatarContent(avatarUrl: string | null | undefined, initial: string, speaking = false): ReactNode {
+  return avatarUrl ? <AvatarImage url={avatarUrl} playing={speaking} /> : initial
 }
 
 /** Avatar and name of a voice participant in the channel list. */
@@ -45,7 +45,7 @@ export function VoiceStageParticipantTile({
   const speaking = useIsSpeaking(userId, isLocal) && !quiet
   return (
     <div className={`voice-stage-tile${speaking ? ' is-speaking' : ''}`}>
-      <div className={`voice-stage-avatar${speaking ? ' is-speaking' : ''}`}>{avatarContent(avatarUrl, initial)}</div>
+      <div className={`voice-stage-avatar${speaking ? ' is-speaking' : ''}`}>{avatarContent(avatarUrl, initial, speaking)}</div>
       <div className={`voice-stage-name${speaking ? ' is-speaking' : ''}`} title={name}>{name}</div>
       {statusLine}
     </div>

@@ -28,4 +28,21 @@ describe('ServerSettingsOnboarding', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save guide' }))
     expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ recommended_channel_ids: ['voice'] }))
   })
+
+  it('offers no more channels once six are chosen, until one is removed', () => {
+    const many: Channel[] = Array.from({ length: 7 }, (_, position) => ({
+      id: `c${position}`, server_id: 'server', name: `room-${position}`, channel_type: 'text', position,
+    }))
+    render(<ServerSettingsOnboarding channels={many} loading={false} saving={false} error={null} onSave={vi.fn()} guide={null} />)
+    const option = (n: number) => screen.getByRole('button', { name: `Text channel room-${n}` })
+    for (let n = 0; n < 6; n += 1) {
+      expect(option(6)).toBeEnabled()
+      fireEvent.click(option(n))
+    }
+    expect(screen.getByText('6/6')).toBeVisible()
+    expect(option(6)).toBeDisabled()
+    expect(option(0)).toBeEnabled()
+    fireEvent.click(option(0))
+    expect(option(6)).toBeEnabled()
+  })
 })

@@ -1,6 +1,6 @@
 [package]
 name = "voxpery-server"
-version = "0.9.0"
+version = "0.9.1"
 edition = "2021"
 description = "Voxpery - Privacy-first communication server"
 license = "AGPL-3.0-only"
@@ -8,7 +8,7 @@ license = "AGPL-3.0-only"
 [dependencies]
 # Web framework
 axum = { version = "0.8", features = ["ws", "multipart"] }
-tower-http = { version = "0.6", features = ["cors", "trace", "fs"] }
+tower-http = { version = "0.7", features = ["cors", "trace", "fs"] }
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
 
@@ -17,16 +17,16 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Database (postgres only; default-features = false avoids pulling mysql/rsa)
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "uuid", "time", "migrate", "macros"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "uuid", "time", "migrate", "macros"] }
 
 # Auth
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 # Web Push: payload encryption only (RFC 8291); the request is sent with reqwest and the VAPID
 # token is signed with jsonwebtoken. Pinned: reviewed release.
-web-push-native = { version = "=0.5.0", default-features = false }
-p256 = { version = "0.13.2", features = ["ecdh", "pkcs8"] }
-argon2 = "0.5"
-rand = "0.9"
+web-push-native = { version = "=0.6.0", default-features = false }
+p256 = { version = "0.14", features = ["ecdh", "getrandom", "pkcs8"] }
+argon2 = "0.6"
+rand = "0.10"
 
 # Utils
 uuid = { version = "1", features = ["v4", "serde"] }
@@ -37,15 +37,16 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 thiserror = "2"
 futures = "0.3"
 dashmap = "6"
-redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
-hmac = "0.12"
-sha1 = "0.10"
-base64 = "0.22"
-reqwest = { version = "0.12", features = ["json", "stream"] }
+redis = { version = "1.8", features = ["tokio-comp", "connection-manager"] }
+hmac = "0.13"
+sha1 = "0.11"
+base64 = "0.23"
+# OpenSSL and its certificate store, like lettre.
+reqwest = { version = "0.13", default-features = false, features = ["charset", "form", "http2", "json", "native-tls", "stream", "system-proxy"] }
 urlencoding = "2"
 bitflags = "2"
 lettre = { version = "0.11.24", features = ["tokio1", "tokio1-native-tls", "builder"] }
-sha2 = "0.10"
+sha2 = "0.11"
 unicode-normalization = "0.1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 ipnet = "=2.12.3"
@@ -55,4 +56,4 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 bytes = "1"
-tokio-tungstenite = "0.28"
+tokio-tungstenite = "0.30"

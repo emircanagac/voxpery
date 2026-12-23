@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { authApi, getAuthErrorMessage } from '../api'
 import { ROUTES } from '../routes'
 import { useAuthStore } from '../stores/auth'
+import { useDocumentTitle } from './publicPageMetadata'
 
 type EmailVerificationRequest = ReturnType<typeof authApi.confirmEmailVerification>
 
@@ -24,6 +25,7 @@ function confirmEmailOnce(token: string | null, verifyToken: string): EmailVerif
 }
 
 export default function VerifyEmailPage() {
+  useDocumentTitle(t('Verify Email | Voxpery'))
   const location = useLocation()
   const navigate = useNavigate()
   const token = useAuthStore((s) => s.token)
@@ -129,7 +131,7 @@ export default function VerifyEmailPage() {
     <main className="auth-page">
       <section className="auth-card" style={{ maxWidth: 520 }}>
         <h1>{t('Verify Email')}</h1>
-        <p>{message}</p>
+        <p role="status">{t(message)}</p>
         {status === 'success' && (
           <p className="auth-success">
             {token && user ? t('Redirecting you back to Voxpery...') : t('Redirecting you to login...')}

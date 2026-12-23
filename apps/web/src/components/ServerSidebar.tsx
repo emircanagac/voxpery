@@ -545,7 +545,7 @@ export default function ServerSidebar({
 
             {leaveServerConfirmTarget && (
                 <div className="modal-overlay" onClick={() => setLeaveServerConfirmId(null)}>
-                    <ModalSurface name="Leave server" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setLeaveServerConfirmId(null)}>
+                    <ModalSurface name={t('Leave server')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setLeaveServerConfirmId(null)}>
                         <h2>{t('Leave server')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {tRich('Are you sure you want to leave {{name}}?', { name: <strong>{leaveServerConfirmTarget.name}</strong> })}
@@ -574,7 +574,7 @@ export default function ServerSidebar({
             )}
             {ownerLeaveGuardTarget && (
                 <div className="modal-overlay" onClick={() => setOwnerLeaveGuardServerId(null)}>
-                    <ModalSurface name="Server owner action required" className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setOwnerLeaveGuardServerId(null)}>
+                    <ModalSurface name={t('Server owner action required')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setOwnerLeaveGuardServerId(null)}>
                         <h2>{t('Server owner action required')}</h2>
                         <p style={{ marginBottom: 10, color: 'var(--text-secondary)' }}>
                             {tRich('You are the owner of {{name}}. You cannot leave while you are the owner.', { name: <strong>{ownerLeaveGuardTarget.name}</strong> })}

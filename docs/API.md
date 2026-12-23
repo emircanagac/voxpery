@@ -71,6 +71,8 @@ Important behavior:
 - `PATCH /api/auth/profile`
   - `dm_privacy` values: `everyone`, `friends`; new accounts default to `everyone`. With `friends`, a non-friend cannot start a DM, send to one, edit their messages there, add a reaction or pin, except in a one-to-one DM where the `friends` user has written themselves (writing to someone is consent to their reply); otherwise `403`. Ending a friendship resets that consent: only messages written after it ended count. Removing a reaction or a pin and deleting your own message stay possible.
   - Optional profile field: `about_me` (maximum 190 characters).
+  - `status_text` sets the status message shown under the name: one line, at most 80 characters; an empty text removes it. `status_duration_secs` (60 to 604800) ends it after that time; without it the message stays until it is changed. The profile returns it as `status_message` (`{ text, expires_at }` or `null`), and so do the member, friend and direct message lists (`peer_status_message` for the other person of a direct message). Lists return `null` for anyone who appears offline, so an invisible user cannot be told from an absent one.
+  - `banner` uploads the wide picture on top of the profile card as a base64 `data:` PNG, JPEG, GIF or WebP (same limits as an uploaded avatar: 1,000,000 characters and 4,194,304 pixels; addresses on other hosts are refused); `clear_banner: true` removes it. The profile and the member, friend and direct message lists return it as `banner_url` (`peer_banner_url` for the other person of a direct message).
   - Usernames may contain ASCII letters in either case, digits, underscores, and periods. Display casing is preserved, while uniqueness, login, search, mentions, and friend lookup remain case-insensitive.
   - A username can be changed once every 7 days; the API is the authority for the cooldown.
 - `GET /api/auth/check-username?username=...`
@@ -98,10 +100,11 @@ Important behavior:
   - Browser-hosted desktop email registration used by desktop builds before 0.4.2 (newer builds register in the app with `captcha-frame`). The form binds a short-lived HttpOnly cookie, CSRF token, and PKCE challenge; after legal/CAPTCHA validation it returns only a one-time `voxpery://auth` code. JWT and CAPTCHA tokens are never placed in the URL.
   - No web auth cookie is issued by email desktop registration. It uses the normal email/IP registration limits and Siteverify validation. Fixable submission errors (taken username/email, invalid fields, password mismatch, CAPTCHA, rate limits) re-render the same form with an error and the entered username/email; passwords are never echoed. Only `voxpery://auth` is an accepted return origin. If the one-time code cannot be issued after the account was committed (for example Redis is unavailable), the page confirms the account and asks the user to sign in from the app instead of offering a retry that would fail as expired.
 - `POST /api/auth/desktop-exchange`
+- `POST /api/auth/google/desktop-exchange` (the same exchange, only while Google sign-in is enabled)
   - Provider-independent `{ "code": "...", "code_verifier": "..." }` exchange for desktop email/Google handoffs. Codes expire after 5 minutes and are consumed atomically; wrong PKCE, replay, expired/revoked JWTs and obsolete token versions fail closed. This endpoint does not require Google OAuth to be enabled. The older Google-specific exchange route remains feature-gated for compatibility.
 - `POST /api/auth/data-export`
   - Password accounts must submit `{ "password": "..." }`; Google-only accounts require a Google-authenticated session issued within the last 10 minutes.
-  - Returns a non-cacheable ZIP containing `voxpery-data-export.json` and eligible user-owned avatar/attachment files. Stored PNG, JPEG, WebP and GIF avatars are included; `profile.avatar_in_archive` is `false` when the profile picture is an external link and no file could be added.
+  - Returns a non-cacheable ZIP containing `voxpery-data-export.json` and eligible user-owned avatar/attachment files. Stored PNG, JPEG, WebP and GIF avatars and the profile banner are included; `profile.status_message` holds the status message; `profile.avatar_in_archive` is `false` when the profile picture is an external link and no file could be added.
   - The manifest is explicitly a bounded convenience export (latest 20,000 authored server messages and 20,000 authored DMs), not a complete legal access-response package.
   - GDPR/KVKK data export JSON payload for authenticated user.
   - Export format: `voxpery-user-data-v3`; an archive larger than 256 MB is refused with `409`.
@@ -167,6 +170,10 @@ Notes:
   - Includes `icon_grant` when the server has an `icon_url`: an image proxy grant valid for that icon only, so visitors who are not signed in can see it.
 - `GET /api/servers/invite/:invite_code/rules` (public; the invite code grants access to the rules shown before joining)
 - `GET /api/servers/:server_id/rules` (members only)
+- `POST /api/servers/:server_id/rules` (requires `MANAGE_SERVER`)
+- `PATCH /api/servers/:server_id/rules/:rule_id` (requires `MANAGE_SERVER`)
+- `DELETE /api/servers/:server_id/rules/:rule_id` (requires `MANAGE_SERVER`)
+  - `rule_text` is 1 to 1000 characters; without `position` a new rule goes to the end.
 - `POST /api/servers/:server_id/leave`
   - Returns `403` for the official Voxpery community (identified by its reserved `voxpery` invite code); members can leave other servers as before. Existing unbanned accounts are backfilled by migration `049`; new and returning accounts join on registration or login, including Google OAuth.
 - `GET /api/servers/:server_id/channels`
@@ -226,6 +233,7 @@ Notes:
 - `POST /api/servers/:server_id/reports/message` (requires `VIEW_SERVER` and access to the message's channel)
 - `GET /api/servers/:server_id/reports` (requires `VIEW_AUDIT_LOG`)
   - See the report rules under Message Endpoints.
+- `POST /api/servers/:server_id/reports/:report_id/resolve` (requires `VIEW_AUDIT_LOG` or `BAN_MEMBERS`)
 - `GET /api/servers/:server_id/audit-log` (requires `VIEW_AUDIT_LOG`)
   - Message text quoted in entries (`before_preview`, `after_preview`, `content_preview`) is omitted, with `content_hidden: true`, for channels the caller cannot view.
   - Optional exact filters: `action`, `actor_id`, `target_id`, and `channel_id`. The `channel_update` filter also returns `channel_rename` entries written before v0.8.0.
@@ -305,14 +313,16 @@ are unchanged. Category names in URL path segments must be percent-encoded
 - `GET /api/images/avatar?url=<encoded-https-url>&grant=<grant>`
   - Proxies third-party avatar images so viewers do not request user-supplied image hosts directly.
   - Requires a server-signed `grant`: a signed-in user's grant from the session snapshot or `/api/images/grant`, or a grant bound to that exact URL (invite preview icons). Requests without a valid grant return `401` before anything is fetched. `<img>` requests cannot send the desktop Bearer token, so the grant travels in the URL.
-  - Accepts only public `https://` URLs, rejects redirects, local/private host resolution, unsupported content types, and images over 3 MB.
+  - Accepts only public `https://` URLs, rejects redirects, local/private host resolution, unsupported content types, images over 3 MB, and pictures of more than 4,194,304 pixels (2048 x 2048).
   - Returns `image/jpeg`, `image/png`, `image/gif`, or `image/webp` with cache headers and `X-Content-Type-Options: nosniff`.
-- `GET /api/images/users/:user_id/avatar?v=<version>&grant=<grant>`
+- `GET /api/images/users/:user_id/avatar?v=<version>&grant=<grant>[&still=1]`
   - Serves an uploaded avatar (stored as a data URL). Direct message, group member, friend, server member and message author lists return such avatars as this relative path instead of the inline data URL; `v` changes whenever the image does, so each URL can be cached indefinitely (`Cache-Control: private, max-age=31536000, immutable`). Clients prefix the API origin and append the grant.
-  - Requires the same grant as the proxy (`401` without one). Only base64 PNG, JPEG, GIF or WebP data whose content matches its declared type is served, with `X-Content-Type-Options: nosniff`; anything else, or a user without an uploaded avatar, returns `404`.
+  - Requires the same grant as the proxy (`401` without one). Only base64 PNG, JPEG, GIF or WebP data whose content matches its declared type is served, with `X-Content-Type-Options: nosniff`; anything else, a picture of more than 33,554,432 pixels, or a user without an uploaded avatar, returns `404`.
+  - The version of an uploaded GIF with more than one frame ends with `-gif`. `still=1` returns only its first frame; clients use it until the photo should play (open profile card, pointer over the row, speaking). The parameter changes nothing for other images.
+  - `GET /api/images/users/:user_id/banner?v=<version>&grant=<grant>[&still=1]` serves the profile banner under the same rules. Clients load it only when a profile card opens.
   - The signed-in user's own profile (`/api/auth/session`, `/api/auth/me`) and WebSocket profile events still carry the stored value.
 - `GET /api/images/remote?url=<encoded-https-url>&grant=<grant>`
-  - Uses the same grant, SSRF, MIME, size, redirect, cache, and rate-limit controls for remote server icons and inline GIF/sticker previews.
+  - Uses the same grant, SSRF, MIME, size, redirect, cache, and rate-limit controls for remote server icons and inline GIF/sticker previews; pictures may have up to 33,554,432 pixels.
   - Intended for user-controlled remote media that should render without exposing viewer IP/user-agent to the original host.
 
 ## Message Endpoints (Server Channels)

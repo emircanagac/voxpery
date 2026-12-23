@@ -2,7 +2,7 @@ import { getLocaleTag, t } from '../i18n'
 import { hasOnlyUsernameChars, hasUsernameBoundarySeparator, hasUsernameConsecutiveSeparator, isValidUsername } from './accountValidation'
 import type { UserPublic } from '../api'
 import type { User } from '../types'
-import type { Dispatch, RefObject, SetStateAction } from 'react'
+import { useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { Eye, EyeOff, Lock } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { authApi, getAuthErrorMessage } from '../api'
@@ -96,6 +96,9 @@ export default function AccountCredentialDialogs({
   usernameModalRef,
   usernameSaving,
 }: AccountCredentialDialogsProps) {
+  // Saving a first password makes the account one with a password; the dialog keeps its texts until it closes.
+  const [passwordJustSet, setPasswordJustSet] = useState(false)
+  const settingPassword = isGoogleOnlyAccount || passwordJustSet
   return (
     <>
       {showUsernameModal && typeof document !== 'undefined' && createPortal((() => {
@@ -252,15 +255,15 @@ export default function AccountCredentialDialogs({
           <div ref={passwordModalRef} className="modal pw-modal" role="dialog" aria-modal="true" aria-labelledby="change-password-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <header className="pw-modal-header">
               <Lock size={20} className="pw-modal-icon" />
-              <h2 id="change-password-title">{isGoogleOnlyAccount ? t('Set password') : t('Change password')}</h2>
+              <h2 id="change-password-title">{settingPassword ? t('Set password') : t('Change password')}</h2>
               <p className="pw-modal-subtitle">
-                {isGoogleOnlyAccount
+                {settingPassword
                   ? t('Set a password so you can sign in with email and password too.')
                   : t('You will be logged out after changing your password.')}
               </p>
             </header>
             <div className="pw-change-form">
-              {!isGoogleOnlyAccount && (
+              {!settingPassword && (
                 <div className="pw-field-wrap">
                   <label className="user-setting-title" htmlFor="pw-old">{t('Current password')}</label>
                   <div className="pw-input-wrap">
@@ -325,7 +328,7 @@ export default function AccountCredentialDialogs({
               {pwError && <div className="pw-error" role="alert">{pwError && t(pwError)}</div>}
               {pwSuccess && (
                 <div className="pw-success">
-                  {isGoogleOnlyAccount ? t('Password set successfully.') : t('Password changed! Redirecting to login…')}
+                  {settingPassword ? t('Password set successfully.') : t('Password changed! Redirecting to login…')}
                 </div>
               )}
             </div>
@@ -340,12 +343,13 @@ export default function AccountCredentialDialogs({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={pwSaving || pwNew.length < 8 || pwNew !== pwConfirm || (!isGoogleOnlyAccount && !pwOld)}
+                disabled={pwSaving || pwNew.length < 8 || pwNew !== pwConfirm || (!settingPassword && !pwOld)}
                 onClick={async () => {
                   setPwSaving(true)
                   setPwError(null)
                   try {
-                    if (isGoogleOnlyAccount) {
+                    if (settingPassword) {
+                      setPasswordJustSet(true)
                       const auth = await authApi.setPassword(pwNew, token ?? null)
                       if (token) await setAuth(auth.token, auth.user)
                       else setUser(auth.user)
@@ -355,6 +359,7 @@ export default function AccountCredentialDialogs({
                       setPwOld(''); setPwNew(''); setPwConfirm('')
                       setTimeout(() => {
                         closePasswordModal()
+                        setPasswordJustSet(false)
                       }, 900)
                     } else {
                       await authApi.changePassword(pwOld, pwNew, token ?? null)
@@ -366,14 +371,15 @@ export default function AccountCredentialDialogs({
                     }
                   } catch (err: unknown) {
                     const errorObj = err as Record<string, Record<string, Record<string, string>>>
-                    const msg = errorObj?.response?.data?.message || (err as Error)?.message || (isGoogleOnlyAccount ? t('Set password failed') : t('Password change failed'))
+                    const msg = errorObj?.response?.data?.message || (err as Error)?.message || (settingPassword ? t('Set password failed') : t('Password change failed'))
                     setPwError(msg)
+                    setPasswordJustSet(false)
                   } finally {
                     setPwSaving(false)
                   }
                 }}
               >
-                {pwSaving ? (isGoogleOnlyAccount ? t('Saving…') : t('Changing…')) : t('Confirm')}
+                {pwSaving ? (settingPassword ? t('Saving…') : t('Changing…')) : t('Confirm')}
               </button>
             </footer>
           </div>

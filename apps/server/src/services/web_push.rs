@@ -385,9 +385,10 @@ async fn resolve_public(host: &str) -> Result<Vec<SocketAddr>, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use p256::elliptic_curve::Generate;
 
     fn generated_keys() -> (String, String) {
-        let secret = p256::SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let secret = p256::SecretKey::generate();
         (
             URL_SAFE_NO_PAD.encode(secret.public_key().to_sec1_bytes()),
             URL_SAFE_NO_PAD.encode(secret.to_bytes()),
@@ -466,7 +467,7 @@ mod tests {
 
     #[test]
     fn encrypts_the_payload_for_the_browser_key() {
-        let browser_secret = p256::SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let browser_secret = p256::SecretKey::generate();
         let auth = [9u8; 16];
         let request = encrypted_request(
             "https://fcm.googleapis.com/fcm/send/abc",

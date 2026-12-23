@@ -21,6 +21,7 @@ use super::voice_commands::*;
 use super::{BroadcastEvent, SessionQueue, WsClientMessage, WsEvent};
 use crate::middleware::auth::token_from_request;
 use crate::middleware::auth::Claims;
+use crate::models::StatusMessage;
 use crate::services::permissions::{get_user_channel_permissions, Permissions};
 use crate::services::privacy::SessionAccount;
 use crate::services::redact::ShortId;
@@ -467,12 +468,14 @@ async fn handle_socket(
     let send_token = token.clone();
 
     // Do not overwrite persisted status on connect (online/dnd/offline).
-    let current_status = account.status;
+    let visible_status = visible_presence_from_preference(&account.status);
     super::publish_event(
         &state,
         WsEvent::PresenceUpdate {
             user_id,
-            status: visible_presence_from_preference(&current_status).to_string(),
+            status: visible_status.to_string(),
+            status_message: StatusMessage::current(account.status_text, account.status_expires_at)
+                .filter(|_| visible_status != "offline"),
         },
     )
     .await;
@@ -1100,6 +1103,7 @@ async fn handle_socket(
             WsEvent::PresenceUpdate {
                 user_id,
                 status: "offline".to_string(),
+                status_message: None,
             },
         )
         .await;

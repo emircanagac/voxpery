@@ -24,6 +24,13 @@ describe('resolveAvatarUrl', () => {
     }
   })
 
+  it('asks for the first frame of a moving photo unless it should play', () => {
+    const path = '/api/images/users/0b9c1c3e-6f1a-4f43-9d1e-1f2a3b4c5d6e/avatar?v=abc123-gif'
+    expect(resolveAvatarUrl(path)).toBe(`http://localhost:3001${path}&still=1`)
+    expect(resolveAvatarUrl(path, { animated: true })).toBe(`http://localhost:3001${path}`)
+    expect(resolveAvatarUrl('https://cdn.example.com/moving-gif?v=1-gif')).not.toContain('still')
+  })
+
   it('does not proxy existing API-hosted images', () => {
     expect(resolveAvatarUrl('http://localhost:3001/api/attachments/content/123')).toBe(
       'http://localhost:3001/api/attachments/content/123',

@@ -172,6 +172,12 @@ describe('media reliability', () => {
     expect(options.backupCodec).toBe(false)
   })
 
+  it('names the share of a single window, so viewers can tell it from an entire screen', () => {
+    const encoding = { maxBitrate: 8_000_000, maxFramerate: 60, contentHint: 'motion', degradationPreference: 'maintain-framerate' } as const
+    expect(getScreenSharePublishOptions(encoding, 'h264', true).name).toBe('window')
+    expect(getScreenSharePublishOptions(encoding, 'h264').name).toBeUndefined()
+  })
+
   it('keeps a slow 360p layer for text shares', () => {
     const options = getScreenSharePublishOptions({
       maxBitrate: 4_000_000,

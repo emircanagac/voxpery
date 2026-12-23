@@ -8,9 +8,9 @@ import { supportsVP9, type VideoCodec } from 'livekit-client'
  * encoded (`powerEfficientEncoder`): `navigator.mediaCapabilities.encodingInfo` reports
  * `powerEfficient: false` for every codec. A device whose H.264 encoder turns out to be software
  * (no graphics card, remote desktop, old driver) uses VP9 for shares and VP8 for the camera from
- * then on; it tries H.264 again after a while, such as after a driver update. Shares and the camera
- * are remembered apart: a graphics card that runs out of encoder sessions for one may still have
- * enough for the other.
+ * then on; it tries H.264 again after a day, so a graphics card that was busy or a driver update
+ * costs one more restart at most. Shares and the camera are remembered apart: a graphics card that
+ * runs out of encoder sessions for one may still have enough for the other.
  *
  * The H.264 profile matters as much as the codec: Chromium encodes Constrained Baseline, which
  * LiveKit picks when it comes first in the offer, in software (OpenH264), and its hardware encoders
@@ -20,10 +20,15 @@ import { supportsVP9, type VideoCodec } from 'livekit-client'
 export type VideoSourceKind = 'screen' | 'camera'
 
 const SOFTWARE_H264_STORAGE_KEYS: Record<VideoSourceKind, string> = {
+  screen: 'voxpery-screen-share-software-h264-at',
+  camera: 'voxpery-camera-software-h264-at',
+}
+/** v0.9.0 also wrote these for devices whose graphics card does encode H.264: never read them. */
+const RETIRED_SOFTWARE_H264_STORAGE_KEYS: Record<VideoSourceKind, string> = {
   screen: 'voxpery-screen-share-h264-software-at',
   camera: 'voxpery-camera-h264-software-at',
 }
-const SOFTWARE_H264_RETRY_MS = 30 * 24 * 60 * 60 * 1000
+const SOFTWARE_H264_RETRY_MS = 24 * 60 * 60 * 1000
 
 export type VideoCodecEnvironment = {
   userAgent: string
@@ -122,6 +127,7 @@ export function hasSenderCodec(mimeType: string): boolean {
 
 export function readSoftwareH264At(source: VideoSourceKind): number | null {
   try {
+    localStorage.removeItem(RETIRED_SOFTWARE_H264_STORAGE_KEYS[source])
     const value = Number(localStorage.getItem(SOFTWARE_H264_STORAGE_KEYS[source]))
     return Number.isFinite(value) && value > 0 ? value : null
   } catch {
@@ -140,6 +146,9 @@ export function rememberSoftwareH264(source: VideoSourceKind, now = Date.now()):
 type OutboundVideoStats = RTCStats & {
   kind?: string
   mediaType?: string
+  rid?: string
+  frameWidth?: number
+  frameHeight?: number
   framesEncoded?: number
   encoderImplementation?: string
   powerEfficientEncoder?: boolean
@@ -147,14 +156,21 @@ type OutboundVideoStats = RTCStats & {
 
 const HARDWARE_ENCODER = /accelerat|mediafoundation|videotoolbox|nvenc|vaapi|d3d1[12]|amf|qsv|quicksync|mediacodec/i
 const SOFTWARE_ENCODER = /openh264|libvpx|libaom|dav1d|svt/i
+/** LiveKit's name for the smallest simulcast layer. */
+const SMALLEST_LAYER_RID = 'q'
+const MIN_JUDGED_SIDE = 360
 
 /**
  * Whether the video encoder behind these sender statistics is hardware, as the browser reports it
- * (`powerEfficientEncoder`, false when any simulcast layer is not). Without that field the encoder
- * name decides: a hardware encoder anywhere counts, since Chromium encodes only the smallest camera
- * layer (180p) in software next to hardware ones ("SimulcastEncoderAdapter (OpenH264,
- * D3D12VideoEncodeAccelerator, ...)") and reports that as power efficient. Browsers expose these
- * fields only while the page captures the camera or microphone, so the answer can be unknown.
+ * (`powerEfficientEncoder`). Without that field the encoder name decides: a hardware encoder
+ * anywhere counts, since Chromium encodes only the smallest camera layer (180p) in software next to
+ * hardware ones ("SimulcastEncoderAdapter (OpenH264, D3D12VideoEncodeAccelerator, ...)") and reports
+ * that as power efficient. Browsers expose these fields only while the page captures the camera or
+ * microphone, so the answer can be unknown.
+ *
+ * Only the large layers count, and only from 360p up. Graphics cards refuse very small pictures, so
+ * Chromium encodes those in software and moves to the graphics card by itself once the picture
+ * grows; a shared full-screen game can be captured as 2x2 pixels for its first 15 seconds.
  */
 export function classifyVideoEncoder(reports: RTCStats[]): VideoEncoderKind {
   const encoding = reports.filter((report): report is OutboundVideoStats => {
@@ -162,6 +178,8 @@ export function classifyVideoEncoder(reports: RTCStats[]): VideoEncoderKind {
     return report.type === 'outbound-rtp'
       && (outbound.kind ?? outbound.mediaType) === 'video'
       && (outbound.framesEncoded ?? 0) > 0
+      && outbound.rid !== SMALLEST_LAYER_RID
+      && Math.min(outbound.frameWidth ?? 0, outbound.frameHeight ?? 0) >= MIN_JUDGED_SIDE
   })
   if (encoding.some((report) => report.powerEfficientEncoder === false)) return 'software'
   if (encoding.some((report) => report.powerEfficientEncoder === true)) return 'hardware'
@@ -171,22 +189,34 @@ export function classifyVideoEncoder(reports: RTCStats[]): VideoEncoderKind {
   return 'unknown'
 }
 
+/** Software must show this many times in a row: changing the codec restarts the picture for every
+ * viewer, and an encoder can be software for a moment while it is set up again. */
+const SOFTWARE_READS_NEEDED = 3
+/** Every 2 seconds for half a minute, then every 10 seconds for five minutes: a picture can stay
+ * too small to judge for a while, and nothing is encoded until somebody watches. */
+const ENCODER_CHECK_DELAYS_MS: readonly number[] = [
+  ...Array<number>(15).fill(2000),
+  ...Array<number>(30).fill(10_000),
+]
+
 /**
- * Reads the encoder kind a few times after a video starts: the first frames may not be encoded
- * yet, and a simulcast encoder reports each layer once it is running.
+ * Reads the encoder kind after a video starts until it is known: hardware counts at once, software
+ * only after several reads in a row.
  */
 export async function detectVideoEncoder(
   getStats: () => Promise<RTCStats[] | null>,
   isCurrent: () => boolean,
-  delaysMs: readonly number[] = [2000, 2000, 2000],
+  delaysMs: readonly number[] = ENCODER_CHECK_DELAYS_MS,
 ): Promise<VideoEncoderKind> {
+  let softwareReads = 0
   for (const delayMs of delaysMs) {
     await new Promise((resolve) => setTimeout(resolve, delayMs))
     if (!isCurrent()) return 'unknown'
     const reports = await getStats().catch(() => null)
-    if (!reports) continue
-    const kind = classifyVideoEncoder(reports)
-    if (kind !== 'unknown') return kind
+    const kind = reports ? classifyVideoEncoder(reports) : 'unknown'
+    if (kind === 'hardware') return kind
+    softwareReads = kind === 'software' ? softwareReads + 1 : 0
+    if (softwareReads >= SOFTWARE_READS_NEEDED) return kind
   }
   return 'unknown'
 }

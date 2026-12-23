@@ -719,7 +719,10 @@
 .user-profile-preview-actions {
   position: relative;
   margin-left: auto;
+  /* Two buttons per row: three beside each other would squeeze the status choices. */
+  max-width: 250px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -737,11 +740,27 @@
   text-align: right;
 }
 
+.user-profile-preview-action-group {
+  display: contents;
+}
+
 .user-profile-preview-actions .account-action-btn {
-  width: 112px;
-  min-width: 112px;
+  width: 121px;
+  min-width: 121px;
   height: 32px;
-  padding-inline: 11px;
+  padding-inline: 6px;
+}
+
+.profile-image-undo {
+  display: flex;
+  margin-top: 10px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.profile-image-undo:empty {
+  display: none;
 }
 
 .server-settings-section-intro {
@@ -1433,6 +1452,26 @@
   overscroll-behavior: contain;
   padding: 24px;
   border-radius: 8px;
+}
+
+.member-profile-banner {
+  margin: -24px -24px 16px;
+  aspect-ratio: 3;
+  background: var(--bg-tertiary);
+}
+
+.member-profile-banner img,
+.user-profile-preview-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The close button stays readable on any picture. */
+.member-profile-dialog.has-banner .member-profile-dialog-close {
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
 }
 
 .member-profile-dialog .member-profile-header {
@@ -2702,7 +2741,16 @@
   }
 
   .server-report-actions {
+    flex-wrap: wrap;
+    gap: 8px;
     justify-content: flex-start;
+    min-width: 0;
+  }
+
+  .server-report-actions > button {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .server-settings-audit-row__top {
@@ -3096,6 +3144,11 @@
   cursor: pointer;
 }
 
+.onboarding-channel-option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .onboarding-channel-option--selected {
   color: #eafff7;
   border-color: rgba(54, 180, 141, 0.48);
@@ -3133,10 +3186,6 @@
   border-color: rgba(122, 170, 231, 0.5);
   background: color-mix(in srgb, var(--bg-input) 88%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 12%, transparent);
-}
-
-.onboarding-task-row input::placeholder {
-  color: color-mix(in srgb, var(--text-muted) 78%, transparent);
 }
 
 .onboarding-task-editor > .btn {

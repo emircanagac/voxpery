@@ -26,7 +26,7 @@ import VoiceNetworkProbe from '../webrtc/VoiceNetworkProbe'
 import VoicePingChip from './VoicePingChip'
 import { screenShareAudioSupported } from '../webrtc/screenShareAudioSupport'
 import { ROUTES } from '../routes'
-import { attachMediaStreamPreview, attachScreenSharePreview } from '../mediaStreamPreview'
+import { attachMediaStreamPreview } from '../mediaStreamPreview'
 import { resolveAvatarUrl } from '../api'
 import { getSharedAudioContext, holdSharedAudioContext } from '../sharedAudioContext'
 import {
@@ -64,7 +64,8 @@ import {
   readRemotePlaybackVolumes,
   REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT,
 } from '../webrtc/remotePlaybackVolume'
-import VoiceStage, { RemoteVideoTrack, type RemoteMediaPlaceholder } from './VoiceStage'
+import { isBrowserReloadKey } from '../desktopReloadKey'
+import VoiceStage, { remoteTheaterKey, RemoteVideoTrack, type RemoteMediaPlaceholder, type RemoteVideoTrackEntry } from './VoiceStage'
 
 type VoxperyTrack = VoxperyMediaStreamTrack
 
@@ -163,6 +164,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     enableMicrophone,
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
+    retryRemoteScreenShare,
     playVoiceCue,
     networkProbe,
   } = useLiveKitVoice()
@@ -370,7 +372,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     screenPreviewCleanupRef.current = null
     screenPreviewVideoRef.current = video
     if (!video || !state.screenStream) return
-    screenPreviewCleanupRef.current = attachScreenSharePreview(video, state.screenStream)
+    screenPreviewCleanupRef.current = attachMediaStreamPreview(video, state.screenStream)
   }, [state.screenStream])
   useEffect(() => {
     const video = cameraVideoRef.current
@@ -399,7 +401,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     const stream = state.screenStream
     if (!video || !stream) return
     screenPreviewCleanupRef.current?.()
-    screenPreviewCleanupRef.current = attachScreenSharePreview(video, stream)
+    screenPreviewCleanupRef.current = attachMediaStreamPreview(video, stream)
     return () => {
       screenPreviewCleanupRef.current?.()
       screenPreviewCleanupRef.current = null
@@ -781,17 +783,21 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   // Voice membership comes from one place, the voice state store: a participant the server has
   // already removed from this channel gets no media tile, even while LiveKit still holds their
   // last frames. LiveKit media is joined onto that membership, never the other way round.
-  const remoteVideoTrackEntries = useMemo(() => {
-    const entries: Array<{ peerId: string; track: MediaStreamTrack; label: string; kind: RemoteMediaKind }> = []
+  const remoteVideoTracks = useMemo(() => {
+    const entries: RemoteVideoTrackEntry[] = []
     for (const [peerId, stream] of remoteEntries) {
       if (!currentVoiceChannelId || voiceStates[resolvePeerVolumeKey(peerId)] !== currentVoiceChannelId) continue
       const tracks = stream
         .getVideoTracks()
-        .filter((track) => track.readyState === 'live' && !track.muted)
+        .filter((track) => track.readyState === 'live')
       for (const track of tracks) {
+        // Muted until its first packets arrive. The stage attaches a video element all the same:
+        // LiveKit asks for the picture only while an element shows it, so waiting for the picture
+        // before creating the element could wait forever.
+        const pending = track.muted
         // Prefer camera: if track was published as Camera, always show "Camera" (not "Screen share")
         if ('__voxpery_isCamera' in track && (track as VoxperyTrack).__voxpery_isCamera) {
-          entries.push({ peerId, track, label: t('Camera'), kind: 'camera' })
+          entries.push({ peerId, track, label: t('Camera'), kind: 'camera', pending })
           continue
         }
         // Screen share: authoritative set from useLiveKitVoice or property set on subscribe
@@ -804,20 +810,27 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             label.includes('window') ||
             label.includes('tab')
         }
-        entries.push({ peerId, track, label: isScreen ? t('Screen share') : t('Camera'), kind: isScreen ? 'screen' : 'camera' })
+        entries.push({ peerId, track, label: isScreen ? t('Screen share') : t('Camera'), kind: isScreen ? 'screen' : 'camera', pending })
       }
     }
     return entries
   }, [currentVoiceChannelId, remoteEntries, resolvePeerVolumeKey, state.remoteScreenTrackIds, voiceStates])
+  // A watched stream has a tile from the start; a camera gets one with its first picture.
+  const remoteVideoTrackEntries = useMemo(() => (
+    remoteVideoTracks.filter((entry) => !entry.pending || entry.kind === 'screen')
+  ), [remoteVideoTracks])
+  const pendingRemoteCameraTracks = useMemo(() => (
+    remoteVideoTracks.filter((entry) => entry.pending && entry.kind === 'camera').map((entry) => entry.track)
+  ), [remoteVideoTracks])
   const activeTheaterStreamKeys = useMemo(() => {
     const keys: string[] = []
     if (state.isScreenSharing && state.screenStream) keys.push('local-screen')
     if (state.cameraStream) keys.push('local-camera')
     for (const { peerId, track, kind } of remoteVideoTrackEntries) {
       if (kind === 'screen' && state.watchedRemoteScreenPeerIds.has(peerId)) {
-        keys.push(`screen-${peerId}-${track.id}`)
+        keys.push(remoteTheaterKey('screen', peerId, track))
       } else if (kind === 'camera' && !isRemoteMediaHidden(peerId, 'camera')) {
-        keys.push(`camera-${peerId}-${track.id}`)
+        keys.push(remoteTheaterKey('camera', peerId, track))
       }
     }
     return keys
@@ -838,10 +851,11 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   }, [hasTheaterFocus])
 
   useEffect(() => {
-    if (theaterStreamKey && !activeTheaterStreamKeys.includes(theaterStreamKey)) {
-      setTheaterStreamKey(null)
-    }
-  }, [activeTheaterStreamKeys, theaterStreamKey])
+    if (!theaterStreamKey || activeTheaterStreamKeys.includes(theaterStreamKey)) return
+    // A watched stream that is being connected again keeps its focus for when it returns.
+    const reconnecting = [...state.watchedRemoteScreenPeerIds].some((peerId) => theaterStreamKey === `screen-${peerId}`)
+    if (!reconnecting) setTheaterStreamKey(null)
+  }, [activeTheaterStreamKeys, state.watchedRemoteScreenPeerIds, theaterStreamKey])
   const watchedRemoteScreenEntries = useMemo(() => (
     remoteVideoTrackEntries.filter((entry) => (
       entry.kind === 'screen' && state.watchedRemoteScreenPeerIds.has(entry.peerId)
@@ -850,16 +864,18 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const miniPlayerEntry = useMemo(() => {
     if (isViewingVoiceChannel || fullscreenTileKey) return null
     const focused = watchedRemoteScreenEntries.find((entry) => (
-      theaterStreamKey === `screen-${entry.peerId}-${entry.track.id}`
+      theaterStreamKey === remoteTheaterKey('screen', entry.peerId, entry.track)
     ))
-    const candidate = focused ?? watchedRemoteScreenEntries[0]
+    const candidate = focused
+      ?? watchedRemoteScreenEntries.find((entry) => !entry.pending)
+      ?? watchedRemoteScreenEntries[0]
     if (!candidate) return null
-    const key = `screen-${candidate.peerId}-${candidate.track.id}`
+    const key = remoteTheaterKey('screen', candidate.peerId, candidate.track)
     return dismissedMiniPlayerKeys.has(key) ? null : { ...candidate, key }
   }, [dismissedMiniPlayerKeys, fullscreenTileKey, isViewingVoiceChannel, theaterStreamKey, watchedRemoteScreenEntries])
 
   useEffect(() => {
-    const activeKeys = new Set(watchedRemoteScreenEntries.map((entry) => `screen-${entry.peerId}-${entry.track.id}`))
+    const activeKeys = new Set(watchedRemoteScreenEntries.map((entry) => remoteTheaterKey('screen', entry.peerId, entry.track)))
     setDismissedMiniPlayerKeys((current) => {
       const next = new Set([...current].filter((key) => activeKeys.has(key)))
       return next.size === current.size ? current : next
@@ -1314,7 +1330,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     const onKeyDown = (event: KeyboardEvent) => {
       // The desktop shell reports the shortcut itself, unless it cannot see keys outside Voxpery.
       if (isTauri() && !desktopBindingsNeedFocusedHandling()) return
-      if (event.defaultPrevented || isEditableShortcutTarget(event.target)) return
+      // F5 is always taken from the webview on desktop (desktopReloadKey.ts); it can be the shortcut.
+      if ((event.defaultPrevented && !isBrowserReloadKey(event)) || isEditableShortcutTarget(event.target)) return
       const shortcut = getStoredGlobalMuteShortcut()
       if (muteShortcutConflictsWithPushToTalk(shortcut) || !keyboardEventMatchesShortcut(event, shortcut)) return
       event.preventDefault()
@@ -1704,7 +1721,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
 
   const cameraModal = showCameraConfirm && (
     <div className="modal-overlay modal-overlay--compact" onClick={() => setShowCameraConfirm(false)}>
-      <ModalSurface name="Turn on camera" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setShowCameraConfirm(false)}>
+      <ModalSurface name={t('Turn on camera')} className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setShowCameraConfirm(false)}>
         <h3>{t('Turn on camera')}</h3>
         <p>{t("Everyone in this channel will see your camera. Only turn it on if you're comfortable with that.")}</p>
         <div className="modal-actions">
@@ -1717,7 +1734,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
 
   const screenShareModal = screenShareSetupQuality && (
     <div className="modal-overlay modal-overlay--compact" onClick={() => setScreenShareSetupQuality(null)}>
-      <ModalSurface name="Share screen" className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setScreenShareSetupQuality(null)}>
+      <ModalSurface name={t('Share screen')} className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setScreenShareSetupQuality(null)}>
         <h3>{t('Share screen')}</h3>
         <div className="screen-share-start-quality">
           <strong id="screen-share-start-quality-title">{t('Stream quality')}</strong>
@@ -1816,6 +1833,11 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             }}
           >
             {miniPlayerEntry && <RemoteVideoTrack track={miniPlayerEntry.track} />}
+            {miniPlayerEntry?.pending && (
+              <span className="voice-stage-picture-notice" role="status">
+                <strong>{state.stalledRemoteScreenPeerIds.has(miniPlayerEntry.peerId) ? t('The picture is not arriving') : t('Connecting to stream')}</strong>
+              </span>
+            )}
           </FloatingScreenShare>
           <VoiceStage
             attachCameraPreviewElement={attachCameraPreviewElement}
@@ -1842,6 +1864,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             members={members}
             muted={muted}
             peerVolumeByUserId={peerVolumeByUserId}
+            pendingRemoteCameraTracks={pendingRemoteCameraTracks}
             remoteMediaPlaceholdersToRender={remoteMediaPlaceholdersToRender}
             remoteScreenSharePlaceholders={remoteScreenSharePlaceholders}
             remoteShareOwner={remoteShareOwner}
@@ -1855,6 +1878,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             setPeerVolumeByUserId={setPeerVolumeByUserId}
             setRemoteMediaHidden={setRemoteMediaHidden}
             setRemoteMediaSubscribed={setRemoteMediaSubscribed}
+            retryRemoteScreenShare={retryRemoteScreenShare}
             setStageElement={setStageElement}
             setTheaterStreamKey={setTheaterStreamKey}
             setTheaterStripVisible={setTheaterStripVisible}

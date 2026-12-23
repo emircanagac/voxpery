@@ -3,9 +3,9 @@ import type { UseLiveKitVoiceState } from '../webrtc/useLiveKitVoice'
 import { attachRemoteVideoElement } from '../webrtc/livekitVideoAttachment'
 import type { User } from '../types'
 import type { MemberInfo } from '../api/contracts'
-import { isScreenShareAudioTrack, type RemoteMediaKind } from '../webrtc/remoteMediaControls'
+import { isScreenShareAudioTrack, isWindowShareTrack, type RemoteMediaKind } from '../webrtc/remoteMediaControls'
 import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type MouseEvent as ReactMouseEvent, type SetStateAction } from 'react'
-import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
+import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, RotateCw, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
 import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
 import VoiceMediaPreview from './VoiceMediaPreview'
 import { resolveAvatarUrl } from '../api'
@@ -21,6 +21,21 @@ export type RemoteMediaPlaceholder = {
   peerId: string
   kind: RemoteMediaKind
   label: string
+}
+
+export type RemoteVideoTrackEntry = {
+  peerId: string
+  track: MediaStreamTrack
+  label: string
+  kind: RemoteMediaKind
+  /** No packets have arrived yet. */
+  pending: boolean
+}
+
+/** Names a remote tile in the focus view. A screen share keeps its name when its track changes. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function remoteTheaterKey(kind: RemoteMediaKind, peerId: string, track: MediaStreamTrack): string {
+  return kind === 'screen' ? `screen-${peerId}` : `camera-${peerId}-${track.id}`
 }
 
 /** Double-clicking the focused stream toggles fullscreen, like the fullscreen button. */
@@ -50,6 +65,37 @@ export function RemoteVideoTrack({ track }: { track: MediaStreamTrack }) {
   }, [track])
 
   return <video ref={videoRef} autoPlay muted playsInline />
+}
+
+/** What a watched stream shows until its picture arrives (webrtc/remoteScreenWatchdog.ts). */
+function ConnectingStream({ owner, stalled, onRetry, onStop }: {
+  owner: string
+  stalled: boolean
+  onRetry: () => void
+  onStop: () => void
+}) {
+  return (
+    <>
+      <div className="voice-stage-hidden-media-title" role="status">
+        {stalled ? t('The picture is not arriving') : t('Connecting to stream')}
+      </div>
+      <div className="voice-stage-hidden-media-sub">
+        {stalled ? t('{{owner}} is still sharing. Try again, or stop watching.', { owner }) : owner}
+      </div>
+      <div className="voice-stage-connecting-actions">
+        {stalled && (
+          <button type="button" className="voice-stage-hidden-media-show" onClick={onRetry}>
+            <RotateCw size={14} aria-hidden="true" />
+            {t('Try again')}
+          </button>
+        )}
+        <button type="button" className="voice-stage-hidden-media-show" onClick={onStop}>
+          <EyeOff size={14} aria-hidden="true" />
+          {t('Stop watching')}
+        </button>
+      </div>
+    </>
+  )
 }
 
 function ScreenShareViewerAvatars({
@@ -108,10 +154,12 @@ interface VoiceStageProps {
   members: MemberInfo[]
   muted: boolean
   peerVolumeByUserId: Record<string, number>
+  /** Cameras without a picture yet: attached unseen, so LiveKit asks for their picture. */
+  pendingRemoteCameraTracks: MediaStreamTrack[]
   remoteMediaPlaceholdersToRender: RemoteMediaPlaceholder[]
   remoteScreenSharePlaceholders: string[]
   remoteShareOwner: (peerId: string) => string
-  remoteVideoTrackEntries: { peerId: string; track: MediaStreamTrack; label: string; kind: RemoteMediaKind; }[]
+  remoteVideoTrackEntries: RemoteVideoTrackEntry[]
   resolvePeerVolumeKey: (peerId: string) => string
   serverDeafened: boolean
   serverMuted: boolean
@@ -121,6 +169,7 @@ interface VoiceStageProps {
   setPeerVolumeByUserId: Dispatch<SetStateAction<Record<string, number>>>
   setRemoteMediaHidden: (peerId: string, kind: RemoteMediaKind, hidden: boolean, label?: string) => void
   setRemoteMediaSubscribed: (peerId: string, kind: RemoteMediaKind, subscribed: boolean) => void
+  retryRemoteScreenShare: (peerId: string) => void
   setStageElement: Dispatch<SetStateAction<HTMLDivElement | null>>
   setTheaterStreamKey: Dispatch<SetStateAction<string | null>>
   setTheaterStripVisible: Dispatch<SetStateAction<boolean>>
@@ -166,6 +215,7 @@ export default function VoiceStage({
   members,
   muted,
   peerVolumeByUserId,
+  pendingRemoteCameraTracks,
   remoteMediaPlaceholdersToRender,
   remoteScreenSharePlaceholders,
   remoteShareOwner,
@@ -179,6 +229,7 @@ export default function VoiceStage({
   setPeerVolumeByUserId,
   setRemoteMediaHidden,
   setRemoteMediaSubscribed,
+  retryRemoteScreenShare,
   setStageElement,
   setTheaterStreamKey,
   setTheaterStripVisible,
@@ -307,7 +358,7 @@ export default function VoiceStage({
                   byUser={!isScreenPreviewAutoPaused}
                   onShow={onResumeScreenPreview}
                 />
-              ) : <><video autoPlay muted playsInline ref={attachScreenPreviewElement} /><StreamPictureNotice key={state.screenStream.id} own /></>}
+              ) : <><video autoPlay muted playsInline ref={attachScreenPreviewElement} /><StreamPictureNotice key={state.screenStream.id} own isWindow={state.screenStream.getVideoTracks()[0]?.getSettings?.().displaySurface === 'window'} /></>}
               {showTheaterStrip && theaterStreamKey !== 'local-screen' && (
                 <button type="button" className="screen-share-strip-focus" aria-label={t('Focus your screen share')} onClick={() => toggleTheaterStream('local-screen')} />
               )}
@@ -360,10 +411,19 @@ export default function VoiceStage({
             return (
               <div key={`screen-available-${peerId}`} className="voice-stage-hidden-media-tile voice-stage-share-tile">
                 {mediaOwnerAvatar(peerId)}
-                <div className="voice-stage-hidden-media-title">
-                  {isConnecting ? t('Connecting to stream') : t('Stream available')}
-                </div>
-                <div className="voice-stage-hidden-media-sub">{remoteShareOwner(peerId)}</div>
+                {isConnecting ? (
+                  <ConnectingStream
+                    owner={remoteShareOwner(peerId)}
+                    stalled={state.stalledRemoteScreenPeerIds.has(peerId)}
+                    onRetry={() => retryRemoteScreenShare(peerId)}
+                    onStop={() => setRemoteMediaSubscribed(peerId, 'screen', false)}
+                  />
+                ) : (
+                  <>
+                    <div className="voice-stage-hidden-media-title">{t('Stream available')}</div>
+                    <div className="voice-stage-hidden-media-sub">{remoteShareOwner(peerId)}</div>
+                  </>
+                )}
                 <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(peerId)} members={members} />
                 {!isConnecting && (
                   <button
@@ -395,7 +455,12 @@ export default function VoiceStage({
               </button>
             </div>
           ))}
-          {remoteVideoTrackEntries.map(({ peerId, track, label, kind }) => {
+          {pendingRemoteCameraTracks.map((track) => (
+            <span key={`pending-${track.id}`} className="voice-stage-pending-camera" aria-hidden="true">
+              <RemoteVideoTrack track={track} />
+            </span>
+          ))}
+          {remoteVideoTrackEntries.map(({ peerId, track, label, kind, pending }) => {
             const volumeKey = resolvePeerVolumeKey(peerId)
             const screenVolumeKey = remotePlaybackVolumeKey('screen', volumeKey)
             const currentVol = getRemotePlaybackVolume(
@@ -403,8 +468,8 @@ export default function VoiceStage({
               kind === 'screen' ? 'screen' : 'voice',
               volumeKey,
             )
-            const tileKey = `${peerId}-${track.id}`
-            const theaterKey = `${kind}-${tileKey}`
+            const tileKey = kind === 'screen' ? `${peerId}-screen` : `${peerId}-${track.id}`
+            const theaterKey = remoteTheaterKey(kind, peerId, track)
             const owner = remoteShareOwner(peerId)
             const isHidden = isRemoteMediaHidden(peerId, kind)
             if (kind === 'screen' && !watchedRemoteScreenPeerIds.has(peerId)) return null
@@ -425,7 +490,17 @@ export default function VoiceStage({
               >
                 <RemoteVideoTrack track={track} />
                 {kind === 'camera' && <VoiceStageCameraRing userId={resolvePeerVolumeKey(peerId)} isLocal={false} quiet={effectiveDeafened} />}
-                {kind === 'screen' && <StreamPictureNotice key={track.id} own={false} />}
+                {kind === 'screen' && !pending && <StreamPictureNotice key={track.id} own={false} isWindow={isWindowShareTrack(track)} />}
+                {pending && (
+                  <div className="voice-stage-connecting">
+                    <ConnectingStream
+                      owner={owner}
+                      stalled={state.stalledRemoteScreenPeerIds.has(peerId)}
+                      onRetry={() => retryRemoteScreenShare(peerId)}
+                      onStop={() => setRemoteMediaSubscribed(peerId, 'screen', false)}
+                    />
+                  </div>
+                )}
                 {showTheaterStrip && theaterStreamKey !== theaterKey && (
                   <button type="button" className="screen-share-strip-focus" aria-label={kind === 'screen' ? t("Focus {{owner}}'s screen share", { owner }) : t("Focus {{owner}}'s camera", { owner })} onClick={() => toggleTheaterStream(theaterKey)} />
                 )}

@@ -5,6 +5,50 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.1] - 2026-12-24
+
+### Security
+- Security updates.
+
+### Added
+- Profile photos can be moving GIFs of up to 730 KB. They play in the open profile card, while the mouse is over the person in chat, the member list or the direct message list, and while the person speaks in a call. Everywhere else, with reduced motion turned on and while Voxpery is in the background, they stay still.
+- Status messages: write a short text such as "In a match, back at 21:00" from the status menu (on phones: Settings > Profile), with an emoji if you like, for 30 minutes, 4 hours, today or until you change it. It shows under your name in member, friend and direct message lists and on your profile card, but never while you are invisible.
+- Profiles can have a banner: a wide picture or a moving GIF on top of the profile card, chosen and cropped under Settings > Profile.
+- Settings > Profile offers twelve ready-made drawings for people who do not want to upload a photo.
+
+### Changed
+- Self-hosting: the production deploy workflow deploys from `/opt/voxpery` and, once the health checks pass, deletes old Voxpery release images except the deployed release and the one before it. Hosts updated by hand can run `scripts/ops/prune_release_images.sh`.
+- Self-hosting: all voice and video traffic now uses the single port `7882/udp` instead of 201 ports, for which Docker kept about 400 extra processes running. Make sure `7882/udp` is open before you update; `50000-50200/udp` can be closed afterwards. `LIVEKIT_UDP_PORT` in `.env` changes the port or sets a small range for a busy server. A busy server also needs a larger UDP buffer, see [DEPLOYMENT.md](DEPLOYMENT.md).
+- Updated components: LiveKit 1.14.1, PostgreSQL 16.16, Redis 8.12.2, ClamAV 1.5.5, and Tauri 3.0.0-alpha.7 for the desktop app, with Chromium (CEF) 156 on Linux.
+- Screen sharing: your own preview, off until you turn it on, now runs at the full frame rate of the stream instead of 30 or 15 fps.
+
+### Fixed
+- Settings > Profile: the button that removes the photo says so and no longer sits with the banner button, and a changed or removed photo or banner can be brought back with Undo.
+- Profile: a setting saved while a new photo or banner is still uploading is no longer undone when the upload finishes.
+- Friends: accepting, rejecting or cancelling a friend request that fails now says why, and the request stays in the list.
+- The message menu (three dots) can be used with the keyboard alone: arrow keys move through it, and Escape or Tab closes it and returns to the message.
+- Phones: the report buttons in Server Settings and the message text size choices no longer run off a narrow screen.
+- Settings: Escape while choosing the push-to-talk key or resetting the invite link cancels only that, instead of closing the settings.
+- Browser: direct messages no longer show through and around the "Get the desktop app" link.
+- Light theme: the box shown while your own stream preview is off, and the "No picture" notice, are readable; they were dark text on black.
+- Keyboard: closing a dialog, or removing the row you are on in Server Settings, keeps the focus where you were instead of losing it. The direct message delete question can be closed with Escape, and Tab stays in it.
+- Keyboard and screen readers: "Back to Login", the microphone and speaker lists and the Safety tabs in Server Settings work with the keyboard alone, and the selected settings section, role, custom color errors, username hints and the result of email verification are announced.
+- Phones: the status buttons in Settings > Profile no longer spill over their edges.
+- Welcome guide settings: once six recommended channels are chosen, the others are shown as unavailable instead of ignoring clicks.
+- Setting a first password on a Google account no longer ends with "Password changed! Redirecting to login"; you stay signed in and the dialog says the password was set.
+- Hints in empty text boxes, such as "Search emoji", are easier to read in every theme.
+- The browser tab of the password reset and email verification pages says which page it is.
+- Firefox: opening a link or an address while a page is still loading no longer reloads the old page instead.
+- Turkish: dialog names read by screen readers, emoji categories, the presence on profile cards, and permission names and voice moves in the Audit Log are no longer in English, and an open report now reads "Açık".
+- Turkish: server messages such as rate limits, validation errors and the password reset result are now in Turkish too.
+- When the server cannot be reached, every screen says so in plain words instead of showing a technical error.
+- Windows desktop: push-to-talk and the microphone shortcut work while Voxpery itself is the window in front, not only while another window is.
+- Desktop: F5 and Ctrl+F5 no longer reload the app, which ended the call and the stream. Ctrl+R still reloads it.
+- Screen sharing: a computer whose graphics card can encode the share no longer falls back to the processor by mistake, which could happen when a full-screen game was shared and then lasted 30 days. Computers that were affected use the graphics card again after the update.
+- Screen sharing from a browser: a shared game no longer freezes for a second or two when the scene changes suddenly.
+- Screen sharing: when a shared game window is minimized on Windows, the sharer and the viewers are told why the picture stands still.
+- Screen sharing: a stream you chose to watch no longer stays on "Connecting to stream" when its first packets are lost. If the picture still does not arrive, Voxpery asks for it again by itself, then says so and offers Try again and Stop watching, so you do not have to leave the voice channel. You also keep watching when the sharer's stream restarts for a moment, and streams you do not watch no longer download their sound.
+
 ## [0.9.0] - 2026-12-16
 
 ### Security

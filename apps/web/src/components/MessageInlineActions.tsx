@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref 
 import { createPortal } from 'react-dom'
 import { Copy, Edit3, EyeOff, Flag, Link2, MoreHorizontal, Pin, PinOff, Reply, Smile, Trash2 } from 'lucide-react'
 import { useCompactLayout } from '../hooks/useCompactLayout'
+import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 
 type MessageInlineActionsProps = {
   messageId: string
@@ -64,6 +65,8 @@ export default function MessageInlineActions({
   const [menuPosition, setMenuPosition] = useState<{ left: number; top: number } | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  /** Only the keyboard moves the focus into the menu and back; the mouse leaves it where it is. */
+  const openedByKeyboardRef = useRef(false)
   const isOwnMessage = !!authorUserId && authorUserId === currentUserId
   const canDelete = !!onDelete && (isOwnMessage || canModerate)
   const canEdit = !!onEdit && isOwnMessage
@@ -74,6 +77,9 @@ export default function MessageInlineActions({
     setMenuPosition(null)
   }
 
+  const focusTrigger = () => triggerRef.current?.focus({ preventScroll: true })
+  const focusFirstAction = () => menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true })
+
   useEffect(() => {
     if (!menuOpen) return
     const closeOnPointerDown = (event: PointerEvent) => {
@@ -82,13 +88,17 @@ export default function MessageInlineActions({
       closeMenu()
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeMenu()
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      closeMenu()
+      focusTrigger()
     }
     document.addEventListener('pointerdown', closeOnPointerDown)
-    document.addEventListener('keydown', closeOnEscape)
+    document.addEventListener('keydown', closeOnEscape, true)
     return () => {
       document.removeEventListener('pointerdown', closeOnPointerDown)
-      document.removeEventListener('keydown', closeOnEscape)
+      document.removeEventListener('keydown', closeOnEscape, true)
     }
   }, [menuOpen])
 
@@ -121,6 +131,11 @@ export default function MessageInlineActions({
     }
   }, [menuOpen])
 
+  // The menu can take the focus once it has its place; until then it is hidden.
+  useEffect(() => {
+    if (menuPosition && openedByKeyboardRef.current) focusFirstAction()
+  }, [menuPosition])
+
   const menuActions: MenuAction[] = []
   if (compactLayout) {
     if (reactionAvailable) {
@@ -145,7 +160,7 @@ export default function MessageInlineActions({
   }
 
   return (
-    <div className={`message-inline-actions${reactionPickerOpen ? ' is-visible' : ''}`} ref={containerRef}>
+    <div className={`message-inline-actions${reactionPickerOpen || menuOpen ? ' is-visible' : ''}`} ref={containerRef}>
       {reactionAvailable && (
         <button
           type="button"
@@ -199,10 +214,17 @@ export default function MessageInlineActions({
           aria-expanded={menuOpen}
           onClick={(event) => {
             event.stopPropagation()
+            // A click made with Enter or Space has no click count.
+            openedByKeyboardRef.current = event.detail === 0
             setMenuOpen((open) => {
               if (open) setMenuPosition(null)
               return !open
             })
+          }}
+          onKeyDown={(event) => {
+            if (!menuOpen || event.key !== 'ArrowDown') return
+            event.preventDefault()
+            focusFirstAction()
           }}
         >
           <MoreHorizontal size={compactLayout ? 16 : 14} />
@@ -214,6 +236,14 @@ export default function MessageInlineActions({
           className="message-mobile-actions-menu"
           role="menu"
           aria-label={t('Message actions')}
+          onKeyDown={(event) => {
+            handleMenuKeyboardNavigation(event)
+            if (event.key !== 'Tab') return
+            // Tab leaves the menu and goes on from the button that opened it.
+            event.stopPropagation()
+            focusTrigger()
+            closeMenu()
+          }}
           style={menuPosition
             ? { left: menuPosition.left, top: menuPosition.top }
             : { left: 0, top: 0, visibility: 'hidden' }}
@@ -227,6 +257,8 @@ export default function MessageInlineActions({
               onClick={(event) => {
                 event.stopPropagation()
                 closeMenu()
+                // Before the action, which may open a dialog that later gives the focus back here.
+                if (event.detail === 0) focusTrigger()
                 action.run()
               }}
             >

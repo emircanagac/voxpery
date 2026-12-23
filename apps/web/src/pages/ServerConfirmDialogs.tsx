@@ -143,7 +143,7 @@ export default function ServerConfirmDialogs({
         <>
             {showUnsavedServerSettingsConfirm && (
                 <div className="modal-overlay" onClick={() => setShowUnsavedServerSettingsConfirm(false)}>
-                    <ModalSurface returnFocusRef={serverSettingsReturnFocusRef} name="Discard changes?" className="modal confirm-modal server-delete-confirm-modal" onClick={(e) => e.stopPropagation()}>
+                    <ModalSurface returnFocusRef={serverSettingsReturnFocusRef} name={t('Discard changes?')} className="modal confirm-modal server-delete-confirm-modal" onClick={(e) => e.stopPropagation()}>
                         <h2>{t('Discard changes?')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {t('You have unsaved changes to the server name or icon. If you close now, those changes will be lost.')}
@@ -172,7 +172,7 @@ export default function ServerConfirmDialogs({
             )}
             {deleteRoleConfirmId && settingsServer && (
                 <div className="modal-overlay" onClick={() => setDeleteRoleConfirmId(null)}>
-                    <ModalSurface name="Delete role" className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+                    <ModalSurface name={t('Delete role')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
                         <h2>{t('Delete role')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {t('Are you sure you want to delete this role? This cannot be undone.')}
@@ -269,7 +269,7 @@ export default function ServerConfirmDialogs({
             )}
             {deleteMessageConfirmId && (
                 <div className="modal-overlay" onClick={() => setDeleteMessageConfirmId(null)}>
-                    <ModalSurface name="Delete message" className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+                    <ModalSurface name={t('Delete message')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
                         <h2>{t('Delete message')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {t('Are you sure you want to delete this message?')}
@@ -287,7 +287,7 @@ export default function ServerConfirmDialogs({
             )}
             {deleteChannelConfirm && (
                 <div className="modal-overlay" onClick={() => setDeleteChannelConfirm(null)}>
-                    <ModalSurface name="Delete channel" className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+                    <ModalSurface name={t('Delete channel')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
                         <h2>{t('Delete channel')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
                             {tRich('Are you sure you want to permanently delete {{name}}?', { name: <strong>#{deleteChannelConfirm.name}</strong> })}
@@ -305,7 +305,7 @@ export default function ServerConfirmDialogs({
             )}
             {showDeleteServerConfirm && settingsServer && (
                 <div className="modal-overlay" onClick={() => { setShowDeleteServerConfirm(false); setDeleteServerError(null) }}>
-                    <ModalSurface name="Delete Server" className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+                    <ModalSurface name={t('Delete Server')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
                         <h2>{t('Delete Server')}</h2>
                         <p style={{ marginBottom: 10, color: 'var(--text-secondary)' }}>
                             {tRich('Type {{name}} to confirm permanent deletion.', { name: <strong>{settingsServer.name}</strong> })}
@@ -368,7 +368,7 @@ export default function ServerConfirmDialogs({
             {/* Rename Category Modal */}
             {showRenameCategory && (
                 <div className="modal-overlay" onClick={() => { setShowRenameCategory(false); setRenameCategoryError(null); setRenameCategoryFrom(null) }}>
-                    <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name="Rename Category" className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleRenameCategory}>
+                    <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name={t('Rename Category')} className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleRenameCategory}>
                         <h2>{t('Rename Category')}</h2>
                         {renameCategoryError && (
                             <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{renameCategoryError && t(renameCategoryError)}</div>
@@ -401,7 +401,7 @@ export default function ServerConfirmDialogs({
             )}
             {deleteCategoryConfirm && activeServerId && (
                 <div className="modal-overlay" onClick={() => setDeleteCategoryConfirm(null)}>
-                    <ModalSurface name="Delete category" className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+                    <ModalSurface name={t('Delete category')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
                         <h2>{t('Delete category')}</h2>
                         {(() => {
                             const moveTarget = resolveDeleteCategoryMoveTarget(deleteCategoryConfirm)

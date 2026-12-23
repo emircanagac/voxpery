@@ -28,10 +28,10 @@ be reviewed and smoke-tested deliberately:
 
 | Service | Pinned image |
 | --- | --- |
-| LiveKit | `livekit/livekit-server:v1.13.11` |
-| PostgreSQL | `postgres:16.15-alpine3.24` |
-| Redis | `redis:8.10.3-alpine` |
-| ClamAV | `clamav/clamav:1.4.6` |
+| LiveKit | `livekit/livekit-server:v1.14.1` |
+| PostgreSQL | `postgres:16.16-alpine3.24` |
+| Redis | `redis:8.12.2-alpine` |
+| ClamAV | `clamav/clamav:1.5.5` |
 
 Before changing a pin, test the candidate with `docker compose config`, the
 local smoke flow, and the voice/screen-share regression checklist. Record the
@@ -39,14 +39,14 @@ resolved image digest in the release or deployment record after the verified
 pull. Major PostgreSQL or Redis upgrades require a separate backup, restore,
 and compatibility plan.
 
-Verified Linux `amd64` digests for the current pins (2026-08-27):
+Linux `amd64` digests on Docker Hub for the current pins (2026-12-23):
 
 | Service | Digest |
 | --- | --- |
-| LiveKit | `sha256:d0d1cfdbe95617647bbe91630454526c2cdd88cec83f41114b3495b444918b9a` |
-| PostgreSQL | `sha256:075f7ba66bc9b3ce7d6b8b635208ff61cd7cf1a67d71ec530eec5d7ae0cbe571` |
-| Redis | `sha256:1db42ccef14898aa29bae778452d567534b59c107129cbc1163fb552de184d3c` |
-| ClamAV | `sha256:927f99699ed9b74869b77b3d2ba1a8f20b482c5775d65f2883fcf91e543a970a` |
+| LiveKit | `sha256:c706987d9ce8f8259cf715c26d1ae079e9b381546a1fb3b012d363bd44ec0e8f` |
+| PostgreSQL | `sha256:a57ffd0e539298e6b2e911f39ca6346960ab643ab641953477396810638ff8bb` |
+| Redis | `sha256:784c64a831a6005c2f37c2a3442beb9713360aa91f4c8c89e85af2a0e8428c1d` |
+| ClamAV | `sha256:8681c5ff4167d092926bf9a677d55a52d495850b64284407292f75b81d79c78e` |
 
 ## 1) Backup Automation (PostgreSQL)
 
@@ -108,6 +108,13 @@ script daily as root so no log line is kept longer than `LOG_RETENTION_DAYS` (de
 ```
 
 Check what it would remove first with `LOG_PRUNE_DRY_RUN=1 ./scripts/ops/prune_container_logs.sh`.
+
+Each production deploy keeps the deployed Voxpery release images and the previous ones, and
+deletes older ones. Hosts updated by hand can do the same after an update:
+
+```bash
+./scripts/ops/prune_release_images.sh <deployed-tag> [previous-tag]
+```
 
 ## 2) Restore Drill (Mandatory Before Public Releases)
 

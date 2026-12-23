@@ -1,3 +1,5 @@
+import { isServerConnectionError } from '../connectionError'
+
 export type RnnoiseRuntimeStatus = 'disabled' | 'loading' | 'ready' | 'failed'
 
 export interface VoiceTrackSettingsDiagnostics {
@@ -11,7 +13,8 @@ export interface VoiceTrackSettingsDiagnostics {
 }
 
 export interface VoiceProcessingConstraintsDiagnostics {
-  echoCancellation?: boolean
+  /** Newer browsers also name what is cancelled, for example `all` or `remote-only`. */
+  echoCancellation?: boolean | string
   noiseSuppression?: boolean
   autoGainControl?: boolean
 }
@@ -420,7 +423,7 @@ export function classifyVoiceError(err: unknown): VoiceErrorInfo {
     }
   }
 
-  if (lower.includes('connection_error')) {
+  if (isServerConnectionError(raw)) {
     return {
       level: 'error',
       title: 'Voice server unreachable',
