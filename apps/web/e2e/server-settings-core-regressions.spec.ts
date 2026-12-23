@@ -489,7 +489,6 @@ test.describe('mocked server settings UI regressions', () => {
   test('resets the invite link after a second click and shows the new one', { tag: '@core' }, async ({ page }) => {
     const state = createServerSettingsState()
     await installMockCoreApi(page, state)
-    await page.goto('/servers')
     await openServerSettings(page)
     const invite = page.locator('.server-overview-invite')
     await expect(invite.locator('code')).toContainText('/invite/settings-guild')
