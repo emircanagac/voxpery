@@ -44,6 +44,8 @@ export default defineConfig({
         JWT_SECRET: randomBytes(32).toString('hex'),
         ATTACHMENTS_LOCAL_DIR: path.join(tmpdir(), 'voxpery-live-e2e'),
         AUTH_RATE_LIMIT_MAX: '1000',
+        // Lets each test visitor sign up from its own address; see newVisitor in the spec.
+        TRUSTED_PROXY_CIDRS: '127.0.0.1/32',
         // A developer's root .env is loaded for anything not set here: keep mail, CAPTCHA and
         // Google sign-in out of the test.
         SMTP_HOST: '',

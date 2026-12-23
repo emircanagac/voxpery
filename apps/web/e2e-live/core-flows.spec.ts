@@ -1,9 +1,20 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
 const API = 'http://127.0.0.1:3101'
 
 interface Account { page: Page; username: string; password: string }
+
+/** A page in its own browser context, on its own client address like a real visitor. */
+async function newVisitor(browser: Browser): Promise<Page> {
+  const context = await browser.newContext()
+  // The server allows five new accounts per address an hour; it trusts this header only from
+  // the loopback proxy set in playwright.live.config.ts.
+  const address = `198.18.${randomInt(256)}.${randomInt(1, 255)}`
+  await context.route(`${API}/api/auth/register`, route =>
+    route.continue({ headers: { ...route.request().headers(), 'x-forwarded-for': address } }))
+  return context.newPage()
+}
 
 async function fillSignUp(page: Page, label: string) {
   const username = `${label}${randomUUID().slice(0, 8)}`
@@ -20,10 +31,11 @@ async function fillSignUp(page: Page, label: string) {
 
 /** A new account in its own browser context, signed in on the Social page. */
 async function signUp(browser: Browser, label: string): Promise<Account> {
-  const page = await (await browser.newContext()).newPage()
+  const page = await newVisitor(browser)
   await page.goto('/register')
   const account = await fillSignUp(page, label)
-  await expect(page).toHaveURL(/\/social/)
+  await expect(page).toHaveURL(/\/servers/)
+  await page.goto('/social')
   return { page, ...account }
 }
 
@@ -92,7 +104,7 @@ test('an account signs up, stays signed in after a reload, signs out and signs b
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page).toHaveURL(/\/login/)
   await signIn(password)
-  await expect(page).toHaveURL(/\/social/)
+  await expect(page).toHaveURL(/\/servers/)
 })
 
 test('two people become friends and talk in a direct message', async ({ browser }) => {
@@ -125,7 +137,7 @@ test('a visitor signs up from an invite and joins the server', async ({ browser 
   const owner = await signUp(browser, 'owner')
   const server = await createServer(owner.page, 'Invite Guild')
 
-  const page = await (await browser.newContext()).newPage()
+  const page = await newVisitor(browser)
   await page.goto(`/invite/${server.invite_code}`)
   await expect(page.getByText('Invite Guild')).toBeVisible()
   await page.getByRole('button', { name: 'Create account' }).click()
