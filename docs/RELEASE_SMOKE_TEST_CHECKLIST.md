@@ -26,13 +26,31 @@ For releases that touch voice, WebRTC, LiveKit, service workers, build output, o
 
 ## Release Candidate Info
 
-### v0.9.0 preparation (not release sign-off)
+### v0.9.1 preparation (not release sign-off)
 
-Version metadata is prepared for `0.9.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
+Version metadata is prepared for `0.9.1`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
 
 Record real desktop smoke results, two-user voice/screen-share and moderation/reconnect checks, real-device mobile results, required CI/security/build results, and any platform limitations before publishing. Confirm that the glib 0.18 advisory (#242) still stays out of every shipped build (see `docs/DESKTOP_RELEASE_HARDENING.md`, Upstream issues tracked).
 
-For the final tag build, verify Docker images `voxpery/voxpery-server:v0.9.0` and `voxpery/voxpery-web:v0.9.0`, the embedded web badge/build tag, desktop version `0.9.0`, the `Voxpery_0.9.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version and .deb SHA-256) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+For the final tag build, verify Docker images `voxpery/voxpery-server:v0.9.1` and `voxpery/voxpery-web:v0.9.1`, the embedded web badge/build tag, desktop version `0.9.1`, the `Voxpery_0.9.1_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+
+### v0.9.1 checks
+
+This release adds database migration `069_profile_banner_and_status.sql`. Take a fresh database backup before the deploy, and copy every new setting from `.env.example` into the production `.env`.
+
+- [ ] Before the deploy: `7882/udp` is open in the host and provider firewalls, and `net.core.rmem_max` is at least 5000000 (see `docs/DEPLOYMENT.md`). Afterwards voice, camera and a 1080p 60 share connect over UDP with four people, and `50000-50200/udp` is closed.
+- [ ] voxpery.com `/version.json` reports `v0.9.1` after the deploy, the header badge shows `v0.9.1`, and the server starts without migration errors. Signed-in users stay signed in.
+- [ ] The deploy ran from `/opt/voxpery`, and only the release images of `v0.9.1` and `v0.9.0` are left on the server.
+- [ ] `docker buildx imagetools inspect voxpery/voxpery-server:v0.9.1` and the same for `voxpery/voxpery-web:v0.9.1` list `linux/amd64` and `linux/arm64`; the `docker_arm64_smoke` job of the tag run passed.
+- [ ] Windows desktop: push-to-talk and the microphone shortcut work with Voxpery in front, behind another window, minimized and in the tray, and the key still types in other programs.
+- [ ] Windows and Linux desktop, in a call: F5 and Ctrl+F5 do nothing unless F5 is a shortcut, and Ctrl+R reloads.
+- [ ] Windows with a graphics card that encodes H.264: about 20 shares in a row, one of a full-screen game, all use the hardware encoder.
+- [ ] Two shares opened at the same moment both show a picture. When one does not arrive, the tile offers Try again and Stop watching.
+- [ ] A shared game window that is minimized shows its notice to the sharer and the viewers within about five seconds, and the notice goes away when the window is back.
+- [ ] A game shared from Chrome or Edge keeps moving for the viewer through sudden scene changes, and the sharer's own preview is as smooth as the stream.
+- [ ] Profile: a moving GIF photo plays only on hover, in the open card and while speaking; a banner, a ready-made drawing and a status message with an end time show on the profile card, on desktop and phone.
+- [ ] The updated desktop app (Tauri 3.0.0-alpha.7, CEF 156 on Linux) installs over 0.9.0 through the updater and keeps the session, tray, notifications and the custom server address.
+- [ ] Voice works in Chrome, Firefox, Brave and Opera, and file uploads still pass the virus scan.
 
 ### v0.9.0 checks
 
