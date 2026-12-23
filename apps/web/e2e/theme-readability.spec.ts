@@ -76,6 +76,7 @@ test.describe('readability in every theme', () => {
           </div></div>
           <div class="screen-share-preview"><video></video>
             <div class="voice-stage-picture-notice"><strong>No picture</strong><span>The shared window is minimized.</span></div>
+            <div class="voice-stage-picture-notice voice-stage-picture-notice--frozen"><strong>Still picture</strong><span>It may be minimized.</span></div>
           </div>`
         host.append(fixture)
       })
@@ -85,6 +86,8 @@ test.describe('readability in every theme', () => {
         '.voice-stage-hidden-media-show',
         '.voice-stage-picture-notice strong',
         '.voice-stage-picture-notice span',
+        '.voice-stage-picture-notice--frozen strong',
+        '.voice-stage-picture-notice--frozen span',
       ]) {
         expect(await contrast(page, `#stream-fixture ${text}`), text).toBeGreaterThanOrEqual(4.5)
       }

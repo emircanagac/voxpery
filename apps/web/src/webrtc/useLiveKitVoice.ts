@@ -67,8 +67,10 @@ import {
   isScreenShareAudioTrack,
   markRemoteAudioTrackSource,
   markRemoteVideoTrackSource,
+  markWindowShareTrack,
   setRemoteMicrophoneStreamsPlaybackMuted,
   setRemoteMicrophoneTrackPlaybackMuted,
+  WINDOW_SHARE_TRACK_NAME,
   type RemoteMediaKind,
 } from './remoteMediaControls'
 import { reportObservabilityEvent } from '../observability'
@@ -309,10 +311,12 @@ export function getCameraPublishOptions(codec: VideoCodec = getPreferredCameraCo
 export function getScreenSharePublishOptions(
   encoding: ScreenShareEncoding,
   codec: VideoCodec = getPreferredScreenShareCodec(),
+  isWindow = false,
 ): TrackPublishOptions {
   const usesSvc = codec === 'vp9' || codec === 'av1'
   return {
     source: Track.Source.ScreenShare,
+    name: isWindow ? WINDOW_SHARE_TRACK_NAME : undefined,
     screenShareEncoding: {
       maxBitrate: encoding.maxBitrate,
       maxFramerate: encoding.maxFramerate,
@@ -1642,6 +1646,7 @@ export function useLiveKitVoice() {
 
           if (pub.source === Track.Source.ScreenShare) {
             markRemoteVideoTrackSource(mediaTrack, 'screen')
+            markWindowShareTrack(mediaTrack, pub.trackName === WINDOW_SHARE_TRACK_NAME)
             remoteScreenTrackIdsRef.current.add(mediaTrack.id)
           } else if (pub.source === Track.Source.ScreenShareAudio) {
             markRemoteAudioTrackSource(mediaTrack, 'screen')
@@ -2223,7 +2228,7 @@ export function useLiveKitVoice() {
           try { track.contentHint = 'music' } catch { /* ignore */ }
         }
         const options: TrackPublishOptions = screenVideo
-          ? getScreenSharePublishOptions(screenVideo)
+          ? getScreenSharePublishOptions(screenVideo, undefined, track.getSettings().displaySurface === 'window')
           : getScreenShareAudioPublishOptions()
         if (track.kind === 'video') {
           publishedCodec = options.videoCodec
@@ -2280,7 +2285,11 @@ export function useLiveKitVoice() {
         ),
         // Auto quality drops to 30 fps on a software encoder (screenShareQuality.ts).
         prepare: async (mediaTrack) => { await applyScreenShareTrackProfile(mediaTrack) },
-        publishOptions: (codec) => getScreenSharePublishOptions(getScreenShareEncoding(), codec),
+        publishOptions: (codec) => getScreenSharePublishOptions(
+          getScreenShareEncoding(),
+          codec,
+          videoTrack.getSettings().displaySurface === 'window',
+        ),
         onFailed: stopScreenShare,
       }).then(({ encoder, codec, options }) => {
         if (screenShareRunRef.current !== shareRun) return

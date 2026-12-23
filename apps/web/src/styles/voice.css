@@ -590,6 +590,28 @@
   font-size: 14px;
 }
 
+/* The last picture stays visible behind it; light on dark in every theme, like the stream's own labels. */
+.voice-stage-picture-notice--frozen {
+  inset: auto 12px 52px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  gap: 2px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #d9e1f6;
+  z-index: 2;
+}
+
+.voice-stage-picture-notice--frozen strong {
+  color: #fff;
+}
+
+.screen-share-stage--strip .voice-stage-picture-notice--frozen {
+  bottom: 8px;
+}
+
 .screen-share-stage--strip .voice-stage-picture-notice span {
   display: none;
 }

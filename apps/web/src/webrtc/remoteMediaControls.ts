@@ -6,7 +6,11 @@ export interface VoxperyRemoteMediaTrack extends MediaStreamTrack {
   __voxpery_audioSource?: 'voice' | 'screen'
   __voxpery_isCamera?: boolean
   __voxpery_isScreenShare?: boolean
+  __voxpery_isWindowShare?: boolean
 }
+
+/** LiveKit name of a share that shows one window, so viewers can tell it from an entire screen. */
+export const WINDOW_SHARE_TRACK_NAME = 'window'
 
 export function remoteMediaVisibilityKey(channelId: string, peerId: string, kind: RemoteMediaKind): string {
   return `${channelId}:${peerId}:${kind}`
@@ -33,6 +37,14 @@ export function markRemoteVideoTrackSource(track: MediaStreamTrack, source: Remo
     __voxpery_isCamera: { value: source === 'camera', writable: true, configurable: true },
     __voxpery_isScreenShare: { value: source === 'screen', writable: true, configurable: true },
   })
+}
+
+export function markWindowShareTrack(track: MediaStreamTrack, isWindow: boolean): void {
+  (track as VoxperyRemoteMediaTrack).__voxpery_isWindowShare = isWindow
+}
+
+export function isWindowShareTrack(track: MediaStreamTrack): boolean {
+  return !!(track as VoxperyRemoteMediaTrack).__voxpery_isWindowShare
 }
 
 export function getRemoteMicrophoneAudioTracks(stream: MediaStream): MediaStreamTrack[] {

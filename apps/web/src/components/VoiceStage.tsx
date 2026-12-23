@@ -3,7 +3,7 @@ import type { UseLiveKitVoiceState } from '../webrtc/useLiveKitVoice'
 import { attachRemoteVideoElement } from '../webrtc/livekitVideoAttachment'
 import type { User } from '../types'
 import type { MemberInfo } from '../api/contracts'
-import { isScreenShareAudioTrack, type RemoteMediaKind } from '../webrtc/remoteMediaControls'
+import { isScreenShareAudioTrack, isWindowShareTrack, type RemoteMediaKind } from '../webrtc/remoteMediaControls'
 import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type MouseEvent as ReactMouseEvent, type SetStateAction } from 'react'
 import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, RotateCw, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
 import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
@@ -358,7 +358,7 @@ export default function VoiceStage({
                   byUser={!isScreenPreviewAutoPaused}
                   onShow={onResumeScreenPreview}
                 />
-              ) : <><video autoPlay muted playsInline ref={attachScreenPreviewElement} /><StreamPictureNotice key={state.screenStream.id} own /></>}
+              ) : <><video autoPlay muted playsInline ref={attachScreenPreviewElement} /><StreamPictureNotice key={state.screenStream.id} own isWindow={state.screenStream.getVideoTracks()[0]?.getSettings?.().displaySurface === 'window'} /></>}
               {showTheaterStrip && theaterStreamKey !== 'local-screen' && (
                 <button type="button" className="screen-share-strip-focus" aria-label={t('Focus your screen share')} onClick={() => toggleTheaterStream('local-screen')} />
               )}
@@ -490,7 +490,7 @@ export default function VoiceStage({
               >
                 <RemoteVideoTrack track={track} />
                 {kind === 'camera' && <VoiceStageCameraRing userId={resolvePeerVolumeKey(peerId)} isLocal={false} quiet={effectiveDeafened} />}
-                {kind === 'screen' && !pending && <StreamPictureNotice key={track.id} own={false} />}
+                {kind === 'screen' && !pending && <StreamPictureNotice key={track.id} own={false} isWindow={isWindowShareTrack(track)} />}
                 {pending && (
                   <div className="voice-stage-connecting">
                     <ConnectingStream

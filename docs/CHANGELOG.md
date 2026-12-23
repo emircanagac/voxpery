@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows desktop: push-to-talk and the microphone shortcut work while Voxpery itself is the window in front, not only while another window is.
 - Desktop: F5 and Ctrl+F5 no longer reload the app, which ended the call and the stream. Ctrl+R still reloads it.
 - Screen sharing: a computer whose graphics card can encode the share no longer falls back to the processor by mistake, which could happen when a full-screen game was shared and then lasted 30 days. Computers that were affected use the graphics card again after the update.
+- Screen sharing: when a shared game window is minimized on Windows, the sharer and the viewers are told why the picture stands still.
 - Screen sharing: a stream you chose to watch no longer stays on "Connecting to stream" when its first packets are lost. If the picture still does not arrive, Voxpery asks for it again by itself, then says so and offers Try again and Stop watching, so you do not have to leave the voice channel. You also keep watching when the sharer's stream restarts for a moment, and streams you do not watch no longer download their sound.
 
 ## [0.9.0] - 2026-12-16
