@@ -1,3 +1,4 @@
 *.sh text eol=lf
 apps/desktop/src-tauri/linux/aur/PKGBUILD text eol=lf
 apps/desktop/src-tauri/linux/aur/.SRCINFO text eol=lf
+apps/desktop/src-tauri/linux/aur/.omarchy/package.json text eol=lf

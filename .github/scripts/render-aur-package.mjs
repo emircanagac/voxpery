@@ -1,5 +1,6 @@
 // Fills the AUR package templates (apps/desktop/src-tauri/linux/aur) with a release version and
-// the SHA-256 of its .deb, so the PKGBUILD always points at the exact file on the release.
+// the SHA-256 of its .deb, so the PKGBUILD always points at the exact file on the release. Next to
+// them goes `.omarchy/package.json`, with which Omarchy's package repository finds later releases.
 // Usage: node .github/scripts/render-aur-package.mjs <release .deb> <version> <output dir>
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -8,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const TEMPLATE_DIR = new URL('../../apps/desktop/src-tauri/linux/aur/', import.meta.url)
 const FILES = ['PKGBUILD', '.SRCINFO']
+const OMARCHY_METADATA = '.omarchy/package.json'
 
 export function renderAurTemplate(template, { version, sha256 }) {
   // pacman versions cannot contain '-'; the release tags are plain X.Y.Z.
@@ -29,6 +31,8 @@ export function renderAurPackage(debPath, version, outDir, read = readTemplate) 
   for (const name of FILES) {
     writeFileSync(join(outDir, name), renderAurTemplate(read(name), { version, sha256 }))
   }
+  mkdirSync(join(outDir, '.omarchy'), { recursive: true })
+  writeFileSync(join(outDir, OMARCHY_METADATA), read(OMARCHY_METADATA))
   return sha256
 }
 

@@ -313,7 +313,7 @@ jobs:
           path: deb
 
       # PKGBUILD and .SRCINFO for voxpery-bin, pinned to this release's .deb by SHA-256.
-      # Publishing to the AUR stays a manual step (docs/DESKTOP_RELEASE_HARDENING.md).
+      # They serve Omarchy's package repository too; publishing stays a manual step (docs/DESKTOP_RELEASE_HARDENING.md).
       - name: Render the AUR package files
         shell: bash
         run: |
@@ -336,6 +336,7 @@ jobs:
           path: |
             aur/PKGBUILD
             aur/.SRCINFO
+            aur/.omarchy/package.json
           include-hidden-files: true
 
   publish-flatpak:
