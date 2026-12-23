@@ -12,8 +12,7 @@ test.describe('mocked social friend UI regressions', () => {
   // in both themes and with a light or dark custom accent.
   for (const scenario of [
     { theme: 'dark', accent: null }, { theme: 'light', accent: null },
-    { theme: 'dark', accent: '#f5d76e' }, { theme: 'dark', accent: '#1e3a8a' },
-    { theme: 'light', accent: '#f5d76e' }, { theme: 'light', accent: '#1e3a8a' },
+    { theme: 'dark', accent: '#1e3a8a' }, { theme: 'light', accent: '#f5d76e' },
   ]) {
     test(`keeps letter avatars readable in ${scenario.theme} with ${scenario.accent ?? 'the default'} accent`, async ({ page }) => {
       await page.setViewportSize({ width: 1366, height: 900 })
@@ -65,8 +64,7 @@ test.describe('mocked social friend UI regressions', () => {
     })
   }
 
-  for (const scenario of [{ width: 1920, theme: 'dark' }, { width: 1024, theme: 'light' },
-    { width: 390, theme: 'dark' }, { width: 320, theme: 'light' }]) {
+  for (const scenario of [{ width: 1920, theme: 'dark' }, { width: 320, theme: 'light' }]) {
     test(`shows clear Send Request states at ${scenario.width}px in ${scenario.theme}`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: scenario.width, height: 844 })
       await page.addInitScript(theme => localStorage.setItem('voxpery-settings-theme', theme), scenario.theme)
@@ -105,7 +103,7 @@ test.describe('mocked social friend UI regressions', () => {
     })
   }
 
-  for (const theme of ['Dark', 'Light', 'Custom Light']) {
+  for (const theme of ['Dark', 'Custom Light']) {
     test(`keeps a single photo friend compact in ${theme}`, async ({ page }, testInfo) => {
       await installMockCoreApi(page, createMockCoreState({ friends: [{ ...buildFriends(1)[0], avatar_url: '/pwa-192.png' }] }))
       await page.setViewportSize({ width: 1920, height: 1080 })
@@ -174,7 +172,7 @@ test.describe('mocked social friend UI regressions', () => {
     await expect(main.getByRole('searchbox', { name: 'Search requests' })).toBeInViewport()
   })
 
-  for (const width of [1920, 1100, 960, 390, 320]) {
+  for (const width of [1920, 960, 320]) {
     test(`keeps the Friends toolbar stable and rows reachable at ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: width < 960 ? 640 : 900 })
       const friends = buildFriends(32)

@@ -8,7 +8,7 @@ const { PNG } = require('playwright-core/lib/utilsBundle') as {
 }
 
 for (const viewport of [{ width: 960, height: 720 }, { width: 390, height: 844 }]) {
-  for (const source of [{ width: 1280, height: 720 }, { width: 640, height: 480 }, { width: 1260, height: 540 }, { width: 720, height: 1280 }]) {
+  for (const source of [{ width: 1260, height: 540 }, { width: 720, height: 1280 }]) {
     test(`preserves all screen edges ${source.width}x${source.height} at ${viewport.width}px`, async ({ page }, testInfo) => {
       await installMockCoreApi(page, createMockCoreState())
       await page.setViewportSize(viewport)

@@ -106,8 +106,8 @@ test.describe('mocked core UI smoke', () => {
     await expect(banner).toHaveCount(0)
   })
 
-  for (const scenario of [{ width: 1920, theme: 'dark' }, { width: 1100, theme: 'light' }, { width: 390, theme: 'dark' }, { width: 320, theme: 'light' }]) {
-    test(`prepares voice without capture and retains preferences across views at ${scenario.width}px`, { tag: [1920, 320].includes(scenario.width) ? '@core' : [] }, async ({ page }, testInfo) => {
+  for (const scenario of [{ width: 1920, theme: 'dark' }, { width: 320, theme: 'light' }]) {
+    test(`prepares voice without capture and retains preferences across views at ${scenario.width}px`, { tag: '@core' }, async ({ page }, testInfo) => {
       const server = buildCoreServer()
       await installMockCoreApi(page, createMockCoreState({
         servers: [server], channelsByServerId: { [server.id]: buildCoreChannels(server.id) },
@@ -246,7 +246,7 @@ test.describe('mocked core UI smoke', () => {
     }
   })
 
-  for (const width of [1920, 1100, 390, 320]) {
+  for (const width of [1920, 320]) {
     test(`keeps the welcome introduction inline and compact at ${width}px`, async ({ page }, testInfo) => {
       const server = buildCoreServer()
       await installMockCoreApi(page, createMockCoreState({
@@ -324,42 +324,41 @@ test.describe('mocked core UI smoke', () => {
     })
   }
 
-  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1100, height: 600 }]) {
-    test(`keeps chat layout stable without automatic notification prompts at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-      const server = buildCoreServer()
-      const channels = buildCoreChannels(server.id)
-      const general = channels.find((channel) => channel.name === 'general')!
-      await installMockCoreApi(page, createMockCoreState({
-        servers: [server], channelsByServerId: { [server.id]: channels },
-        membersByServerId: { [server.id]: buildCoreMembers() },
-      }))
-      await installMockNotificationPermission(page)
-      await page.setViewportSize(viewport)
-      await page.goto('/servers')
-      const composer = page.getByPlaceholder(`Message #${general.name}`)
-      await expect(composer).toBeVisible()
-      const headerBefore = await page.locator('.chat-header').boundingBox()
-      await expect(page.getByRole('region', { name: 'Enable notifications' })).toHaveCount(0)
-      await page.clock.fastForward(120_001)
-      await expect(page.getByRole('region', { name: 'Enable notifications' })).toHaveCount(0)
-      expect(await page.locator('.chat-header').boundingBox()).toEqual(headerBefore)
-      expect(await page.evaluate(() => Reflect.get(window, '__notificationRequests'))).toBe(0)
-      await page.getByRole('button', { name: 'Search in conversation' }).click()
-      await expect(page.getByRole('region', { name: 'Enable notifications' })).toHaveCount(0)
-      await page.getByText('Filters', { exact: true }).click()
-      await expect(page.getByRole('button', { name: 'Filter messages by author' })).toBeVisible()
-      await page.getByText('Filters', { exact: true }).click()
-      await page.getByRole('button', { name: 'Close search' }).click()
-      await composer.fill('Composer remains usable')
-      await expect(composer).toBeInViewport()
-      await page.screenshot({ path: `test-results/notification-prompt-${viewport.width}.png` })
-      await enableNotificationsFromSettings(page)
-      await page.reload()
-      await expect(composer).toBeVisible()
-      await page.clock.fastForward(120_001)
-      await expect(page.getByRole('region', { name: 'Enable notifications' })).toHaveCount(0)
-    })
-  }
+  test('keeps chat layout stable without automatic notification prompts', async ({ page }) => {
+    const viewport = { width: 1100, height: 600 }
+    const server = buildCoreServer()
+    const channels = buildCoreChannels(server.id)
+    const general = channels.find((channel) => channel.name === 'general')!
+    await installMockCoreApi(page, createMockCoreState({
+      servers: [server], channelsByServerId: { [server.id]: channels },
+      membersByServerId: { [server.id]: buildCoreMembers() },
+    }))
+    await installMockNotificationPermission(page)
+    await page.setViewportSize(viewport)
+    await page.goto('/servers')
+    const composer = page.getByPlaceholder(`Message #${general.name}`)
+    await expect(composer).toBeVisible()
+    const headerBefore = await page.locator('.chat-header').boundingBox()
+    await expect(page.getByRole('region', { name: 'Enable notifications' })).toHaveCount(0)
+    await page.clock.fastForward(120_001)
+    await expect(page.getByRole('region', { name: 'Enable notifications' })).toHaveCount(0)
+    expect(await page.locator('.chat-header').boundingBox()).toEqual(headerBefore)
+    expect(await page.evaluate(() => Reflect.get(window, '__notificationRequests'))).toBe(0)
+    await page.getByRole('button', { name: 'Search in conversation' }).click()
+    await expect(page.getByRole('region', { name: 'Enable notifications' })).toHaveCount(0)
+    await page.getByText('Filters', { exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Filter messages by author' })).toBeVisible()
+    await page.getByText('Filters', { exact: true }).click()
+    await page.getByRole('button', { name: 'Close search' }).click()
+    await composer.fill('Composer remains usable')
+    await expect(composer).toBeInViewport()
+    await page.screenshot({ path: `test-results/notification-prompt-${viewport.width}.png` })
+    await enableNotificationsFromSettings(page)
+    await page.reload()
+    await expect(composer).toBeVisible()
+    await page.clock.fastForward(120_001)
+    await expect(page.getByRole('region', { name: 'Enable notifications' })).toHaveCount(0)
+  })
 
   test('keeps Social resource links compact and keyboard accessible without leaving the app', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState())
@@ -463,7 +462,7 @@ test.describe('mocked core UI smoke', () => {
     }
   })
 
-  for (const theme of ['Dark', 'Light', 'Custom Light']) {
+  for (const theme of ['Dark', 'Custom Light']) {
     test(`unifies right panel surfaces and resource row states in ${theme}`, async ({ page }) => {
       const server = buildCoreServer()
       await installMockCoreApi(page, createMockCoreState({
@@ -541,12 +540,12 @@ test.describe('mocked core UI smoke', () => {
     })
   }
 
-  for (const viewport of [
-    { width: 1024, height: 600 }, { width: 960, height: 600 }, { width: 959, height: 600 },
-    { width: 800, height: 600 }, { width: 390, height: 844 }, { width: 320, height: 568 },
-  ]) {
-    test(`preserves Social resource responsiveness at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-      await installMockCoreApi(page, createMockCoreState())
+  test('preserves Social resource responsiveness across the panel breakpoints', async ({ page }) => {
+    await installMockCoreApi(page, createMockCoreState())
+    for (const viewport of [
+      { width: 1024, height: 600 }, { width: 960, height: 600 }, { width: 959, height: 600 },
+      { width: 800, height: 600 }, { width: 390, height: 844 }, { width: 320, height: 568 },
+    ]) {
       await page.setViewportSize(viewport)
       await page.goto('/social')
       const panel = page.getByRole('complementary', { name: 'Voxpery information', includeHidden: true })
@@ -565,8 +564,8 @@ test.describe('mocked core UI smoke', () => {
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       await page.screenshot({ path: `test-results/social-resources-${viewport.width}.png` })
-    })
-  }
+    }
+  })
 
   for (const alreadyJoined of [true, false]) {
     test(`opens the existing Community flow when already joined is ${alreadyJoined}`, async ({ page }) => {

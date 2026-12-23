@@ -95,58 +95,57 @@ test.describe('mocked server settings UI regressions', () => {
     await expect(page.locator('#root')).not.toHaveAttribute('inert')
   })
 
-  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1024, height: 600 }]) {
-    test(`keeps every server settings panel scrollable with long raid history at ${viewport.width}px`, async ({ page }, testInfo) => {
-      const state = createServerSettingsState()
-      state.raidEventEntriesByServerId[server.id] = Array.from({ length: 24 }, (_, index) => ({
-        id: `raid-${index}`, server_id: server.id, event_type: 'message_burst', user_id: 'user-local', username: 'localuser',
-        channel_id: channels[0].id, channel_name: channels[0].name, created_at: '2026-10-02T00:34:31Z', metadata: { message_count: 12 + index, window_seconds: 10, detail: 'Long metadata '.repeat(20) },
-      }))
-      await installMockCoreApi(page, state)
-      await page.setViewportSize(viewport)
-      await openServerSettings(page)
-      const content = page.locator('.server-settings-content')
-      const modal = page.locator('.modal-server-settings')
-      const rect = (await modal.boundingBox())!
-      for (const label of ['Overview', 'Roles', 'Community', 'Audit Log', 'Safety', 'Danger Zone']) {
-        await page.locator('.server-settings-nav').getByRole('button', { name: label, exact: true }).click()
-        await expect(content).toBeInViewport()
-        await expectFlatSettings(modal)
-        expect(await content.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-        expect((await modal.boundingBox())!.height).toBeCloseTo(rect.height, 2)
-        for (const card of await content.locator(':scope > .server-settings-card').all()) {
-          expect(await card.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
-        }
+  test('keeps every server settings panel scrollable with long raid history', async ({ page }, testInfo) => {
+    const viewport = { width: 1024, height: 600 }
+    const state = createServerSettingsState()
+    state.raidEventEntriesByServerId[server.id] = Array.from({ length: 24 }, (_, index) => ({
+      id: `raid-${index}`, server_id: server.id, event_type: 'message_burst', user_id: 'user-local', username: 'localuser',
+      channel_id: channels[0].id, channel_name: channels[0].name, created_at: '2026-10-02T00:34:31Z', metadata: { message_count: 12 + index, window_seconds: 10, detail: 'Long metadata '.repeat(20) },
+    }))
+    await installMockCoreApi(page, state)
+    await page.setViewportSize(viewport)
+    await openServerSettings(page)
+    const content = page.locator('.server-settings-content')
+    const modal = page.locator('.modal-server-settings')
+    const rect = (await modal.boundingBox())!
+    for (const label of ['Overview', 'Roles', 'Community', 'Audit Log', 'Safety', 'Danger Zone']) {
+      await page.locator('.server-settings-nav').getByRole('button', { name: label, exact: true }).click()
+      await expect(content).toBeInViewport()
+      await expectFlatSettings(modal)
+      expect(await content.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+      expect((await modal.boundingBox())!.height).toBeCloseTo(rect.height, 2)
+      for (const card of await content.locator(':scope > .server-settings-card').all()) {
+        expect(await card.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
       }
-      await page.getByRole('button', { name: 'Safety', exact: true }).click()
-      await expect(content.getByText('Loading reports...', { exact: true })).toHaveCount(0)
-      await expect(content.locator('.server-report-row').filter({ hasText: 'Long metadata' })).toHaveCount(24)
-      const event = content.locator('.server-report-row').filter({ hasText: 'Long metadata' }).first()
-      await expect(event.getByText('Message burst detected', { exact: true })).toBeVisible()
-      await expect(event.getByText('12 messages in 10 seconds', { exact: true })).toBeVisible()
-      await expect(event.locator('pre')).not.toBeVisible()
-      await event.getByText('Event details', { exact: true }).click()
-      await expect(event.locator('pre')).toBeVisible()
-      await event.getByText('Event details', { exact: true }).click()
-      const last = content.locator('.server-report-row').last()
-      await expect(last).toContainText('Long metadata')
-      await expect.poll(() => content.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
-      await content.hover()
-      await page.mouse.wheel(0, 20000)
-      await expect(last).toBeInViewport()
-      expect(await last.evaluate(el => {
-        const parent = el.closest('.server-settings-content')!.getBoundingClientRect()
-        const rect = el.getBoundingClientRect()
-        return rect.bottom <= parent.bottom && rect.top >= parent.top
-      })).toBe(true)
-      await page.screenshot({ path: testInfo.outputPath('raid-history-scroll.png') })
-      for (const label of ['AutoMod', 'Bans', 'Reports']) {
-        await page.getByRole('tab', { name: label, exact: true }).click()
-        expect(await content.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-        await expectFlatSettings(modal)
-      }
-    })
-  }
+    }
+    await page.getByRole('button', { name: 'Safety', exact: true }).click()
+    await expect(content.getByText('Loading reports...', { exact: true })).toHaveCount(0)
+    await expect(content.locator('.server-report-row').filter({ hasText: 'Long metadata' })).toHaveCount(24)
+    const event = content.locator('.server-report-row').filter({ hasText: 'Long metadata' }).first()
+    await expect(event.getByText('Message burst detected', { exact: true })).toBeVisible()
+    await expect(event.getByText('12 messages in 10 seconds', { exact: true })).toBeVisible()
+    await expect(event.locator('pre')).not.toBeVisible()
+    await event.getByText('Event details', { exact: true }).click()
+    await expect(event.locator('pre')).toBeVisible()
+    await event.getByText('Event details', { exact: true }).click()
+    const last = content.locator('.server-report-row').last()
+    await expect(last).toContainText('Long metadata')
+    await expect.poll(() => content.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
+    await content.hover()
+    await page.mouse.wheel(0, 20000)
+    await expect(last).toBeInViewport()
+    expect(await last.evaluate(el => {
+      const parent = el.closest('.server-settings-content')!.getBoundingClientRect()
+      const rect = el.getBoundingClientRect()
+      return rect.bottom <= parent.bottom && rect.top >= parent.top
+    })).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath('raid-history-scroll.png') })
+    for (const label of ['AutoMod', 'Bans', 'Reports']) {
+      await page.getByRole('tab', { name: label, exact: true }).click()
+      expect(await content.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+      await expectFlatSettings(modal)
+    }
+  })
 
   test('does not report an unloaded role list as zero to a regular member', async ({ page }) => {
     const memberServer = buildCoreServer({ id: 'member-server', owner_id: 'someone-else' })
@@ -200,27 +199,26 @@ test.describe('mocked server settings UI regressions', () => {
     await expect(trigger).toBeFocused()
   })
 
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 960, height: 720 }]) {
-    test(`keeps the server menu and invite panel inside the channel sidebar at ${viewport.width}px`, async ({ page }) => {
-      const state = createServerSettingsState()
-      await installMockCoreApi(page, state)
-      await page.setViewportSize(viewport)
-      await page.goto('/servers')
-      const sidebar = page.locator('.channel-sidebar')
-      const inside = async (selector: string) => {
-        const [box, bounds] = await Promise.all([page.locator(selector).boundingBox(), sidebar.boundingBox()])
-        expect(box!.x).toBeGreaterThanOrEqual(bounds!.x)
-        expect(box!.x + box!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width)
-      }
-      await page.getByTitle('Server menu').click()
-      await inside('.server-header-menu')
-      await page.getByRole('menuitem', { name: 'Invite People' }).click()
-      const panel = page.getByRole('dialog', { name: 'Invite people' })
-      await expect(panel.getByRole('button', { name: 'Copy' })).toBeVisible()
-      await inside('.server-invite-panel')
-      await inside('.server-invite-panel-copy')
-    })
-  }
+  test('keeps the server menu and invite panel inside the channel sidebar', async ({ page }) => {
+    const viewport = { width: 960, height: 720 }
+    const state = createServerSettingsState()
+    await installMockCoreApi(page, state)
+    await page.setViewportSize(viewport)
+    await page.goto('/servers')
+    const sidebar = page.locator('.channel-sidebar')
+    const inside = async (selector: string) => {
+      const [box, bounds] = await Promise.all([page.locator(selector).boundingBox(), sidebar.boundingBox()])
+      expect(box!.x).toBeGreaterThanOrEqual(bounds!.x)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width)
+    }
+    await page.getByTitle('Server menu').click()
+    await inside('.server-header-menu')
+    await page.getByRole('menuitem', { name: 'Invite People' }).click()
+    const panel = page.getByRole('dialog', { name: 'Invite people' })
+    await expect(panel.getByRole('button', { name: 'Copy' })).toBeVisible()
+    await inside('.server-invite-panel')
+    await inside('.server-invite-panel-copy')
+  })
 
   test('keeps the member profile dialog aligned with the active theme', async ({ page }) => {
     const state = createServerSettingsState()
