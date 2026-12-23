@@ -19,7 +19,7 @@ The benchmark exists to compare Voxpery against a known-good reference call, usu
 - One sender and one receiver. The receiver records notes and, if possible, a short local audio capture from the call output.
 - Voxpery Voice Settings:
   - Noise suppression: `On`
-  - Input tuning preset: `Balanced`, then repeat with `Noisy room`
+  - Input sensitivity preset: `Balanced`, then repeat with `Noisy room`
   - Activation mode: `Voice Activity`
   - Input volume: `100%`
   - Output volume: `100%`
