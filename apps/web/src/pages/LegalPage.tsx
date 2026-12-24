@@ -8,8 +8,8 @@ import { usePublicPageMetadata } from './publicPageMetadata'
 // Keep these texts identical to docs/PRIVACY_NOTICE.md, docs/TERMS_OF_SERVICE.md and
 // docs/KVKK_AYDINLATMA_METNI.md. A content change needs a new PUBLISHED_LEGAL_VERSION (and the
 // server's HOSTED_*_VERSION), which asks every user to acknowledge it again.
-const UPDATED_AT = '1 November 2026'
-const UPDATED_AT_TR = '1 Kasım 2026'
+const UPDATED_AT = '24 December 2026'
+const UPDATED_AT_TR = '24 Aralık 2026'
 const CONTACT = 'voxpery@gmail.com'
 
 function EnglishPrivacyNotice() {

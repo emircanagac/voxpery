@@ -2,8 +2,8 @@
 
 # KVKK Aydınlatma Metni
 
-Sürüm: `2026-11-01`  
-Son güncelleme: 1 Kasım 2026
+Sürüm: `2026-12-24`  
+Son güncelleme: 24 Aralık 2026
 
 Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun (KVKK) 10. maddesi uyarınca hazırlanmıştır ve yalnızca voxpery.com adresindeki resmî barındırılan hizmet (web ve masaüstü uygulamaları) için geçerlidir. Kendi Voxpery sunucusunu işletenler, kendi veri işleme faaliyetlerinin ayrı veri sorumlusudur.
 

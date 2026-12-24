@@ -2,8 +2,8 @@
 
 # Privacy Notice
 
-Version: `2026-11-01`  
-Last updated: 1 November 2026
+Version: `2026-12-24`  
+Last updated: 24 December 2026
 
 This notice applies only to the official hosted service at voxpery.com, on the web and in the desktop apps. Anyone who runs their own Voxpery server is a separate controller and must publish their own notice.
 
