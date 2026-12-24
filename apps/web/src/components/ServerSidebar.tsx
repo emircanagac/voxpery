@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import { PlusCircle, LogIn, LogOut, Settings, Volume2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../stores/auth'
+import { useRevealActiveItem } from '../hooks/useRevealActiveItem'
 import { useAppStore } from '../stores/app'
 import { resolveServerIconUrl, serverApi } from '../api'
 import { formatBadgeCount } from '../formatUnreadBadgeCount'
@@ -121,6 +122,8 @@ export default function ServerSidebar({
     const [ownerLeaveGuardServerId, setOwnerLeaveGuardServerId] = useState<string | null>(null)
 
     const sidebarRef = useRef<HTMLDivElement>(null)
+    const serverListRef = useRef<HTMLDivElement>(null)
+    useRevealActiveItem(serverListRef, effectiveActiveId)
     const prefetchRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const dragPreviewCanvasRef = useRef<HTMLCanvasElement | null>(null)
     const dragPointerYRef = useRef<number | null>(null)
@@ -330,6 +333,7 @@ export default function ServerSidebar({
         return (
             <div
                 key={server.id}
+                data-item-id={server.id}
                 className={`server-icon-wrapper ${dropLineClass} ${draggedServerId === server.id ? 'is-drag-source' : ''} ${unreadCount > 0 ? 'has-unread' : ''}`}
             >
                 <button
@@ -429,7 +433,7 @@ export default function ServerSidebar({
                 clearDragUiState()
             }}
         >
-            <div className="server-sidebar-scroll">
+            <div className="server-sidebar-scroll" ref={serverListRef}>
                 {serversLoading && orderedServers.length === 0 && (
                     <>
                         {Array.from({ length: 3 }).map((_, index) => (
