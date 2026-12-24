@@ -1,6 +1,6 @@
 import { isTauri } from '../secureStorage'
 import { resolvePostAuthRoute } from '../authRedirect'
-import { apiDownload, apiFetch, effectiveApiBase } from './client'
+import { API_TRANSFER_TIMEOUT_MS, apiDownload, apiFetch, effectiveApiBase } from './client'
 import type {
     AccountDeletionPreview,
     AuthResponse,
@@ -197,6 +197,8 @@ export const authApi = {
             method: 'PATCH',
             body: payload,
             token: token ?? undefined,
+            // A GIF of 5 MB takes a while on a slow connection.
+            ...(payload.avatar_url || payload.banner ? { timeoutMs: API_TRANSFER_TIMEOUT_MS } : {}),
         }),
 
     /** Clears httpOnly auth cookie (web). No token needed; call with credentials. */

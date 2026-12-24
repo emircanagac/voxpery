@@ -200,7 +200,7 @@ pub(super) fn export_avatar_file(avatar_url: Option<&str>) -> Option<(String, Ve
         _ => return None,
     };
     let bytes = BASE64.decode(encoded.as_bytes()).ok()?;
-    if bytes.is_empty() || bytes.len() > 2 * 1024 * 1024 {
+    if bytes.is_empty() || bytes.len() > crate::services::avatar_images::MAX_PROFILE_IMAGE_BYTES {
         return None;
     }
     Some((format!("files/avatar.{extension}"), bytes))

@@ -48,6 +48,7 @@ import type { UiMessage, ServerSettingsLocalTab, ServerSettingsOpenTab } from '.
 import { isSafetySettingsTab, normalizeServerSettingsTab, MESSAGE_PAGE_SIZE, REPORT_REASONS, PERM_VIEW_SERVER, PERM_MANAGE_SERVER, PERM_MANAGE_ROLES, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_VIEW_AUDIT_LOG, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_CONNECT_VOICE, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
 import ServerSettingsModal from './ServerSettingsModal'
 import { notificationApi } from '../api/notifications'
+import { MAX_PROFILE_IMAGE_BYTES, MAX_PROFILE_IMAGE_MB } from '../profileImageLimits'
 import { useConversationUrl } from './useConversationUrl'
 import { serverSettingsUpdate } from './serverSettingsDraft'
 import ServerCreationDialogs from './ServerCreationDialogs'
@@ -66,7 +67,7 @@ export interface AppLayoutProps {
 const UNREAD_RELOAD_AFTER_HIDDEN_MS = 15_000
 
 export default function AppLayout({ skipServerSidebar = false, isViewActive, serverDialogTriggerRef: externalServerDialogTriggerRef }: AppLayoutProps) {
-    const MAX_IMAGE_BYTES = 2 * 1024 * 1024
+
     const { token, user } = useAuthStore()
     const navigate = useNavigate()
     const {
@@ -2271,12 +2272,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
             return
         }
-        if (file.size > MAX_IMAGE_BYTES) {
-            const maxMb = Math.round(MAX_IMAGE_BYTES / (1024 * 1024))
+        if (file.size > MAX_PROFILE_IMAGE_BYTES) {
             pushToast({
                 level: 'error',
                 title: t('Image too large'),
-                message: t('Server icon must be {{maxMb}} MB or smaller.', { maxMb }),
+                message: t('Server icon must be {{maxMb}} MB or smaller.', { maxMb: MAX_PROFILE_IMAGE_MB }),
             })
             return
         }

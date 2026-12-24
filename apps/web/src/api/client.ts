@@ -98,7 +98,7 @@ interface FetchOptions {
 }
 
 const API_REQUEST_TIMEOUT_MS = 30_000
-const API_TRANSFER_TIMEOUT_MS = 60_000
+export const API_TRANSFER_TIMEOUT_MS = 60_000
 
 /**
  * Abort a request (including its body) after `ms`. The Tauri HTTP plugin has no total

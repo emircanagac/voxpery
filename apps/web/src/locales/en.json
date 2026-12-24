@@ -5,7 +5,6 @@
   " in #{{channel_name}}": " in #{{channel_name}}",
   "30 minutes": "30 minutes",
   "4 hours": "4 hours",
-  "A GIF must be {{maxKb}} KB or smaller.": "A GIF must be {{maxKb}} KB or smaller.",
   "A group can have at most {MAX_GROUP_DM_MEMBERS} members": "A group can have at most {MAX_GROUP_DM_MEMBERS} members",
   "A status message can last from one minute to seven days": "A status message can last from one minute to seven days",
   "Activities": "Activities",

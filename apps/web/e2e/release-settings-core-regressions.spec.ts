@@ -530,10 +530,10 @@ test.describe('mocked release and settings regressions', () => {
     ))
     const layoutBeforeError = await profileLayout()
     await profile.locator('input[type="file"]').setInputFiles({
-      name: 'oversized.png', mimeType: 'image/png', buffer: Buffer.alloc(2 * 1024 * 1024 + 1),
+      name: 'oversized.png', mimeType: 'image/png', buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
     })
     const sizeError = profile.getByRole('alert')
-    await expect(sizeError).toContainText('Profile photo must be 2 MB or smaller')
+    await expect(sizeError).toContainText('Profile photo must be 5 MB or smaller')
     await sizeError.click()
     expect(await profileLayout()).toEqual(layoutBeforeError)
     await expect(page.locator('.user-settings-modal')).toBeVisible()
@@ -633,8 +633,8 @@ test.describe('mocked release and settings regressions', () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     const profile = page.locator('.user-settings-section--profile')
     const input = profile.locator('input[type="file"]')
-    await input.setInputFiles({ name: 'large.gif', mimeType: 'image/gif', buffer: Buffer.alloc(730 * 1024 + 1) })
-    await expect(profile.getByRole('alert')).toContainText('A GIF must be 730 KB or smaller.')
+    await input.setInputFiles({ name: 'large.gif', mimeType: 'image/gif', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) })
+    await expect(profile.getByRole('alert')).toContainText('Profile photo must be 5 MB or smaller.')
     await input.setInputFiles({ name: 'moving.gif', mimeType: 'image/gif', buffer: gif })
     const editor = profile.locator('.profile-avatar-editor')
     await expect(editor.getByRole('group', { name: 'Photo preview' })).toBeVisible()

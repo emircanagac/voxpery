@@ -5,7 +5,6 @@
   " in #{{channel_name}}": " · #{{channel_name}}",
   "30 minutes": "30 dakika",
   "4 hours": "4 saat",
-  "A GIF must be {{maxKb}} KB or smaller.": "GIF en fazla {{maxKb}} KB olabilir.",
   "A group can have at most {MAX_GROUP_DM_MEMBERS} members": "Bir grupta en fazla {MAX_GROUP_DM_MEMBERS} üye olabilir",
   "A status message can last from one minute to seven days": "Durum mesajı bir dakika ile yedi gün arasında kalabilir",
   "Activities": "Etkinlikler",
