@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Self-hosting: the prebuilt web image starts when `WEB_API_URL` is set, as in the "Public server with HTTPS" setup. The container could not rewrite its own nginx settings and kept restarting.
 - Self-hosting: the bundled HTTPS proxy starts on a new server. Another service could take its fixed address first ("Address already in use"). When you update an existing setup, `docker compose ... up -d` replaces the proxy network; if it reports an address conflict, run `docker compose ... down` once and start again.
+- Self-hosting: without your own Turnstile key the sign-up page no longer asks for a CAPTCHA that belongs to voxpery.com, so the first account can be created. The same goes for the GIPHY key.
 
 ## [0.9.1] - 2026-12-23
 
