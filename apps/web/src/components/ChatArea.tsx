@@ -130,6 +130,8 @@ interface ChatAreaProps {
     searchQuery?: string
     /** When set, search results open in a separate panel and the conversation stays visible. `null` = loading. */
     searchResults?: MessageWithAuthor[] | null
+    searchError?: string | null
+    onRetrySearch?: () => void
     searchScopeLabel?: string
     onGoToSearchResult?: (messageId: string) => void
     searchJumpingMessageId?: string | null
@@ -205,6 +207,8 @@ export default function ChatArea({
     onScrollRefReady,
     searchQuery = '',
     searchResults,
+    searchError,
+    onRetrySearch,
     searchScopeLabel = t('this conversation'),
     onGoToSearchResult,
     searchJumpingMessageId = null,
@@ -2154,6 +2158,8 @@ export default function ChatArea({
                 <MessageSearchPanel
                     query={searchQuery}
                     results={searchResults ?? null}
+                    error={searchError}
+                    onRetry={onRetrySearch}
                     scopeLabel={searchScopeLabel}
                     jumpingMessageId={searchJumpingMessageId}
                     onClose={closeSearch}

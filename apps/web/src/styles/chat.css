@@ -93,6 +93,15 @@
   color: var(--text-muted);
 }
 
+.chat-search-panel-error {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.chat-search-panel-error p {
+  margin: 0;
+}
+
 .chat-search-panel-spinner {
   animation: spin 1s linear infinite;
 }

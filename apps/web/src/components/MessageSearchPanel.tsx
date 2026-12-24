@@ -13,6 +13,8 @@ function formatResultDate(value: string) {
 export default function MessageSearchPanel({
     query,
     results,
+    error,
+    onRetry,
     scopeLabel,
     jumpingMessageId,
     onGoToMessage,
@@ -21,6 +23,9 @@ export default function MessageSearchPanel({
     query: string
     /** `null` while the search is loading. */
     results: MessageWithAuthor[] | null
+    /** Why the search failed; an empty result means that nothing matched. */
+    error?: string | null
+    onRetry?: () => void
     scopeLabel: string
     jumpingMessageId?: string | null
     onGoToMessage: (messageId: string) => void
@@ -32,7 +37,7 @@ export default function MessageSearchPanel({
             <div className="chat-search-panel-head">
                 <div className="chat-search-panel-summary">
                     <span className="chat-search-panel-title">
-                        {results === null ? t('Searching…') : (count === 1 ? t('{{count}} result', { count }) : t('{{count}} results', { count }))}
+                        {error ? t('Search failed') : results === null ? t('Searching…') : (count === 1 ? t('{{count}} result', { count }) : t('{{count}} results', { count }))}
                     </span>
                     <span className="chat-search-panel-scope">
                         {t('“{{query}}” in {{scope}}', { query: query.trim(), scope: scopeLabel })}
@@ -42,7 +47,12 @@ export default function MessageSearchPanel({
                     <X size={16} aria-hidden />
                 </button>
             </div>
-            {results === null ? (
+            {error ? (
+                <div className="chat-search-panel-empty chat-search-panel-error" role="alert">
+                    <p>{t(error)}</p>
+                    {onRetry && <button type="button" className="chat-search-panel-goto" onClick={onRetry}>{t('Try again')}</button>}
+                </div>
+            ) : results === null ? (
                 <div className="chat-search-panel-empty" role="status">
                     <LoaderCircle size={18} className="chat-search-panel-spinner" aria-hidden />{' '}{t('Searching messages')}
                 </div>

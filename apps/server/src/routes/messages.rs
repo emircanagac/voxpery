@@ -458,6 +458,10 @@ async fn get_messages(
     Ok(Json(result))
 }
 
+/// Per user and conversation. The client spaces its searches to stay below this; see
+/// `useMessageSearch.ts`.
+pub(super) const SEARCH_RATE_LIMIT_PER_MINUTE: usize = 30;
+
 /// Adds only the conditions a search uses: a plain `ILIKE` can use the trigram index (migration
 /// 063), while a branch on an empty parameter would not.
 pub(super) fn push_message_search_filters(
@@ -494,7 +498,7 @@ async fn search_messages(
     enforce_rate_limit(
         &state.redis,
         format!("messages:search:{}:{}", claims.sub, channel_id),
-        15,
+        SEARCH_RATE_LIMIT_PER_MINUTE,
         Duration::from_secs(60),
         "Search rate limit exceeded. Please slow down.",
     )

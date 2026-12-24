@@ -25,8 +25,6 @@ use crate::{
     AppState,
 };
 
-const DM_SEARCH_RATE_LIMIT_MAX: usize = 15;
-const DM_SEARCH_RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 /// Members of a group DM, the creator included.
 pub const MAX_GROUP_DM_MEMBERS: usize = 8;
 const MAX_GROUP_DM_NAME_CHARS: usize = 64;
@@ -1402,8 +1400,8 @@ async fn search_dm_messages(
     enforce_rate_limit(
         &state.redis,
         format!("dm:search:{}:{}", claims.sub, channel_id),
-        DM_SEARCH_RATE_LIMIT_MAX,
-        DM_SEARCH_RATE_LIMIT_WINDOW,
+        super::messages::SEARCH_RATE_LIMIT_PER_MINUTE,
+        Duration::from_secs(60),
         "Search rate limit exceeded. Please slow down.",
     )
     .await?;

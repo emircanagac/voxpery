@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MessageWithAuthor } from '../api'
 import MessageSearchPanel from './MessageSearchPanel'
@@ -17,5 +17,14 @@ describe('MessageSearchPanel', () => {
     expect(screen.getByText(/Sounds good to me/)).toBeInTheDocument()
     expect(screen.getByText(/Reply to @alice/)).toBeInTheDocument()
     expect(screen.queryByText(/> @alice/)).not.toBeInTheDocument()
+  })
+
+  it('says that a search failed instead of that nothing was found', () => {
+    const onRetry = vi.fn()
+    render(<MessageSearchPanel query="good" results={null} error="Search rate limit exceeded. Please slow down." onRetry={onRetry} scopeLabel="#general" onGoToMessage={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Search rate limit exceeded')
+    expect(screen.queryByText('No messages found')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(onRetry).toHaveBeenCalledOnce()
   })
 })

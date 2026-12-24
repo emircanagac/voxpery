@@ -23,6 +23,7 @@ import useViewportMenu from '../useViewportMenu'
 import type { StatusValue } from '../components/StatusIcon'
 import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../stores/auth'
+import { useMessageSearch } from '../hooks/useMessageSearch'
 import { useAppStore } from '../stores/app'
 import { useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
@@ -322,7 +323,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const [dmConversationRefreshedChannelId, setDmConversationRefreshedChannelId] = useState<string | null>(null)
   const [dmInput, setDmInput] = useState('')
   const [dmSearch, setDmSearch] = useState('')
-  const [dmSearchResults, setDmSearchResults] = useState<MessageWithAuthor[] | null>(null)
+  const { results: dmSearchResults, error: dmSearchError, retry: retryDmSearch, setResults: setDmSearchResults } = useMessageSearch(
+    user ? activeDmChannelId : null,
+    dmSearch,
+    (channelId, q) => dmApi.searchMessages(channelId, q, token),
+  )
   const [dmPins, setDmPins] = useState<MessageWithAuthor[]>([])
   const [editingDmMessageId, setEditingDmMessageId] = useState<string | null>(null)
   const [editingDmContent, setEditingDmContent] = useState('')
@@ -648,31 +653,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     if (!user || !activeDmChannelId) return
     const channelId = activeDmChannelId
     let cancelled = false
-    const q = dmSearch.trim()
-    if (!q) {
-      setDmSearchResults(null)
-      return
-    }
-    setDmSearchResults(null)
-    const id = window.setTimeout(() => {
-      dmApi.searchMessages(channelId, q, token)
-        .then((rows) => {
-          if (!cancelled && activeDmChannelIdRef.current === channelId) setDmSearchResults(rows)
-        })
-        .catch(() => {
-          if (!cancelled && activeDmChannelIdRef.current === channelId) setDmSearchResults([])
-        })
-    }, 220)
-    return () => {
-      cancelled = true
-      window.clearTimeout(id)
-    }
-  }, [activeDmChannelId, dmSearch, token, user])
-
-  useEffect(() => {
-    if (!user || !activeDmChannelId) return
-    const channelId = activeDmChannelId
-    let cancelled = false
     dmApi
       .listPins(channelId, token)
       .then((pins) => {
@@ -819,7 +799,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       setDmSearchResults((prev) => (prev ? apply(prev) : prev))
     })
     return () => unsub()
-  }, [cachedDmMessages, rememberDmMessages, subscribe, user?.id])
+  }, [cachedDmMessages, rememberDmMessages, setDmSearchResults, subscribe, user?.id])
 
   // A participant's new name or avatar applies to their messages in every conversation.
   useEffect(() => {
@@ -1331,7 +1311,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     } catch (err) {
       pushToast({ level: 'error', title: t('Edit failed'), message: err instanceof Error ? err.message : t('Could not edit message.') })
     }
-  }, [user, token, editingDmMessageId, editingDmContent, activeDmChannelId, dmSearch, rememberDmMessages, pushToast])
+  }, [user, token, editingDmMessageId, editingDmContent, activeDmChannelId, dmSearch, rememberDmMessages, setDmSearchResults, pushToast])
 
   const removeDmMessage = useCallback(
     async (messageId: string) => {
@@ -1361,7 +1341,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         setDeleteDmConfirmMessageId(null)
       }
     },
-    [user, token, activeDmChannelId, dmSearch, rememberDmMessages]
+    [user, token, activeDmChannelId, dmSearch, rememberDmMessages, setDmSearchResults]
   )
 
 
@@ -1521,6 +1501,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           dmSearchJump={dmSearchJump}
           dmSearchJumpLoadingId={dmSearchJumpLoadingId}
           dmSearchResults={dmSearchResults}
+          dmSearchError={dmSearchError}
+          retryDmSearch={retryDmSearch}
           dmUnreadDividerCount={dmUnreadDividerCount}
           editingDmContent={editingDmContent}
           editingDmMessageId={editingDmMessageId}

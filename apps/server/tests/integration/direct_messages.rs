@@ -601,7 +601,7 @@ async fn dm_message_search_rate_limit_matches_server_search() {
             .body(Body::empty())
             .unwrap()
     };
-    for attempt in 1..=15 {
+    for attempt in 1..=30 {
         let (status, body) = oneshot(&mut app, search_request()).await;
         assert_eq!(
             status,
@@ -614,7 +614,7 @@ async fn dm_message_search_rate_limit_matches_server_search() {
     assert_eq!(
         status,
         StatusCode::TOO_MANY_REQUESTS,
-        "the sixteenth DM search should be rate limited: {}",
+        "the thirty-first DM search should be rate limited: {}",
         String::from_utf8_lossy(&body)
     );
 }

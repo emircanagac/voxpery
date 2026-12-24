@@ -13,6 +13,7 @@ import ServerSidebar from '../components/ServerSidebar'
 import ChannelSidebar from '../components/ChannelSidebar'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { useChannelSubscriptions } from '../hooks/useChannelSubscriptions'
+import { useMessageSearch } from '../hooks/useMessageSearch'
 import ChatArea from '../components/ChatArea'
 import MemberSidebar from '../components/MemberSidebar'
 import { type SafetySettingsTab } from '../components/ServerSettingsSafety'
@@ -230,7 +231,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [olderMessagesReady, setOlderMessagesReady] = useState(false)
     const [channelUnreadDividerCount, setChannelUnreadDividerCount] = useState(0)
     const [channelSearch, setChannelSearch] = useState('')
-    const [channelSearchResults, setChannelSearchResults] = useState<MessageWithAuthor[] | null>(null)
     const [channelPins, setChannelPins] = useState<MessageWithAuthor[]>([])
     const [pinnedJumpTargetId, setPinnedJumpTargetId] = useState<string | null>(null)
     const [pinnedJumpLoadingId, setPinnedJumpLoadingId] = useState<string | null>(null)
@@ -660,7 +660,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const requestId = ++channelMessagesRequestRef.current
         let cancelled = false
         setChannelSearch('')
-        setChannelSearchResults(null)
         setPinnedJumpTargetId(null)
         setPinnedJumpLoadingId(null)
         setHistoricalChannelId(null)
@@ -719,30 +718,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
     }, [isLoggedIn, token])
 
-    useEffect(() => {
-        if (!activeChannelId || !isLoggedIn) return
-        const channelId = activeChannelId
-        let cancelled = false
-        const q = channelSearch.trim()
-        if (!q) {
-            setChannelSearchResults(null)
-            return
-        }
-        setChannelSearchResults(null)
-        const id = window.setTimeout(() => {
-            messageApi.search(channelId, q, token)
-                .then((rows) => {
-                    if (!cancelled && activeChannelIdRef.current === channelId) setChannelSearchResults(rows)
-                })
-                .catch(() => {
-                    if (!cancelled && activeChannelIdRef.current === channelId) setChannelSearchResults([])
-                })
-        }, 220)
-        return () => {
-            cancelled = true
-            window.clearTimeout(id)
-        }
-    }, [activeChannelId, channelSearch, token, isLoggedIn])
+    const channelSearchState = useMessageSearch(
+        isLoggedIn ? activeChannelId : null,
+        channelSearch,
+        (channelId, q) => messageApi.search(channelId, q, token),
+    )
 
     useEffect(() => {
         if (!activeChannelId || !isLoggedIn) return
@@ -3069,7 +3049,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onSearchChange={setChannelSearch}
                 pinnedMessages={channelPins}
                 onGoToPinnedMessage={handleJumpToPinnedMessage}
-                searchResults={channelSearch.trim() ? channelSearchResults : null}
+                searchResults={channelSearchState.results}
+                searchError={channelSearchState.error}
+                onRetrySearch={channelSearchState.retry}
                 searchScopeLabel={activeChannel ? `#${activeChannel.name}` : t('this channel')}
                 onGoToSearchResult={(messageId) => { void handleJumpToPinnedMessage(messageId, 'search') }}
                 searchJumpingMessageId={pinnedJumpLoadingId}

@@ -37,6 +37,8 @@ interface HomeSocialContentProps {
   dmSearchJump: { channelId: string; messageId: string; } | null
   dmSearchJumpLoadingId: string | null
   dmSearchResults: Message[] | null
+  dmSearchError: string | null
+  retryDmSearch: () => void
   dmUnreadDividerCount: number
   editingDmContent: string
   editingDmMessageId: string | null
@@ -115,6 +117,8 @@ export default function HomeSocialContent({
   dmSearchJump,
   dmSearchJumpLoadingId,
   dmSearchResults,
+  dmSearchError,
+  retryDmSearch,
   dmUnreadDividerCount,
   editingDmContent,
   editingDmMessageId,
@@ -520,6 +524,8 @@ export default function HomeSocialContent({
               handleDmNotificationAnchorVisible,
               setDmSearchJump,
               dmSearchResults,
+              dmSearchError,
+              retryDmSearch,
               goToDmSearchResult,
               dmSearchJumpLoadingId,
               navigate,

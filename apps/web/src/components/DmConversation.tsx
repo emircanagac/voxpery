@@ -61,6 +61,8 @@ export type DmConversationProps = {
   handleDmNotificationAnchorVisible: () => void
   setDmSearchJump: Dispatch<SetStateAction<{ channelId: string; messageId: string; } | null>>
   dmSearchResults: Message[] | null
+  dmSearchError: string | null
+  retryDmSearch: () => void
   goToDmSearchResult: (messageId: string) => Promise<void>
   dmSearchJumpLoadingId: string | null
   navigate: NavigateFunction
@@ -114,6 +116,8 @@ export default function DmConversation(props: DmConversationProps) {
     handleDmNotificationAnchorVisible,
     setDmSearchJump,
     dmSearchResults,
+    dmSearchError,
+    retryDmSearch,
     goToDmSearchResult,
     dmSearchJumpLoadingId,
     navigate,
@@ -250,7 +254,9 @@ export default function DmConversation(props: DmConversationProps) {
       jumpToMessageId={notificationJumpMessageId
         ?? (dmSearchJump?.channelId === activeDmChannelId ? dmSearchJump.messageId : null)}
       onJumpToMessageHandled={notificationJumpMessageId ? handleDmNotificationAnchorVisible : () => setDmSearchJump(null)}
-      searchResults={dmSearch.trim() ? dmSearchResults : null}
+      searchResults={dmSearchResults}
+      searchError={dmSearchError}
+      onRetrySearch={retryDmSearch}
       searchScopeLabel={t('this conversation')}
       onGoToSearchResult={(messageId) => { void goToDmSearchResult(messageId) }}
       searchJumpingMessageId={dmSearchJumpLoadingId}
