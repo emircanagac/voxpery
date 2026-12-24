@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { Circle, Hash, Mic, X } from 'lucide-react'
+import { Hash, Mic, X } from 'lucide-react'
 import type { Channel, ServerOnboardingGuide } from '../api'
 
 const PROJECT_TASK = 'explore the open-source project on github'
@@ -83,7 +83,6 @@ export default function ServerWelcomeGuide({
                 <div className="server-welcome-guide__tasks">
                     {starterTasks.map((task) => (
                         <div key={task} className="server-welcome-guide__task">
-                            <Circle size={15} />
                             <span>{task}</span>
                         </div>
                     ))}

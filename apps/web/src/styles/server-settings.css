@@ -2986,10 +2986,6 @@
   overflow-wrap: anywhere;
 }
 
-.server-welcome-guide__task svg {
-  color: var(--text-positive);
-  flex-shrink: 0;
-}
 
 .server-welcome-guide__channel {
   cursor: pointer;
@@ -2997,6 +2993,19 @@
 
 .server-welcome-guide__channel:hover {
   background: rgba(var(--ui-contrast-rgb), 0.1);
+/* A starter task is only read, so it must not look like a button or a box to tick. */
+.server-welcome-guide__task {
+  padding: 7px 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.server-welcome-guide__task::before {
+  content: '•';
+}
+
   border-color: var(--accent-border-strong);
 }
 
