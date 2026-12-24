@@ -35,6 +35,13 @@ describe('mergeLatestPageWithHistory', () => {
   })
 })
 
+describe('messages still sending while the conversation reloads', () => {
+  it('stay in the sending state', () => {
+    const sending: TestMessage = { ...row('local', 6), clientId: 'c1', clientStatus: 'sending' }
+    expect(mergeLatestPageWithHistory([row('m1', 1)], [sending]).at(-1)).toEqual(sending)
+  })
+})
+
 describe('messageResilience', () => {
   it('replaces an optimistic message with the confirmed server message id', () => {
     const optimistic: TestMessage = {
@@ -81,6 +88,11 @@ describe('withoutFailedDuplicates', () => {
       { ...base, id: 'sending-same', content: 'hello', clientId: 'c', clientStatus: 'sending' as const },
     ]
     expect(withoutFailedDuplicates(messages, 'hello', []).map(m => m.id)).toEqual(['sent', 'failed-other', 'sending-same'])
+  })
+
+  it('drops attempts AutoMod blocked, so changed text does not leave them behind', () => {
+    const blocked = { ...base, id: 'blocked', content: 'bad', clientId: 'a', clientStatus: 'failed' as const, clientError: 'FORBIDDEN:Message blocked by AutoMod rule: Links' }
+    expect(withoutFailedDuplicates([blocked], 'better', [])).toEqual([])
   })
 })
 
@@ -197,6 +209,13 @@ describe('placing confirmed messages by server time', () => {
     expect(messages.map((m) => m.id)).toEqual(['s1', 'm-a', 'm-b', 'local-c'])
     messages = reconcileConfirmedMessage(messages, 'c', stored('m-c', 6, me))
     expect(messages.map((m) => m.id)).toEqual(['s1', 'm-a', 'm-b', 'm-c'])
+  })
+
+  it('leaves a failed message in its place when later messages arrive or are sent', () => {
+    const failed = { ...sending('a', 2), clientStatus: 'failed' as const }
+    let messages = applyIncomingMessage([stored('s1', 1), failed], stored('x', 3), null, me)
+    messages = reconcileConfirmedMessage([...messages, sending('b', 4)], 'b', stored('m-b', 4, me))
+    expect(messages.map((m) => m.id)).toEqual(['s1', 'local-a', 'x', 'm-b'])
   })
 
   it('places a message from someone else among the stored ones, above copies still sending', () => {

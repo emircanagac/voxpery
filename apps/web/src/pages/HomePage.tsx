@@ -1019,7 +1019,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     if (!isForcedContent) setDmInput('')
     dmAttachmentDrafts.clear(channelId)
     const clientId = createSecureId()
-    const optimisticId = `local-${clientId}`
+    const optimisticId = unsentMessageId(clientId)
     const optimistic: UiDmMessage = {
       id: optimisticId,
       channel_id: channelId,
@@ -1242,19 +1242,24 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     }
   }, [user, token, editingDmMessageId, editingDmContent, activeDmChannelId, dmSearch, rememberDmMessages, setDmSearchResults, pushToast])
 
+  /** Drops a message that was never stored. Its text leaves the message box too, unless it was changed there. */
+  const discardUnsentDm = (messageId: string) => {
+    if (!activeDmChannelId) return
+    const channelId = activeDmChannelId
+    const draft = dmMessages.find((message) => message.id === messageId)?.clientDraft
+    setDmMessages((prev) => {
+      const next = prev.filter((message) => message.id !== messageId)
+      rememberDmMessages(channelId, next)
+      return next
+    })
+    if (!draft) return
+    setDmInput((current) => (current === draft ? '' : current))
+    clearMessageDraftIfUnchanged(userId, 'dm', channelId, draft)
+  }
+
   const removeDmMessage = useCallback(
     async (messageId: string) => {
       if (!user) return
-      const isLocalOptimistic = messageId.startsWith('local-')
-      if (isLocalOptimistic) {
-        setDmMessages((prev) => {
-          const next = prev.filter((m) => m.id !== messageId)
-          if (activeDmChannelId) rememberDmMessages(activeDmChannelId, next)
-          return next
-        })
-        setDeleteDmConfirmMessageId(null)
-        return
-      }
       try {
         await dmApi.deleteMessage(messageId, token)
         setDmMessages((prev) => {

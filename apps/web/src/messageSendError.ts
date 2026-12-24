@@ -26,6 +26,10 @@ export function describeSendError(raw: string | null | undefined): SendErrorDesc
   if (!text || isServerConnectionError(text) || /failed to fetch|network|did not respond/i.test(text)) {
     return { message: CONNECTION_MESSAGE, retryable: true }
   }
+  const blockedBy = text.match(/blocked by AutoMod rule: (.+)$/is)
+  if (blockedBy) {
+    return { message: t('Blocked by the server rule "{{name}}". Change the text and send it again.', { name: blockedBy[1].trim() }), retryable: false }
+  }
   const coded = text.match(/^[A-Z_]+:(.+)$/s)
   return { message: (coded ? coded[1] : text).trim() || CONNECTION_MESSAGE, retryable: true }
 }

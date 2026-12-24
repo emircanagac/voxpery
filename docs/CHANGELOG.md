@@ -40,15 +40,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - - An empty channel opened after a long one starts at the top instead of scrolled down with its welcome text cut off.
 - - "Go to message" from search and pinned messages shows the message in the middle of the chat on the first click, with older messages above it.
 - - While you look at old messages, new ones no longer appear right below them: they are counted on the arrow button, and sending a message brings you back to the latest ones.
+- - A message that could not be sent can be deleted and keeps its place in the chat. A message blocked by an AutoMod rule names the rule and no longer offers "Retry".
 - - Files added to an unsent message stay with their channel or direct message when you open another one, and their upload continues.
 - - Links in messages no longer include the comma, period or bracket after them, and copying or middle-clicking a link gives its real address.
 - - "@" suggestions list names that begin with the typed letters first.
+- - Opening a channel or server from quick search scrolls the lists to it.
 
 ## [0.9.1] - 2026-12-23
 
 ### Security
 - Security updates.
-- - Opening a channel or server from quick search scrolls the lists to it.
 
 ### Added
 - Profile photos can be moving GIFs of up to 730 KB. They play in the open profile card, while the mouse is over the person in chat, the member list or the direct message list, and while the person speaks in a call. Everywhere else, with reduced motion turned on and while Voxpery is in the background, they stay still.

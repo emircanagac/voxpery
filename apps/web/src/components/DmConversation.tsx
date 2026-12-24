@@ -37,7 +37,7 @@ export type DmConversationProps = {
   handleDmInputChange: (value: string) => void
   handleSendDm: (_e?: FormEvent<Element> | undefined, forceContent?: string | undefined) => Promise<void>
   handleRetryDmMessage: (clientId: string) => Promise<void>
-  setDeleteDmConfirmMessageId: Dispatch<SetStateAction<string | null>>
+  onDeleteDmMessage: (messageId: string) => void
   editingDmMessageId: string | null
   editingDmContent: string
   setEditingDmMessageId: Dispatch<SetStateAction<string | null>>
@@ -89,7 +89,7 @@ export default function DmConversation(props: DmConversationProps) {
     handleDmInputChange,
     handleSendDm,
     handleRetryDmMessage,
-    setDeleteDmConfirmMessageId,
+    onDeleteDmMessage,
     editingDmMessageId,
     editingDmContent,
     setEditingDmMessageId,
@@ -201,7 +201,7 @@ export default function DmConversation(props: DmConversationProps) {
       onMessageInputChange={handleDmInputChange}
       onSendMessage={handleSendDm}
       onRetryMessage={handleRetryDmMessage}
-      onDeleteMessage={setDeleteDmConfirmMessageId}
+      onDeleteMessage={onDeleteDmMessage}
       editingMessageId={editingDmMessageId}
       editingContent={editingDmContent}
       onEditMessage={(msg) => {

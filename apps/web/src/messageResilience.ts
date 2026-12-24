@@ -1,4 +1,5 @@
-import { t } from './i18n'
+import { describeSendError } from './messageSendError'
+
 type RetryableClientStatus = 'sending' | 'failed'
 
 type RetryableMessage = {
@@ -10,9 +11,14 @@ type RetryableMessage = {
   clientDraft?: string
 }
 
-const RECONNECT_RETRY_HINT = t('Connection changed while sending. Retry this message.')
+/** The id a message has in the list until the server stores it. */
+export const unsentMessageId = (clientId: string) => `local-${clientId}`
+export const isUnsentMessageId = (messageId: string) => messageId.startsWith('local-')
 
-/** A manual resend of the same text replaces the earlier failed attempt instead of duplicating it. */
+/**
+ * A new send replaces earlier failed attempts with the same text, and attempts that can never be
+ * sent (blocked by AutoMod): their text went back to the message box to be changed.
+ */
 export function withoutFailedDuplicates<T extends RetryableMessage & { content: string; attachments?: unknown }>(
   messages: T[],
   content: string,
@@ -20,8 +26,8 @@ export function withoutFailedDuplicates<T extends RetryableMessage & { content: 
 ): T[] {
   const attachmentKey = JSON.stringify(attachments ?? [])
   return messages.filter(message => !(message.clientStatus === 'failed'
-    && message.content === content
-    && JSON.stringify(message.attachments ?? []) === attachmentKey))
+    && (!describeSendError(message.clientError).retryable
+      || (message.content === content && JSON.stringify(message.attachments ?? []) === attachmentKey))))
 }
 
 function toTimestamp(value: string): number {
@@ -54,7 +60,7 @@ export const enqueueMessageSend = createSendQueue()
 /**
  * Moves the message at `index` to its place by `created_at` among the stored messages. Copies
  * still sending stay after it, so the conversation reads in server order while unsent messages
- * wait at the end.
+ * wait at the end. A failed message keeps its place: later messages go below it.
  */
 function placeByCreatedAt<T extends RetryableMessage>(messages: T[], index: number): T[] {
   const message = messages[index]
@@ -62,29 +68,15 @@ function placeByCreatedAt<T extends RetryableMessage>(messages: T[], index: numb
   const time = toTimestamp(message.created_at)
   const isLocal = (other: T) => other.clientStatus === 'sending' || other.clientStatus === 'failed'
   let position = rest.findIndex((other) => !isLocal(other) && toTimestamp(other.created_at) > time)
-  if (position < 0) {
-    position = rest.length
-    while (position > 0 && isLocal(rest[position - 1])) position -= 1
-  }
+  if (position < 0) position = rest.length
   while (position > 0 && rest[position - 1].clientStatus === 'sending') position -= 1
   return [...rest.slice(0, position), message, ...rest.slice(position)]
 }
 
 export function mergeRemoteWithRetryableLocals<T extends RetryableMessage>(remote: T[], local: T[]): T[] {
-  const retryableLocals = local
-    .filter((message) => message.clientId && (message.clientStatus === 'sending' || message.clientStatus === 'failed'))
-    .map((message) => {
-      if (message.clientStatus === 'sending') {
-        return {
-          ...message,
-          clientStatus: 'failed' as const,
-          clientError: message.clientError || RECONNECT_RETRY_HINT,
-        }
-      }
-      return message
-    })
-
-  const merged = [...remote, ...retryableLocals]
+  // A copy still sending stays so: its request ends by itself, with the stored message or an error.
+  const unsent = local.filter((message) => message.clientId && message.clientStatus)
+  const merged = [...remote, ...unsent]
   merged.sort((a, b) => toTimestamp(a.created_at) - toTimestamp(b.created_at))
   return merged
 }

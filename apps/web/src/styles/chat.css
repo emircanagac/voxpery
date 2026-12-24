@@ -1411,6 +1411,17 @@
   background: var(--btn-danger-soft-bg-hover);
 }
 
+.message-retry-btn.is-delete {
+  border-color: var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.message-retry-btn.is-delete:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 .message-retry-error {
   font-size: 12px;
   color: var(--text-secondary);

@@ -239,8 +239,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         [members, user?.id],
     )
     const pushToast = useToastStore((s) => s.pushToast)
-    const { connect, send, subscribe, isConnected, onReconnect } = useSocketStore()
     const attachmentDrafts = useAttachmentDrafts(user?.id, activeChannelId, token)
+    const { connect, send, subscribe, isConnected, onReconnect } = useSocketStore()
     const [showUnsavedServerSettingsConfirm, setShowUnsavedServerSettingsConfirm] = useState(false)
     const [serverRoles, setServerRoles] = useState<ServerRole[]>([])
     const [visibleRoleCount, setVisibleRoleCount] = useState(40)
@@ -665,12 +665,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setMessages(cached ?? [])
         messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE).then((rows) => {
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
-            const merged = mergeLatestPageWithHistory(ui, withAuthorsFrom(cached ?? [], ui))
             if (cancelled || requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) {
                 return
+            }
             // Read now, not before the request: a message sent meanwhile is in there.
             const merged = mergeLatestPageWithHistory(ui, withAuthorsFrom(messagesByChannelRef.current[channelId] ?? [], ui))
-            }
             messagesByChannelRef.current[channelId] = merged
             setMessages(merged)
             markStartup('firstMessages')
@@ -694,9 +693,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (!isLoggedIn) return
         const requestId = ++channelMessagesRequestRef.current
         try {
-            const cached = messagesByChannelRef.current[channelId] ?? []
             const rows = await messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE)
             if (requestId !== channelMessagesRequestRef.current) return
+            const cached = messagesByChannelRef.current[channelId] ?? []
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
             const merged = mergeLatestPageWithHistory(ui, withAuthorsFrom(cached, ui))
             messagesByChannelRef.current[channelId] = merged
@@ -847,8 +846,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setMessages(ui)
             setHasMoreOlder(true)
             setOlderMessagesReady(true)
-            setNewSinceHistoricalCount(0)
             setHistoricalChannelId(channelId)
+            setNewSinceHistoricalCount(0)
             historicalChannelIdRef.current = channelId
             setPinnedJumpTargetId(messageId)
         } catch (error) {
@@ -885,16 +884,16 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         } catch {
             if (requestId === channelMessagesRequestRef.current && activeChannelIdRef.current === channelId) {
                 pushToast({ level: 'error', title: t('Could not load latest messages'), message: t('Try again.') })
-            return false
             }
+            return false
         } finally {
             setReturningToLatest(false)
         }
     }, [activeChannelId, isLoggedIn, pushToast, returningToLatest, token])
+
     const showLatestMessages = async () => {
         if (await handleReturnToLatest()) setPinnedJumpTargetId(messagesByChannelRef.current[activeChannelIdRef.current ?? '']?.at(-1)?.id ?? null)
     }
-
 
     const handlePinnedJumpVisible = useCallback(() => setPinnedJumpTargetId(null), [])
 
@@ -1074,9 +1073,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             activeChannelIdRef,
             activeServerIdRef,
             channelServerMapRef,
+            messagesByChannelRef,
             historicalChannelIdRef,
             onMessageBelowHistory: () => setNewSinceHistoricalCount((count) => count + 1),
-            messagesByChannelRef,
             tokenRef,
             user,
             send,
@@ -1127,15 +1126,15 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
         const sendFingerprint = `${channelId}\n${content}\n${JSON.stringify(attachments)}`
         if (pendingMessageFingerprintsRef.current.has(sendFingerprint)) return
+        pendingMessageFingerprintsRef.current.add(sendFingerprint)
         // An older page is on screen: the message belongs below the latest ones, so load those first.
         if (historicalChannelIdRef.current === channelId && !(await handleReturnToLatest())) {
             pendingMessageFingerprintsRef.current.delete(sendFingerprint)
             return
         }
-        pendingMessageFingerprintsRef.current.add(sendFingerprint)
         setReplyingTo(null)
         const clientId = createSecureId()
-        const optimisticId = `local-${clientId}`
+        const optimisticId = unsentMessageId(clientId)
         const optimistic: UiMessage = {
             id: optimisticId,
             channel_id: channelId,
@@ -1280,18 +1279,23 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
     }
 
+    /** Drops a message that was never stored. Its text leaves the message box too, unless it was changed there. */
+    const discardUnsentMessage = (messageId: string) => {
+        if (!activeChannelId) return
+        const channelId = activeChannelId
+        const draft = messages.find((message) => message.id === messageId)?.clientDraft
+        setMessages((prev) => {
+            const next = prev.filter((message) => message.id !== messageId)
+            messagesByChannelRef.current[channelId] = next
+            return next
+        })
+        if (!draft) return
+        setMessageInput((current) => (current === draft ? '' : current))
+        clearMessageDraftIfUnchanged(user?.id, 'channel', channelId, draft)
+    }
+
     const handleDeleteMessage = async (messageId: string) => {
         if (!activeChannelId || !isLoggedIn) return
-        const isLocalOptimistic = messageId.startsWith('local-')
-        if (isLocalOptimistic) {
-            setMessages((prev) => {
-                const next = prev.filter((m) => m.id !== messageId)
-                messagesByChannelRef.current[activeChannelId] = next
-                return next
-            })
-            setDeleteMessageConfirmId(null)
-            return
-        }
         try {
             await messageApi.delete(messageId, token)
             setMessages((prev) => {
@@ -2965,7 +2969,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onMessageInputChange={handleMessageInputChange}
                 onSendMessage={handleSendMessage}
                 onRetryMessage={handleRetryMessage}
-                onDeleteMessage={(messageId) => setDeleteMessageConfirmId(messageId)}
+                onDeleteMessage={(messageId) => {
+                    if (isUnsentMessageId(messageId)) discardUnsentMessage(messageId)
+                    else setDeleteMessageConfirmId(messageId)
+                }}
                 onReportMessage={openMessageReport}
                 onMarkUnread={handleMarkUnread}
                 unreadDividerResetKey={unreadDividerResetKey}

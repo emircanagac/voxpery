@@ -1380,7 +1380,6 @@ export default function ChatArea({
         const exists = messages.some((message) => message.id === jumpToMessageId)
         if (!exists) return
         shouldAutoScrollRef.current = false
-        scrollToMessageId(jumpToMessageId, 'auto')
         let cancelled = false
         scrollToMessageId(jumpToMessageId, () => {
             if (!cancelled) onJumpToMessageHandled?.()
@@ -2233,6 +2232,8 @@ export default function ChatArea({
                         )}
                     </div>
                 )}
+                {/* The keys matter: the virtualizer writes the list height into its own element, which
+                    React must not reuse for the other states. */}
                 {loading ? (
                     <div key="loading" className="chat-loading-state" aria-hidden="true">
                         <div className="chat-loading-bubble" />
@@ -2252,8 +2253,6 @@ export default function ChatArea({
                         </div>
                         <h2>{emptyStateTitle ?? t('Welcome to #{{name}}!', { name: activeChannel.name })}</h2>
                         <p>{emptyStateDescription ?? activeChannel.description?.trim() ?? t('This is the beginning of the channel. Start the conversation!')}</p>
-                {/* The keys matter: the virtualizer writes the list height into its own element, which
-                    React must not reuse for the other states. */}
                         {emptyStateActions && emptyStateActions.length > 0 && (
                             <div className="welcome-screen-actions">
                                 {emptyStateActions.map((action) => (
@@ -2273,6 +2272,7 @@ export default function ChatArea({
                     </div>
                 ) : (
                     <div
+                        key="messages"
                         ref={setVirtualListSpacer}
                         className="virtual-list-spacer"
                     >
@@ -2292,7 +2292,6 @@ export default function ChatArea({
                             }
                             const msg = messages[virtualRow.index]
                             const showDayDivider = isNewMessageDay(virtualRow.index)
-                        key="messages"
                             const showUnreadDivider = firstUnreadIndex >= 0 && virtualRow.index === firstUnreadIndex
                             const isGrouped = isGroupedMessage(virtualRow.index)
                             const messageInlineActions = !msg.clientId ? (
@@ -2446,6 +2445,14 @@ export default function ChatArea({
                                                                 {t('Retry')}
                                                             </button>
                                                         )}
+                                                        <button
+                                                            type="button"
+                                                            className="message-retry-btn is-delete"
+                                                            aria-label={t('Delete this unsent message')}
+                                                            onClick={() => onDeleteMessage?.(msg.id)}
+                                                        >
+                                                            {t('Delete')}
+                                                        </button>
                                                         <span className="message-retry-error">{t(failure.message)}</span>
                                                     </div>
                                                 )

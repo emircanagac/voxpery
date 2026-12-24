@@ -494,7 +494,7 @@ export default function HomeSocialContent({
               handleDmInputChange,
               handleSendDm,
               handleRetryDmMessage,
-              setDeleteDmConfirmMessageId,
+              onDeleteDmMessage,
               editingDmMessageId,
               editingDmContent,
               setEditingDmMessageId,
