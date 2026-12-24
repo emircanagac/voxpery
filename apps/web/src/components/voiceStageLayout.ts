@@ -76,13 +76,23 @@ export function fitStageGrid(
  */
 export function stageGridStyle(fit: StageGridFit, mobile: boolean): CSSProperties {
   const style: CSSProperties = {
-    gridTemplateColumns: `repeat(${fit.columns}, ${fit.tileWidth}px)`,
+    // Two tracks per tile (.screen-share-stage--fitted), so the last row can be centered.
+    gridTemplateColumns: `repeat(${fit.columns}, calc(${fit.tileWidth / 2}px - var(--stage-gap) / 2) calc(${fit.tileWidth / 2}px - var(--stage-gap) / 2))`,
     gridAutoRows: mobile ? `fit-content(${fit.tileHeight}px)` : `${fit.tileHeight}px`,
     justifyContent: 'center',
     alignContent: 'safe center',
   }
   if (mobile) (style as Record<string, string>)['--stage-row-min'] = `${fit.tileHeight}px`
   return style
+}
+
+/**
+ * Centers a last row with fewer tiles than columns: the tile (in the order shown) that starts it,
+ * and the grid track it starts on. Null when the last row is full.
+ */
+export function stageLastRowStart(count: number, columns: number): { index: number; track: number } | null {
+  const rest = count % columns
+  return rest === 0 ? null : { index: count - rest, track: columns - rest + 1 }
 }
 
 /**
@@ -145,16 +155,25 @@ export function useStageBox(element: HTMLElement | null): StageBox | null {
   return box
 }
 
-/** Avatar on a participant tile: ~30% of the tile's short side, at least 56 and at most 128 px. */
-export const VOICE_STAGE_AVATAR_MIN_PX = 56
+/** Avatar on a participant tile: ~55% of the tile's short side, at most 128 px. */
 export const VOICE_STAGE_AVATAR_MAX_PX = 128
+/** The name under the avatar, the gaps and the tile's edge. */
+const TILE_NAME_PX = 36
+/** More for the status line; avatar and name stay centered, so it counts above them too. */
+const TILE_STATUS_PX = 24
+/** Tiles lower than this leave the status line out instead of shrinking the avatar for it. */
+const TILE_STATUS_MIN_HEIGHT_PX = 112
 
-export function voiceStageTileSizes(tileWidth: number, tileHeight: number): { avatar: number; name: number } {
-  const shortSide = Math.min(tileWidth, tileHeight)
-  const avatar = Math.round(Math.min(VOICE_STAGE_AVATAR_MAX_PX, Math.max(VOICE_STAGE_AVATAR_MIN_PX, shortSide * 0.3)))
-  // The name grows with the avatar, from 14 px next to the smallest one to 18 px next to the largest.
-  const growth = (avatar - VOICE_STAGE_AVATAR_MIN_PX) / (VOICE_STAGE_AVATAR_MAX_PX - VOICE_STAGE_AVATAR_MIN_PX)
-  return { avatar, name: Math.round((14 + growth * 4) * 10) / 10 }
+export function voiceStageTileSizes(tileWidth: number, tileHeight: number): { avatar: number; name: number; status: boolean } {
+  const status = tileHeight >= TILE_STATUS_MIN_HEIGHT_PX
+  const avatar = Math.round(Math.min(
+    VOICE_STAGE_AVATAR_MAX_PX,
+    Math.min(tileWidth, tileHeight) * 0.55,
+    tileHeight - TILE_NAME_PX - (status ? TILE_STATUS_PX : 0),
+  ))
+  // The name grows with the avatar, from 14 px next to a 56 px one to 18 px next to the largest.
+  const growth = Math.max(0, (avatar - 56) / (VOICE_STAGE_AVATAR_MAX_PX - 56))
+  return { avatar, name: Math.round((14 + growth * 4) * 10) / 10, status }
 }
 
 export type VoiceStageStatus = { label: string; kind: 'mute' | 'deafen' }

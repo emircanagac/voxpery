@@ -861,9 +861,9 @@ textarea {
   }
 
   .screen-share-stage--strip .voice-stage-avatar {
-    width: 28px;
-    height: 28px;
-    font-size: 13px;
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
   }
 
   .screen-share-stage--strip .voice-stage-hidden-media-tile {
@@ -878,8 +878,7 @@ textarea {
   .voice-stage-tile {
     width: 100%;
     min-height: 0;
-    gap: 6px;
-    padding: 10px 8px;
+    padding: 0 6px;
   }
 
   .voice-stage-hidden-media-tile {
@@ -900,21 +899,6 @@ textarea {
     min-height: var(--stage-row-min, 0px);
   }
 
-  .voice-stage-avatar {
-    width: 48px;
-    height: 48px;
-    font-size: 20px;
-  }
-
-  .voice-stage-name {
-    font-size: 13px;
-    text-align: center;
-    word-break: break-word;
-  }
-
-  .voice-stage-sub {
-    font-size: 10px;
-  }
 
   .callbar-overlay {
     justify-content: center;
@@ -1952,20 +1936,5 @@ textarea {
     grid-auto-rows: minmax(auto, 1fr);
     align-content: stretch;
     overflow-y: auto;
-  }
-
-  .voice-stage-tile {
-    min-height: 0;
-    padding: 8px 6px;
-  }
-
-  .voice-stage-avatar {
-    width: 42px;
-    height: 42px;
-    font-size: 18px;
-  }
-
-  .voice-stage-name {
-    font-size: 12px;
   }
 }

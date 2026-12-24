@@ -423,7 +423,6 @@
   "Browser notifications": "Tarayıcı bildirimleri",
   "camera": "kamera",
   "Camera": "Kamera",
-  "Camera · You": "Kamera · Sen",
   "Camera capture is not available in this runtime. Update your desktop runtime or use the latest Voxpery desktop build.": "Bu ortamda kamera kullanılamıyor. Masaüstü çalışma ortamını güncelle ya da Voxpery masaüstünün son sürümünü kullan.",
   "Camera failed": "Kamera açılamadı",
   "Camera is busy or unavailable. Close other apps using the camera and retry.": "Kamera meşgul ya da kullanılamıyor. Kamerayı kullanan diğer uygulamaları kapatıp yeniden dene.",

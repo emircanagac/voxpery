@@ -687,7 +687,8 @@ describe('ActiveCallBar regressions', () => {
       watchedRemoteScreenPeerIds: new Set(),
     })
 
-    expect(cameraView.querySelector('.screen-share-info-text')?.textContent).toContain('Camera')
+    // A camera tile says who it shows, a stream also what it is.
+    expect(cameraView.querySelector('.screen-share-info-text')?.textContent).toBe('admin')
     expect(cameraView.querySelector('.screen-share-volume-container')).toBeNull()
   })
 
@@ -1004,7 +1005,8 @@ describe('ActiveCallBar regressions', () => {
       act(() => observers.forEach((measure) => measure()))
       const tiles = stage.children.length
       expect(stage.style.gridAutoRows).toMatch(/^\d+px$/)
-      const tileWidth = parseFloat(stage.style.gridTemplateColumns.match(/(\d+)px/)![1])
+      // Two tracks per tile, each half a tile without its share of the gap.
+      const tileWidth = 2 * parseFloat(stage.style.gridTemplateColumns.match(/([\d.]+)px/)![1])
       expect(tileWidth / parseFloat(stage.style.gridAutoRows)).toBeCloseTo(16 / 9, 1)
       expect(tiles).toBeGreaterThan(0)
 
@@ -1046,7 +1048,7 @@ describe('ActiveCallBar regressions', () => {
       const stage = container.querySelector<HTMLElement>('.screen-share-stage')!
       const tile = () => container.querySelector<HTMLElement>('.remote-screen-preview')!
       act(() => observers.forEach((measure) => measure()))
-      const cellWidth = parseFloat(stage.style.gridTemplateColumns.match(/(\d+)px/)![1])
+      const cellWidth = 2 * parseFloat(stage.style.gridTemplateColumns.match(/([\d.]+)px/)![1])
       const cellHeight = parseFloat(stage.style.gridAutoRows)
       expect(cellWidth / cellHeight).toBeCloseTo(16 / 9, 1)
 

@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Channels: the open channel stands out, icons line up with the names, and people in voice are shown larger.
 - Voice: the call controls are one compact box with the channel, the server and the connection quality. The ping number appears when you point at the name or hold it on a phone, and by itself when the connection is slow.
 - Voice: the microphone and headphone buttons appear only during a call. The crossed microphone beside "Join" joins muted for that call.
+- Voice channel: photos and names grow with their tiles, and people left over in the last row stand in the middle.
+- Voice channel: only the ring around the photo lights up while someone speaks, not the whole tile. Camera tiles keep their lit edge.
+- Voice channel: camera tiles always show whose camera it is.
 
 ### Fixed
 - Self-hosting: the prebuilt web image starts when `WEB_API_URL` is set, as in the "Public server with HTTPS" setup. The container could not rewrite its own nginx settings and kept restarting.

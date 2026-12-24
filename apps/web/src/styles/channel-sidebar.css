@@ -479,7 +479,7 @@
   height: 22px;
   gap: 5px;
   padding: 0 2px;
-  color: var(--text-positive);
+  color: color-mix(in srgb, var(--text-positive) 85%, var(--text-primary));
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;

@@ -61,7 +61,7 @@ export function VoiceStageParticipantTile({
   const speaking = useIsSpeaking(userId, isLocal) && !quiet
   const playing = useLingering(speaking)
   return (
-    <div className={`voice-stage-tile${speaking ? ' is-speaking' : ''}`}>
+    <div className="voice-stage-tile">
       <div className={`voice-stage-avatar${speaking ? ' is-speaking' : ''}`}>{avatarContent(avatarUrl, initial, playing)}</div>
       <div className={`voice-stage-name${speaking ? ' is-speaking' : ''}`} title={name}>{name}</div>
       {statusLine}

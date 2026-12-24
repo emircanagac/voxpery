@@ -57,7 +57,7 @@ import {
   storeScreenShareQuality,
   type ScreenShareQuality,
 } from '../webrtc/screenShareQuality'
-import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
+import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stageLastRowStart, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
 import {
   getStoredGlobalMuteShortcut,
   GLOBAL_MUTE_SHORTCUT_EVENT,
@@ -1601,6 +1601,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       isMobileViewport ? 140 : 180,
     )
     : null
+  // Avatar, name and status line of participant tiles follow the tile's size.
+  const stageTileSizes = stageFit && !hasTheaterFocus ? voiceStageTileSizes(stageFit.tileWidth, stageFit.tileHeight) : null
   const stageColumns = stageFit && !hasTheaterFocus ? stageFit.columns : getStageColumns(totalStageTiles)
   // Media tiles keep a 16:9 frame; before the stage is measured the grid falls back to equal cells.
   const stageStyle: CSSProperties | undefined = hasTheaterFocus
@@ -1611,27 +1613,33 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
         '--stage-tile-aspect': `${stageFit.tileWidth} / ${stageFit.tileHeight}`,
       } as CSSProperties
       : undefined
-    : stageFit
-      ? (() => {
-        // Avatar and name of participant tiles grow with the tile (see voiceStageTileSizes).
-        const sizes = voiceStageTileSizes(stageFit.tileWidth, stageFit.tileHeight)
-        return {
-          ...stageGridStyle(stageFit, isMobileViewport),
-          '--voice-stage-avatar-size': `${sizes.avatar}px`,
-          '--voice-stage-name-size': `${sizes.name}px`,
-        } as CSSProperties
-      })()
+    : stageFit && stageTileSizes
+      ? {
+        ...stageGridStyle(stageFit, isMobileViewport),
+        '--voice-stage-avatar-size': `${stageTileSizes.avatar}px`,
+        '--voice-stage-name-size': `${stageTileSizes.name}px`,
+      } as CSSProperties
       : { gridTemplateColumns: `repeat(${stageColumns}, minmax(0, 1fr))` }
   const stageDensity = totalStageTiles > 9 ? 'dense' : totalStageTiles > 6 ? 'crowded' : 'standard'
-  // Strip tiles come from several lists, so the ones past the strip's line are marked in the DOM.
+  // Tiles come from several lists, so the ones past the strip's line, and the one that starts a
+  // centered last row, are marked in the DOM.
   useLayoutEffect(() => {
     if (!stageElement) return
-    const tiles = Array.from(stageElement.children).filter((child) => (
-      !child.classList.contains('is-theater-focused')
+    const tiles = Array.from(stageElement.children).filter((child): child is HTMLElement => (
+      child instanceof HTMLElement
+      && !child.classList.contains('is-theater-focused')
       && !child.classList.contains('screen-share-strip-toggle')
       && !child.classList.contains('screen-share-strip-more')
+      && !child.classList.contains('voice-stage-pending-camera')
     ))
     tiles.forEach((tile, index) => tile.toggleAttribute('data-strip-overflow', showTheaterStrip && index >= stripShownCount))
+    // Streams and cameras are shown first (`order: -1` in voice.css).
+    const isMedia = (tile: HTMLElement) => Number(tile.classList.contains('voice-stage-share-tile'))
+    const shownOrder = [...tiles].sort((a, b) => isMedia(b) - isMedia(a))
+    const lastRow = stageFit && !hasTheaterFocus ? stageLastRowStart(tiles.length, stageFit.columns) : null
+    shownOrder.forEach((tile, index) => {
+      tile.style.gridColumnStart = lastRow?.index === index ? String(lastRow.track) : ''
+    })
   })
   const roomState = state.livekit.roomState
   const roomConnected = roomState === 'connected'
@@ -1840,6 +1848,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             showVoiceStage={showVoiceStage}
             stageColumns={stageColumns}
             stageDensity={stageDensity}
+            stageFitted={!!stageTileSizes}
+            stageStatusShown={stageTileSizes?.status ?? true}
             stageStyle={stageStyle}
             state={state}
             stripHiddenCount={stripHiddenCount}
