@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - - Names on messages take a new role color right away, as in the member list.
 - - When a moderator disconnects you from voice, a notice says so.
 - - An empty channel opened after a long one starts at the top instead of scrolled down with its welcome text cut off.
+- - "Go to message" from search and pinned messages shows the message in the middle of the chat on the first click, with older messages above it.
 - - Files added to an unsent message stay with their channel or direct message when you open another one, and their upload continues.
 - - Links in messages no longer include the comma, period or bracket after them, and copying or middle-clicking a link gives its real address.
 - - "@" suggestions list names that begin with the typed letters first.

@@ -834,7 +834,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const requestId = ++channelMessagesRequestRef.current
         setPinnedJumpLoadingId(messageId)
         try {
-            const rows = await messageApi.around(channelId, messageId, token, MESSAGE_PAGE_SIZE)
+            const rows = await messageApi.around(channelId, messageId, token, MESSAGE_PAGE_SIZE * 2)
             if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return
             if (!rows.some((message) => message.id === messageId)) {
                 throw new Error('Message not found in this channel')

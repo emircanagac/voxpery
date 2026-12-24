@@ -328,7 +328,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
 ## Message Endpoints (Server Channels)
 
 - `GET /api/messages/:channel_id?before=<uuid>&limit=<n>`
-- `GET /api/messages/:channel_id?around=<uuid>&limit=<n>` returns a bounded page starting at the target message and moving toward newer messages. The target must exist in the requested channel; missing targets return `404`. `before` and `around` cannot be combined. Both forms require channel view access.
+- `GET /api/messages/:channel_id?around=<uuid>&limit=<n>` returns a bounded page, oldest first, with the target message in the middle: up to half of the page before it, the rest from the target on. The target must exist in the requested channel; missing targets return `404`. `before` and `around` cannot be combined. Both forms require channel view access.
 - `GET /api/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&limit=<n>`
   - Returns the newest `limit` matches (1 to 200, 100 by default), oldest first. Matching ignores case, and the Turkish I/ı and İ/i count as one letter.
   - `from` filters by message author username.

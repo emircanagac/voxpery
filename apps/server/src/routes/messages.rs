@@ -374,14 +374,24 @@ async fn get_messages(
                       ) as role_color
                FROM messages m
                INNER JOIN users u ON m.user_id = u.id
-               WHERE m.channel_id = $1 AND (m.created_at, m.id) >= ($2, $3)
-               ORDER BY m.created_at ASC, m.id ASC
-               LIMIT $4"#,
+               WHERE m.id IN (
+                   (SELECT id FROM messages
+                    WHERE channel_id = $1 AND (created_at, id) < ($2, $3)
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT $4)
+                   UNION ALL
+                   (SELECT id FROM messages
+                    WHERE channel_id = $1 AND (created_at, id) >= ($2, $3)
+                    ORDER BY created_at ASC, id ASC
+                    LIMIT $5)
+               )
+               ORDER BY m.created_at ASC, m.id ASC"#,
         )
         .bind(channel_id)
         .bind(created_at)
         .bind(target_id)
-        .bind(limit)
+        .bind(limit / 2)
+        .bind(limit - limit / 2)
         .fetch_all(&state.db)
         .await?;
         if !around_rows.iter().any(|row| row.id == around) {

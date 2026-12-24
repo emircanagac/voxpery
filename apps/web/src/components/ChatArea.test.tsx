@@ -34,6 +34,7 @@ vi.mock('@tanstack/react-virtual', () => ({
       measureElement: measureVirtualElement,
       measure: measureVirtualizer,
       scrollToIndex,
+      getOffsetForIndex: (index: number) => [index * 120, 'center'],
       containerRef: () => {},
     }
   },
@@ -816,20 +817,22 @@ describe('ChatArea regressions', () => {
         return { top: 0, bottom: 360, left: 0, right: 800, width: 800, height: 360, x: 0, y: 0, toJSON: () => ({}) }
       }
       if (this.dataset.messageId === 'message-2') {
-        return { top: 40, bottom: 100, left: 0, right: 800, width: 800, height: 60, x: 0, y: 40, toJSON: () => ({}) }
+        const top = 540 - (this.closest('.chat-messages')?.scrollTop ?? 0)
+        return { top, bottom: top + 60, left: 0, right: 800, width: 800, height: 60, x: 0, y: top, toJSON: () => ({}) }
       }
       return { top: 400, bottom: 460, left: 0, right: 800, width: 800, height: 60, x: 0, y: 400, toJSON: () => ({}) }
     })
 
-    renderChatArea({
+    const { container } = renderChatArea({
       jumpToMessageId: 'message-2',
       onJumpToMessageHandled: handled,
     })
 
-    await waitFor(() => {
-      expect(scrollToIndex).toHaveBeenCalledWith(1, { align: 'start', behavior: 'auto' })
-      expect(handled).toHaveBeenCalledTimes(1)
-    })
+    await waitFor(() => expect(handled).toHaveBeenCalledTimes(1))
+    const scroller = container.querySelector('.chat-messages') as HTMLDivElement
+    const row = scroller.querySelector('[data-message-id="message-2"]') as HTMLElement
+    const middle = row.getBoundingClientRect().top + 30
+    expect(middle).toBeCloseTo(scroller.clientHeight / 2, 0)
     rectSpy.mockRestore()
   })
 

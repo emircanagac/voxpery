@@ -234,18 +234,21 @@ async fn server_message_jump_loads_old_target_and_rejects_unavailable_or_private
         .iter()
         .any(|message| message["id"] == target_id.to_string()));
 
-    let request = Request::builder()
-        .uri(format!(
-            "/api/messages/{channel_id}?around={target_id}&limit=5"
-        ))
-        .header("Authorization", &owner_auth)
-        .body(Body::empty())
-        .unwrap();
-    let (status, body) = oneshot(&mut app, request).await;
-    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
-    let page: Vec<serde_json::Value> = serde_json::from_slice(&body).unwrap();
-    assert_eq!(page.len(), 5);
-    assert_eq!(page[0]["id"], target_id.to_string());
+    // Half of the page is older than the target, also among messages of the same moment.
+    for (around, before) in [(target_id, 0), (tied_ids[2], 2)] {
+        let request = Request::builder()
+            .uri(format!(
+                "/api/messages/{channel_id}?around={around}&limit=5"
+            ))
+            .header("Authorization", &owner_auth)
+            .body(Body::empty())
+            .unwrap();
+        let (status, body) = oneshot(&mut app, request).await;
+        assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+        let page: Vec<serde_json::Value> = serde_json::from_slice(&body).unwrap();
+        assert_eq!(page.len(), before + 3);
+        assert_eq!(page[before]["id"], around.to_string());
+    }
 
     let request = Request::builder()
         .uri(format!(

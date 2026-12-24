@@ -1316,23 +1316,60 @@ export default function ChatArea({
         return isMessageGroupedAt(messages, index, firstUnreadIndex)
     }
 
-    const scrollToMessageId = useCallback((messageId: string, behavior: ScrollBehavior = 'smooth') => {
-        const index = messages.findIndex((m) => m.id === messageId)
-        if (index >= 0) {
-            markUserReadingHistory()
-            rowVirtualizer.scrollToIndex(index, { align: 'start', behavior })
-            if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
-            setHighlightedMessageId(messageId)
-            highlightTimeoutRef.current = setTimeout(() => {
-                setHighlightedMessageId(null)
-                highlightTimeoutRef.current = null
-            }, 2500)
-        }
+    const latestMessagesRef = useRef(messages)
+    latestMessagesRef.current = messages
+    const centeringFrameRef = useRef(0)
+    /* Shows a message in the middle of the list and highlights it. Rows around it are measured
+       only once they render, which moves the message again, so it is put back in the middle until
+       it stays there. A scroll by the user ends this. */
+    const scrollToMessageId = useCallback((messageId: string, onShown?: () => void) => {
         setPinnedOpen(false)
-    }, [markUserReadingHistory, messages, rowVirtualizer])
+        if (!latestMessagesRef.current.some((message) => message.id === messageId)) return
+        markUserReadingHistory()
+        userScrollIntentUntilRef.current = 0
+        if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
+        setHighlightedMessageId(messageId)
+        highlightTimeoutRef.current = setTimeout(() => {
+            setHighlightedMessageId(null)
+            highlightTimeoutRef.current = null
+        }, 2500)
+        const generation = scrollGenerationRef.current
+        let frames = 0
+        let settledFrames = 0
+        const center = () => {
+            const el = messagesScrollRef.current
+            const interrupted = generation !== scrollGenerationRef.current || userScrollIntentUntilRef.current > 0
+            const index = latestMessagesRef.current.findIndex((message) => message.id === messageId)
+            if (!el || index < 0 || interrupted) return
+            const row = Array.from(el.querySelectorAll<HTMLElement>('[data-message-id]'))
+                .find((candidate) => candidate.dataset.messageId === messageId)
+            const before = el.scrollTop
+            runProgrammaticScroll(() => {
+                if (row) {
+                    const rowRect = row.getBoundingClientRect()
+                    // A message taller than the list starts at its top.
+                    const gap = Math.max(0, (el.clientHeight - rowRect.height) / 2)
+                    el.scrollTop += rowRect.top - el.getBoundingClientRect().top - gap
+                } else {
+                    el.scrollTop = rowVirtualizer.getOffsetForIndex(index, 'center')?.[0] ?? el.scrollTop
+                }
+            })
+            settledFrames = row && Math.abs(el.scrollTop - before) <= 1 ? settledFrames + 1 : 0
+            frames += 1
+            const done = settledFrames === 3 || frames === 40
+            if (!done) centeringFrameRef.current = requestAnimationFrame(center)
+            else {
+                syncAutoScrollState()
+                if (row) onShown?.()
+            }
+        }
+        cancelAnimationFrame(centeringFrameRef.current)
+        center()
+    }, [markUserReadingHistory, rowVirtualizer, runProgrammaticScroll, syncAutoScrollState])
 
     useEffect(() => () => {
         if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
+        cancelAnimationFrame(centeringFrameRef.current)
     }, [])
 
     useLayoutEffect(() => {
@@ -1342,33 +1379,13 @@ export default function ChatArea({
         shouldAutoScrollRef.current = false
         scrollToMessageId(jumpToMessageId, 'auto')
         let cancelled = false
-        let attempts = 0
-        const confirmVisible = () => {
-            if (cancelled) return
-            const scroller = messagesScrollRef.current
-            const row = scroller
-                ? Array.from(scroller.querySelectorAll<HTMLElement>('[data-message-id]'))
-                    .find((candidate) => candidate.dataset.messageId === jumpToMessageId)
-                : null
-            if (scroller && row) {
-                const scrollerRect = scroller.getBoundingClientRect()
-                const rowRect = row.getBoundingClientRect()
-                if (rowRect.bottom > scrollerRect.top && rowRect.top < scrollerRect.bottom) {
-                    syncAutoScrollState()
-                    onJumpToMessageHandled?.()
-                    return
-                }
-            }
-            attempts += 1
-            if (attempts >= 12) return
-            scrollToMessageId(jumpToMessageId, 'auto')
-            requestAnimationFrame(confirmVisible)
-        }
-        requestAnimationFrame(confirmVisible)
+        scrollToMessageId(jumpToMessageId, () => {
+            if (!cancelled) onJumpToMessageHandled?.()
+        })
         return () => {
             cancelled = true
         }
-    }, [jumpToMessageId, messages, onJumpToMessageHandled, scrollToMessageId, syncAutoScrollState])
+    }, [jumpToMessageId, messages, onJumpToMessageHandled, scrollToMessageId])
 
     const closeMentionMenu = () => {
         setMentionOpen(false)

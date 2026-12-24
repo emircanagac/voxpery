@@ -28,7 +28,7 @@ interface ChatHeaderProps {
   pinnedJumpLoadingId: string | null
   pinnedMessages: Message[]
   pinnedOpen: boolean
-  scrollToMessageId: (messageId: string, behavior?: ScrollBehavior) => void
+  scrollToMessageId: (messageId: string) => void
   searchDropdownRef: RefObject<HTMLDivElement | null>
   searchHelpRef: RefObject<HTMLDetailsElement | null>
   searchInputRef: RefObject<HTMLInputElement | null>
