@@ -269,8 +269,9 @@ Speaker
 
 - New users and users who leave device selection on `Windows Default` follow the current system default microphone and speaker.
 - Explicit microphone and speaker selections remain stored and are reused while those devices are available.
-- If a stored custom device is unplugged, removed, or no longer exposed by the browser, Voxpery clears only that stale preference and silently retries with the system default.
-- Device changes are reconciled during an active call. Existing custom inputs remain selected while available; a removed custom input or changed system default triggers a debounced capture rebuild.
+- If a stored custom device is unplugged, removed, or no longer exposed by the browser, Voxpery uses the system default in its place and keeps the choice, also across reloads. The settings show the default while it is in use, and a short notice tells the user when a call runs on the default microphone instead of the chosen one.
+- Device changes are reconciled during an active call (`src/webrtc/hooks/useMicrophoneRecovery.ts`, and `ActiveCallBar` for playback). A removed custom input or a changed system default triggers a debounced capture rebuild, and the call returns to the chosen microphone and speaker when they are connected again, without leaving the room.
+- A lost microphone is captured again with up to three attempts over a few seconds. Desktop browsers and the desktop app do this in the background too; a phone waits until Voxpery is in the foreground. When every attempt fails, the user gets a notice, and a system notification if Voxpery is in the background and notifications are on.
 - Permission failures, devices that are temporarily busy, and output-selection policy failures do not overwrite a valid custom preference.
 - The same microphone fallback is used by call preflight, LiveKit capture, the microphone test, and the legacy WebRTC path.
 - Mobile browsers use their hardware/browser AEC and noise suppression with a lightweight Web Audio gain path. They skip the desktop RNNoise analyser/refinement loop and play remote microphone tracks through the browser's direct media path, so capture and multiple remote playbacks do not compete for the mobile main thread.

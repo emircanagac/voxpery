@@ -78,7 +78,7 @@ import {
   supportsAudioOutputSelection,
   VOICE_INPUT_DEVICE_KEY,
   VOICE_OUTPUT_DEVICE_KEY,
-  VOICE_DEVICE_PREFERENCES_CHANGED_EVENT,
+
   type MicrophonePermissionState,
   type VoiceDeviceOption,
 } from '../voiceDevices'
@@ -451,24 +451,14 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       setVoiceDevicesNeedAccess(effectivePermissionState !== 'granted')
 
       const storedInput = getStoredVoiceInputDeviceId()
-      const nextInput = storedInput && resolvedInputs.some((device) => device.id === storedInput) ? storedInput : ''
-      if (storedInput !== nextInput) {
-        if (nextInput) localStorage.setItem(VOICE_INPUT_DEVICE_KEY, nextInput)
-        else localStorage.removeItem(VOICE_INPUT_DEVICE_KEY)
-        window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
-      }
-      setSelectedInputDeviceId(nextInput)
+      // A chosen device that is unplugged shows as the default it falls back to, and stays stored
+      // so that it comes back with the device.
+      setSelectedInputDeviceId(resolvedInputs.some((device) => device.id === storedInput) ? storedInput : '')
 
       const storedOutput = getStoredVoiceOutputDeviceId()
-      const nextOutput = resolvedCanSelectOutput && storedOutput && resolvedOutputs.some((device) => device.id === storedOutput)
-        ? storedOutput
-        : ''
-      if (storedOutput !== nextOutput) {
-        if (nextOutput) localStorage.setItem(VOICE_OUTPUT_DEVICE_KEY, nextOutput)
-        else localStorage.removeItem(VOICE_OUTPUT_DEVICE_KEY)
-        window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
-      }
-      setSelectedOutputDeviceId(nextOutput)
+      setSelectedOutputDeviceId(
+        resolvedCanSelectOutput && resolvedOutputs.some((device) => device.id === storedOutput) ? storedOutput : '',
+      )
     } catch {
       setInputDevices([DEFAULT_INPUT_DEVICE_OPTION])
       setOutputDevices([DEFAULT_OUTPUT_DEVICE_OPTION])
@@ -491,14 +481,6 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     return () => mediaDevices?.removeEventListener?.('devicechange', handleDeviceChange)
   }, [refreshVoiceDevices])
 
-  useEffect(() => {
-    const handlePreferenceFallback = () => {
-      setSelectedInputDeviceId(getStoredVoiceInputDeviceId())
-      setSelectedOutputDeviceId(getStoredVoiceOutputDeviceId())
-    }
-    window.addEventListener(VOICE_DEVICE_PREFERENCES_CHANGED_EVENT, handlePreferenceFallback)
-    return () => window.removeEventListener(VOICE_DEVICE_PREFERENCES_CHANGED_EVENT, handlePreferenceFallback)
-  }, [])
 
   useEffect(() => {
     if (!showSettingsPanel || activeSettingsSection !== 'voice') return

@@ -42,6 +42,7 @@ import { storeScreenShareQuality, type ScreenShareQuality } from './screenShareQ
 import { forgetVoiceCall, rememberVoiceCall, takeAbandonedVoiceCall, VOICE_CALL_BEAT_MS } from './abandonedVoiceCall'
 import { isTauri } from '../secureStorage'
 import { useVoiceActivity } from './hooks/useVoiceActivity'
+import { useMicrophoneRecovery } from './hooks/useMicrophoneRecovery'
 import { useVoiceForegroundRecovery } from './hooks/useVoiceForegroundRecovery'
 import type { VoiceNetworkProbeProps } from './VoiceNetworkProbe'
 import { getStoredVoiceInputDeviceId, VOICE_SETTINGS_CHANGED_EVENT } from '../voiceDevices'
@@ -340,12 +341,10 @@ export function shouldRecoverMicrophoneTrack(
   endedTrack: MediaStreamTrack,
   currentTrack: MediaStreamTrack | null,
   joinedChannelId: string | null,
-  recoveryInFlight: boolean,
 ): boolean {
   return !!joinedChannelId
     && endedTrack === currentTrack
     && endedTrack.readyState === 'ended'
-    && !recoveryInFlight
 }
 
 export function shouldSubscribeRemoteTrack(
@@ -579,10 +578,8 @@ export function useLiveKitVoice() {
   const selfMutedRef = useRef(false)
   const selfDeafenedRef = useRef(false)
   const activeInputDeviceIdRef = useRef(getStoredVoiceInputDeviceId())
-  const microphoneRecoveryInFlightRef = useRef(false)
   const microphoneRebuildGenerationRef = useRef(0)
   const microphoneEndedHandlerRef = useRef<(track: MediaStreamTrack) => void>(() => undefined)
-  const microphoneDeviceChangeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [joinedChannelId, setJoinedChannelId] = useState<string | null>(null)
   useEffect(() => {
@@ -977,10 +974,11 @@ export function useLiveKitVoice() {
     }
   }, [])
 
-  const rebuildPublishedMicrophoneTrack = useCallback(async (options?: { forceNewDeviceStream?: boolean }) => {
+  const microphoneRebuildErrorRef = useRef<string | null>(null)
+  const rebuildPublishedMicrophoneTrack = useCallback(async (options?: { forceNewDeviceStream?: boolean }): Promise<boolean> => {
     const room = roomRef.current
     const publishedTrack = localAudioTrackRef.current
-    if (!room || !publishedTrack) return
+    if (!room || !publishedTrack) return true
     const channelId = joinedChannelIdRef.current
     const generation = ++microphoneRebuildGenerationRef.current
     const isCurrent = () => roomRef.current === room
@@ -1055,6 +1053,12 @@ export function useLiveKitVoice() {
       refreshLocalStreams()
       startLocalSpeakingMonitor(vadStreamRef.current)
       await setLocalMicMuted(desiredMicMutedRef.current)
+      const previousError = microphoneRebuildErrorRef.current
+      if (previousError) {
+        microphoneRebuildErrorRef.current = null
+        setLastError((current) => current === previousError ? null : current)
+      }
+      return true
     } catch (error) {
       nextGateCancel?.()
       if (nextTrack && (!trackReplaced || !isCurrent())) {
@@ -1074,8 +1078,11 @@ export function useLiveKitVoice() {
         rawMicTrackRef.current = previousRawTrack
         inputGainNodeRef.current = previousInputGainNode
         gateCancelRef.current = previousGateCancel ?? null
-        setLastError(error instanceof Error ? error.message : t('Could not rebuild microphone pipeline'))
+        const message = error instanceof Error ? error.message : t('Could not rebuild microphone pipeline')
+        microphoneRebuildErrorRef.current = message
+        setLastError(message)
       }
+      return false
     }
   }, [applyLocalMicSettings, buildMicSendTrack, getInputVolumeFactor, getMicrophoneStream, refreshLocalStreams, setLocalMicMuted, startLocalSpeakingMonitor])
 
@@ -1133,15 +1140,13 @@ export function useLiveKitVoice() {
     await rebuildPublishedMicrophoneTrack({ forceNewDeviceStream: true })
   }, [rebuildPublishedMicrophoneTrack])
 
-  const recoverMicrophoneCapture = useCallback(async () => {
-    if (document.visibilityState !== 'visible' || microphoneRecoveryInFlightRef.current || !joinedChannelIdRef.current) return
-    microphoneRecoveryInFlightRef.current = true
-    try {
-      await rebuildPublishedMicrophoneTrack({ forceNewDeviceStream: true })
-    } finally {
-      microphoneRecoveryInFlightRef.current = false
-    }
-  }, [rebuildPublishedMicrophoneTrack])
+  const recoverMicrophoneCapture = useMicrophoneRecovery({
+    joinedChannelId,
+    canCapture: useCallback(() => !mobileOptimizedVoice || document.visibilityState === 'visible', [mobileOptimizedVoice]),
+    isInCall: useCallback(() => !!joinedChannelIdRef.current, []),
+    getMicrophone: useCallback(() => rawMicTrackRef.current, []),
+    recapture: useCallback(() => rebuildPublishedMicrophoneTrack({ forceNewDeviceStream: true }), [rebuildPublishedMicrophoneTrack]),
+  })
 
   const getRecoverySession = useCallback(() => {
     const room = roomRef.current
@@ -1177,48 +1182,8 @@ export function useLiveKitVoice() {
         endedTrack,
         rawMicTrackRef.current,
         joinedChannelIdRef.current,
-        microphoneRecoveryInFlightRef.current,
       )) return
       void recoverMicrophoneCapture()
-    }
-  }, [recoverMicrophoneCapture])
-
-  useEffect(() => {
-    const mediaDevices = navigator.mediaDevices
-    if (!mediaDevices?.addEventListener) return
-
-    const handleDeviceChange = () => {
-      if (!joinedChannelIdRef.current) return
-      if (microphoneDeviceChangeTimerRef.current) {
-        clearTimeout(microphoneDeviceChangeTimerRef.current)
-      }
-      microphoneDeviceChangeTimerRef.current = setTimeout(() => {
-        microphoneDeviceChangeTimerRef.current = null
-        void (async () => {
-          const preferredDeviceId = getStoredVoiceInputDeviceId()
-          if (preferredDeviceId && mediaDevices.enumerateDevices) {
-            try {
-              const devices = await mediaDevices.enumerateDevices()
-              const preferredStillExists = devices.some(
-                (device) => device.kind === 'audioinput' && device.deviceId === preferredDeviceId,
-              )
-              if (preferredStillExists) return
-            } catch {
-              // Re-capture below; getUserMedia provides the authoritative fallback result.
-            }
-          }
-          await recoverMicrophoneCapture()
-        })()
-      }, 350)
-    }
-
-    mediaDevices.addEventListener('devicechange', handleDeviceChange)
-    return () => {
-      mediaDevices.removeEventListener('devicechange', handleDeviceChange)
-      if (microphoneDeviceChangeTimerRef.current) {
-        clearTimeout(microphoneDeviceChangeTimerRef.current)
-        microphoneDeviceChangeTimerRef.current = null
-      }
     }
   }, [recoverMicrophoneCapture])
 

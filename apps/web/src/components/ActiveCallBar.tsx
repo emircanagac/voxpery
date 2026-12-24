@@ -14,7 +14,12 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
-import { applyPreferredAudioOutputDevice, getPreferredMicrophoneStream, VOICE_SETTINGS_CHANGED_EVENT } from '../voiceDevices'
+import {
+  applyPreferredAudioOutputDevice,
+  getPreferredMicrophoneStream,
+  refreshPreferredOutputDevice,
+  VOICE_SETTINGS_CHANGED_EVENT,
+} from '../voiceDevices'
 import {
   canOpenDesktopMediaPermissionSettings,
   desktopMediaPermissionRecoveryMessage,
@@ -626,6 +631,17 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       void applyPreferredAudioOutputDevice(el)
     }
   }, [])
+
+  // The call moves to the default speaker when the chosen one is unplugged, and back when it returns.
+  useEffect(() => {
+    const mediaDevices = navigator.mediaDevices
+    const followDevices = () => {
+      void refreshPreferredOutputDevice().then(applyOutputDeviceToElements)
+    }
+    followDevices()
+    mediaDevices?.addEventListener?.('devicechange', followDevices)
+    return () => mediaDevices?.removeEventListener?.('devicechange', followDevices)
+  }, [applyOutputDeviceToElements])
 
   const applyOutputVolumeToElements = useCallback((vol: number) => {
     const global = Math.min(1, Math.max(0, vol))
