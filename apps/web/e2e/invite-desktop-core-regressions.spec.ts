@@ -9,6 +9,11 @@ import {
   installMockCoreApi,
 } from './mock-core-api'
 
+async function chooseAddServer(page: Page, action: 'Create a server' | 'Join with an invite') {
+  await page.getByRole('button', { name: 'Add a server', exact: true }).click()
+  await page.getByRole('menuitem', { name: action }).click()
+}
+
 async function installMockTauriRuntime(page: Page, updateVersion: string | null = null) {
   await page.addInitScript((updateVersion) => {
     const openedUrls: string[] = []
@@ -250,7 +255,7 @@ test.describe('mocked invite and desktop runtime regressions', () => {
     await installMockCoreApi(page, state)
 
     await page.goto('/servers')
-    await page.getByRole('button', { name: 'Join server' }).click()
+    await chooseAddServer(page, 'Join with an invite')
     const dialog = page.getByRole('dialog', { name: 'Join a Server' })
     const join = dialog.getByRole('button', { name: 'Join', exact: true })
     await dialog.getByRole('textbox', { name: 'Invite link or code' }).fill('core-invite')
@@ -281,14 +286,14 @@ test.describe('mocked invite and desktop runtime regressions', () => {
     await installMockCoreApi(page, state)
 
     await page.goto('/social')
-    await page.getByRole('button', { name: 'Create server' }).click()
+    await chooseAddServer(page, 'Create a server')
     await page.getByRole('textbox', { name: 'Server Name' }).fill('Fresh Guild')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(page).toHaveURL(/\/servers/)
     await expect(page.locator('.channel-sidebar').getByText('Fresh Guild')).toBeVisible()
 
     await page.goto('/social')
-    await page.getByRole('button', { name: 'Join server' }).click()
+    await chooseAddServer(page, 'Join with an invite')
     await page.getByRole('textbox', { name: 'Invite link or code' }).fill('core-invite')
     await page.getByRole('button', { name: 'Join', exact: true }).click()
     await expect(page).toHaveURL(/\/servers\/server-invite-core/)

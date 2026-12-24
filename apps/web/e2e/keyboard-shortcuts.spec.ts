@@ -49,9 +49,12 @@ test.describe('keyboard shortcuts', () => {
     await installMockCoreApi(page, state)
     await page.goto('/servers')
     await expect(page.locator('.chat-header .channel-title')).toHaveText('general')
-    await page.keyboard.press('Alt+Shift+ArrowDown')
+    // The channels and unread counts of the other server load after the open channel is shown.
+    await expect(async () => {
+      await page.keyboard.press('Alt+Shift+ArrowDown')
+      await expect(page.locator('.channel-header-server')).toContainText('Second Guild', { timeout: 1000 })
+    }).toPass()
     await expect(composerFor(page, unreadElsewhere.name)).toBeVisible()
-    await expect(page.locator('.channel-header-server')).toContainText('Second Guild')
   })
 
   test('Shift+Esc marks the open channel read again after Mark unread', { tag: '@core' }, async ({ page }) => {

@@ -125,6 +125,7 @@ test.describe('mocked mobile web smoke', () => {
   })
 
   test('keeps the add button above the account dock with a long mobile server rail', async ({ page }) => {
+    test.slow() // eight page loads
     const servers = Array.from({ length: 20 }, (_, index) => buildCoreServer({
       id: `mobile-rail-${index}`, name: `Mobile Guild ${index}`, invite_code: `mobile-guild-${index}`,
     }))
