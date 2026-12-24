@@ -1605,8 +1605,9 @@
   overflow: auto;
   color: var(--text-primary);
   background: var(--bg-tertiary);
-  font-size: 14px;
-  line-height: 1.4;
+  font-family: inherit;
+  font-size: var(--message-text-size);
+  line-height: var(--message-line-height);
   border-radius: var(--border-radius-sm);
   border: 1px solid var(--text-muted);
   outline: none;
