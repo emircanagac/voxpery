@@ -58,30 +58,6 @@
   pointer-events: auto;
 }
 
-.callbar-overlay .callbar-wrap {
-  position: static;
-  width: 100%;
-}
-
-.callbar-overlay .callbar-frame {
-  max-width: 600px;
-  margin: 0 auto;
-}
-
-.callbar-idle {
-  width: 100%;
-}
-
-.callbar-idle::after {
-  content: '';
-  flex: 1 1 0%;
-}
-
-.callbar-control-btn:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
 /* Profile: anchored to bottom, clearly separated from content above */
 .user-bar-wrap {
   height: 80px; /* Force consistent height */
@@ -1226,187 +1202,147 @@
   display: none;
 }
 
-.callbar-frame {
-  min-height: 48px;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 0;
-  padding: 6px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(67, 181, 129, 0.28);
-  background: linear-gradient(180deg, rgba(20, 24, 42, 0.96) 0%, rgba(17, 21, 36, 0.98) 100%);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(67, 181, 129, 0.07) inset;
-  pointer-events: auto;
-  min-width: 0;
-  position: relative;
-}
-
-.callbar-status {
+/* The call box: as wide as its content, always in the middle of the bottom row. */
+.active-call-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 22px;
+  gap: 14px;
+  box-sizing: border-box;
   min-width: 0;
-  flex: 1 1 0%;
-  padding: 0;
-  border-bottom: 0;
-}
-
-.active-call-title {
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--text-secondary);
-  line-height: 1.3;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  opacity: 0.96;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  max-width: 100%;
+  height: 60px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--text-positive) 60%, transparent);
+  border-radius: 16px;
+  background: var(--bg-elevated);
 }
 
 .active-call-title-btn {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 3px;
-  flex: 0 1 auto;
-  width: auto;
-  max-width: 100%;
+  gap: 10px;
   min-width: 0;
-  background: color-mix(in srgb, var(--text-link) 9%, transparent);
-  border: 1px solid color-mix(in srgb, var(--text-link) 34%, transparent);
-  border-radius: 6px;
-  padding: 4px 5px 4px 7px;
-  cursor: pointer;
-  text-align: left;
+  max-width: 230px;
+  padding: 3px 8px 3px 3px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
   font: inherit;
-  color: rgba(160, 176, 210, 0.92);
-  text-decoration: none;
-  transition: all 0.15s ease;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.active-call-title-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: left;
+  cursor: pointer;
+  /* A long press shows the ping instead of selecting the name. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
 }
 
 .active-call-title-btn:hover {
+  background: rgba(var(--ui-contrast-rgb), 0.08);
+}
+
+.voice-place-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.voice-place-name {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
   color: var(--text-primary);
-  background: color-mix(in srgb, var(--text-link) 16%, transparent);
-  border-color: color-mix(in srgb, var(--text-link) 58%, transparent);
+  font-size: 14px;
+  line-height: 19px;
 }
 
-.active-call-title-btn:focus-visible {
-  outline: 2px solid var(--text-link);
-  outline-offset: 2px;
-  border-radius: 2px;
-}
-
-.callbar-connection-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-}
-
-/* The call bar frame is always dark (see .callbar-frame); its white chips and controls are intentional in every theme. */
-.callbar-ping-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  min-width: 74px;
-  padding: 0 8px;
-  border-radius: 9px;
-  color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+.voice-place-name svg,
+.voice-place-line svg {
   flex-shrink: 0;
 }
 
-.callbar-ping-inline-icon {
-  width: 16px;
-  height: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.callbar-ping-value {
-  min-width: 32px;
+.voice-place-name svg {
   color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1;
+}
+
+.voice-place-name strong,
+.voice-place-swap > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.voice-place-line {
+  --voice-quality: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.voice-place-line.is-good { --voice-quality: var(--text-positive); }
+.voice-place-line.is-fair { --voice-quality: var(--text-warning); }
+.voice-place-line.is-poor { --voice-quality: var(--text-danger); }
+
+.voice-place-line svg {
+  color: var(--voice-quality);
+}
+
+/* The server name and the ping share one cell, so showing the ping never changes the width. */
+.voice-place-swap {
+  display: grid;
+  min-width: 48px;
+}
+
+.voice-place-swap > span {
+  grid-area: 1 / 1;
+}
+
+.voice-place-swap > .is-hidden {
+  visibility: hidden;
+}
+
+.voice-place-ping {
+  color: color-mix(in srgb, var(--voice-quality) 80%, var(--text-primary));
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-.callbar-ping-chip.is-good .callbar-ping-inline-icon,
-.callbar-ping-chip.is-good .callbar-ping-value {
-  color: var(--text-positive);
-}
-
-.callbar-ping-chip.is-mid .callbar-ping-inline-icon,
-.callbar-ping-chip.is-mid .callbar-ping-value {
-  color: var(--text-warning);
-}
-
-.callbar-ping-chip.is-bad .callbar-ping-inline-icon,
-.callbar-ping-chip.is-bad .callbar-ping-value {
-  color: var(--text-danger);
-}
-
-.callbar-ping-chip.is-unknown .callbar-ping-inline-icon,
-.callbar-ping-chip.is-unknown .callbar-ping-value {
-  color: var(--text-muted);
-}
-
-
-/* Center zone — media controls */
-.callbar-controls-center {
+.callbar-controls {
   display: flex;
+  align-items: center;
   gap: 6px;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  padding: 4px 8px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-}
-
-/* Right zone — connection status + disconnect button */
-.callbar-controls-right {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex: 1 1 0%;
-  padding-left: 12px;
+  flex-shrink: 0;
 }
 
 .callbar-control-btn {
-  height: 36px;
-  width: 36px;
-  min-width: 36px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.72);
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  /* Not `all`: animating size made controls overflow mid-resize. */
-  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-  position: relative;
   flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: rgba(var(--ui-contrast-rgb), 0.1);
+  color: var(--text-primary);
+  cursor: pointer;
+  /* Not `all`: animating size made controls overflow mid-resize. */
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.callbar-control-btn:hover:not(:disabled) {
+  background: rgba(var(--ui-contrast-rgb), 0.18);
+}
+
+.callbar-control-btn:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 .callbar-control-btn:disabled {
@@ -1418,120 +1354,316 @@
   opacity: 1;
 }
 
-.callbar-control-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.32);
-  color: rgba(255, 255, 255, 0.9);
+.active-call-title-btn:focus-visible,
+.callbar-control-btn:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
 }
 
-.callbar-control-btn:active:not(:disabled) {
-  transform: scale(0.95);
-}
-
-.callbar-control-btn.is-live {
-  background: rgba(233, 69, 96, 0.35);
-  border-color: rgba(233, 69, 96, 0.6);
-  color: #e94560;
-  box-shadow: 0 0 12px rgba(233, 69, 96, 0.25);
-}
-
-.callbar-control-btn.is-live:hover:not(:disabled) {
-  background: rgba(233, 69, 96, 0.45);
-  border-color: rgba(233, 69, 96, 0.8);
-  box-shadow: 0 0 16px rgba(233, 69, 96, 0.35);
-}
-
+.callbar-control-btn.is-off,
+.callbar-control-btn.is-server-off,
 .callbar-control-btn.media-control.is-live {
-  background: rgba(67, 181, 129, 0.2);
-  border-color: rgba(67, 181, 129, 0.62);
-  color: var(--text-positive);
-  box-shadow: 0 0 10px rgba(67, 181, 129, 0.22);
+  border-color: color-mix(in srgb, var(--callbar-state) 60%, transparent);
+  background: color-mix(in srgb, var(--callbar-state) 20%, transparent);
+  color: var(--callbar-state);
 }
 
+.callbar-control-btn.is-off:hover:not(:disabled),
+.callbar-control-btn.is-server-off:hover:not(:disabled),
 .callbar-control-btn.media-control.is-live:hover:not(:disabled) {
-  background: rgba(67, 181, 129, 0.3);
-  border-color: rgba(67, 181, 129, 0.78);
-  box-shadow: 0 0 14px rgba(67, 181, 129, 0.28);
+  background: color-mix(in srgb, var(--callbar-state) 30%, transparent);
 }
 
-.callbar-control-btn.is-off {
-  background: rgba(240, 71, 71, 0.28);
-  border-color: rgba(240, 71, 71, 0.6);
-  color: #f04747;
-  box-shadow: 0 0 10px rgba(240, 71, 71, 0.2);
-}
-
-.callbar-control-btn.is-off:hover:not(:disabled) {
-  background: rgba(240, 71, 71, 0.38);
-  border-color: rgba(240, 71, 71, 0.75);
-  box-shadow: 0 0 14px rgba(240, 71, 71, 0.3);
-}
-
-.callbar-control-btn.is-server-off {
-  background: rgba(245, 158, 11, 0.24);
-  border-color: rgba(245, 158, 11, 0.58);
-  color: #ffd58a;
-  box-shadow: 0 0 10px rgba(245, 158, 11, 0.2);
-}
-
-.callbar-control-btn.is-server-off:hover:not(:disabled) {
-  background: rgba(245, 158, 11, 0.34);
-  border-color: rgba(245, 158, 11, 0.72);
-  box-shadow: 0 0 14px rgba(245, 158, 11, 0.28);
-}
-
-.callbar-control-btn.danger {
-  margin-left: 0;
-  width: 36px;
-  min-width: 36px;
-  background: rgba(240, 71, 71, 0.2);
-  border-color: rgba(240, 71, 71, 0.65);
-  color: #f04747;
-  flex-shrink: 0;
-}
+.callbar-control-btn.is-off { --callbar-state: var(--text-danger); }
+.callbar-control-btn.is-server-off { --callbar-state: var(--text-warning); }
+.callbar-control-btn.media-control.is-live { --callbar-state: var(--text-positive); }
 
 .callbar-control-btn-disconnect {
-  box-shadow: 0 0 0 1px rgba(240, 71, 71, 0.24) inset, 0 0 10px rgba(240, 71, 71, 0.2);
+  background: var(--voice-leave-bg);
+  color: #fff;
 }
 
-.callbar-control-btn-disconnect.is-disconnect-state {
-  background: rgba(233, 69, 96, 0.34);
-  border-color: rgba(233, 69, 96, 0.68);
-  color: #ff8da0;
-  box-shadow: 0 0 0 1px rgba(240, 71, 71, 0.3) inset, 0 0 12px rgba(240, 71, 71, 0.3);
-}
-
-.callbar-control-btn-disconnect.is-disconnect-state:hover:not(:disabled) {
-  background: rgba(233, 69, 96, 0.42);
-  border-color: rgba(233, 69, 96, 0.8);
-  box-shadow: 0 0 0 1px rgba(240, 71, 71, 0.34) inset, 0 0 16px rgba(240, 71, 71, 0.36);
-}
-
-.callbar-control-btn-disconnect.is-live:disabled {
-  opacity: 1;
-  cursor: progress;
-}
-
-.callbar-control-btn-disconnect.is-disconnect-state:disabled {
-  opacity: 1;
-  cursor: progress;
+.callbar-control-btn-disconnect:hover:not(:disabled) {
+  background: var(--voice-leave-bg-hover);
 }
 
 .callbar-control-btn-disconnect.is-disconnect-pending {
-  background: rgba(233, 69, 96, 0.2);
-  border-color: rgba(233, 69, 96, 0.48);
-  color: rgba(255, 141, 160, 0.78);
-  box-shadow: 0 0 0 1px rgba(240, 71, 71, 0.22) inset, 0 0 8px rgba(240, 71, 71, 0.2);
+  opacity: 0.75;
 }
 
-.callbar-control-btn-disconnect.is-disconnect-pending:hover:not(:disabled) {
-  background: rgba(233, 69, 96, 0.26);
-  border-color: rgba(233, 69, 96, 0.58);
-  box-shadow: 0 0 0 1px rgba(240, 71, 71, 0.28) inset, 0 0 10px rgba(240, 71, 71, 0.24);
+/* While not in voice: where people are talking now. */
+.voice-rooms {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
 }
 
-.callbar-control-btn.danger:hover:not(:disabled) {
-  background: rgba(240, 71, 71, 0.35);
-  border-color: rgba(240, 71, 71, 0.7);
-  box-shadow: 0 0 12px rgba(240, 71, 71, 0.25);
+.voice-room-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 320px;
+  height: 52px;
+  padding: 0 8px;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.12);
+  border-radius: 14px;
+  background: var(--bg-elevated);
+}
+
+.voice-room-picture {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 9px;
+  font-size: 14px;
+}
+
+.voice-room-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.voice-room-copy {
+  display: grid;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.voice-room-copy > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-room-copy strong {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 19px;
+}
+
+.voice-room-copy span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.voice-room-faces {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.voice-room-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border: 2px solid var(--bg-elevated);
+  border-radius: 50%;
+  background: var(--accent-gradient);
+  color: var(--accent-gradient-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.voice-room-face + .voice-room-face {
+  margin-left: -7px;
+}
+
+.voice-room-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.voice-room-face--more {
+  background: color-mix(in srgb, var(--text-primary) 18%, var(--bg-elevated));
+  color: var(--text-primary);
+}
+
+.voice-room-join {
+  display: flex;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.voice-room-join button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  background: var(--voice-join-bg);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.voice-room-join button + button {
+  padding: 0 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.voice-room-join button:hover:not(:disabled) {
+  background: var(--voice-join-bg-hover);
+}
+
+.voice-room-join button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.voice-room-join button:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: -3px;
+}
+
+.voice-room-join--quiet button,
+.voice-rooms-more-btn,
+.voice-rooms-start {
+  background: rgba(var(--ui-contrast-rgb), 0.1);
+  color: var(--text-primary);
+}
+
+.voice-room-join--quiet button + button {
+  border-left-color: rgba(var(--ui-contrast-rgb), 0.22);
+}
+
+.voice-room-join--quiet button:hover:not(:disabled),
+.voice-rooms-more-btn:hover,
+.voice-rooms-start:hover {
+  background: rgba(var(--ui-contrast-rgb), 0.18);
+}
+
+.voice-rooms-more {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.voice-rooms-more-btn,
+.voice-rooms-start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.12);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.voice-rooms-more-btn {
+  min-width: 60px;
+  height: 52px;
+  padding: 0 11px;
+  border-radius: 14px;
+}
+
+.voice-rooms-start {
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 10px;
+}
+
+.voice-rooms-more-btn:focus-visible,
+.voice-rooms-start:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.voice-rooms-hint {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.voice-rooms-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 16px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(380px, 60dvh);
+  padding: 8px;
+  overflow-y: auto;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.16);
+  border-radius: 14px;
+  background: var(--bg-popover);
+  box-shadow: var(--shadow-medium);
+}
+
+.voice-rooms-menu-title {
+  padding: 4px 8px 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.voice-rooms-menu-item {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.voice-rooms-menu-item:hover,
+.voice-rooms-menu-item:focus-visible {
+  background: rgba(var(--ui-contrast-rgb), 0.1);
+}
+
+.voice-rooms-menu-item:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
+.voice-rooms-menu-item .voice-room-picture {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 11px;
+}
+
+.voice-rooms-menu-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-rooms-menu-name span,
+.voice-rooms-menu-count {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.voice-rooms-menu-count {
+  flex-shrink: 0;
 }

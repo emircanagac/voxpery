@@ -1809,6 +1809,9 @@ async function readSettledSemanticThemeSnapshot(page: import('@playwright/test')
       && snapshot.voiceSub === snapshot.secondary
       && snapshot.callbarText === snapshot.secondary
       && snapshot.previewText === snapshot.secondary
+      && await page.locator('#appearance-contract-fixture').evaluate((fixture) => (
+        fixture.getAnimations({ subtree: true }).every((animation) => animation.playState !== 'running')
+      ))
   }).toBe(true)
   const snapshot = await readSemanticThemeSnapshot(page)
   assertSemanticTextContract(snapshot)

@@ -107,7 +107,7 @@ test.describe('mocked core UI smoke', () => {
   })
 
   for (const scenario of [{ width: 1920, theme: 'dark' }, { width: 320, theme: 'light' }]) {
-    test(`prepares voice without capture and retains preferences across views at ${scenario.width}px`, { tag: '@core' }, async ({ page }, testInfo) => {
+    test(`offers a voice channel in every view without opening the microphone at ${scenario.width}px`, { tag: '@core' }, async ({ page }, testInfo) => {
       const server = buildCoreServer()
       await installMockCoreApi(page, createMockCoreState({
         servers: [server], channelsByServerId: { [server.id]: buildCoreChannels(server.id) },
@@ -115,7 +115,6 @@ test.describe('mocked core UI smoke', () => {
       }))
       await page.addInitScript(theme => {
         localStorage.setItem('voxpery-settings-theme', theme)
-        localStorage.setItem('voxpery-settings-global-mute-shortcut', 'F9')
         const activity = { captures: 0, voiceCommands: 0 }
         Reflect.set(window, '__voiceReadyActivity', activity)
         const queryPermission = navigator.permissions.query.bind(navigator.permissions)
@@ -132,61 +131,29 @@ test.describe('mocked core UI smoke', () => {
       }, scenario.theme)
       await page.setViewportSize({ width: scenario.width, height: 844 })
       await page.goto('/servers')
-      const dock = page.getByRole('group', { name: 'Voice preferences' })
-      await expect(dock).toContainText('Not in voice')
-      await expect(dock).toHaveClass(/callbar-frame/)
-      await expect(dock).toHaveCSS('border-top-width', '1px')
-      await expect(dock).toHaveCSS('border-top-style', 'solid')
-      await expect(dock.locator('.callbar-controls-center')).toBeVisible()
-      const micBox = (await dock.getByRole('button', { name: 'Mute microphone', exact: true }).boundingBox())!
-      const controlsBox = (await dock.locator('.callbar-controls-center').boundingBox())!
-      expect(micBox.height).toBe(scenario.width < 960 ? 44 : 36)
-      expect(micBox.width).toBe(micBox.height)
-      await expect(dock.locator('.audio-control svg').first()).toHaveCSS('width', scenario.width < 960 ? '13px' : '16px')
-      if (scenario.width === 1920) {
-        const frameBox = (await dock.boundingBox())!
-        expect(frameBox.width).toBe(600)
-        expect(Math.abs(controlsBox.x + controlsBox.width / 2 - frameBox.x - frameBox.width / 2)).toBeLessThan(1)
+      const dock = page.getByRole('group', { name: 'Join voice' })
+      const card = dock.getByRole('group')
+      const expectCard = async () => {
+        await expect(card).toHaveCount(1)
+        await expect(card).toContainText('No one here yet')
+        await expect(card.getByRole('button', { name: /^Join .+ with your microphone off$/ })).toBeEnabled()
+        await expect(page.getByRole('button', { name: 'Mute microphone' })).toHaveCount(0)
+        const cardBox = (await card.boundingBox())!
+        const overlayBox = (await page.locator('.callbar-overlay').boundingBox())!
+        expect(cardBox.x).toBeGreaterThanOrEqual(overlayBox.x)
+        expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(overlayBox.x + overlayBox.width)
+        expect(Math.abs(cardBox.x + cardBox.width / 2 - overlayBox.x - overlayBox.width / 2)).toBeLessThan(1)
+        expect(overlayBox.height).toBe(scenario.width < 960 ? 64 : 80)
       }
-      const originalHeight = await page.locator('.callbar-overlay').evaluate(el => el.getBoundingClientRect().height)
-      await page.keyboard.press('F9')
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toHaveAttribute('aria-pressed', 'true')
-      await page.keyboard.press('F9')
-      await dock.getByRole('button', { name: 'Mute microphone', exact: true }).click({ position: { x: 4, y: 4 } })
-      await dock.getByRole('button', { name: 'Deafen', exact: true }).click()
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toBeDisabled()
-      await expect(dock.getByRole('button', { name: 'Undeafen', exact: true })).toHaveClass(/is-off/)
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toHaveCSS('opacity', '1')
-      await dock.getByRole('button', { name: 'Undeafen', exact: true }).hover()
-      await expect.poll(() => dock.evaluate(el => {
-        const buttons = Array.from(el.querySelectorAll('button'))
-        return buttons.every(button => button.getAnimations().every(animation => animation.playState !== 'running'))
-          && new Set(buttons.map(button => getComputedStyle(button).color)).size === 1
-      })).toBe(true)
-      await dock.getByRole('button', { name: 'Undeafen', exact: true }).click()
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toBeEnabled()
+      await expectCard()
+      const join = card.getByRole('button').first()
+      expect((await join.boundingBox())!.height).toBe(scenario.width < 960 ? 40 : 34)
       await page.getByRole('link', { name: 'Social', exact: true }).click()
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toHaveClass(/is-off/)
+      await expectCard()
       await page.getByRole('button', { name: 'Open DM with Friend 01', exact: true }).click()
       await expect(page).toHaveURL(/\/social\/dm/)
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toHaveClass(/is-off/)
-      await page.locator('.message-input:visible').focus()
-      await page.keyboard.press('F9')
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toHaveAttribute('aria-pressed', 'true')
-      await dock.getByRole('button', { name: 'Unmute microphone', exact: true }).click()
-      await dock.getByRole('button', { name: 'Deafen', exact: true }).click()
-      await dock.getByRole('button', { name: 'Undeafen', exact: true }).click()
-      await expect(dock.getByRole('button', { name: 'Mute microphone', exact: true })).toHaveAttribute('aria-pressed', 'false')
-      await dock.getByRole('button', { name: 'Mute microphone', exact: true }).press('Tab')
-      await expect(dock.getByRole('button', { name: 'Deafen', exact: true })).toBeFocused()
-      await expect(dock.getByRole('button', { name: 'Deafen', exact: true })).toHaveCSS('outline-style', 'solid')
+      await expectCard()
       expect(await page.evaluate(() => Reflect.get(window, '__voiceReadyActivity'))).toEqual({ captures: 0, voiceCommands: 0 })
-      expect(await page.locator('.callbar-overlay').evaluate(el => el.getBoundingClientRect().height)).toBe(originalHeight)
-      expect(await dock.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-      expect(await dock.evaluate(el => {
-        const bounds = el.getBoundingClientRect()
-        return bounds.left >= 0 && bounds.right <= window.innerWidth
-      })).toBe(true)
       await page.locator('.callbar-overlay').screenshot({ path: testInfo.outputPath('idle-voice-dock.png') })
     })
   }
@@ -194,29 +161,25 @@ test.describe('mocked core UI smoke', () => {
   test('keeps connected audio touch targets inside the existing footer with every control visible', async ({ page }, testInfo) => {
     await installMockCoreApi(page, createMockCoreState())
     await page.goto('/social')
-    await expect(page.getByRole('group', { name: 'Voice preferences' })).toBeVisible()
+    await expect(page.getByRole('group', { name: 'Join voice' })).toBeVisible()
     // This layout fixture checks the connected chrome, not a real media session.
     await page.evaluate(() => {
-      const idle = document.querySelector<HTMLElement>('.callbar-frame')!
-      const frame = idle.cloneNode(true) as HTMLElement
+      const idle = document.querySelector<HTMLElement>('.voice-rooms')!
+      const frame = document.createElement('div')
       frame.className = 'callbar-frame active-call-bar'
+      frame.setAttribute('role', 'group')
       frame.setAttribute('aria-label', 'Connected voice layout fixture')
-      const status = frame.querySelector<HTMLElement>('.callbar-status')!
-      status.className = 'callbar-status'
-      status.textContent = 'Test voice'
-      const controls = frame.querySelector<HTMLElement>('.callbar-controls-center')!
-      for (const label of ['Camera', 'Share screen']) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'callbar-control-btn media-control'
-        button.setAttribute('aria-label', label)
-        button.textContent = label[0]
-        controls.append(button)
-      }
-      const right = document.createElement('div')
-      right.className = 'callbar-controls-right'
-      right.innerHTML = '<span class="callbar-connection-inline"><span class="callbar-ping-chip is-good" role="status" aria-label="Voice ping: 92ms." title="Voice ping: 92ms."><span class="callbar-ping-inline-icon" aria-hidden="true">~</span><span class="callbar-ping-value">92ms</span></span></span><button type="button" class="callbar-control-btn danger" aria-label="Leave voice channel">X</button>'
-      frame.append(right)
+      const control = (label: string, className = '') => `<button type="button" class="callbar-control-btn ${className}" aria-label="${label}">${label[0]}</button>`
+      frame.innerHTML = `
+        <button type="button" class="active-call-title-btn" aria-label="Return to the channel">
+          <span class="voice-room-picture"></span>
+          <span class="voice-place-copy">
+            <span class="voice-place-name"><strong>A rather long voice channel name</strong></span>
+            <span class="voice-place-line is-good"><span class="voice-place-swap"><span class="is-hidden">A rather long server name</span><span class="voice-place-ping">92 ms</span></span></span>
+          </span>
+        </button>
+        <div class="callbar-controls">${['Mute microphone', 'Deafen', 'Camera', 'Share screen'].map((label) => control(label)).join('')}</div>
+        ${control('Leave voice channel', 'callbar-control-btn-disconnect')}`
       idle.style.display = 'none'
       idle.after(frame)
     })
@@ -228,9 +191,8 @@ test.describe('mocked core UI smoke', () => {
       expect(frameBox.height).toBeLessThanOrEqual(footerBox.height)
       expect(frameBox.x).toBeGreaterThanOrEqual(footerBox.x)
       expect(frameBox.x + frameBox.width).toBeLessThanOrEqual(footerBox.x + footerBox.width)
-      const buttons = await frame.getByRole('button').all()
       let previousRight = frameBox.x
-      for (const button of buttons) {
+      for (const button of await frame.getByRole('button').all()) {
         const box = (await button.boundingBox())!
         expect(box.x).toBeGreaterThanOrEqual(previousRight)
         expect(box.x + box.width).toBeLessThanOrEqual(frameBox.x + frameBox.width)
@@ -238,10 +200,12 @@ test.describe('mocked core UI smoke', () => {
         expect(box.y + box.height).toBeLessThanOrEqual(footerBox.y + footerBox.height)
         previousRight = box.x + box.width
       }
-      await expect(frame.getByRole('button', { name: 'Mute microphone' })).toHaveCSS('width', width < 960 ? '44px' : '36px')
-      await expect(frame.getByRole('status')).toHaveAttribute('aria-label', 'Voice ping: 92ms.')
-      if (width <= 360) await expect(frame.locator('.callbar-ping-value')).toBeHidden()
-      else await expect(frame.locator('.callbar-ping-value')).toBeVisible()
+      const target = width <= 360 ? '36px' : width <= 430 ? '40px' : width < 960 ? '44px' : '38px'
+      await expect(frame.getByRole('button', { name: 'Mute microphone' })).toHaveCSS('width', target)
+      // The ping replaces the server name without being cut off, even beside five buttons.
+      const ping = frame.locator('.voice-place-ping')
+      await expect(ping).toBeVisible()
+      expect(await ping.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
       await frame.screenshot({ path: testInfo.outputPath(`connected-layout-fixture-${width}.png`) })
     }
   })
@@ -392,10 +356,10 @@ test.describe('mocked core UI smoke', () => {
     await expect(about).toBeFocused()
     await page.keyboard.press('Enter')
     await page.keyboard.press('Tab')
-    const voicePreferences = page.getByRole('group', { name: 'Voice preferences' })
-    await expect(voicePreferences.getByRole('button', { name: 'Mute microphone', exact: true })).toBeFocused()
+    const voice = page.getByRole('group', { name: 'Join voice' })
+    await expect(voice.getByRole('button', { name: 'Create a server', exact: true })).toBeFocused()
     await page.keyboard.press('Tab')
-    await expect(voicePreferences.getByRole('button', { name: 'Deafen', exact: true })).toBeFocused()
+    await expect(voice.getByRole('button', { name: 'Join with an invite', exact: true })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(sponsorLink).toBeFocused()
     await page.keyboard.press('Enter')
@@ -972,7 +936,7 @@ test.describe('mocked core UI smoke', () => {
     await page.getByTitle('Search servers, channels, and direct messages').click()
     await page.getByPlaceholder('Search servers, channels, and direct messages').fill('lounge')
     await page.getByRole('dialog', { name: 'Quick switcher' }).getByRole('button', { name: /Voice Lounge.*Voice/ }).click()
-    await expect(page.getByRole('button', { name: 'Join voice' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Join voice', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Leave voice channel' })).toHaveCount(0)
 
     await page.getByTitle('Search servers, channels, and direct messages').click()

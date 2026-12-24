@@ -9,6 +9,8 @@ import { useSocketStore } from '../stores/socket'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import ActiveCallBar from '../components/ActiveCallBar'
+import VoiceJoinCards from '../components/VoiceJoinCards'
+import { useCompactLayout } from '../hooks/useCompactLayout'
 import QuickSwitcher, { type QuickSwitcherItem } from '../components/QuickSwitcher'
 import { channelSwitcherItem } from '../components/quickSwitcherItems'
 import DesktopAppPrompt from '../components/DesktopAppPrompt'
@@ -591,6 +593,8 @@ export default function AppShell() {
     null
   const isFriendsOrDm =
     location.pathname === ROUTES.home || location.pathname === ROUTES.dm
+  const isCompactLayout = useCompactLayout()
+  const activeServerId = useAppStore((s) => s.activeServerId)
   const isServerView =
     location.pathname === ROUTES.servers || location.pathname.startsWith(`${ROUTES.servers}/`)
   const showVoiceStage = isServerView ? !!activeChannelId : false
@@ -725,12 +729,19 @@ export default function AppShell() {
         <Outlet />
       </main>
       {/* Voice call bar — fixed to bottom of chat area, visible in both server and DM views */}
-      <div className="callbar-overlay">
+      <section className="callbar-overlay" aria-label={t('Voice')}>
         <ActiveCallBar
           selectedVoiceChannelId={selectedVoiceChannelId}
           activeChannelId={showVoiceStage ? activeChannelId : null}
+          idle={(
+            <VoiceJoinCards
+              viewedServerId={isServerView ? activeServerId : null}
+              friendsShownElsewhere={location.pathname === ROUTES.home && !isCompactLayout}
+              isCompact={isCompactLayout}
+            />
+          )}
         />
-      </div>
+      </section>
       <footer className="support-dock" aria-label={t('Voxpery support')}>
         <ProjectSupportLink />
       </footer>

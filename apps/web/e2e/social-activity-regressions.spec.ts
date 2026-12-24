@@ -35,7 +35,7 @@ test('keeps activity scroll separate from resources', async ({ page }) => {
   const activity = panel.locator('.social-activity-body')
   await expect(panel.getByRole('heading', { name: 'Friend Activity', exact: true })).toBeVisible()
   await expect(panel.getByRole('region', { name: 'Server streams' })).toHaveCount(0)
-  await expect(panel.getByRole('region', { name: 'Friends in voice' }).getByRole('button')).toHaveCount(24)
+  await expect(panel.getByRole('region', { name: 'Friends in voice' }).getByRole('button', { name: /^Open/ })).toHaveCount(24)
   await expect(panel.getByRole('img', { name: 'Screen sharing' })).toHaveCount(1)
   await expect(panel.getByText('Non-friend streamer')).toHaveCount(0)
   const nav = panel.locator('.social-resource-nav')

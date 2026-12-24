@@ -807,10 +807,6 @@ textarea {
     display: none;
   }
 
-  .callbar-overlay .callbar-frame {
-    max-width: none;
-  }
-
   .screen-share-stage {
     left: calc(var(--server-bar-width) + 12px);
     right: 12px;
@@ -925,100 +921,60 @@ textarea {
     padding: 0;
   }
 
-  .callbar-overlay .callbar-wrap {
-    width: 100%;
-    max-width: none;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 100%;
-  }
-
-  .callbar-frame {
-    width: 100%;
-    max-width: 100%;
-    min-height: 42px;
-    padding: 4px;
-    border-radius: 12px;
-    gap: 5px;
-  }
-
-  .callbar-status {
-    display: none;
-  }
-
-  .callbar-idle .callbar-status {
-    display: flex;
-    flex: 0 1 auto;
-    padding-right: 8px;
-  }
-
-  .callbar-idle::after {
-    display: none;
-  }
-
-  .active-call-title,
-  .active-call-title-btn {
-    font-size: 11px;
-  }
-
-  .active-call-title-btn {
-    max-width: 40px;
-    padding: 0;
-  }
-
-  .callbar-controls-center {
-    gap: 5px;
-    padding: 3px 4px;
-    border-radius: 10px;
-  }
-
-  .callbar-controls-right {
-    gap: 5px;
-    padding-left: 0;
-    margin-left: auto;
-    flex: 0 0 auto;
-  }
-
-  .callbar-connection-inline {
-    display: inline-flex;
+  /* The name gives way first: every control stays a full touch target. */
+  .active-call-bar {
     gap: 6px;
+    height: 56px;
+    padding: 0 6px;
   }
 
-  .callbar-overlay .callbar-frame {
-    width: fit-content;
-    max-width: 100%;
-    margin: 0 auto;
+  .active-call-title-btn {
+    padding: 3px 4px;
   }
 
-  .callbar-ping-chip {
-    min-width: 66px;
-    padding: 0 7px;
+  .active-call-title-btn .voice-room-picture,
+  .voice-room-faces {
+    display: none;
   }
 
-  .callbar-ping-inline-icon {
-    width: 18px;
-    height: 18px;
-    border-radius: 8px;
+  .callbar-controls {
+    gap: 4px;
   }
 
-  /* Every call control is a 44px touch target. */
-  .callbar-control-btn,
-  .callbar-control-btn.danger {
+  .callbar-control-btn {
     width: 44px;
-    min-width: 44px;
     height: 44px;
   }
 
-  .callbar-control-btn-disconnect,
-  .callbar-control-btn-disconnect.is-disconnect-state,
-  .callbar-control-btn-disconnect.is-disconnect-pending {
-    box-shadow: none;
+  .voice-rooms {
+    gap: 6px;
   }
 
-  .callbar-control-btn svg {
-    width: 13px;
-    height: 13px;
+  .voice-room-card {
+    gap: 8px;
+  }
+
+  .voice-room-join button {
+    min-width: 40px;
+    height: 40px;
+  }
+
+  .voice-rooms-more-btn {
+    min-width: 52px;
+    padding: 0 8px;
+  }
+
+  .voice-rooms-menu-item {
+    min-height: 44px;
+  }
+
+  .voice-rooms-start {
+    height: 44px;
+    padding: 0 10px;
+  }
+
+  .voice-rooms-hint {
+    display: none;
   }
 
   .home-main:not(.home-main-dm) {
@@ -1920,20 +1876,15 @@ textarea {
   }
 }
 
-/* Phones narrower than 430px cannot fit five 44px call controls and the ping: camera, screen
-   share and leave stay equal to each other, and microphone and deafen keep the full size. */
+/* Phones up to 430px: five 44px controls would leave no room for the channel name. */
 @media (max-width: 430px) {
-  .callbar-control-btn,
-  .callbar-control-btn.danger {
+  .callbar-control-btn {
     width: 40px;
-    min-width: 40px;
     height: 40px;
   }
 
-  .callbar-control-btn.audio-control {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
+  .callbar-controls {
+    gap: 3px;
   }
 }
 
@@ -1966,22 +1917,18 @@ textarea {
     gap: 0;
   }
 
-  .callbar-control-btn:not(.audio-control),
-  .callbar-control-btn.danger {
-    width: 32px;
-    min-width: 32px;
-    height: 32px;
+  /* The channel names keep room next to the buttons. */
+  .callbar-control-btn {
+    width: 36px;
   }
 
-  .callbar-ping-chip {
-    min-width: 28px;
-    width: 28px;
-    padding: 0 4px;
-    justify-content: center;
-  }
-
-  .callbar-ping-chip .callbar-ping-value {
+  .voice-room-card > .voice-room-picture {
     display: none;
+  }
+
+  .voice-rooms-more-btn {
+    min-width: 46px;
+    padding: 0 4px;
   }
 }
 

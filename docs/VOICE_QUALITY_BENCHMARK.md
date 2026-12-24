@@ -117,7 +117,7 @@ Required diagnostic fields:
 - `network` shows ping, RTC ping, packet loss, jitter, and selected ping source.
 - `livekit` shows room state, participants, remote stream count, and whether the processed microphone track was published with `musicHighQuality`, DTX, RED, and mono microphone audio.
 
-Also capture the call bar ping color and visible ping.
+Also capture the signal color in the call box and the ping shown when pointing at the channel name.
 
 After the benchmark:
 

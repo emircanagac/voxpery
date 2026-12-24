@@ -1,11 +1,13 @@
 import { t } from '../i18n'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Activity, ChevronRight, Radio, Volume2 } from 'lucide-react'
+import { Activity, Radio } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { resolveAvatarUrl } from '../api'
 import { ROUTES } from '../routes'
 import { getSocialActivity, type SocialActivityEntry } from '../socialActivity'
+import { canJoinVoice } from '../voiceRooms'
+import { joinVoiceChannelInPlace } from './voiceChannelNavigation'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
@@ -30,6 +32,8 @@ export default function SocialActivityPanel() {
     voiceControls: state.voiceControls, voiceActivityConnectionIds: state.voiceActivityConnectionIds,
   })))
   const loading = useAppStore(state => state.serversLoading || !state.socialDataReady)
+  const joinedChannelId = useAppStore(state => state.joinedVoiceChannelId)
+  const joining = useAppStore(state => state.joiningVoiceChannelId !== null)
   const activity = useMemo(() => getSocialActivity(source, userId, connectionId), [source, userId, connectionId])
 
   const openChannel = (entry: SocialActivityEntry) => {
@@ -48,20 +52,22 @@ export default function SocialActivityPanel() {
         {!connected ? t('Reconnecting to activity...') : t('Loading activity...')}
       </p> : activity.length > 0 ? <section aria-label={t('Friends in voice')}>
         <h3 className="social-activity-heading">{t('Friends in voice')}</h3>
-        {activity.map(entry => <button type="button" className="social-activity-row social-activity-channel" key={entry.userId}
-          aria-label={t('Open {{name}}, {{username}} in voice', { name: entry.channel.name, username: entry.username })} title={t('Open channel')} onClick={() => openChannel(entry)}>
-          <ActivityAvatar entry={entry} />
-          <span className="social-activity-copy">
-            <strong title={entry.username}>{entry.username}</strong>
-            <span title={`${entry.server.name} / ${entry.channel.name}`}>{entry.server.name} / {entry.channel.name}</span>
-          </span>
-          <span className="social-activity-indicators">
-            {entry.screenSharing
-              ? <Radio size={16} role="img" aria-label={t('Screen sharing')} className="social-activity-sharing" />
-              : <Volume2 size={16} aria-hidden="true" />}
-            <ChevronRight size={14} aria-hidden="true" />
-          </span>
-        </button>)}
+        {activity.map(entry => <div className="social-activity-row" key={entry.userId}>
+          <button type="button" className="social-activity-channel"
+            aria-label={t('Open {{name}}, {{username}} in voice', { name: entry.channel.name, username: entry.username })} title={t('Open channel')} onClick={() => openChannel(entry)}>
+            <ActivityAvatar entry={entry} />
+            <span className="social-activity-copy">
+              <strong title={entry.username}>
+                {entry.username}
+                {entry.screenSharing && <Radio size={14} role="img" aria-label={t('Screen sharing')} className="social-activity-sharing" />}
+              </strong>
+              <span title={`${entry.server.name} / ${entry.channel.name}`}>{entry.server.name} / {entry.channel.name}</span>
+            </span>
+          </button>
+          {entry.channel.id !== joinedChannelId && canJoinVoice(entry.channel) && <button type="button" className="social-activity-join"
+            aria-label={t('Join {{name}}', { name: entry.channel.name })} disabled={joining}
+            onClick={() => void joinVoiceChannelInPlace(entry.channel.id)}>{t('Join')}</button>}
+        </div>)}
       </section> : <p className="social-activity-empty">{t('No friends in voice right now.')}</p>}
     </div>
   </>

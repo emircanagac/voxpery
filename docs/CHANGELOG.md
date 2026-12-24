@@ -9,12 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - The welcome screen has buttons to create a server or join one with an invite.
-- - Servers: a single "+" below the server list creates a server or joins one with an invite.
+- Servers: a single "+" below the server list creates a server or joins one with an invite.
+- Voice: while you are not in a call, the bottom of the window shows the voice channels where people are talking, friends first, and joins one with a click, with your microphone on or off. When nobody is in voice it offers the channel you used last.
+- Friends: "Join" beside a friend in Friend Activity joins their voice channel without leaving the page.
 
 ### Changed
-- - Servers: servers without a picture show two letters on their own color, so similar names are easy to tell apart.
-- - Servers: the number of people in voice is larger and easier to read on the server icon.
-- - Channels: the open channel stands out, icons line up with the names, and people in voice are shown larger.
+- Servers: servers without a picture show two letters on their own color, so similar names are easy to tell apart.
+- Servers: the number of people in voice is larger and easier to read on the server icon.
+- Channels: the open channel stands out, icons line up with the names, and people in voice are shown larger.
+- Voice: the call controls are one compact box with the channel, the server and the connection quality. The ping number appears when you point at the name or hold it on a phone, and by itself when the connection is slow.
+- Voice: the microphone and headphone buttons appear only during a call. The crossed microphone beside "Join" joins muted for that call.
 
 ### Fixed
 - Self-hosting: the prebuilt web image starts when `WEB_API_URL` is set, as in the "Public server with HTTPS" setup. The container could not rewrite its own nginx settings and kept restarting.
@@ -38,23 +42,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Starter tasks in the welcome guide no longer look like buttons.
 - The note about your servers in the account deletion window lines up with the rest.
 - Readability and screen readers: larger sensitivity scale numbers, unread dots are read out, and the ring around status dots matches the theme.
-- - Pinned messages update right away for everyone who has the channel or direct message open.
-- - Changing your password signs your other devices out within seconds and says so; they used to freeze without a word.
-- - Deleting a voice channel with people in it corrects the "in voice" count for everyone.
-- - Names on messages take a new role color right away, as in the member list.
-- - When a moderator disconnects you from voice, a notice says so.
-- - An empty channel opened after a long one starts at the top instead of scrolled down with its welcome text cut off.
-- - "Go to message" from search and pinned messages shows the message in the middle of the chat on the first click, with older messages above it.
-- - While you look at old messages, new ones no longer appear right below them: they are counted on the arrow button, and sending a message brings you back to the latest ones.
-- - A message that could not be sent can be deleted and keeps its place in the chat. A message blocked by an AutoMod rule names the rule and no longer offers "Retry".
-- - Files added to an unsent message stay with their channel or direct message when you open another one, and their upload continues.
-- - Links in messages no longer include the comma, period or bracket after them, and copying or middle-clicking a link gives its real address.
-- - "@" suggestions list names that begin with the typed letters first.
-- - Opening a channel or server from quick search scrolls the lists to it.
-- - Voice: your own speaking light goes out about a quarter of a second after you stop talking, instead of up to 1.6 seconds, and no longer blinks for others while you speak quietly.
-- - Voice: the microphone and speaker you chose are no longer forgotten when you unplug them. The call uses the default ones with a short notice, and returns to yours when you plug them in again.
-- - Voice: on a computer, a microphone that drops out while Voxpery is in the background comes back within seconds; if it cannot, you get a notice.
-- - Servers: the voice count no longer covers the mention count on a server icon, and the unread dot sits at the top right instead of on the picture.
+- Pinned messages update right away for everyone who has the channel or direct message open.
+- Changing your password signs your other devices out within seconds and says so; they used to freeze without a word.
+- Deleting a voice channel with people in it corrects the "in voice" count for everyone.
+- Names on messages take a new role color right away, as in the member list.
+- When a moderator disconnects you from voice, a notice says so.
+- An empty channel opened after a long one starts at the top instead of scrolled down with its welcome text cut off.
+- "Go to message" from search and pinned messages shows the message in the middle of the chat on the first click, with older messages above it.
+- While you look at old messages, new ones no longer appear right below them: they are counted on the arrow button, and sending a message brings you back to the latest ones.
+- A message that could not be sent can be deleted and keeps its place in the chat. A message blocked by an AutoMod rule names the rule and no longer offers "Retry".
+- Files added to an unsent message stay with their channel or direct message when you open another one, and their upload continues.
+- Links in messages no longer include the comma, period or bracket after them, and copying or middle-clicking a link gives its real address.
+- "@" suggestions list names that begin with the typed letters first.
+- Opening a channel or server from quick search scrolls the lists to it.
+- Voice: your own speaking light goes out about a quarter of a second after you stop talking, instead of up to 1.6 seconds, and no longer blinks for others while you speak quietly.
+- Voice: the microphone and speaker you chose are no longer forgotten when you unplug them. The call uses the default ones with a short notice, and returns to yours when you plug them in again.
+- Voice: on a computer, a microphone that drops out while Voxpery is in the background comes back within seconds; if it cannot, you get a notice.
+- Servers: the voice count no longer covers the mention count on a server icon, and the unread dot sits at the top right instead of on the picture.
+- Voice: the leave button leaves the call even while you look at another voice channel; it moved you to that channel instead.
 
 ## [0.9.1] - 2026-12-23
 

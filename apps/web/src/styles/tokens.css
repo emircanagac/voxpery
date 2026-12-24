@@ -86,6 +86,11 @@
   --text-muted: #9f9fae;
   --text-link: #8b9ddf;
   --text-positive: #43b581;
+  /* White text on them is readable (4.5:1) in every theme. */
+  --voice-join-bg: #1d8350;
+  --voice-join-bg-hover: #19754a;
+  --voice-leave-bg: #c93a49;
+  --voice-leave-bg-hover: #b43240;
   --text-warning: #faa61a;
   --text-danger: #f36868;
 
@@ -110,7 +115,6 @@
   --member-sidebar-width: clamp(200px, calc(62.5vw - 400px), 240px);
   --header-height: 48px;
   --mobile-bottom-dock-height: 80px;
-  --mobile-voice-callbar-offset: 0px;
   --composer-side-gap: 0px;
   --composer-bottom-gap: 0px;
   --composer-mobile-side-gap: 0px;
