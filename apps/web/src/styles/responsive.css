@@ -1912,6 +1912,25 @@ textarea {
     width: 36px;
   }
 
+  /* With screen sharing as the fifth button the channel name needs still more: narrower buttons, and
+     the signal icon goes; the ping, which shows on a weak connection, has its color. */
+  .active-call-bar:has(.callbar-controls > :nth-child(4)) .callbar-control-btn {
+    width: 32px;
+  }
+
+  .active-call-bar:has(.callbar-controls > :nth-child(4)) .active-call-title-btn {
+    padding: 3px 2px;
+  }
+
+  .active-call-bar:has(.callbar-controls > :nth-child(4)) .voice-place-name svg,
+  .active-call-bar:has(.callbar-controls > :nth-child(4)) .voice-place-line > svg {
+    display: none;
+  }
+
+  .active-call-bar:has(.callbar-controls > :nth-child(4)) .voice-place-swap {
+    min-width: 0;
+  }
+
   .voice-room-card > .voice-room-picture {
     display: none;
   }

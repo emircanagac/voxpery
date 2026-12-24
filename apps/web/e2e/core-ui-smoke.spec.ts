@@ -204,12 +204,14 @@ test.describe('mocked core UI smoke', () => {
         expect(box.y + box.height).toBeLessThanOrEqual(footerBox.y + footerBox.height)
         previousRight = box.x + box.width
       }
-      const target = width <= 360 ? '36px' : width <= 430 ? '40px' : width < 960 ? '44px' : '38px'
+      const target = width <= 360 ? '32px' : width <= 430 ? '40px' : width < 960 ? '44px' : '38px'
       await expect(frame.getByRole('button', { name: 'Mute microphone' })).toHaveCSS('width', target)
       // The ping replaces the server name without being cut off, even beside five buttons.
       const ping = frame.locator('.voice-place-ping')
       await expect(ping).toBeVisible()
       expect(await ping.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+      const pingBox = (await ping.boundingBox())!
+      expect(pingBox.x + pingBox.width).toBeLessThanOrEqual((await frame.getByRole('button', { name: 'Mute microphone' }).boundingBox())!.x)
       await frame.screenshot({ path: testInfo.outputPath(`connected-layout-fixture-${width}.png`) })
     }
   })

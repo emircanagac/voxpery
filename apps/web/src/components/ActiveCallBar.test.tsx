@@ -617,6 +617,7 @@ describe('ActiveCallBar regressions', () => {
     setGlobalMuteShortcutCaptureActive(false)
     vi.clearAllMocks()
     mockMobileViewport(false)
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getDisplayMedia: vi.fn() } })
     useToastStore.setState({ toasts: [] })
     delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
     Object.defineProperty(HTMLMediaElement.prototype, 'play', {
@@ -1283,6 +1284,22 @@ describe('ActiveCallBar regressions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('screen-start'))
+  })
+
+  it('offers screen sharing where the browser has it, on phones too', () => {
+    mockMobileViewport(true)
+    const { unmount } = renderActiveCallBar()
+    expect(screen.getByRole('button', { name: 'Share screen' })).toBeEnabled()
+    unmount()
+
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {} })
+    for (const phone of [true, false]) {
+      mockMobileViewport(phone)
+      const view = renderActiveCallBar()
+      expect(screen.getByRole('button', { name: 'Turn on camera' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Share screen' })).toBeNull()
+      view.unmount()
+    }
   })
 
   it('treats an intentionally silent screen share as a valid session', async () => {

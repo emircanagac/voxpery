@@ -230,6 +230,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 
 - [ ] Migration `058_avatar_urls.sql` applies on a copy of production data; member, friend, direct message and chat author lists show uploaded avatars through `/api/images/users/{id}/avatar` (no `data:` URLs in those responses), and avatars still load after sign-in on web and desktop.
 - [ ] Desktop (Windows and Linux, installed release builds): entering screen-share fullscreen also makes the window fullscreen with no taskbar gap or colored border; leaving it restores the maximized window. Focus view and the floating player show a 16:9 share without side bars.
+- [ ] iPhone with iOS 27 or later (Safari): in a call the box shows five buttons beside a readable channel name; "Share screen" starts a share that a second person sees, says that it has no sound, and ends from the same button. Android browsers do not show the button.
 - [ ] Two users in voice with one camera and one screen share: tiles keep 16:9 at 1440x900 and on a phone; LiveKit `livekit-client` 2.23 joins, reconnects and switches devices normally.
 - [ ] Public pages (landing, About, Compare, legal, sign-in, invite, 404) stay on Voxpery Blue while Dark, Light and Custom apply inside `/servers` and `/social`, without a flash on reload.
 - [ ] Session ended in another tab: the next action shows the sign-in notice and returns to the same page after signing in.

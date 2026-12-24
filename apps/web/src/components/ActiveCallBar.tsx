@@ -31,7 +31,7 @@ import VoiceNetworkProbe from '../webrtc/VoiceNetworkProbe'
 import VoicePlaceButton from './VoicePlaceButton'
 import type { VoiceJoinOptions } from './voiceChannelNavigation'
 import { rememberLastVoiceChannelId } from '../voiceRooms'
-import { screenShareAudioSupported } from '../webrtc/screenShareAudioSupport'
+import { screenShareAudioSupported, screenShareSupported } from '../webrtc/screenShareAudioSupport'
 import { ROUTES } from '../routes'
 import { attachMediaStreamPreview } from '../mediaStreamPreview'
 import { resolveAvatarUrl } from '../api'
@@ -1900,7 +1900,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
                 <button type="button" onClick={handleCamera} disabled={!state.joinedChannelId} className={`callbar-control-btn media-control ${state.cameraStream ? 'is-live' : ''}`} aria-label={cameraControlLabel} title={cameraControlLabel}>
                   {state.cameraStream ? <Video size={16} /> : <VideoOff size={16} />}
                 </button>
-                {!isMobileViewport && (
+                {screenShareSupported() && (
                   <button type="button" onClick={handleScreenShare} disabled={!state.joinedChannelId} className={`callbar-control-btn media-control ${state.isScreenSharing ? 'is-live' : ''}`} aria-label={screenShareControlLabel} title={screenShareControlLabel}>
                     <Monitor size={16} />
                   </button>

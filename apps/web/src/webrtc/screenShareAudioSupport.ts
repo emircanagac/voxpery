@@ -17,6 +17,14 @@ export function canShareScreenAudio(userAgent: string): boolean {
   return true
 }
 
+/**
+ * Whether this browser can share the screen. Phones differ: Safari can from iOS 27, browsers on
+ * Android cannot and leave `getDisplayMedia` out.
+ */
+export function screenShareSupported(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+}
+
 /** For this page's own engine. */
 export function screenShareAudioSupported(): boolean {
   return typeof navigator === 'undefined' || canShareScreenAudio(navigator.userAgent)
