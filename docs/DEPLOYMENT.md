@@ -415,6 +415,12 @@ The workflow deploys the repository checkout at `/opt/voxpery` on the deploy hos
 and stops when that directory is missing. A fork that keeps its checkout elsewhere
 changes the path in `.github/workflows/deploy.yml`.
 
+After the new images are downloaded and before the new version starts, the deploy
+host runs `scripts/ops/db_backup.sh`, because the new server migrates the database
+on startup. The file is named `..._pre_deploy_<image tag>.sql.gz` and expires with
+the other backups. When the backup fails, for example because the database is not
+running or the disk is full, the deploy stops and the running version stays as it is.
+
 The deploy host runs `scripts/ops/stack_healthcheck.sh` until the stack passes
 three consecutive rounds. This verifies that every required Compose service is
 running, the API reports `status=ok`, PostgreSQL and Redis are ready, attachment

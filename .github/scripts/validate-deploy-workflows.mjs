@@ -57,6 +57,11 @@ requireText('production deploy', deploy, './scripts/ops/stack_healthcheck.sh')
 requireText('production deploy', deploy, 'three consecutive health checks')
 requireText('production deploy', deploy, 'cd /opt/voxpery || exit 1')
 requireText('production deploy', deploy, './scripts/ops/prune_release_images.sh "${IMAGE_TAG}"')
+// The new server migrates the database when it starts, so the deploy must have a backup by then.
+const backupAt = deploy.indexOf('if ! BACKUP_LABEL="pre_deploy_${IMAGE_TAG}" ./scripts/ops/db_backup.sh')
+if (backupAt < 0 || backupAt > deploy.indexOf('docker compose --profile security up -d')) {
+  failures.push('production deploy must back up the database, and stop when that fails, before it starts the new version')
+}
 // The production host also runs other applications: a deploy may only delete Voxpery images.
 if (/docker (image|system) prune/.test(deploy)) failures.push('production deploy must not prune images of other applications')
 if (deploy.indexOf('prune_release_images.sh') < deploy.indexOf('three consecutive health checks')) {
