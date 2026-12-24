@@ -243,10 +243,14 @@
 
 .delete-account-servers,
 .delete-account-servers-note {
-  margin: 0 0 10px;
+  margin: 10px 16px 0;
   font-size: 13px;
   line-height: 1.45;
   color: var(--text-secondary);
+}
+
+.delete-account-servers .delete-account-servers-note {
+  margin: 0;
 }
 
 .delete-account-servers ul {
