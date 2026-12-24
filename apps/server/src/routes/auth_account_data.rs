@@ -307,7 +307,7 @@ pub(super) async fn export_my_data(
                 )
             })?;
         if !verify_password_async(password, &account.password_hash).await? {
-            return Err(AppError::InvalidCredentials);
+            return Err(wrong_current_password());
         }
     }
 
@@ -839,7 +839,7 @@ pub(super) async fn delete_my_account(
             .as_deref()
             .ok_or_else(|| AppError::Validation("Password is required".into()))?;
         if !verify_password_async(password, &user.password_hash).await? {
-            return Err(AppError::InvalidCredentials);
+            return Err(wrong_current_password());
         }
     }
 

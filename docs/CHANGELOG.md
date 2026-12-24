@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Self-hosting: the server starts on a machine without IPv6.
 - Self-hosting: the health check and the nightly backup no longer fail now and then with "Could not resolve compose service" while everything runs.
 - Kicking a member without writing a reason works; it failed with "Invalid request".
+- A mistyped current password, when changing your password or email or deleting your account, shows an error in the dialog instead of signing you out.
 
 ## [0.9.1] - 2026-12-23
 

@@ -129,6 +129,9 @@ export function markAuthSessionChanged() {
     authSessionEpoch++
 }
 
+/** Servers before v1.0.0 answer a wrong current password with this 401; the session is still good. */
+const WRONG_PASSWORD_BEFORE_V1 = 'Invalid credentials'
+
 function shouldBroadcastAuthFailure(path: string): boolean {
     // Bootstrap owns its request generation; a late 401 must not clear a newer login.
     return !(
@@ -234,14 +237,14 @@ async function apiFetchWithin<T>(path: string, options: FetchOptions, signal: Ab
     }
 
     if (!res.ok) {
-        if (res.status === 401 && shouldBroadcastAuthFailure(path) && sessionEpoch === authSessionEpoch) {
-            authFailureHandler?.()
-        }
         if (res.status === 428 && typeof window !== 'undefined') {
             window.dispatchEvent(new Event(LEGAL_CONSENT_REQUIRED_EVENT))
         }
         const text = await res.text()
         const message = apiErrorMessageFromText(text, res.status)
+        if (res.status === 401 && message !== WRONG_PASSWORD_BEFORE_V1 && shouldBroadcastAuthFailure(path) && sessionEpoch === authSessionEpoch) {
+            authFailureHandler?.()
+        }
         throw new Error(message)
     }
 

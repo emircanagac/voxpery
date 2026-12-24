@@ -547,7 +547,7 @@ pub(super) async fn request_email_verification(
                     )
                 })?;
             if !verify_password_async(password, &user.password_hash).await? {
-                return Err(AppError::InvalidCredentials);
+                return Err(wrong_current_password());
             }
         }
         let taken = sqlx::query_scalar::<_, i64>(
@@ -798,7 +798,7 @@ pub(super) async fn change_password(
         .ok_or(AppError::NotFound("User not found".into()))?;
 
     if !verify_password_async(&body.old_password, &user.password_hash).await? {
-        return Err(AppError::InvalidCredentials);
+        return Err(wrong_current_password());
     }
 
     let password_hash = hash_password_async(&body.new_password).await?;

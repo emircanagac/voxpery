@@ -114,6 +114,12 @@ fn clear_auth_cookie_header(state: &AppState) -> HeaderMap {
     headers
 }
 
+/// A signed-in user mistyped their password. Not a `401`: that would tell the client that the
+/// session has ended.
+fn wrong_current_password() -> AppError {
+    AppError::Forbidden("Current password is incorrect".into())
+}
+
 fn feature_disabled(message: &str) -> AppError {
     AppError::FeatureDisabled(message.to_string())
 }
