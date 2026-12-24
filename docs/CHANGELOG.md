@@ -23,6 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New accounts and accounts without a server see the welcome screen instead of an endless loading screen.
 - Creating or joining a server from the Social page opens that server.
 - Joining a server from the "Join a Server" window shows its rules and asks to accept them, as an invite link does.
+- Replies use the same text size and color as other messages, and follow the "Message text size" setting.
+- One font everywhere: names, buttons and fields no longer fall back to the browser's own font, and Inter now comes with the app.
+- Counts of members, rules and roles are translated in the Turkish interface.
+- The box for editing a message uses the app font and the chosen message text size.
+- Server Settings: menu labels are centered on their icons, role names sit beside their color, and report buttons have space between them. Timing out yourself is no longer offered.
+- The check mark of the chosen status uses the accent color instead of red.
+- Starter tasks in the welcome guide no longer look like buttons.
+- The note about your servers in the account deletion window lines up with the rest.
+- Readability and screen readers: larger sensitivity scale numbers, unread dots are read out, and the ring around status dots matches the theme.
 
 ## [0.9.1] - 2026-12-23
 

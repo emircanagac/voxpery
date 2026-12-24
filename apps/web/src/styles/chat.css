@@ -1063,9 +1063,10 @@
 }
 
 .message-reply-body {
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--text-primary);
+  font-size: var(--message-text-size);
+  line-height: var(--message-line-height);
+  color: var(--text-secondary);
+  word-break: break-word;
   white-space: pre-wrap;
 }
 
