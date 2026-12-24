@@ -5,7 +5,8 @@ import { useAppStore } from '../stores/app'
 import { serverApi, channelApi, type Channel, type MessageWithAuthor, type WsEvent } from '../api'
 import { useToastStore } from '../stores/toast'
 import { scheduleChannelRead } from '../notificationSync'
-import { rememberProfileUpdate, withUpdatedAuthor } from '../messageAuthors'
+import { rememberProfileUpdate, withRoleColors, withUpdatedAuthor } from '../messageAuthors'
+import { withPinUpdate } from '../messagePins'
 import { applyMessageUpdate } from '../messageUpdates'
 import { applyIncomingMessage } from '../messageResilience'
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
@@ -79,10 +80,18 @@ export function handleAppLayoutEvent(event: WsEvent, {
             Promise.all([detailPromise, channelsPromise, categoriesPromise])
                 .then(([detail, chs, categories]) => {
                     const store = useAppStore.getState()
-                    store.setMembersForServer(sid, detail.members ?? [])
+                    const members = detail.members ?? []
+                    store.setMembersForServer(sid, members)
                     if (activeServerIdRef.current === sid) {
-                        store.setMembers(detail.members ?? [])
+                        store.setMembers(members)
+                        // A role given to an author, or its new color, shows on their messages too.
+                        setMessages((prev) => withRoleColors(prev, members))
+                        setChannelPins((prev) => withRoleColors(prev, members))
                     }
+                    Object.entries(messagesByChannelRef.current).forEach(([channelId, cached]) => {
+                        if (channelServerMapRef.current[channelId] !== sid) return
+                        messagesByChannelRef.current[channelId] = withRoleColors(cached, members)
+                    })
                     setMyServerPermissions((prev) => ({ ...prev, [detail.id]: detail.my_permissions ?? 0 }))
 
                     if (!refreshChannels) return

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rememberProfileUpdate, withAuthorsFrom, withCurrentAuthors, withUpdatedAuthor } from './messageAuthors'
+import { rememberProfileUpdate, withAuthorsFrom, withCurrentAuthors, withRoleColors, withUpdatedAuthor } from './messageAuthors'
 import type { Message } from './types'
 
 function message(id: string, userId: string, avatarUrl?: string): Message {
@@ -43,6 +43,20 @@ describe('withAuthorsFrom', () => {
     expect(next[0].author.avatar_url).toBe('/a/new.png')
     expect(next[1]).toBe(cached[1])
     expect(withAuthorsFrom(cached, [])).toBe(cached)
+  })
+})
+
+describe('withRoleColors', () => {
+  it('follows the members and keeps the color of authors who left', () => {
+    const red = { ...message('m1', 'alice', '/a.png') }
+    red.author = { ...red.author, role_color: '#ff0000' }
+    const gone = { ...message('m2', 'zed', '/z.png') }
+    gone.author = { ...gone.author, role_color: '#00ff00' }
+    const messages = [red, gone]
+    const next = withRoleColors(messages, [{ user_id: 'alice', role_color: '#0000ff' }])
+    expect(next.map((m) => m.author.role_color)).toEqual(['#0000ff', '#00ff00'])
+    expect(withRoleColors(messages, [{ user_id: 'alice', role_color: null }])[0].author.role_color).toBeNull()
+    expect(withRoleColors(next, [{ user_id: 'alice', role_color: '#0000ff' }])).toBe(next)
   })
 })
 

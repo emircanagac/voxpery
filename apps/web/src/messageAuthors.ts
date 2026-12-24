@@ -28,6 +28,22 @@ export function withUpdatedAuthor<T extends AuthoredMessage>(messages: T[], prof
   return changed ? next : messages
 }
 
+/** Gives messages the current role color of their authors. Authors who left keep the last one. */
+export function withRoleColors<T extends AuthoredMessage>(
+  messages: T[],
+  members: ReadonlyArray<{ user_id: string; role_color?: string | null }>,
+): T[] {
+  const colors = new Map(members.map((member) => [member.user_id, member.role_color ?? null]))
+  let changed = false
+  const next = messages.map((message) => {
+    const color = message.author?.user_id ? colors.get(message.author.user_id) : undefined
+    if (color === undefined || color === (message.author.role_color ?? null)) return message
+    changed = true
+    return { ...message, author: { ...message.author, role_color: color } }
+  })
+  return changed ? next : messages
+}
+
 /** Profile changes received in this tab, oldest first, numbered in arrival order. */
 const receivedProfileUpdates = new Map<string, { order: number; profile: AuthorProfileUpdate }>()
 let profileUpdateCount = 0
