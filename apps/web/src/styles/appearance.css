@@ -131,18 +131,12 @@
 
 .chat-header-search-help-panel button:hover,
 .chat-header-pinned-btn[aria-expanded='true'],
-.chat-header-pinned-item:hover,
-.chat-header-pinned-goto:hover,
 .message-send-btn:hover:not(:disabled).is-ready,
 .chat-emoji-mode-tab.active,
 .chat-emoji-tab.active {
   border-color: var(--accent-border);
   background: var(--accent-soft-hover);
   color: var(--text-primary);
-}
-
-.chat-header-pinned-item-content-wrap {
-  border-left-color: var(--accent-border-strong);
 }
 
 .message-unread-divider {

@@ -569,20 +569,18 @@ textarea {
     display: none;
   }
 
-  .chat-header-pinned-item {
-    flex-direction: column;
-    gap: 8px;
+  .chat-header-pinned-item-body {
+    grid-column: 2 / -1;
   }
 
-  .chat-header-pinned-item-head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
+  .chat-header-pinned-goto,
+  .chat-header-pinned-unpin {
+    width: 36px;
+    height: 36px;
   }
 
   .chat-header-pinned-item-actions {
-    width: 100%;
-    justify-content: flex-end;
+    margin-top: -8px;
   }
 
   .mobile-member-sheet-backdrop {

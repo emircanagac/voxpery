@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Beside a direct message you now see the other person: banner, photo, status, about text, sign-up date and your private note. Friend Activity stays on the Friends page and beside group conversations.
 - The member list uses flat rows under quiet headings, like the channel list.
 - A reply can use all 4000 characters; the quote no longer counts.
+- Pinned messages look like the messages in the chat: photo, name, date, text and pictures, without boxes inside boxes.
 
 ### Fixed
 - Self-hosting: the prebuilt web image starts when `WEB_API_URL` is set, as in the "Public server with HTTPS" setup. The container could not rewrite its own nginx settings and kept restarting.

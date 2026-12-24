@@ -63,6 +63,7 @@ type UnreadDividerSnapshot = {
 const MENTION_OR_LINK = new RegExp(`(@[^\\s@]{2,32}|${LINK_SOURCE})`, 'g')
 const MENTION_ALL: MentionUser = { user_id: '__all__', username: 'all' }
 const TOP_AUTO_LOAD_THRESHOLD_PX = 96
+const IMAGE_PREVIEW_SELECTOR = '.chat-image-preview-backdrop'
 const USER_SCROLL_INTENT_WINDOW_MS = 1200
 
 type ReadingPosition = { messageId: string; offsetTop: number }
@@ -1624,11 +1625,13 @@ export default function ChatArea({
         if (!pinnedOpen) return
         const close = (e: MouseEvent) => {
             if (pinnedDropdownRef.current?.contains(e.target as Node)) return
+            // A pinned picture opened in full size is not part of the panel in the page, but belongs to it.
+            if ((e.target as Element).closest?.(IMAGE_PREVIEW_SELECTOR)) return
             setPinnedOpen(false)
         }
         // Escape closes the panel like the search panel and returns focus to its button.
         const onKeyDown = (e: globalThis.KeyboardEvent) => {
-            if (e.key !== 'Escape') return
+            if (e.key !== 'Escape' || document.querySelector(IMAGE_PREVIEW_SELECTOR)) return
             setPinnedOpen(false)
             pinnedDropdownRef.current?.querySelector<HTMLButtonElement>('.chat-header-pinned-btn')?.focus()
         }
