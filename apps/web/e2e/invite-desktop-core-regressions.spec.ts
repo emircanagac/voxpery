@@ -207,6 +207,37 @@ test.describe('mocked invite and desktop runtime regressions', () => {
     expect(state.servers.some((server) => server.id === inviteServer.id)).toBe(true)
   })
 
+  test('asks for the rules in the join dialog too', { tag: '@core' }, async ({ page }) => {
+    const inviteServer = buildCoreServer({ id: 'server-invite-core', name: 'Invite Guild', invite_code: 'core-invite' })
+    const state = createMockCoreState({
+      servers: [],
+      inviteServersByCode: { [inviteServer.invite_code]: inviteServer },
+      serverRulesByServerId: { [inviteServer.id]: buildCoreRules(inviteServer.id) },
+    })
+    await installMockCoreApi(page, state)
+
+    await page.goto('/servers')
+    await page.getByRole('button', { name: 'Join server' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Join a Server' })
+    const join = dialog.getByRole('button', { name: 'Join', exact: true })
+    await dialog.getByRole('textbox', { name: 'Invite link or code' }).fill('core-invite')
+    await join.click()
+    await expect(dialog.getByText('Be respectful to other members.')).toBeVisible()
+    await expect(join).toBeDisabled()
+    expect(state.serverJoinCount).toBe(0)
+
+    // Another code starts over, without the rules of the first one.
+    await dialog.getByRole('textbox', { name: 'Invite link or code' }).fill('core-invit')
+    await expect(dialog.getByText('Be respectful to other members.')).toHaveCount(0)
+    await dialog.getByRole('textbox', { name: 'Invite link or code' }).fill('core-invite')
+    await join.click()
+
+    await dialog.getByLabel('I have read and agree to the server rules').check()
+    await join.click()
+    await expect(page).toHaveURL(/\/servers\/server-invite-core/)
+    expect(state.serverJoinCount).toBe(1)
+  })
+
   test('opens a server created or joined from the social page', { tag: '@core' }, async ({ page }) => {
     const inviteServer = buildCoreServer({ id: 'server-invite-core', name: 'Invite Guild', invite_code: 'core-invite' })
     const state = createMockCoreState({

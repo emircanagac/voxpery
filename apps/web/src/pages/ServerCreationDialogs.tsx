@@ -1,8 +1,12 @@
 import { t } from '../i18n'
 import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } from 'react'
+import InviteRules from '../components/InviteRules'
 import ModalSurface from '../components/ModalSurface'
+import type { ServerRule } from '../api/contracts'
 import { MessageSquare, Mic } from 'lucide-react'
 import { CHANNEL_NAME_MAX, CATEGORY_NAME_MAX, CHANNEL_DESCRIPTION_MAX, SERVER_NAME_MAX, parseInviteInput } from './appLayoutModel'
+
+type JoinRules = { code: string; rules: ServerRule[]; accepted: boolean }
 
 export interface ServerCreationDialogsProps {
     activeServerId: string | null
@@ -24,7 +28,9 @@ export interface ServerCreationDialogsProps {
     handleRenameChannel: (e: FormEvent) => Promise<void>
     inviteCode: string
     isCreatingServer: boolean
+    isJoiningServer: boolean
     isMobileViewport: boolean
+    joinRules: JoinRules | null
     joinServerError: string | null
     newServerDescription: string
     newServerName: string
@@ -41,6 +47,7 @@ export interface ServerCreationDialogsProps {
     setCreateChannelType: Dispatch<SetStateAction<"text" | "voice">>
     setCreateServerError: Dispatch<SetStateAction<string | null>>
     setInviteCode: Dispatch<SetStateAction<string>>
+    setJoinRules: Dispatch<SetStateAction<JoinRules | null>>
     setJoinServerError: Dispatch<SetStateAction<string | null>>
     setNewServerDescription: Dispatch<SetStateAction<string>>
     setNewServerName: Dispatch<SetStateAction<string>>
@@ -81,7 +88,9 @@ export default function ServerCreationDialogs({
     handleRenameChannel,
     inviteCode,
     isCreatingServer,
+    isJoiningServer,
     isMobileViewport,
+    joinRules,
     joinServerError,
     newServerDescription,
     newServerName,
@@ -98,6 +107,7 @@ export default function ServerCreationDialogs({
     setCreateChannelType,
     setCreateServerError,
     setInviteCode,
+    setJoinRules,
     setJoinServerError,
     setNewServerDescription,
     setNewServerName,
@@ -202,16 +212,23 @@ export default function ServerCreationDialogs({
                             <input id="server-creation-dialogs-invite-link-or-code"
                                 type="text"
                                 value={inviteCode}
-                                onChange={(e) => setInviteCode(e.target.value)}
+                                onChange={(e) => { setInviteCode(e.target.value); setJoinRules(null) }}
                                 placeholder={t('Paste an invite link or short code')}
                                 autoFocus
                                 required
                             />
                             <div className="form-hint">{t('Invite links are preferred. Short codes still work.')}</div>
                         </div>
+                        {joinRules && (
+                            <InviteRules
+                                rules={joinRules.rules}
+                                accepted={joinRules.accepted}
+                                onAcceptedChange={(accepted) => setJoinRules({ ...joinRules, accepted })}
+                            />
+                        )}
                         <div className="modal-actions">
                             <button type="button" className="btn btn-secondary" onClick={() => { setShowJoinServer(false); setJoinServerError(null); }}>{t('Cancel')}</button>
-                            <button type="submit" className="btn btn-primary" disabled={!parseInviteInput(inviteCode)}>{t('Join')}</button>
+                            <button type="submit" className="btn btn-primary" disabled={!parseInviteInput(inviteCode) || isJoiningServer || joinRules?.accepted === false}>{t('Join')}</button>
                         </div>
                     </form>
                 </div>

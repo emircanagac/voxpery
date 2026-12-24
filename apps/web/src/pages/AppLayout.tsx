@@ -8,6 +8,7 @@ import { useAuthStore } from '../stores/auth'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import { useSocketStore } from '../stores/socket'
+import { listInviteRules } from '../api/inviteRules'
 import { attachmentApi, resolveServerIconUrl, serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type ServerRole, type ServerRule, type AuditLogEntry, type ServerBanEntry, type ServerReportEntry, type ServerTimeoutEntry, type RaidEventEntry, type ServerOnboardingGuide, type UpdateServerOnboardingGuideRequest, type WsEvent } from '../api'
 import ServerSidebar from '../components/ServerSidebar'
 import ChannelSidebar from '../components/ChannelSidebar'
@@ -155,6 +156,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [newServerName, setNewServerName] = useState('')
     const [newServerDescription, setNewServerDescription] = useState('')
     const [inviteCode, setInviteCode] = useState('')
+    // The rules found for an invite pasted into the join dialog; they must be accepted before joining.
+    const [joinRules, setJoinRules] = useState<{ code: string; rules: ServerRule[]; accepted: boolean } | null>(null)
+    const [isJoiningServer, setIsJoiningServer] = useState(false)
     const [createServerError, setCreateServerError] = useState<string | null>(null)
     const [isCreatingServer, setIsCreatingServer] = useState(false)
     const [joinServerError, setJoinServerError] = useState<string | null>(null)
@@ -1430,8 +1434,16 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         e.preventDefault()
         setJoinServerError(null)
         const parsedInviteCode = parseInviteInput(inviteCode)
-        if (!parsedInviteCode || !isLoggedIn) return
+        if (!parsedInviteCode || !isLoggedIn || isJoiningServer) return
+        setIsJoiningServer(true)
         try {
+            if (joinRules?.code !== parsedInviteCode) {
+                const rules = await listInviteRules(parsedInviteCode, token)
+                if (rules.length > 0 && !servers.some((server) => server.id === rules[0].server_id)) {
+                    setJoinRules({ code: parsedInviteCode, rules, accepted: false })
+                    return
+                }
+            } else if (!joinRules.accepted) return
             const server = await serverApi.join(parsedInviteCode, token)
             const allServers = await serverApi.list(token)
             setServers(allServers)
@@ -1442,6 +1454,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : t('Failed to join server.')
             setJoinServerError(message)
+        } finally {
+            setIsJoiningServer(false)
         }
     }
 
@@ -1458,6 +1472,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setJoinServerError(null)
         setShowJoinServer(true)
     }
+
+    if (!showJoinServer && joinRules) setJoinRules(null)
 
     useEffect(() => {
         if (!showCreateServer && !showJoinServer) return
@@ -3161,7 +3177,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       handleRenameChannel={handleRenameChannel}
                       inviteCode={inviteCode}
                       isCreatingServer={isCreatingServer}
+                      isJoiningServer={isJoiningServer}
                       isMobileViewport={isMobileViewport}
+                      joinRules={joinRules}
                       joinServerError={joinServerError}
                       newServerDescription={newServerDescription}
                       newServerName={newServerName}
@@ -3178,6 +3196,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       setCreateChannelType={setCreateChannelType}
                       setCreateServerError={setCreateServerError}
                       setInviteCode={setInviteCode}
+                      setJoinRules={setJoinRules}
                       setJoinServerError={setJoinServerError}
                       setNewServerDescription={setNewServerDescription}
                       setNewServerName={setNewServerName}
