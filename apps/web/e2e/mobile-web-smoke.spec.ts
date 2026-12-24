@@ -124,7 +124,7 @@ test.describe('mocked mobile web smoke', () => {
     await expect(page.locator('.shell-mobile-settings')).not.toBeVisible()
   })
 
-  test('keeps Create and Join above the account dock with a long mobile server rail', async ({ page }) => {
+  test('keeps the add button above the account dock with a long mobile server rail', async ({ page }) => {
     const servers = Array.from({ length: 20 }, (_, index) => buildCoreServer({
       id: `mobile-rail-${index}`, name: `Mobile Guild ${index}`, invite_code: `mobile-guild-${index}`,
     }))
@@ -136,13 +136,15 @@ test.describe('mocked mobile web smoke', () => {
       for (const route of ['/social', '/servers']) {
         await page.goto(route)
         const dock = (await page.locator('.left-bottom-panel').boundingBox())!
-        for (const name of ['Create Server', 'Join Server']) {
-          const button = page.getByRole('button', { name, exact: true })
-          await expect(button).toBeInViewport({ ratio: 1 })
-          const box = (await button.boundingBox())!
-          expect(box.y + box.height).toBeLessThanOrEqual(dock.y)
+        const button = page.getByRole('button', { name: 'Add a server', exact: true })
+        await expect(button).toBeInViewport({ ratio: 1 })
+        const box = (await button.boundingBox())!
+        expect(box.y + box.height).toBeLessThanOrEqual(dock.y)
+        for (const [action, dialog] of [['Create a server', 'Create a Server'], ['Join with an invite', 'Join a Server']]) {
           await button.click()
-          await expect(page.getByRole('dialog', { name: name === 'Create Server' ? 'Create a Server' : 'Join a Server', exact: true })).toBeVisible()
+          await expect(page.getByRole('menu', { name: 'Add a server' })).toBeInViewport({ ratio: 1 })
+          await page.getByRole('menuitem', { name: action }).click()
+          await expect(page.getByRole('dialog', { name: dialog, exact: true })).toBeVisible()
           await page.keyboard.press('Escape')
           await expect(button).toBeFocused()
         }

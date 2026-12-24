@@ -64,7 +64,7 @@ test.describe('mocked release and settings regressions', () => {
     await expect.poll(order).toEqual(['rail-0', 'rail-1', 'rail-2'])
   })
 
-  test('scrolls long server rails during drag without losing Social or create/join controls', async ({ page }) => {
+  test('scrolls long server rails during drag without losing Social or the add button', async ({ page }) => {
     const servers = Array.from({ length: 16 }, (_, i) => buildCoreServer({ id: `rail-${i}`, name: `Rail ${i}` }))
     await installMockCoreApi(page, createMockCoreState({ servers, channelsByServerId: { [servers[0].id]: buildCoreChannels(servers[0].id) } }))
     await page.setViewportSize({ width: 1920, height: 600 })
@@ -86,8 +86,7 @@ test.describe('mocked release and settings regressions', () => {
     await page.mouse.up()
     await expect(list.locator('[data-server-id]').first()).toHaveAttribute('data-server-id', 'rail-15')
     await expect(page.getByRole('link', { name: 'Social', exact: true })).toBeInViewport()
-    await expect(page.getByRole('button', { name: 'Create Server' })).toBeInViewport()
-    await expect(page.getByRole('button', { name: 'Join Server' })).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Add a server', exact: true })).toBeInViewport({ ratio: 1 })
   })
 
   for (const viewport of [{ width: 1920, height: 600 }, { width: 390, height: 844 }]) {
@@ -1355,8 +1354,8 @@ test.describe('mocked release and settings regressions', () => {
     expect(darkTheme.releaseBadge).not.toBe(lightTheme.releaseBadge)
     expect(darkTheme.jumpToLatest).not.toBe(lightTheme.jumpToLatest)
     await expect.poll(async () => {
-      return page.locator('.server-sidebar-actions').evaluate((element) => getComputedStyle(element).backgroundImage)
-    }).toContain('rgb(232, 235, 240)')
+      return page.locator('.server-sidebar-actions').evaluate((element) => getComputedStyle(element).backgroundColor)
+    }).toBe('rgb(232, 235, 240)')
 
     await expectNoHorizontalOverflow(modal)
 

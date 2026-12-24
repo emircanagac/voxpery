@@ -254,7 +254,7 @@ textarea {
   }
 
   .unified-sidebar {
-    padding-bottom: calc(var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px) + 8px);
+    padding-bottom: calc(var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
   }
 
   .unified-sidebar-dm-section {
@@ -262,12 +262,17 @@ textarea {
     padding: 0 4px 8px;
   }
 
-  .server-action-label {
-    display: none;
+  /* The account dock covers the bottom of the screen here, so the "+" stands above it. */
+  .server-sidebar-actions {
+    height: auto;
+    padding: 8px 0;
   }
 
-  .unified-sidebar-separator,
-  .server-separator {
+  .server-icon-wrapper {
+    --server-icon-size: 42px;
+  }
+
+  .unified-sidebar-separator {
     width: 26px;
     margin: 0;
   }
@@ -281,16 +286,8 @@ textarea {
     border-radius: 14px;
   }
 
-  .server-icon {
-    font-size: 16px;
-  }
-
-  .server-voice-indicator {
-    min-width: 24px;
-    height: 18px;
-    padding: 0 5px 0 4px;
-    right: -3px;
-    bottom: -3px;
+  .server-icon .server-letters {
+    font-size: 15px;
   }
 
   .unified-content-friends::before {

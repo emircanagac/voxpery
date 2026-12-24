@@ -1,4 +1,4 @@
-import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Server } from '../types'
 import { useAppStore } from '../stores/app'
@@ -54,6 +54,27 @@ describe('ServerSidebar leave actions', () => {
 
     expect(screen.getByText(/Are you sure you want to leave/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+  })
+})
+
+describe('ServerSidebar badges', () => {
+  beforeEach(() => {
+    useAppStore.getState().resetSessionState()
+    useAppStore.setState({
+      servers: [otherServer],
+      channelsByServerId: { [otherServer.id]: [{ id: 'text', server_id: otherServer.id, name: 'general', channel_type: 'text', category: null, position: 0 } as never] },
+      serverUnreadByChannel: { text: 3 },
+    })
+  })
+
+  it('shows a dot for unread messages, and only the count once the user is mentioned', () => {
+    const { container } = render(<ServerSidebar onCreateServer={vi.fn()} onJoinServer={vi.fn()} />)
+    expect(container.querySelector('.server-unread-dot')).not.toBeNull()
+    expect(container.querySelector('.server-mention-badge')).toBeNull()
+
+    act(() => useAppStore.setState({ serverMentionsByChannel: { text: 120 } }))
+    expect(container.querySelector('.server-unread-dot')).toBeNull()
+    expect(container.querySelector('.server-mention-badge')).toHaveTextContent('99+')
   })
 })
 

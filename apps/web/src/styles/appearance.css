@@ -29,10 +29,6 @@
   --server-drop-line-shadow: 0 0 10px var(--accent-soft-strong);
 }
 
-.server-voice-indicator {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-primary) 10%, var(--bg-popover)), var(--bg-popover));
-}
-
 .channel-category-btn.is-channel-drop-target::after,
 .channel-item.drop-before::before,
 .channel-category-group.drop-before::before,

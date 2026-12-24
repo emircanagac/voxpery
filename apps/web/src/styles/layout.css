@@ -29,7 +29,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 10px 0;
+  padding: 10px 0 0;
   gap: 10px;
   overflow-y: hidden;
   overflow-x: hidden;
@@ -115,8 +115,8 @@
   flex: 1 1 auto;
   min-height: 0;
   padding-top: 0;
-  padding-bottom: 10px;
-  gap: 10px;
+  padding-bottom: 0;
+  gap: 0;
 }
 
 .unified-content {

@@ -13,11 +13,8 @@ import { useFeatureStore } from '../stores/features'
 import type { Server, ServerInvitePreview } from '../types'
 import { useDocumentTitle } from './publicPageMetadata'
 import InviteRules from '../components/InviteRules'
+import ServerLetters from '../components/ServerLetters'
 import { isServerConnectionError } from '../connectionError'
-
-function getServerInitial(name: string) {
-    return name.charAt(0).toUpperCase()
-}
 
 function memberCountLabel(count: number) {
     return count === 1 ? t('{{count}} member', { count }) : t('{{count}} members', { count })
@@ -191,7 +188,7 @@ export default function InvitePage() {
                                 {preview.icon_url ? (
                                     <img src={resolveServerIconUrl(preview.icon_url, preview.icon_grant) ?? ''} alt={preview.name} className="invite-preview-icon-image" />
                                 ) : (
-                                    getServerInitial(preview.name)
+                                    <ServerLetters id={preview.id} name={preview.name} />
                                 )}
                             </div>
                             <div className="invite-preview-copy">

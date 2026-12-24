@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - The welcome screen has buttons to create a server or join one with an invite.
+- - Servers: a single "+" below the server list creates a server or joins one with an invite.
+
+### Changed
+- - Servers: servers without a picture show two letters on their own color, so similar names are easy to tell apart.
+- - Servers: the number of people in voice is larger and easier to read on the server icon.
 - - Channels: the open channel stands out, icons line up with the names, and people in voice are shown larger.
 
 ### Fixed
@@ -49,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - - Voice: your own speaking light goes out about a quarter of a second after you stop talking, instead of up to 1.6 seconds, and no longer blinks for others while you speak quietly.
 - - Voice: the microphone and speaker you chose are no longer forgotten when you unplug them. The call uses the default ones with a short notice, and returns to yours when you plug them in again.
 - - Voice: on a computer, a microphone that drops out while Voxpery is in the background comes back within seconds; if it cannot, you get a notice.
+- - Servers: the voice count no longer covers the mention count on a server icon, and the unread dot sits at the top right instead of on the picture.
 
 ## [0.9.1] - 2026-12-23
 

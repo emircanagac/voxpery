@@ -6,6 +6,7 @@ import { type Channel, type ServerRole, type ServerRule, type AuditLogEntry, typ
 import ModalSurface from '../components/ModalSurface'
 import { SERVER_NAME_MAX } from './appLayoutModel'
 import ProfileAvatarEditor from '../components/ProfileAvatarEditor'
+import ServerLetters from '../components/ServerLetters'
 import ServerSettingsAuditLog from '../components/ServerSettingsAuditLog'
 import ServerSettingsCommunity from '../components/ServerSettingsCommunity'
 import ServerSettingsSafety, { type SafetySettingsTab } from '../components/ServerSettingsSafety'
@@ -240,7 +241,7 @@ export default function ServerSettingsModal({
                                     <img src={effectiveServerIconSrc} alt="" className="server-settings-header__icon" />
                                 ) : (
                                     <div className="server-settings-header__icon server-settings-header__icon--placeholder">
-                                        {settingsServer.name.charAt(0).toUpperCase()}
+                                        <ServerLetters id={settingsServer.id} name={settingsServer.name} />
                                     </div>
                                 )}
                                 <div className="server-settings-header__text">
@@ -405,7 +406,7 @@ export default function ServerSettingsModal({
                                                                 />
                                                             ) : (
                                                                 <div className="server-settings-icon-placeholder">
-                                                                    {settingsServer.name.charAt(0).toUpperCase()}
+                                                                    <ServerLetters id={settingsServer.id} name={settingsServer.name} />
                                                                 </div>
                                                             )}
                                                         </div>
