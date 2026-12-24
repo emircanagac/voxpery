@@ -207,6 +207,29 @@ test.describe('mocked invite and desktop runtime regressions', () => {
     expect(state.servers.some((server) => server.id === inviteServer.id)).toBe(true)
   })
 
+  test('opens a server created or joined from the social page', { tag: '@core' }, async ({ page }) => {
+    const inviteServer = buildCoreServer({ id: 'server-invite-core', name: 'Invite Guild', invite_code: 'core-invite' })
+    const state = createMockCoreState({
+      servers: [buildCoreServer({ id: 'server-member', name: 'Home Guild', invite_code: 'home-invite' })],
+      inviteServersByCode: { [inviteServer.invite_code]: inviteServer },
+    })
+    await installMockCoreApi(page, state)
+
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'Create server' }).click()
+    await page.getByRole('textbox', { name: 'Server Name' }).fill('Fresh Guild')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(page).toHaveURL(/\/servers/)
+    await expect(page.locator('.channel-sidebar').getByText('Fresh Guild')).toBeVisible()
+
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'Join server' }).click()
+    await page.getByRole('textbox', { name: 'Invite link or code' }).fill('core-invite')
+    await page.getByRole('button', { name: 'Join', exact: true }).click()
+    await expect(page).toHaveURL(/\/servers\/server-invite-core/)
+    await expect(page.locator('.channel-sidebar').getByText('Invite Guild')).toBeVisible()
+  })
+
   test('offers a way out of an invalid invite and opens servers the user already joined', { tag: '@core' }, async ({ page }) => {
     const memberServer = buildCoreServer({ id: 'server-member', name: 'Home Guild', invite_code: 'home-invite' })
     const state = createMockCoreState({

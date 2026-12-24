@@ -1412,6 +1412,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const allServers = await serverApi.list(token)
             setServers(allServers)
             setActiveServer(server.id)
+            if (!isViewActive) navigate(ROUTES.servers)
             setNewServerName('')
             setNewServerDescription('')
             createServerRequestIdRef.current = null
@@ -1435,6 +1436,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const allServers = await serverApi.list(token)
             setServers(allServers)
             setActiveServer(server.id)
+            if (!isViewActive) navigate(ROUTES.servers)
             setInviteCode('')
             setShowJoinServer(false)
         } catch (err: unknown) {

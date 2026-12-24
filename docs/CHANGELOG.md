@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Message search no longer says "No messages found" when it was only slowed down: typing sends one search instead of one per letter, and a search that fails says so and offers "Try again", in channels and direct messages.
 - Message search lists the newest match first, says "100+ results" when there are more, and finds Turkish words whichever way I/ı and İ/i are written ("ışık" finds "Işık").
 - New accounts and accounts without a server see the welcome screen instead of an endless loading screen.
+- Creating or joining a server from the Social page opens that server.
 
 ## [0.9.1] - 2026-12-23
 

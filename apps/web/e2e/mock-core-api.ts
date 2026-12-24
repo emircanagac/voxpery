@@ -741,6 +741,17 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
     return
   }
 
+  if (pathname === '/api/servers' && method === 'POST') {
+    const body = parseJsonBody<{ name?: string; description?: string }>(request)
+    const id = `server-created-${state.servers.length + 1}`
+    const server = buildCoreServer({ id, name: body.name ?? '', description: body.description ?? null, invite_code: id })
+    state.servers = [...state.servers, server]
+    state.channelsByServerId[id] = buildCoreChannels(id)
+    state.membersByServerId[id] = buildCoreMembers()
+    await json(route, server)
+    return
+  }
+
   const inviteRulesMatch = pathname.match(/^\/api\/servers\/invite\/([^/]+)\/rules$/)
   if (inviteRulesMatch && method === 'GET') {
     const server = findInviteServer(state, decodeURIComponent(inviteRulesMatch[1] ?? ''))
