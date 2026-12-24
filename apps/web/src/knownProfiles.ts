@@ -63,6 +63,7 @@ export function applyProfileFields(userId: string, fields: ProfileFields): void 
     peer_banner_url: fields.banner_url,
     peer_status: fields.status,
     peer_status_message: fields.status_message,
+    peer_about_me: fields.about_me,
   })
   let channels = patchList(store.dmChannels ?? [], (channel) => channel.peer_id === userId, peer)
   if (channels.some((channel) => channel.members?.some((entry) => entry.id === userId))) {
@@ -90,6 +91,10 @@ function knownPerson(state: AppState, userId: string): KnownPerson | undefined {
   }
   return undefined
 }
+
+/** The one-to-one DM with a user, which carries their profile details. */
+export const knownDmPeer = (state: AppState, userId: string) =>
+  state.dmChannels?.find((channel) => !channel.is_group && channel.peer_id === userId)
 
 export const knownBannerUrl = (state: AppState, userId: string) => knownPerson(state, userId)?.banner_url
 export const knownStatusMessage = (state: AppState, userId: string) => knownPerson(state, userId)?.status_message

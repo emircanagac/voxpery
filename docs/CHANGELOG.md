@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voice channel: photos and names grow with their tiles, and people left over in the last row stand in the middle.
 - Voice channel: only the ring around the photo lights up while someone speaks, not the whole tile. Camera tiles keep their lit edge.
 - Voice channel: camera tiles always show whose camera it is.
+- The photo on a profile card grows and sits half over the banner, with the name and status below it. A card without a banner looks as before.
+- A profile card now shows the actions first and your private note last. The note box uses the color of the other text fields, and a letter in place of a photo stands on the same blue as elsewhere.
+- The profile preview in Settings looks like the profile card: the banner runs from edge to edge with its buttons on it, and the photo buttons sit beside the photo.
+- Beside a direct message you now see the other person: banner, photo, status, about text, sign-up date and your private note. Friend Activity stays on the Friends page and beside group conversations.
 - The member list uses flat rows under quiet headings, like the channel list.
 
 ### Fixed

@@ -1163,7 +1163,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       pushToast({
         level: 'info',
         title: t('Profile updated'),
-        message: t('Your profile details are visible to members of your shared servers.'),
+        message: t('Your profile details are visible to your friends and to members of your shared servers.'),
       })
     } catch (err) {
       pushToast({

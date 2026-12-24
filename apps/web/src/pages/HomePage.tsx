@@ -80,6 +80,8 @@ type UiDmMessage = CachedDmMessage
 
 /** Older pages (50 messages each) loaded at most when jumping to a direct message search result. */
 const DM_SEARCH_JUMP_MAX_PAGES = 20
+/** Sent as `peer_id` when the other person deleted their account. */
+const DELETED_PEER_ID = '00000000-0000-0000-0000-000000000000'
 
 export default function HomePage({ isMessagesView = true }: { isMessagesView?: boolean }) {
   const { token, user } = useAuthStore()
@@ -1626,7 +1628,13 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         document.body
       )}
 
-      <SocialInfoPanel onOpenCommunity={() => void openOfficialCommunity()} />
+      <SocialInfoPanel
+        onOpenCommunity={() => void openOfficialCommunity()}
+        // Groups and deleted accounts have no one person to show.
+        peerChannel={view === 'dm'
+          ? dmChannels.find((channel) => channel.id === activeDmChannelId && !channel.is_group && channel.peer_id !== DELETED_PEER_ID)
+          : undefined}
+      />
 
       {deleteDmConfirmMessageId &&
         createPortal(

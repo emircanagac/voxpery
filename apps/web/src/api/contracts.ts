@@ -209,6 +209,9 @@ export interface DmChannel {
     peer_banner_url?: string | null
     peer_status: string
     peer_status_message?: StatusMessage | null
+    /** Only for friends and people in a shared server; servers older than v1.0.0 do not send them. */
+    peer_about_me?: string | null
+    peer_account_created_at?: string | null
     last_message_at: string | null
     unread_count: number
     pinned_at: string | null

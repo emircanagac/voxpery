@@ -276,6 +276,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                     username: updated.username,
                     avatar_url: updated.avatar_url ?? null,
                     banner_url: updated.banner_url ?? null,
+                    about_me: updated.about_me,
                     status: updated.status,
                     status_message: updated.status_message ?? null,
                 })

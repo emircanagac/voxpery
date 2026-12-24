@@ -21,14 +21,14 @@ describe('known profiles', () => {
 
   it('updates every copy of a person and leaves the rest alone', () => {
     const before = useAppStore.getState()
-    applyProfileFields('ada', { username: 'Ada', banner_url: '/b', status: 'dnd' })
+    applyProfileFields('ada', { username: 'Ada', banner_url: '/b', about_me: 'Hi', status: 'dnd' })
     const after = useAppStore.getState()
     expect(after.members[0]).toMatchObject({ username: 'Ada', banner_url: '/b', status: 'dnd' })
     expect(after.members[1]).toBe(before.members[1])
     expect(after.membersByServerId.s1[0].username).toBe('Ada')
     expect(after.membersByServerId.s2).toBe(before.membersByServerId.s2)
     expect(after.friends[0]).toMatchObject({ username: 'Ada', banner_url: '/b', status: 'dnd' })
-    expect(after.dmChannels[0]).toMatchObject({ peer_username: 'Ada', peer_banner_url: '/b', peer_status: 'dnd', peer_avatar_url: null })
+    expect(after.dmChannels[0]).toMatchObject({ peer_username: 'Ada', peer_banner_url: '/b', peer_about_me: 'Hi', peer_status: 'dnd', peer_avatar_url: null })
   })
 
   it('does not touch the store when nothing changes', () => {

@@ -26,6 +26,7 @@ textarea {
 :root[data-custom-accent='true'] .user-panel .user-avatar,
 :root[data-custom-accent='true'] .member-avatar,
 :root[data-custom-accent='true'] .member-profile-avatar,
+:root[data-custom-accent='true'] .dm-peer-avatar,
 :root[data-custom-accent='true'] .home-member-avatar,
 :root[data-custom-accent='true'] .friends-request-avatar,
 :root[data-custom-accent='true'] .message-avatar,
@@ -1327,6 +1328,33 @@ textarea {
 
   .user-profile-preview-meta {
     flex: 1 1 calc(100% - 78px);
+  }
+
+  /* The photo covers the lower left of a small banner, so its buttons sit at the top. */
+  .user-profile-preview-banner {
+    aspect-ratio: 2.4;
+  }
+
+  .user-profile-preview-banner-actions {
+    top: 8px;
+    right: 8px;
+    bottom: auto;
+    gap: 6px;
+  }
+
+  .user-profile-preview-banner-actions .user-toggle {
+    width: auto;
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+
+  .user-profile-preview-card.has-banner .user-profile-preview-actions {
+    flex-wrap: wrap;
+  }
+
+  .user-profile-preview-card.has-banner .user-profile-preview-actions .account-action-btn {
+    padding-inline: 6px;
   }
 
   .profile-status-actions {

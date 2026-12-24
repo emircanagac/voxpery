@@ -321,6 +321,36 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     avatarInputRef.current?.click()
   }
   const draftIsBanner = avatarDraft?.kind === 'banner'
+  // Over a banner the row beside the photo is free; the name and status take the row below it.
+  const photoActionsBesidePhoto = !!user?.banner_url && !isMobileViewport
+  const photoActions = (
+    <div className="user-profile-preview-actions">
+      <div className="user-profile-preview-action-group" role="group" aria-label={t('Profile photo')}>
+        <button type="button" className="user-toggle account-action-btn" onClick={() => pickImage('avatar')}>
+          {user?.avatar_url ? t('Change photo') : t('Upload')}
+        </button>
+        <button type="button" className="user-toggle account-action-btn" aria-expanded={drawingsOpen}
+          aria-controls={drawingsOpen ? 'profile-avatar-drawings' : undefined}
+          onClick={() => setDrawingsOpen((open) => !open)}>
+          {t('Drawings')}
+        </button>
+        {user?.avatar_url && (
+          <button type="button" className="user-toggle account-action-btn" onClick={() => void updateProfileImage('avatar', null)}>
+            {t('Remove photo')}
+          </button>
+        )}
+      </div>
+      {!user?.banner_url && (
+        <button type="button" className="user-toggle account-action-btn" onClick={() => pickImage('banner')}>
+          {t('Add banner')}
+        </button>
+      )}
+      {/* Sits under the photo actions on desktop so errors never move the profile. */}
+      <div className="profile-avatar-selection-feedback profile-avatar-selection-feedback--inline" aria-live="polite">
+        {avatarSelectionError && <p role="alert">{avatarSelectionError && t(avatarSelectionError)}</p>}
+      </div>
+    </div>
+  )
   return (
     <div className="modal-overlay" onMouseDown={requestCloseSettings}>
       <div
@@ -968,13 +998,18 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                 return saved
               }} />}
             {!avatarDraft && <>
-            <div className="user-profile-preview-card">
+            <div className={`user-profile-preview-card${user?.banner_url ? ' has-banner' : ''}`}>
               {user?.banner_url && (
                 <div className="user-profile-preview-banner">
                   <AvatarImage url={user.banner_url} playing />
-                  <button type="button" className="user-toggle" onClick={() => void updateProfileImage('banner', null)}>
-                    {t('Remove banner')}
-                  </button>
+                  <div className="user-profile-preview-banner-actions" role="group" aria-label={t('Banner')}>
+                    <button type="button" className="user-toggle" onClick={() => pickImage('banner')}>
+                      {t('Change banner')}
+                    </button>
+                    <button type="button" className="user-toggle" onClick={() => void updateProfileImage('banner', null)}>
+                      {t('Remove banner')}
+                    </button>
+                  </div>
                 </div>
               )}
               <div className="user-profile-preview-header">
@@ -985,8 +1020,8 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     user ? getInitial(user.username) : '?'
                   )}
                 </div>
+                {photoActionsBesidePhoto && photoActions}
                 <div className="user-profile-preview-meta">
-                  <div className="user-profile-preview-eyebrow">{t('Current profile')}</div>
                   <div className="user-profile-preview-name">{user?.username ?? t('Unknown user')}</div>
                   <div className="profile-status-actions" role="group" aria-label={t('Set status')}>
                     {(['online', 'dnd', 'invisible'] as const).map((status) => {
@@ -1008,35 +1043,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     })}
                   </div>
                 </div>
-                <div className="user-profile-preview-actions">
-                  <div className="user-profile-preview-action-group" role="group" aria-label={t('Profile photo')}>
-                    <button type="button" className="user-toggle account-action-btn"
-                      onClick={() => pickImage('avatar')}>
-                      {t('Upload')}
-                    </button>
-                    <button type="button" className="user-toggle account-action-btn" aria-expanded={drawingsOpen}
-                      aria-controls={drawingsOpen ? 'profile-avatar-drawings' : undefined}
-                      onClick={() => setDrawingsOpen((open) => !open)}>
-                      {t('Drawings')}
-                    </button>
-                    {user?.avatar_url && (
-                      <button
-                        type="button"
-                        className="user-toggle account-action-btn"
-                        onClick={() => void updateProfileImage('avatar', null)}
-                      >
-                        {t('Remove photo')}
-                      </button>
-                    )}
-                  </div>
-                  <button type="button" className="user-toggle account-action-btn" onClick={() => pickImage('banner')}>
-                    {t('Banner')}
-                  </button>
-                  {/* Sits under the photo actions on desktop so errors never move the profile. */}
-                  <div className="profile-avatar-selection-feedback profile-avatar-selection-feedback--inline" aria-live="polite">
-                    {avatarSelectionError && <p role="alert">{avatarSelectionError && t(avatarSelectionError)}</p>}
-                  </div>
-                </div>
+                {!photoActionsBesidePhoto && photoActions}
               </div>
               {/* The status menu of the bottom bar is not on phones. */}
               {isMobileViewport && statusMessageRow}

@@ -5,6 +5,8 @@ import { openExternalUrl } from '../openExternalUrl'
 import { ROUTES } from '../routes'
 import { isTauri } from '../secureStorage'
 import { useToastStore } from '../stores/toast'
+import type { DmChannel } from '../api/contracts'
+import DmPeerPanel from './DmPeerPanel'
 import SocialActivityPanel from './SocialActivityPanel'
 
 function ProjectLink({ href, label, icon, className = '' }: {
@@ -31,14 +33,18 @@ function ProjectLink({ href, label, icon, className = '' }: {
   )
 }
 
-export default function SocialInfoPanel({ onOpenCommunity }: { onOpenCommunity: () => void }) {
+export default function SocialInfoPanel({ onOpenCommunity, peerChannel }: {
+  onOpenCommunity: () => void
+  /** The open one-to-one DM: its other person takes the place of Friend Activity. */
+  peerChannel?: DmChannel
+}) {
   const aboutUrl = isTauri()
     ? 'https://voxpery.com/about'
     : new URL(ROUTES.about, window.location.origin).href
 
   return (
     <aside className="home-side home-side--resources" aria-label={t('Voxpery information')}>
-      <SocialActivityPanel />
+      {peerChannel ? <DmPeerPanel channel={peerChannel} /> : <SocialActivityPanel />}
       <nav className="social-resource-nav" aria-label={t('Voxpery resources')}>
         <button type="button" className="social-resource-link" onClick={onOpenCommunity}>
           <Compass size={18} aria-hidden="true" />

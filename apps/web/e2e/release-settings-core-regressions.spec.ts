@@ -703,7 +703,7 @@ test.describe('mocked release and settings regressions', () => {
       return canvas.toDataURL('image/png').split(',')[1]
     })
     const chooser = page.waitForEvent('filechooser')
-    await profile.getByRole('button', { name: 'Banner', exact: true }).click()
+    await profile.getByRole('button', { name: 'Add banner', exact: true }).click()
     await (await chooser).setFiles({ name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from(source, 'base64') })
     await expect(profile.getByRole('heading', { name: 'Edit banner' })).toBeVisible()
     await profile.getByRole('button', { name: 'Save banner' }).click()

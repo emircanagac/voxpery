@@ -471,6 +471,7 @@ export default function AppShell() {
             username: updatedUser.username,
             avatar_url: updatedUser.avatar_url ?? null,
             banner_url: updatedUser.banner_url ?? null,
+            about_me: updatedUser.about_me,
             status: updatedUser.status,
             status_message: updatedUser.status_message ?? null,
           })

@@ -154,7 +154,7 @@ export interface WsEventDataMap {
         server_id: string | null;
         watching: boolean;
     };
-    UserUpdated: { user: { id: string; username: string; avatar_url: string | null; banner_url: string | null; status: string; status_message: StatusMessage | null } };
+    UserUpdated: { user: { id: string; username: string; avatar_url: string | null; banner_url: string | null; about_me?: string; status: string; status_message: StatusMessage | null } };
     Pong: { sent_at_ms: number };
 }
 

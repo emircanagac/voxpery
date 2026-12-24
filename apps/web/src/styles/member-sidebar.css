@@ -45,7 +45,7 @@
 
 /* Flat rows under quiet headings, like the channel list. */
 .member-category {
-  padding: 8px 8px 4px;
+  padding: 14px 8px 4px;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
@@ -377,8 +377,8 @@
   width: 38px;
   height: 38px;
   border-radius: 999px;
-  background: rgba(var(--ui-contrast-rgb), 0.12);
-  color: var(--text-primary);
+  background: var(--accent-gradient);
+  color: var(--accent-gradient-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -493,9 +493,9 @@
   min-height: 52px;
   padding: 6px 8px;
   resize: vertical;
-  border: var(--border-subtle);
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.16);
   border-radius: 6px;
-  background: var(--bg-tertiary);
+  background: var(--bg-input);
   color: var(--text-primary);
   font: inherit;
   font-size: 12px;

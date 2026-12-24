@@ -412,6 +412,7 @@ Web Push for direct messages and mentions while the recipient has no open connec
 
 - `GET /api/dm/channels`
   - Returns visible DM channel metadata including `unread_count`, `last_message_at`, and the per-user `is_pinned` / `pinned_at` preference.
+  - `peer_about_me` and `peer_account_created_at` describe the other person of a one-to-one DM. They are `null` unless that person is the caller's friend or shares a server with them.
   - Pinned conversations are returned first; pinned and unpinned groups are each ordered by latest message activity.
   - Channels hidden by the current user are excluded until explicitly reopened or a message newer than the hide action arrives.
 - `POST /api/dm/channels/:peer_id`

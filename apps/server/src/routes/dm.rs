@@ -49,6 +49,11 @@ pub struct DmChannelInfo {
     pub peer_status: String,
     #[sqlx(default)]
     pub peer_status_message: Option<sqlx::types::Json<StatusMessage>>,
+    /// Shown to friends and members of a shared server only, like the member profile.
+    #[sqlx(skip)]
+    pub peer_about_me: Option<String>,
+    #[sqlx(skip)]
+    pub peer_account_created_at: Option<crate::timestamp::Timestamp>,
     pub last_message_at: Option<crate::timestamp::Timestamp>,
     pub unread_count: i64,
     pub pinned_at: Option<crate::timestamp::Timestamp>,
@@ -414,15 +419,21 @@ async fn list_dm_channels(
     .fetch_all(&state.db)
     .await?;
 
+    let peer_ids: Vec<Uuid> = rows.iter().map(|row| row.peer_id).collect();
+    let mut details = load_peer_details(&state.db, claims.sub, &peer_ids).await?;
+
     // Use live WebSocket sessions for peer online/offline.
     let mut with_presence: Vec<DmChannelInfo> = rows
         .into_iter()
         .map(|r| {
             let peer_status = visible_presence(&r.peer_status, state.is_online(r.peer_id));
             let peer_status_message = status_message_for(&peer_status, r.peer_status_message);
+            let (peer_about_me, peer_account_created_at) = details.remove(&r.peer_id).unzip();
             DmChannelInfo {
                 peer_status,
                 peer_status_message,
+                peer_about_me,
+                peer_account_created_at,
                 ..r
             }
         })
@@ -441,6 +452,41 @@ async fn list_dm_channels(
     });
 
     Ok(Json(with_presence))
+}
+
+/// "About me" and the sign-up date of the `peer_ids` who are friends with `viewer_id` or share a
+/// server with them. Anyone else who can write to a person does not see these.
+async fn load_peer_details(
+    db: &sqlx::PgPool,
+    viewer_id: Uuid,
+    peer_ids: &[Uuid],
+) -> Result<HashMap<Uuid, (String, crate::timestamp::Timestamp)>, AppError> {
+    let rows = sqlx::query_as::<_, (Uuid, String, crate::timestamp::Timestamp)>(
+        r#"SELECT u.id, u.about_me, u.created_at
+           FROM users u
+           WHERE u.id = ANY($2)
+             AND (
+               EXISTS (
+                 SELECT 1 FROM friendships f
+                 WHERE (f.user_a = $1 AND f.user_b = u.id)
+                    OR (f.user_a = u.id AND f.user_b = $1)
+               )
+               OR EXISTS (
+                 SELECT 1
+                 FROM server_members mine
+                 INNER JOIN server_members theirs ON theirs.server_id = mine.server_id
+                 WHERE mine.user_id = $1 AND theirs.user_id = u.id
+               )
+             )"#,
+    )
+    .bind(viewer_id)
+    .bind(peer_ids)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, about_me, created_at)| (id, (about_me, created_at)))
+        .collect())
 }
 
 /// Group DMs of `user_id` (all of them, or only `only_channel`), with their members. Hidden
@@ -773,9 +819,16 @@ async fn get_or_create_dm_channel(
     tx.commit().await?;
 
     let peer_status = visible_presence(&info.peer_status, state.is_online(info.peer_id));
+    let (peer_about_me, peer_account_created_at) =
+        load_peer_details(&state.db, claims.sub, &[info.peer_id])
+            .await?
+            .remove(&info.peer_id)
+            .unzip();
     let info = DmChannelInfo {
         peer_status_message: status_message_for(&peer_status, info.peer_status_message),
         peer_status,
+        peer_about_me,
+        peer_account_created_at,
         ..info
     };
 
