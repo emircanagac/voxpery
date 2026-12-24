@@ -12,7 +12,10 @@ export type MarkdownNode =
 
 const CODE_BLOCK = /```(?:[\w+-]*\n)?([\s\S]*?)```/g
 const INLINE_CODE = /`([^`\n]+)`/g
-const PROTECTED = /https?:\/\/[^\s]+|@[^\s@]{2,32}/g
+/** A link up to the next space; `linkInText` cuts what belongs to the sentence around it. */
+export const LINK_SOURCE = String.raw`https?:\/\/[^\s<>]+`
+const PROTECTED = new RegExp(`${LINK_SOURCE}|@[^\\s@]{2,32}`, 'g')
+const CLOSING_BRACKETS: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
 const PLACEHOLDER_START = 0xe000
 const MAX_DEPTH = 4
 
@@ -22,6 +25,21 @@ const EMPHASIS: { type: 'bold' | 'italic' | 'strike'; pattern: RegExp }[] = [
   { type: 'italic', pattern: /(?<!\*)\*(?=[^\s*])([^*\n]+?)(?<=\S)\*(?!\*)/ },
   { type: 'italic', pattern: /(?<![\p{L}\p{N}_])_(?=\S)([^_\n]+?)(?<=\S)_(?![\p{L}\p{N}_])/u },
 ]
+
+/**
+ * The link without the punctuation, quotes and formatting marks that follow it. A closing bracket
+ * stays when it was opened inside the link, as in `/wiki/Python_(language)`.
+ */
+export function linkInText(match: string): string {
+  let link = match
+  for (;;) {
+    const last = link.at(-1) ?? ''
+    const opening = CLOSING_BRACKETS[last]
+    const isUnopenedBracket = !!opening && link.split(last).length > link.split(opening).length
+    if (!isUnopenedBracket && !/[.,!?;:…'"’”»*~|]/.test(last)) return link
+    link = link.slice(0, -1)
+  }
+}
 
 function pushText(nodes: MarkdownNode[], text: string) {
   if (!text) return
@@ -73,9 +91,10 @@ function parseFormattedText(text: string): MarkdownNode[] {
   // Placeholders use the private-use range; text that already contains it is shown as typed.
   if (/[\ue000-\uf8ff]/.test(text)) return [{ type: 'text', text }]
   const protectedParts: string[] = []
-  const masked = text.replace(PROTECTED, part => {
+  const masked = text.replace(PROTECTED, match => {
+    const part = match.startsWith('@') ? match : linkInText(match)
     protectedParts.push(part)
-    return String.fromCharCode(PLACEHOLDER_START + protectedParts.length - 1)
+    return String.fromCharCode(PLACEHOLDER_START + protectedParts.length - 1) + match.slice(part.length)
   })
   if (protectedParts.length > 0x18ff) return [{ type: 'text', text }]
   return parseEmphasis(masked, protectedParts, 0)

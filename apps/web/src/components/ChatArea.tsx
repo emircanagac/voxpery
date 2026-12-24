@@ -1,5 +1,5 @@
 import { getLocaleTag, t } from '../i18n'
-import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
+import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { COMPACT_LAYOUT_MAX_WIDTH } from '../layout'
 import { AtSign, Hash, Volume2, X, Save, Search, ChevronLeft, Users, Star } from 'lucide-react'
@@ -27,7 +27,8 @@ import { captureVisibleMessageAnchor, estimateMessageRowHeight, extractEmbeddedM
 import { ReactionButton } from './MessageReactionButton'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { describeSendError } from '../messageSendError'
-import { parseMessageMarkdown, type MarkdownNode } from '../messageMarkdown'
+import { LINK_SOURCE, linkInText, parseMessageMarkdown, type MarkdownNode } from '../messageMarkdown'
+import { isTauri } from '../secureStorage'
 import { useAppStore } from '../stores/app'
 import { cancelVoiceJoinFromNavigation, joinVoiceChannelFromNavigation } from './voiceChannelNavigation'
 import type { VoiceJoinStage } from '../webrtc/voiceJoinTiming'
@@ -57,6 +58,7 @@ type UnreadDividerSnapshot = {
 }
 
 /** Synthetic entry for @all mention (server-wide). Shown at top when user types @. */
+const MENTION_OR_LINK = new RegExp(`(@[^\\s@]{2,32}|${LINK_SOURCE})`, 'g')
 const MENTION_ALL: MentionUser = { user_id: '__all__', username: 'all' }
 const TOP_AUTO_LOAD_THRESHOLD_PX = 96
 const USER_SCROLL_INTENT_WINDOW_MS = 1200
@@ -1870,10 +1872,7 @@ export default function ChatArea({
     })
 
     const renderInlineText = (text: string, keyPrefix: string) => {
-        // Split by mentions OR direct http/https URLs
-        // We match mentions: @[^\s@]{2,32} or @all or @everyone
-        // And we match urls: https?:\/\/[^\s]+
-        const parts = text.split(/(@[^\s@]{2,32}|@all|@everyone|https?:\/\/[^\s]+)/g)
+        const parts = text.split(MENTION_OR_LINK)
         return parts.map((part, partIndex) => {
             const idx = `${keyPrefix}-${partIndex}`
             if (!part) return null
@@ -1885,25 +1884,32 @@ export default function ChatArea({
                 return <span key={idx}>{part}</span>
             }
             if (part.startsWith('http://') || part.startsWith('https://')) {
-
+                const link = linkInText(part)
+                const openLink = (e: ReactMouseEvent<HTMLAnchorElement>) => {
+                    e.preventDefault()
+                    const inviteCode = onOpenInviteLink ? parseInviteLinkCode(link) : null
+                    if (inviteCode && onOpenInviteLink) {
+                        onOpenInviteLink(inviteCode)
+                        return
+                    }
+                    clickedLinkTriggerRef.current = e.currentTarget
+                    setClickedLink(link)
+                }
                 return (
-                    <a
-                        key={idx}
-                        href="#"
-                        className="chat-link"
-                        onClick={(e) => {
-                            e.preventDefault()
-                            const inviteCode = onOpenInviteLink ? parseInviteLinkCode(part) : null
-                            if (inviteCode && onOpenInviteLink) {
-                                onOpenInviteLink(inviteCode)
-                                return
-                            }
-                            clickedLinkTriggerRef.current = e.currentTarget
-                            setClickedLink(part)
-                        }}
-                    >
-                        {part}
-                    </a>
+                    <Fragment key={idx}>
+                        <a
+                            href={link}
+                            target="_blank"
+                            rel="noopener noreferrer nofollow"
+                            className="chat-link"
+                            onClick={openLink}
+                            // A browser opens a middle click in a new tab; the desktop app has none.
+                            onAuxClick={(e) => { if (isTauri() && e.button === 1) openLink(e) }}
+                        >
+                            {link}
+                        </a>
+                        {part.slice(link.length)}
+                    </Fragment>
                 )
             }
             if (part.startsWith('@')) {
