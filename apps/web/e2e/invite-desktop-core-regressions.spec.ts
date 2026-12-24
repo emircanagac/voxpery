@@ -243,6 +243,7 @@ test.describe('mocked invite and desktop runtime regressions', () => {
     const state = createMockCoreState({
       servers: [buildCoreServer({ id: 'server-member', name: 'Home Guild', invite_code: 'home-invite' })],
       inviteServersByCode: { [inviteServer.invite_code]: inviteServer },
+      serverRulesByServerId: { [inviteServer.id]: [] },
     })
     await installMockCoreApi(page, state)
 
