@@ -233,6 +233,7 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - Voice events are delivered per recipient: `VoiceStateUpdate`, `VoiceControlUpdate` and `ScreenShareViewerUpdate` only reach members who can currently view the voice channel involved. When a user moves from a channel the recipient can view into one they cannot, the recipient receives a leave event (`channel_id: null`, `previous_channel_id` set) instead of the new channel.
   - `channel_active_since_ms` is the backend epoch millisecond timestamp for when the channel became non-empty. It is `null` on leave events.
   - A member receives their own voice state and control updates after leaving voice even without an active channel subscription; server membership is still checked before delivery.
+  - When a voice channel or its server is deleted, the leave events go to the members who could view the channel before the deletion.
 - `VoiceControlUpdate`
   - `channel_id` names the voice channel the update concerns, so recipients are filtered by it even after the member has left.
   - `screen_sharing` and `camera_on` stay `false` while server moderation stops the member from publishing.

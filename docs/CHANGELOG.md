@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Readability and screen readers: larger sensitivity scale numbers, unread dots are read out, and the ring around status dots matches the theme.
 - - Changing your password signs your other devices out within seconds and says so; they used to freeze without a word.
 
+- - Deleting a voice channel with people in it corrects the "in voice" count for everyone.
 ## [0.9.1] - 2026-12-23
 
 ### Security

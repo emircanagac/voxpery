@@ -227,6 +227,12 @@ async fn delete_channel(
     )
     .await?;
 
+    let voice_scope = if channel.channel_type == "voice" {
+        Some(voice_revoke::DeletedVoiceScope::load(&state, channel.server_id).await?)
+    } else {
+        None
+    };
+
     // Keep at least one text channel in a server to avoid a broken server state.
     if channel.channel_type == "text" {
         let text_count = sqlx::query_scalar::<_, i64>(
@@ -260,8 +266,8 @@ async fn delete_channel(
 
     tx.commit().await?;
 
-    if channel.channel_type == "voice" {
-        voice_revoke::close_voice_rooms(&state, &[channel_id], "channel deleted").await;
+    if let Some(scope) = voice_scope {
+        voice_revoke::close_voice_rooms(&state, &scope, &[channel_id], "channel deleted").await;
     }
 
     crate::ws::publish_event(
