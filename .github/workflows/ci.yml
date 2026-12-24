@@ -12,6 +12,10 @@ permissions:
   contents: read
   pull-requests: read
 
+# GitHub keeps 10 GB of caches per repository and deletes the least recently used ones. Only main
+# saves the big Rust and CEF caches: a copy from a pull request or a tag serves nobody else and
+# would push out the ones that main saved for everyone.
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -183,6 +187,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/server -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check
         working-directory: apps/server
@@ -380,6 +385,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/server -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build server
         working-directory: apps/server
@@ -481,6 +487,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Without CEF_PATH every cargo command that builds CEF downloads its own copy (~2 GB) into
       # the target folder, and those copies end up in the Rust cache. This is the folder the
@@ -489,8 +496,9 @@ jobs:
       - name: Use one CEF folder
         run: echo "CEF_PATH=$HOME/.cache/tauri-cef" >> "$GITHUB_ENV"
 
-      - name: Cache CEF distribution
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore CEF distribution
+        id: cef-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/tauri-cef
           key: tauri-cef-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
@@ -504,6 +512,13 @@ jobs:
       - name: Check
         working-directory: apps/desktop/src-tauri
         run: cargo check --locked
+
+      - name: Save CEF distribution
+        if: github.ref == 'refs/heads/main' && steps.cef-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/tauri-cef
+          key: tauri-cef-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
 
       - name: Clippy
         working-directory: apps/desktop/src-tauri
