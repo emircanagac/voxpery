@@ -3130,7 +3130,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         <header className="mobile-member-sheet-header">
                             <div className="mobile-member-sheet-copy">
                                 <h3>{t('Members')}</h3>
-                                <p>{members.length} {members.length === 1 ? 'member' : 'members'}</p>
+                                <p>{members.length === 1 ? t('{{count}} member', { count: members.length }) : t('{{count}} members', { count: members.length })}</p>
                             </div>
                             <button
                                 type="button"

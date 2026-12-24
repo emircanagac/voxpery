@@ -109,7 +109,7 @@ export default function ServerSettingsCommunity({
                     <div className="server-rules-toolbar">
                         <div className="server-rules-toolbar__copy">
                             <span className="server-rules-toolbar__eyebrow">{t('Rules')}</span>
-                            <strong className="server-rules-toolbar__title">{rules.length} {rules.length === 1 ? 'rule' : 'rules'}</strong>
+                            <strong className="server-rules-toolbar__title">{rules.length === 1 ? t('{{count}} rule', { count: rules.length }) : t('{{count}} rules', { count: rules.length })}</strong>
                             <span className="server-rules-toolbar__hint">
                                 {t('Set clear expectations for your community. Rules are shown to users before they join.')}
                             </span>

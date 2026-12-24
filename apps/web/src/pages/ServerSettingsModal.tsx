@@ -233,7 +233,7 @@ export default function ServerSettingsModal({
                     className={`modal-overlay${isMobileViewport ? ' modal-overlay--compact' : ''}`}
                     onClick={handleCloseServerSettings}
                 >
-                    <ModalSurface returnFocusRef={serverSettingsReturnFocusRef} name={canViewReports ? 'Server Settings' : 'Server information'} className="modal modal-server-settings" onClick={(e) => e.stopPropagation()}>
+                    <ModalSurface returnFocusRef={serverSettingsReturnFocusRef} name={canViewReports ? t('Server Settings') : t('Server information')} className="modal modal-server-settings" onClick={(e) => e.stopPropagation()}>
                         <div className="server-settings-header">
                             <div className="server-settings-header__left">
                                 {effectiveServerIconSrc ? (
@@ -658,7 +658,7 @@ export default function ServerSettingsModal({
                                                     <div className="server-roles-toolbar">
                                                         <div className="server-roles-toolbar__copy">
                                                             <span className="server-roles-toolbar__eyebrow">{t('Roles')}</span>
-                                                            <strong className="server-roles-toolbar__title">{serverRoles.length} {serverRoles.length === 1 ? 'role' : 'roles'}</strong>
+                                                            <strong className="server-roles-toolbar__title">{serverRoles.length === 1 ? t('{{count}} role', { count: serverRoles.length }) : t('{{count}} roles', { count: serverRoles.length })}</strong>
                                                             <span className="server-roles-toolbar__hint">
                                                                 {t('Create, reorder, and fine-tune access without leaving the editor.')}
                                                             </span>
