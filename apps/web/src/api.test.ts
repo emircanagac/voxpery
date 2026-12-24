@@ -50,7 +50,7 @@ describe('API Error Handling', () => {
     expect(onExpired).not.toHaveBeenCalled()
   })
   it('announces JSON only when there is a body', async () => {
-    const request = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}'))
+    const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response('{}'))
     vi.stubGlobal('fetch', request)
     await apiFetch('/api/servers/s/members/u', { method: 'DELETE' })
     await apiFetch('/api/servers/s/members/u', { method: 'DELETE', body: { reason: 'spam' } })
