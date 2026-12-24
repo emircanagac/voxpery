@@ -148,7 +148,7 @@ export function useVoiceActivity(options: {
                         gateOpen: gateOpenRef.current,
                         speaking: report.speaking,
                         rmsDb: linearToDbDiagnostic(report.rms),
-                        smoothedRmsDb: linearToDbDiagnostic(report.smoothedRms),
+
                         onThresholdDb: linearToDbDiagnostic(onThr),
                         offThresholdDb: linearToDbDiagnostic(offThr),
                         openFrames: report.openFrames,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateVoiceGateFrame } from './voiceGate'
+import { evaluateVoiceGateFrame, SPEAKING_HOLD_FRAMES } from './voiceGate'
 
 const SAMPLE_RATE = 48_000
 const FFT_SIZE = 256
@@ -42,7 +42,7 @@ describe('evaluateVoiceGateFrame', () => {
       speaking: false,
       openFrames: 0,
       belowFrames: 0,
-      smoothedRms: 0,
+
     })
 
     expect(first.openFramesRequired).toBe(2)
@@ -61,7 +61,7 @@ describe('evaluateVoiceGateFrame', () => {
       speaking: first.speaking,
       openFrames: first.openFrames,
       belowFrames: first.belowFrames,
-      smoothedRms: first.smoothedRms,
+
     })
 
     expect(second.speaking).toBe(true)
@@ -81,7 +81,7 @@ describe('evaluateVoiceGateFrame', () => {
       speaking: false,
       openFrames: 0,
       belowFrames: 0,
-      smoothedRms: 0,
+
     })
     expect(first.openFramesRequired).toBe(3)
     expect(first.speaking).toBe(false)
@@ -99,7 +99,7 @@ describe('evaluateVoiceGateFrame', () => {
       speaking: first.speaking,
       openFrames: first.openFrames,
       belowFrames: first.belowFrames,
-      smoothedRms: first.smoothedRms,
+
     })
     expect(second.speaking).toBe(false)
     expect(second.openFrames).toBe(2)
@@ -116,13 +116,13 @@ describe('evaluateVoiceGateFrame', () => {
       speaking: second.speaking,
       openFrames: second.openFrames,
       belowFrames: second.belowFrames,
-      smoothedRms: second.smoothedRms,
+
     })
     expect(third.speaking).toBe(true)
   })
 
   it('closes after hold frames are exhausted when signal remains below off threshold', () => {
-    const result = evaluateVoiceGateFrame({
+    const belowThreshold = (belowFrames: number) => evaluateVoiceGateFrame({
       rms: 0.000001,
       frequencyData: buildFrequencyFrame({ speechDb: -88, highNoiseDb: -88, lowNoiseDb: -88 }),
       sampleRate: SAMPLE_RATE,
@@ -133,12 +133,11 @@ describe('evaluateVoiceGateFrame', () => {
       aggressiveIsolation: false,
       speaking: true,
       openFrames: 0,
-      belowFrames: 6,
-      smoothedRms: 0.000001,
+      belowFrames,
     })
 
-    expect(result.holdFrames).toBe(7)
-    expect(result.speaking).toBe(false)
+    expect(belowThreshold(SPEAKING_HOLD_FRAMES - 2)).toMatchObject({ speaking: true, belowFrames: SPEAKING_HOLD_FRAMES - 1 })
+    expect(belowThreshold(SPEAKING_HOLD_FRAMES - 1)).toMatchObject({ speaking: false, belowFrames: 0 })
   })
 
   it('keeps gate closed on clicky non-speech frames near threshold', () => {
@@ -154,7 +153,7 @@ describe('evaluateVoiceGateFrame', () => {
       speaking: false,
       openFrames: 0,
       belowFrames: 0,
-      smoothedRms: 0,
+
     })
 
     expect(result.speaking).toBe(false)
@@ -173,7 +172,7 @@ describe('evaluateVoiceGateFrame', () => {
       speaking: false,
       openFrames: 0,
       belowFrames: 0,
-      smoothedRms: 0,
+
     })
 
     expect(result.speechFrame.noiseDominant).toBe(true)

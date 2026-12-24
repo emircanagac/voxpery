@@ -342,7 +342,7 @@ describe('voice quality benchmark configuration', () => {
       speaking: false,
       openFrames: 0,
       belowFrames: 0,
-      smoothedRms: 0,
+
     })
 
     expect(result.speechFrame.noiseDominant).toBe(true)
@@ -362,7 +362,7 @@ describe('voice quality benchmark configuration', () => {
         speaking: result.speaking,
         openFrames: result.openFrames,
         belowFrames: result.belowFrames,
-        smoothedRms: result.smoothedRms,
+
       })
     }
 

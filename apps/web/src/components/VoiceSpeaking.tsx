@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react'
+import { memo, useEffect, useState, type ReactNode } from 'react'
 import AvatarImage from './AvatarImage'
 import { useIsSpeaking } from '../stores/voiceSpeaking'
 
@@ -7,6 +7,22 @@ type SpeakingProps = {
   isLocal: boolean
   /** Muted, deafened, or a remote participant while you are deafened: never shown as speaking. */
   quiet: boolean
+}
+
+/** The ring goes out in every pause; a moving photo plays on this long, so it does not restart each time. */
+const PHOTO_LINGER_MS = 1000
+
+function useLingering(active: boolean): boolean {
+  const [lingering, setLingering] = useState(false)
+  useEffect(() => {
+    if (active) {
+      setLingering(true)
+      return
+    }
+    const timer = window.setTimeout(() => setLingering(false), PHOTO_LINGER_MS)
+    return () => window.clearTimeout(timer)
+  }, [active])
+  return active || lingering
 }
 
 function avatarContent(avatarUrl: string | null | undefined, initial: string, speaking = false): ReactNode {
@@ -43,9 +59,10 @@ export function VoiceStageParticipantTile({
   statusLine,
 }: SpeakingProps & { avatarUrl: string | null | undefined; initial: string; name: string; statusLine: ReactNode }) {
   const speaking = useIsSpeaking(userId, isLocal) && !quiet
+  const playing = useLingering(speaking)
   return (
     <div className={`voice-stage-tile${speaking ? ' is-speaking' : ''}`}>
-      <div className={`voice-stage-avatar${speaking ? ' is-speaking' : ''}`}>{avatarContent(avatarUrl, initial, speaking)}</div>
+      <div className={`voice-stage-avatar${speaking ? ' is-speaking' : ''}`}>{avatarContent(avatarUrl, initial, playing)}</div>
       <div className={`voice-stage-name${speaking ? ' is-speaking' : ''}`} title={name}>{name}</div>
       {statusLine}
     </div>

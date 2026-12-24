@@ -16,17 +16,14 @@ export interface VoiceGateFrameInput {
   speaking: boolean
   openFrames: number
   belowFrames: number
-  smoothedRms: number
 }
 
 export interface VoiceGateFrameResult {
   speaking: boolean
   openFrames: number
   belowFrames: number
-  smoothedRms: number
   speechFrame: SpeechFrameScore
   openFramesRequired: number
-  holdFrames: number
   effectiveOffThr: number
 }
 
@@ -82,6 +79,13 @@ export function getSpeechFrameScore(
   return { score, clicky, noiseDominant }
 }
 
+/**
+ * Speaking ends once the level has stayed below the off threshold for this many analysis frames
+ * (267 ms at 60 frames per second). Shorter holds blink between words. Used for the user's own
+ * speaking light and for everyone else's, so both screens show the same.
+ */
+export const SPEAKING_HOLD_FRAMES = 16
+
 export function evaluateVoiceGateFrame(input: VoiceGateFrameInput): VoiceGateFrameResult {
   const {
     rms,
@@ -95,7 +99,6 @@ export function evaluateVoiceGateFrame(input: VoiceGateFrameInput): VoiceGateFra
     speaking,
     openFrames,
     belowFrames,
-    smoothedRms,
   } = input
 
   const speechFrame = getSpeechFrameScore(frequencyData, sampleRate, fftSize)
@@ -103,93 +106,24 @@ export function evaluateVoiceGateFrame(input: VoiceGateFrameInput): VoiceGateFra
     ? speechFrame.score >= -0.8 && !speechFrame.clicky && !speechFrame.noiseDominant
     : speechFrame.score >= -2.4 && !speechFrame.noiseDominant
   const openFramesRequired = aggressiveIsolation ? 3 : noiseSuppressionEnabled ? 2 : 1
-  const holdFrames = aggressiveIsolation ? 6 : noiseSuppressionEnabled ? 7 : 7
-  const smoothAlpha = aggressiveIsolation ? 0.94 : 0.955
   const effectiveOffThr = Math.max(
     offThr,
     onThr * (aggressiveIsolation ? 0.36 : noiseSuppressionEnabled ? 0.3 : 0.24),
   )
-  const nextSmoothedRms = smoothAlpha * smoothedRms + (1 - smoothAlpha) * rms
   const strongOnset = rms >= onThr * (aggressiveIsolation ? 1.65 : 1.16)
   const shouldOpen = (rms >= onThr && speechLike)
     || (strongOnset && !speechFrame.clicky && !speechFrame.noiseDominant && (!aggressiveIsolation || speechFrame.score >= -0.4))
+  const frame = { speechFrame, openFramesRequired, effectiveOffThr }
 
   if (shouldOpen) {
     const nextOpenFrames = openFrames + 1
-    if (speaking || nextOpenFrames < openFramesRequired) {
-      return {
-        speaking,
-        openFrames: nextOpenFrames,
-        belowFrames: 0,
-        smoothedRms: nextSmoothedRms,
-        speechFrame,
-        openFramesRequired,
-        holdFrames,
-        effectiveOffThr,
-      }
-    }
-    return {
-      speaking: true,
-      openFrames: nextOpenFrames,
-      belowFrames: 0,
-      smoothedRms: nextSmoothedRms,
-      speechFrame,
-      openFramesRequired,
-      holdFrames,
-      effectiveOffThr,
-    }
+    return { ...frame, speaking: speaking || nextOpenFrames >= openFramesRequired, openFrames: nextOpenFrames, belowFrames: 0 }
   }
+  if (!speaking) return { ...frame, speaking: false, openFrames: 0, belowFrames: 0 }
 
-  if (!speaking) {
-    return {
-      speaking: false,
-      openFrames: 0,
-      belowFrames: 0,
-      smoothedRms: nextSmoothedRms,
-      speechFrame,
-      openFramesRequired,
-      holdFrames,
-      effectiveOffThr,
-    }
-  }
-
-  // Once speech is already open, prefer continuity over overreacting to a
-  // single frame that looks "clicky". This avoids chopping syllables mid-word.
-  if (nextSmoothedRms >= effectiveOffThr) {
-    return {
-      speaking: true,
-      openFrames: 0,
-      belowFrames: 0,
-      smoothedRms: nextSmoothedRms,
-      speechFrame,
-      openFramesRequired,
-      holdFrames,
-      effectiveOffThr,
-    }
-  }
-
-  const nextBelowFrames = belowFrames + 1
-  if (nextBelowFrames >= holdFrames) {
-    return {
-      speaking: false,
-      openFrames: 0,
-      belowFrames: 0,
-      smoothedRms: nextSmoothedRms,
-      speechFrame,
-      openFramesRequired,
-      holdFrames,
-      effectiveOffThr,
-    }
-  }
-
-  return {
-    speaking: true,
-    openFrames: 0,
-    belowFrames: nextBelowFrames,
-    smoothedRms: nextSmoothedRms,
-    speechFrame,
-    openFramesRequired,
-    holdFrames,
-    effectiveOffThr,
-  }
+  // Once speech is open only the level ends it: a single frame that looks "clicky" must not
+  // interrupt a word. The level is the raw one; an average of it kept the light on for over a second.
+  const nextBelowFrames = rms >= effectiveOffThr ? 0 : belowFrames + 1
+  const ended = nextBelowFrames >= SPEAKING_HOLD_FRAMES
+  return { ...frame, speaking: !ended, openFrames: 0, belowFrames: ended ? 0 : nextBelowFrames }
 }

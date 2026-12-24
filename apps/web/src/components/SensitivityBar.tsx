@@ -13,6 +13,7 @@ import {
     getPreferredMicrophoneStream,
 } from '../voiceDevices'
 import { evaluateVoiceGateFrame } from '../webrtc/voiceGate'
+import { ANALYSIS_FRAMES_PER_SECOND } from '../webrtc/voiceProcessing'
 import {
     getStoredVoiceInputProfile,
     shouldUseAggressiveVoiceIsolation,
@@ -149,7 +150,7 @@ export default function SensitivityBar({
     const gateOpenRef = useRef(false)
     const openFramesRef = useRef(0)
     const belowFramesRef = useRef(0)
-    const smoothedRmsRef = useRef(0)
+
     const glowSuppressUntilRef = useRef(0)
     const interactionMuteUntilRef = useRef(0)
     const previousPresetRef = useRef<SpeakingPreset>(preset)
@@ -185,7 +186,7 @@ export default function SensitivityBar({
             monitorLevelRef.current = 0
             openFramesRef.current = 0
             belowFramesRef.current = 0
-            smoothedRmsRef.current = 0
+
 
             try {
                 if (!navigator.mediaDevices?.getUserMedia) {
@@ -284,8 +285,16 @@ export default function SensitivityBar({
                 const monitorOpenAlpha = 0.5
                 const monitorCloseAlpha = 0.16
 
-                const tick = () => {
+                // The gate counts frames, so a faster display must not speed it up.
+                const minTickMs = 1000 / ANALYSIS_FRAMES_PER_SECOND - 2
+                let lastTickAt = -Infinity
+                const tick = (now: number) => {
                     if (cancelled) return
+                    if (now - lastTickAt < minTickMs) {
+                        rafRef.current = requestAnimationFrame(tick)
+                        return
+                    }
+                    lastTickAt = now
                     try {
                         if (ctx.state !== 'closed' && ctx.state !== 'suspended') {
                             analyser.getFloatTimeDomainData(timeData)
@@ -315,12 +324,12 @@ export default function SensitivityBar({
                                 speaking: gateOpenRef.current,
                                 openFrames: openFramesRef.current,
                                 belowFrames: belowFramesRef.current,
-                                smoothedRms: smoothedRmsRef.current,
+
                             })
 
                             openFramesRef.current = decision.openFrames
                             belowFramesRef.current = decision.belowFrames
-                            smoothedRmsRef.current = decision.smoothedRms
+
 
                             const nowTs = typeof performance !== 'undefined' ? performance.now() : Date.now()
                             const suppressGlow = nowTs < glowSuppressUntilRef.current

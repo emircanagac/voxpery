@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - - Links in messages no longer include the comma, period or bracket after them, and copying or middle-clicking a link gives its real address.
 - - "@" suggestions list names that begin with the typed letters first.
 - - Opening a channel or server from quick search scrolls the lists to it.
+- - Voice: your own speaking light goes out about a quarter of a second after you stop talking, instead of up to 1.6 seconds, and no longer blinks for others while you speak quietly.
 
 ## [0.9.1] - 2026-12-23
 

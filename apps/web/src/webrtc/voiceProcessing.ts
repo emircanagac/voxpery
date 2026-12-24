@@ -6,7 +6,7 @@
  *
  * Pure code with no browser or React dependency, so it can be bundled into the worklet and tested.
  */
-import { evaluateVoiceGateFrame, type VoiceGateFrameResult } from './voiceGate'
+import { evaluateVoiceGateFrame, SPEAKING_HOLD_FRAMES, type VoiceGateFrameResult } from './voiceGate'
 import { evaluateSuppressionFrame, type LiveSuppressionConfig } from './micSuppression'
 
 export const MIC_SUPPRESSION_PROCESSOR = 'voxpery-mic-suppression'
@@ -160,7 +160,6 @@ export class VoiceActivityDetector {
     private pendingSamples = 0
     private openFrames = 0
     private belowFrames = 0
-    private smoothedRms = 0
 
     constructor(sampleRate: number, settings: VoiceActivitySettings) {
         this.sampleRate = sampleRate
@@ -192,21 +191,15 @@ export class VoiceActivityDetector {
             speaking: this.speaking,
             openFrames: this.openFrames,
             belowFrames: this.belowFrames,
-            smoothedRms: this.smoothedRms,
         })
         this.openFrames = decision.openFrames
         this.belowFrames = decision.belowFrames
-        this.smoothedRms = decision.smoothedRms
         const speakingChanged = decision.speaking !== this.speaking
         this.speaking = decision.speaking
         return { rms, decision, speakingChanged }
     }
 }
 
-/** Other participants' speaking is decided this often, as the AnalyserNode timer did. */
-const REMOTE_SPEAKING_INTERVAL_SECONDS = 0.05
-/** How long the level must stay below the off threshold before speaking ends. */
-const REMOTE_SPEAKING_HOLD_SECONDS = 0.22
 /**
  * Received audio may be quieter than the sender's own microphone after their noise filtering, so
  * a low fixed threshold lets normal-volume speech light the ring reliably.
@@ -215,52 +208,38 @@ export const REMOTE_SPEAKING_ON_RMS = 0.005
 export const REMOTE_SPEAKING_OFF_RMS = Math.max(0.001, REMOTE_SPEAKING_ON_RMS * 0.35)
 
 /**
- * Whether another participant speaks: the RMS of the latest `ANALYSIS_FFT_SIZE` samples, read
- * every 50 ms, with hysteresis and a hold so short pauses between words keep the ring on.
+ * Whether another participant speaks: the RMS of every analysis frame, with hysteresis and the
+ * same hold as the user's own light. It hears all of the audio: reading only a part of it missed
+ * enough of quiet speech to blink.
  */
 export class RemoteSpeakingDetector {
     speaking = false
-    private readonly samples = new Float32Array(ANALYSIS_FFT_SIZE)
-    private writeIndex = 0
-    private readonly intervalSamples: number
-    private readonly holdTicks: number
-    private pendingSamples = 0
-    private belowTicks = 0
+    private readonly frameSamples: number
+    private frameSum = 0
+    private frameLength = 0
+    private belowFrames = 0
 
     constructor(sampleRate: number) {
-        this.intervalSamples = Math.max(1, Math.round(sampleRate * REMOTE_SPEAKING_INTERVAL_SECONDS))
-        this.holdTicks = Math.max(1, Math.ceil(REMOTE_SPEAKING_HOLD_SECONDS / REMOTE_SPEAKING_INTERVAL_SECONDS - 1e-9))
+        this.frameSamples = samplesPerFrame(sampleRate)
     }
 
     /** Feeds mono samples; returns the new state when speaking starts or ends, otherwise null. */
     process(input: Float32Array): boolean | null {
-        const size = this.samples.length
-        const start = Math.max(0, input.length - size)
-        for (let i = start; i < input.length; i++) {
-            this.samples[this.writeIndex] = input[i]
-            this.writeIndex = (this.writeIndex + 1) % size
-        }
-        this.pendingSamples += input.length
-        if (this.pendingSamples < this.intervalSamples) return null
-        this.pendingSamples %= this.intervalSamples
+        for (let i = 0; i < input.length; i++) this.frameSum += input[i] * input[i]
+        this.frameLength += input.length
+        if (this.frameLength < this.frameSamples) return null
+        const rms = Math.sqrt(this.frameSum / this.frameLength)
+        this.frameSum = 0
+        this.frameLength = 0
 
-        let sum = 0
-        for (let i = 0; i < size; i++) sum += this.samples[i] * this.samples[i]
-        const rms = Math.sqrt(sum / size)
-        if (rms >= REMOTE_SPEAKING_ON_RMS) {
-            this.belowTicks = 0
-            if (this.speaking) return null
+        if (!this.speaking) {
+            if (rms < REMOTE_SPEAKING_ON_RMS) return null
             this.speaking = true
+            this.belowFrames = 0
             return true
         }
-        if (!this.speaking) return null
-        if (rms >= REMOTE_SPEAKING_OFF_RMS) {
-            this.belowTicks = 0
-            return null
-        }
-        this.belowTicks += 1
-        if (this.belowTicks < this.holdTicks) return null
-        this.belowTicks = 0
+        this.belowFrames = rms >= REMOTE_SPEAKING_OFF_RMS ? 0 : this.belowFrames + 1
+        if (this.belowFrames < SPEAKING_HOLD_FRAMES) return null
         this.speaking = false
         return false
     }
@@ -403,7 +382,6 @@ export type VoiceActivityReport =
         type: 'diagnostics'
         speaking: boolean
         rms: number
-        smoothedRms: number
         openFrames: number
         belowFrames: number
     }

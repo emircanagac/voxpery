@@ -118,7 +118,7 @@ class VoiceActivityProcessor extends AudioWorkletProcessor {
         type: 'diagnostics',
         speaking: frame.decision.speaking,
         rms: frame.rms,
-        smoothedRms: frame.decision.smoothedRms,
+
         openFrames: frame.decision.openFrames,
         belowFrames: frame.decision.belowFrames,
       }
