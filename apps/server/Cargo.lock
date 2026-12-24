@@ -3348,6 +3348,7 @@ dependencies = [
  "bytes",
  "dashmap",
  "dotenvy",
+ "encoding_rs",
  "futures",
  "hmac",
  "http-body-util",

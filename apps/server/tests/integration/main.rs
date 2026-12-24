@@ -120,6 +120,8 @@ fn redis_client() -> SharedRedis {
 tokio::task_local! {
     /// Set by `setup_app_with_web_push` so the app is built with VAPID keys.
     static WEB_PUSH_ENABLED: bool;
+    /// Set by `setup_app_with_link_previews`. Elsewhere links in test messages request nothing.
+    static LINK_PREVIEWS_ENABLED: bool;
 }
 
 /// A freshly generated VAPID key pair; tests never send to a real push service.
@@ -136,6 +138,10 @@ fn test_web_push_config() -> voxpery_server::services::web_push::WebPushConfig {
 
 async fn setup_app_with_web_push() -> (axum::Router, Arc<AppState>) {
     WEB_PUSH_ENABLED.scope(true, setup_app()).await
+}
+
+async fn setup_app_with_link_previews() -> (axum::Router, Arc<AppState>) {
+    LINK_PREVIEWS_ENABLED.scope(true, setup_app()).await
 }
 
 async fn setup_app() -> (axum::Router, Arc<AppState>) {
@@ -459,6 +465,9 @@ async fn build_test_app_with_registration_mode(
             .try_with(|enabled| *enabled)
             .unwrap_or(false)
             .then(|| Arc::new(test_web_push_config())),
+        link_previews_enabled: LINK_PREVIEWS_ENABLED
+            .try_with(|enabled| *enabled)
+            .unwrap_or(false),
     });
 
     let app = build_app(state.clone(), vec!["http://localhost:5173".to_string()]);

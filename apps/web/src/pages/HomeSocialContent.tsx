@@ -54,6 +54,7 @@ interface HomeSocialContentProps {
   handleRetryDmMessage: (clientId: string) => Promise<void>
   handleSendDm: (_e?: FormEvent, forceContent?: string) => Promise<void>
   handleToggleDmReaction: (messageId: string, emoji: string, reacted: boolean) => Promise<void>
+  handleRemoveDmLinkPreviews: (messageId: string) => Promise<void>
   handleUnpinDmMessage: (messageId: string) => Promise<void>
   incomingRequests: FriendRequest[]
   isMessagesView: boolean
@@ -131,6 +132,7 @@ export default function HomeSocialContent({
   handleRetryDmMessage,
   handleSendDm,
   handleToggleDmReaction,
+  handleRemoveDmLinkPreviews,
   handleUnpinDmMessage,
   incomingRequests,
   isMessagesView,
@@ -510,6 +512,7 @@ export default function HomeSocialContent({
               handlePinDmMessage,
               handleUnpinDmMessage,
               handleToggleDmReaction,
+              handleRemoveDmLinkPreviews,
               setGroupDmDialog,
               notificationJumpMessageId,
               dmSearchJump,

@@ -3,6 +3,7 @@ import { type MessageWithAuthor } from '../api'
 import { cleanReplyQuotePreview } from '../replyPreview'
 import { isImageAttachment } from './chatAttachmentCache'
 import { MESSAGE_LINE_HEIGHT_PX, type MessageTextSize } from '../messageTextSize'
+import { linkPreviewsShown } from '../linkPreviewPreference'
 
 /** Message list layout: grouping, row height estimates and embedded media parsing. */
 export type UiMessage = MessageWithAuthor & {
@@ -58,6 +59,9 @@ export const ESTIMATED_STICKER_ROW_PX = 128
 export const ESTIMATED_TEXT_CHARS_PER_LINE = 92
 
 export const ESTIMATED_REACTION_LINE_PX = 30
+
+/** A card of a linked page with the gap above it; its height does not follow its text. */
+export const LINK_PREVIEW_CARD_PX = 100
 
 export function extractEmbeddedMediaMarkdown(content: string): { text: string; gifUrls: string[]; stickerUrls: string[] } {
     const gifUrls: string[] = []
@@ -190,6 +194,9 @@ export function estimateMessageRowHeight(
     estimate += estimateTextExtraHeight(message.content ?? '', MESSAGE_LINE_HEIGHT_PX[textSize])
     estimate += estimateEmbeddedMediaHeight(message.content ?? '')
     estimate += estimateAttachmentHeight(message.attachments)
+    if (message.link_previews?.length && linkPreviewsShown()) {
+        estimate += message.link_previews.length * LINK_PREVIEW_CARD_PX
+    }
     const reactionCount = Array.isArray(message.reactions) ? message.reactions.length : 0
     if (reactionCount > 0) {
         const reactionsPerLine = mobileLayout ? 4 : 8

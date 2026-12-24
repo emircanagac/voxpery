@@ -26,7 +26,7 @@ import { activeTimeoutUntil, formatTimeoutUntil } from '../timeouts'
 import { X } from 'lucide-react'
 import { getUploadedDraftAttachments, hasPendingDraftAttachments } from '../draftAttachments'
 import { useAttachmentDrafts } from '../hooks/useAttachmentDrafts'
-import { enqueueMessageSend, isUnsentMessageId, mergeLatestPageWithHistory, mergeRemoteWithRetryableLocals, reconcileConfirmedMessage, unsentMessageId, withoutFailedDuplicates } from '../messageResilience'
+import { enqueueMessageSend, isUnsentMessageId, mergeLatestPageWithHistory, mergeRemoteWithRetryableLocals, reconcileConfirmedMessage, savedMessageOver, unsentMessageId, withoutFailedDuplicates } from '../messageResilience'
 import { withAuthorsFrom } from '../messageAuthors'
 import {
     clearMessageDraftIfUnchanged,
@@ -1260,6 +1260,24 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
     }
 
+    const handleRemoveLinkPreviews = async (messageId: string) => {
+        if (!activeChannelId || !isLoggedIn) return
+        try {
+            const updated = await messageApi.removeLinkPreviews(messageId, token)
+            setMessages((prev) => {
+                const next = prev.map((m) => (m.id === updated.id ? updated : m))
+                messagesByChannelRef.current[activeChannelId] = next
+                return next
+            })
+        } catch (err) {
+            pushToast({
+                level: 'error',
+                title: t('Could not remove link previews'),
+                message: err instanceof Error ? err.message : t('Please try again.'),
+            })
+        }
+    }
+
     const handleToggleChannelReaction = async (
         messageId: string,
         emoji: string,
@@ -1333,8 +1351,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
         try {
             const updated = await messageApi.edit(editingMessageId, contentToSend, token)
-            setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)))
-            if (activeChannelId) messagesByChannelRef.current[activeChannelId] = (messagesByChannelRef.current[activeChannelId] ?? []).map((m) => (m.id === updated.id ? updated : m))
+            const withEdit = (list: UiMessage[]) => list.map((m) => (m.id === updated.id ? savedMessageOver<UiMessage>(m, updated) : m))
+            setMessages(withEdit)
+            if (activeChannelId) messagesByChannelRef.current[activeChannelId] = withEdit(messagesByChannelRef.current[activeChannelId] ?? [])
             setEditingMessageId(null)
             setEditingContent('')
             setEditingReplyQuotePart(null)
@@ -3021,6 +3040,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onPinMessage={canManagePins ? handlePinChannelMessage : undefined}
                 onUnpinMessage={canManagePins ? handleUnpinChannelMessage : undefined}
                 onToggleReaction={canSendMessages ? handleToggleChannelReaction : undefined}
+                onRemoveLinkPreviews={handleRemoveLinkPreviews}
                 canSendMessages={canSendMessages}
                 composerBlockedMessage={composerBlockedMessage}
                 showMemberSheetButton={!!activeServerId}

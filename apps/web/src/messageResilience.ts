@@ -144,7 +144,16 @@ export function applyIncomingMessage<T extends IncomingMessage>(
   return placeByCreatedAt([...current, incoming], current.length)
 }
 
-export function reconcileConfirmedMessage<T extends RetryableMessage>(
+/**
+ * The server's answer to a send or an edit, over the copy this client has. The cards of linked
+ * pages come with a `MessageUpdated` event of their own; when that arrived first, they are kept.
+ */
+export function savedMessageOver<T extends { content?: string; link_previews?: unknown }>(existing: T, saved: T): T {
+  if (saved.link_previews || !existing.link_previews || existing.content !== saved.content) return saved
+  return { ...saved, link_previews: existing.link_previews }
+}
+
+export function reconcileConfirmedMessage<T extends RetryableMessage & { content?: string; link_previews?: unknown }>(
   current: T[],
   clientId: string,
   confirmed: T,
@@ -155,11 +164,11 @@ export function reconcileConfirmedMessage<T extends RetryableMessage>(
   if (confirmedIdx >= 0 && optimisticIdx >= 0 && confirmedIdx !== optimisticIdx) {
     return current
       .filter((_, index) => index !== optimisticIdx)
-      .map((message) => (message.id === confirmed.id ? confirmed : message))
+      .map((message) => (message.id === confirmed.id ? savedMessageOver(message, confirmed) : message))
   }
 
   if (confirmedIdx >= 0) {
-    return current.map((message) => (message.id === confirmed.id ? confirmed : message))
+    return current.map((message) => (message.id === confirmed.id ? savedMessageOver(message, confirmed) : message))
   }
 
   if (optimisticIdx >= 0) {

@@ -170,6 +170,7 @@ async fn main() {
         email_delivery_enabled: config.email_delivery_enabled(),
         email_verification_enabled: config.email_verification_enabled(),
         email_verification_required: config.email_verification_required,
+        link_previews_enabled: config.link_previews_enabled,
         password_reset_enabled: config.password_reset_enabled(),
         registration_mode: config.registration_mode,
         attachment_service,
@@ -240,6 +241,12 @@ async fn main() {
             .await
             {
                 tracing::warn!("Moving stored avatars failed: {error}");
+            }
+            if let Err(error) =
+                voxpery_server::services::link_previews::purge_expired_cache(&release_state.db)
+                    .await
+            {
+                tracing::warn!("Link preview cache cleanup failed: {error}");
             }
             match voxpery_server::services::audit::purge_stale(&release_state.db).await {
                 Ok((0, 0)) => {}

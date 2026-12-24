@@ -28,7 +28,7 @@ import { useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
 import { getUploadedDraftAttachments, hasPendingDraftAttachments } from '../draftAttachments'
 import { useAttachmentDrafts } from '../hooks/useAttachmentDrafts'
-import { applyIncomingMessage, enqueueMessageSend, isUnsentMessageId, mergeLatestPageWithHistory, reconcileConfirmedMessage, unsentMessageId, withoutFailedDuplicates } from '../messageResilience'
+import { applyIncomingMessage, enqueueMessageSend, isUnsentMessageId, mergeLatestPageWithHistory, reconcileConfirmedMessage, savedMessageOver, unsentMessageId, withoutFailedDuplicates } from '../messageResilience'
 import { rememberProfileUpdate, withAuthorsFrom, withUpdatedAuthor, type AuthorProfileUpdate } from '../messageAuthors'
 import { withPinUpdate } from '../messagePins'
 import {
@@ -723,6 +723,20 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     }
   }, [activeDmChannelId, token, user, refreshDmPins, pushToast])
 
+  const handleRemoveDmLinkPreviews = useCallback(async (messageId: string) => {
+    if (!user) return
+    try {
+      const updated = await dmApi.removeLinkPreviews(messageId, token)
+      setDmMessages((prev) => {
+        const next = prev.map((m) => (m.id === updated.id ? updated : m))
+        if (activeDmChannelId) rememberDmMessages(activeDmChannelId, next)
+        return next
+      })
+    } catch (e) {
+      pushToast({ level: 'error', title: t('Could not remove link previews'), message: e instanceof Error ? e.message : t('Please try again.') })
+    }
+  }, [activeDmChannelId, token, user, rememberDmMessages, pushToast])
+
   const handleToggleDmReaction = useCallback(async (messageId: string, emoji: string, reacted: boolean) => {
     if (!user) return
     try {
@@ -1236,7 +1250,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     try {
       const updated = await dmApi.editMessage(editingDmMessageId, editingDmContent.trim(), token)
       setDmMessages((prev) => {
-        const next = prev.map((m) => (m.id === updated.id ? updated : m))
+        const next = prev.map((m) => (m.id === updated.id ? savedMessageOver<UiDmMessage>(m, updated) : m))
         if (activeDmChannelId) rememberDmMessages(activeDmChannelId, next)
         return next
       })
@@ -1460,6 +1474,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           handleRetryDmMessage={handleRetryDmMessage}
           handleSendDm={handleSendDm}
           handleToggleDmReaction={handleToggleDmReaction}
+          handleRemoveDmLinkPreviews={handleRemoveDmLinkPreviews}
           handleUnpinDmMessage={handleUnpinDmMessage}
           incomingRequests={incomingRequests}
           isMessagesView={isMessagesView}

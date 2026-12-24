@@ -1863,3 +1863,242 @@ async fn a_reply_shows_the_answered_message_as_it_is_now_in_channels_and_dms() {
         assert_eq!(reacted["reply_to"], gone);
     }
 }
+
+/// Puts a page into the link preview cache, so that no test asks another site for it.
+async fn cache_linked_page(state: &AppState, url: &str, title: &str) {
+    use sha2::{Digest, Sha256};
+    sqlx::query(
+        "INSERT INTO link_preview_cache (url_hash, host, title, description, image_url)
+         VALUES ($1, 'example.com', $2, 'About it', 'https://img.example.com/a.png')",
+    )
+    .bind(Sha256::digest(url.as_bytes()).to_vec())
+    .bind(title)
+    .execute(&state.db)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn link_previews_follow_the_message_in_channels_and_dms() {
+    if test_db_url().is_none() {
+        eprintln!("SKIP: database is not configured");
+        return;
+    }
+    let (mut app, state) = setup_app_with_link_previews().await;
+    let (author_auth, author_id, _) = register_named_user(&mut app, "linkauthor").await;
+    let (peer_auth, peer_id, _) = register_named_user(&mut app, "linkpeer").await;
+    befriend(&state, author_id, peer_id).await;
+    let (_, text_channel, invite_code) =
+        create_server_with_default_text_channel(&mut app, &state, &author_auth, "Link Server")
+            .await;
+    join_with_invite(&mut app, &peer_auth, &invite_code).await;
+    let (_, dm) = api_json(
+        &mut app,
+        "POST",
+        &format!("/api/dm/channels/{peer_id}"),
+        &author_auth,
+        None,
+    )
+    .await;
+    let dm_channel: Uuid = dm["id"].as_str().unwrap().parse().unwrap();
+
+    let addr = spawn_ws_app(&state).await;
+    let mut peer_ws = connect_ws(addr, &peer_auth).await;
+    ws_subscribe(&mut peer_ws, &[text_channel, dm_channel]).await;
+
+    for (base, channel) in [
+        ("/api/messages", text_channel),
+        ("/api/dm/messages", dm_channel),
+    ] {
+        let first = format!("https://example.com/{}", Uuid::new_v4());
+        let second = format!("https://example.com/{}", Uuid::new_v4());
+        cache_linked_page(&state, &first, "First page").await;
+        cache_linked_page(&state, &second, "Second page").await;
+        let card = |url: &str, title: &str| {
+            json!([{
+                "url": url,
+                "host": "example.com",
+                "title": title,
+                "description": "About it",
+                "image_url": "https://img.example.com/a.png",
+            }])
+        };
+        let list = format!("{base}/{channel}");
+
+        // The message is there at once; its card follows for everyone in the conversation.
+        let (status, sent) = api_json(
+            &mut app,
+            "POST",
+            &list,
+            &author_auth,
+            Some(json!({ "content": format!("look at {first}!") })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{sent}");
+        let id = sent["id"].as_str().unwrap().to_string();
+        let event = receive_ws_event(&mut peer_ws, "MessageUpdated").await;
+        assert_eq!(event["data"]["message"]["id"], id.as_str());
+        assert_eq!(
+            event["data"]["message"]["link_previews"],
+            card(&first, "First page")
+        );
+        assert!(event["data"]["message"]["edited_at"].is_null());
+
+        // Editing the words around the link keeps the card; another link replaces it.
+        let item = format!("{base}/item/{id}");
+        let (_, edited) = api_json(
+            &mut app,
+            "PATCH",
+            &item,
+            &author_auth,
+            Some(json!({ "content": format!("please look at {first}") })),
+        )
+        .await;
+        assert_eq!(edited["link_previews"], card(&first, "First page"));
+        receive_ws_event(&mut peer_ws, "MessageUpdated").await;
+        let (_, edited) = api_json(
+            &mut app,
+            "PATCH",
+            &item,
+            &author_auth,
+            Some(json!({ "content": format!("sorry, {second}") })),
+        )
+        .await;
+        assert!(edited.get("link_previews").is_none(), "{edited}");
+        receive_ws_event(&mut peer_ws, "MessageUpdated").await;
+        let event = receive_ws_event(&mut peer_ws, "MessageUpdated").await;
+        assert_eq!(
+            event["data"]["message"]["link_previews"],
+            card(&second, "Second page")
+        );
+        let (_, history) = api_json(&mut app, "GET", &list, &peer_auth, None).await;
+        let messages = history["messages"].as_array().or(history.as_array());
+        assert_eq!(
+            messages.unwrap().last().unwrap()["link_previews"],
+            card(&second, "Second page")
+        );
+
+        // Only the author can take the card off, and it stays off.
+        let cards = format!("{item}/link-previews");
+        let (status, _) = api_json(&mut app, "DELETE", &cards, &peer_auth, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, plain) = api_json(&mut app, "DELETE", &cards, &author_auth, None).await;
+        assert_eq!(status, StatusCode::OK, "{plain}");
+        assert!(plain.get("link_previews").is_none(), "{plain}");
+        let event = receive_ws_event(&mut peer_ws, "MessageUpdated").await;
+        assert!(event["data"]["message"].get("link_previews").is_none());
+        api_json(
+            &mut app,
+            "PATCH",
+            &item,
+            &author_auth,
+            Some(json!({ "content": format!("back to {first}") })),
+        )
+        .await;
+        receive_ws_event(&mut peer_ws, "MessageUpdated").await;
+
+        // A sender who wants no cards gets none.
+        let (_, silent) = api_json(
+            &mut app,
+            "POST",
+            &list,
+            &author_auth,
+            Some(json!({ "content": format!("quietly {first}"), "link_previews": false })),
+        )
+        .await;
+        assert_no_ws_event_mentioning(
+            &mut peer_ws,
+            "MessageUpdated",
+            "First page",
+            std::time::Duration::from_millis(400),
+        )
+        .await;
+        assert!(silent.get("link_previews").is_none());
+    }
+}
+
+#[tokio::test]
+async fn link_previews_request_no_local_address_and_nothing_while_off() {
+    if test_db_url().is_none() {
+        eprintln!("SKIP: database is not configured");
+        return;
+    }
+    // Every page that is asked for leaves a row in the cache, also when it cannot be read.
+    async fn was_read(state: &AppState, url: &str) -> bool {
+        use sha2::{Digest, Sha256};
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM link_preview_cache WHERE url_hash = $1)")
+            .bind(Sha256::digest(url.as_bytes()).to_vec())
+            .fetch_one(&state.db)
+            .await
+            .unwrap()
+    }
+    let marker = Uuid::new_v4();
+    let (mut app, state) = setup_app_with_link_previews().await;
+    let (auth, _, _) = register_named_user(&mut app, "linklocal").await;
+    let (_, channel, _) =
+        create_server_with_default_text_channel(&mut app, &state, &auth, "Local Server").await;
+    let local = [
+        format!("https://127.0.0.1/{marker}"),
+        format!("https://localhost/{marker}"),
+        format!("https://[::1]/{marker}"),
+    ];
+    let (status, _) = api_json(
+        &mut app,
+        "POST",
+        &format!("/api/messages/{channel}"),
+        &auth,
+        Some(json!({ "content": local.join(" ") })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let page = format!("https://example.com/{marker}");
+    cache_linked_page(&state, &page, "Known page").await;
+    let (mut app, state) = setup_app().await;
+    let unknown = format!("https://example.com/unknown/{marker}");
+    let (status, sent) = api_json(
+        &mut app,
+        "POST",
+        &format!("/api/messages/{channel}"),
+        &auth,
+        Some(json!({ "content": format!("{page} {unknown}") })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    for url in local.iter().chain([&unknown]) {
+        assert!(!was_read(&state, url).await, "{url}");
+    }
+    let stored: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT link_previews FROM messages WHERE id = $1")
+            .bind(sent["id"].as_str().unwrap().parse::<Uuid>().unwrap())
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(stored, None);
+
+    // Cards from before it was turned off would load their pictures from other sites.
+    sqlx::query("UPDATE messages SET link_previews = '[{\"url\":\"https://example.com/\",\"host\":\"example.com\",\"title\":\"Old\"}]' WHERE id = $1")
+        .bind(sent["id"].as_str().unwrap().parse::<Uuid>().unwrap())
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let (_, history) = api_json(
+        &mut app,
+        "GET",
+        &format!("/api/messages/{channel}"),
+        &auth,
+        None,
+    )
+    .await;
+    assert!(!history.to_string().contains("link_previews"), "{history}");
+
+    sqlx::query("UPDATE link_preview_cache SET fetched_at = NOW() - INTERVAL '25 hours' WHERE title = 'Known page'")
+        .execute(&state.db)
+        .await
+        .unwrap();
+    voxpery_server::services::link_previews::purge_expired_cache(&state.db)
+        .await
+        .unwrap();
+    assert!(!was_read(&state, &page).await);
+}

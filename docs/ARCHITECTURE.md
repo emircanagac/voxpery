@@ -111,7 +111,8 @@ Every account is created by `services/registration.rs`, whichever path the sign-
 - Permission checks on REST and WebSocket paths; WebSocket fan-out re-checks visibility and
   membership at delivery time.
 - Uploads are checked by content signature, stored under server-generated names and served only via
-  signed URLs. Remote images load through the image proxy, which rejects private network addresses.
+  signed URLs. Remote images load through the image proxy, and linked pages are read for their
+  preview cards by `services/link_previews.rs`; both reject private network addresses.
 - Details and the hardening checklist: [SECURITY.md](SECURITY.md).
 
 ## Deployment Topology

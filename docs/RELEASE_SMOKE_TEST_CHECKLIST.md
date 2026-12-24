@@ -40,6 +40,8 @@ For the final tag build, verify Docker images `voxpery/voxpery-server:v0.9.1` an
 - [ ] Desktop (Windows and macOS, installed release builds): with an update available, the app downloads it in the background; "Restart to update" installs it, and so does quitting from the tray.
 - [ ] iPhone on iOS 27 or later (Safari): the screen share button shows in a call and another account sees the shared screen.
 
+- [ ] A message with a link to a public page (for example a YouTube video) shows a card with its title and picture within a few seconds, for the sender and for another account. The sender removes it and it goes for both. With Link previews off in Settings, Appearance, a new link gets no card.
+
 ### v0.9.1 checks
 
 This release adds database migration `069_profile_banner_and_status.sql`. Take a fresh database backup before the deploy, and copy every new setting from `.env.example` into the production `.env`.

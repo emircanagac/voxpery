@@ -119,6 +119,8 @@ pub struct AppState {
     pub shutdown: services::shutdown::Shutdown,
     /// VAPID identity for Web Push; `None` turns push notifications off.
     pub web_push: Option<Arc<services::web_push::WebPushConfig>>,
+    /// Whether the server reads linked pages for the cards below messages.
+    pub link_previews_enabled: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -667,6 +669,7 @@ mod tests {
             smtp_user: None,
             smtp_password: None,
             email_verification_required: false,
+            link_previews_enabled: true,
             registration_mode: crate::services::registration::RegistrationMode::Open,
             attachments_public_base_url: None,
             attachments_local_dir: "./storage/attachments".into(),

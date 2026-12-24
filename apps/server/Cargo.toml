@@ -37,6 +37,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 thiserror = "2"
 futures = "0.3"
 dashmap = "6"
+# Character sets of linked pages (link previews); the version reqwest already uses.
+encoding_rs = "0.8"
 redis = { version = "1.8", features = ["tokio-comp", "connection-manager"] }
 hmac = "0.13"
 sha1 = "0.11"

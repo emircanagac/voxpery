@@ -243,6 +243,15 @@ let query = format!("SELECT * FROM users WHERE username = '{}'", username); // S
 - Responses must be `image/jpeg`, `image/png`, `image/gif`, or `image/webp`, are capped at 3 MB, and are returned with cache headers plus `X-Content-Type-Options: nosniff`.
 - Uploaded profile photos and server icons are `data:` URLs checked with the same rule the image route serves them by: base64 PNG, JPEG, GIF or WebP only, with the type taken from the file signature (a mislabeled image is stored under its real type), anything else rejected, SVG never accepted, and the image file capped at 5 MB.
 
+### Link Previews
+
+- The server reads the pages that messages link to; readers never contact them. Card pictures load through the remote image proxy above.
+- Only `https://` links on the default port and without a user name or password are read. Private, local and reserved hosts are rejected, and the request is pinned to the validated public IP addresses. Up to 3 redirects are followed, each checked in the same way.
+- A page gets 5 seconds and at most 1 MB is read, up to the end of its `<head>`. Scripts are never run and nothing else is requested. The request carries no user data.
+- Limits: 3 links per message, 30 page reads per user and 60 per site in a minute, and 8 reads at a time for the whole server. A page is read again after 24 hours (10 minutes when it failed); this cache does not say who linked to it.
+- Titles and descriptions are untrusted text: length-limited, stored as plain text and rendered as text. A click on a card shows the external link warning with the full address.
+- `LINK_PREVIEWS_ENABLED=false` turns all of it off.
+
 ### API Data Minimization
 
 - Database user records are not serializable as API payloads.

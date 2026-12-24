@@ -77,6 +77,16 @@ export interface Message {
     };
     /** The message this one answers, as it is now; absent when it is not a reply. */
     reply_to?: MessageReply | null;
+    /** Cards of the pages the message links to; absent when it has none. */
+    link_previews?: LinkPreview[];
+}
+
+export interface LinkPreview {
+    url: string;
+    host: string;
+    title: string;
+    description?: string | null;
+    image_url?: string | null;
 }
 
 /** What a reply shows of the message it answers. A deleted message has no id, author or preview. */

@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { Check, RotateCcw } from 'lucide-react'
 import MessageTextSizeSetting from './MessageTextSizeSetting'
+import LinkPreviewSetting from './LinkPreviewSetting'
 import LanguageSetting from './LanguageSetting'
 import { useState, type CSSProperties } from 'react'
 import {
@@ -367,6 +368,7 @@ export default function ThemeSettings() {
         {accentError && <div className="theme-accent-error" id="custom-accent-hex-color-error" role="alert">{accentError && t(accentError)}</div>}
       </div>
       <MessageTextSizeSetting />
+      <LinkPreviewSetting />
     </section>
   )
 }

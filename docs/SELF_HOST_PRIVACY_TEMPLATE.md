@@ -7,7 +7,7 @@ Before opening a deployment to users, replace every bracketed item and obtain ju
 1. Controller identity, physical/legal contact, privacy contact, and any representative/DPO.
 2. Exact data categories and purposes enabled in that deployment.
 3. Legal bases, age/guardian rules, and any optional consent flows.
-4. Hosting region, subprocessors, email/OAuth/GIF providers, DPAs, and international-transfer safeguards.
+4. Hosting region, subprocessors, email/OAuth/GIF providers, linked websites the server reads for previews (unless `LINK_PREVIEWS_ENABLED=false`), DPAs, and international-transfer safeguards.
 5. Retention periods for accounts, content, logs, backups, moderation, and legal holds.
 6. Clear notice that messages/DMs/attachments are server-readable until E2E encryption is implemented.
 7. Data-subject request, export, correction, deletion, objection, complaint, and incident-report channels.

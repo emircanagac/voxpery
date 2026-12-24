@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyIncomingMessage, createSendQueue, mergeLatestPageWithHistory, reconcileConfirmedMessage, withoutFailedDuplicates } from './messageResilience'
+import { applyIncomingMessage, createSendQueue, mergeLatestPageWithHistory, reconcileConfirmedMessage, savedMessageOver, withoutFailedDuplicates } from './messageResilience'
 
 type TestMessage = {
   id: string
@@ -221,5 +221,20 @@ describe('placing confirmed messages by server time', () => {
   it('places a message from someone else among the stored ones, above copies still sending', () => {
     const messages = applyIncomingMessage([stored('s1', 1), sending('a', 2)], stored('x', 3), null, me)
     expect(messages.map((m) => m.id)).toEqual(['s1', 'x', 'local-a'])
+  })
+})
+
+describe('link cards that arrive before the answer to the send or edit', () => {
+  const card = [{ url: 'https://a.example/' }]
+  const shown = { id: 'm1', created_at, content: 'https://a.example', link_previews: card }
+
+  it('stay on the message', () => {
+    const answer = { id: 'm1', created_at, content: 'https://a.example' } as typeof shown
+    expect(reconcileConfirmedMessage([shown], 'client-1', answer)).toEqual([shown])
+  })
+
+  it('go when the text is another one', () => {
+    const answer = { id: 'm1', created_at, content: 'no link' } as typeof shown
+    expect(savedMessageOver(shown, answer)).toEqual(answer)
   })
 })

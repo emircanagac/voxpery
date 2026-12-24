@@ -143,6 +143,7 @@ Notes:
   - Public integration capability flags used by web and desktop clients.
   - `turn_enabled` is true when `TURN_URLS` is configured; voice clients request TURN credentials only then.
   - `registration_mode` is `open`, `invite` or `closed`. Clients hide sign-up when it is `closed` and ask for an invite when it is `invite`. Servers older than v0.6.0 do not send it; treat a missing value as `open`.
+  - `link_previews_enabled` tells whether the server makes cards for linked pages. Servers older than v1.0.0 do not send it; treat a missing value as `false`.
   - `voice_url` is the public LiveKit address (`LIVEKIT_WS_URL`), or `null`. The desktop app reads it when a user connects to a self-hosted server, to allow that voice origin.
 - `POST /api/system/observability/events`
   - Public, rate-limited, best-effort operational event endpoint.
@@ -341,6 +342,10 @@ are unchanged. Category names in URL path segments must be percent-encoded
   - `preview` is the start of the answered message (at most 120 characters, GIF links named "GIF"), read from it each time, so edits and renames show. It keeps formatting marks; clients remove them.
   - When the answered message is deleted, `id` and `author` are `null`, `preview` is empty and `deleted` is `true`. A `reply_to_message_id` that is unknown or belongs to another channel gives the same result instead of an error, and tells nothing about that message.
   - Clients before 1.0.0 wrote the quote into the text (`> @name: quote`, an empty line, the answer). Those messages are not converted.
+- Link previews: a message whose links have cards carries `link_previews: [{ url, host, title, description?, image_url? }]` (at most 3) wherever messages are returned; other messages have no `link_previews`. The server reads the pages after the message is saved, so the cards arrive with a later `MessageUpdated`. `image_url` is the address on the linked site; load it through the image proxy.
+  - `link_previews: false` in a send request asks for no cards on that message.
+  - An edit that changes the links reads the new ones; other edits keep the cards.
+  - `DELETE /api/messages/item/:message_id/link-previews` and `DELETE /api/dm/messages/item/:message_id/link-previews` (author only) take the cards off for everyone, for good, and return the message.
 - `DELETE /api/messages/item/:message_id` (author or `MANAGE_MESSAGES`)
 - Enabled AutoMod rules are evaluated before server-channel sends/edits are stored or broadcast. Keyword, link, invite, and mention-spam checks normalize invisible Unicode format/control characters before matching, and compare text case-insensitively with Turkish letters folded onto their base letter (`I`/`İ`/`ı`/`i` all match, as do `ş`/`s`, `ğ`/`g`, `ü`/`u`, `ö`/`o`, `ç`/`c` and `â`/`a`). The rule tester in Server Settings > Safety > AutoMod applies the same rules.
 - Active member timeouts block server-channel sends/edits and new reactions before persistence or broadcast.

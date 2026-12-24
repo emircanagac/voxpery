@@ -141,6 +141,13 @@ Uniqueness (case-insensitive):
 - `id`, `channel_id`, `user_id`, `content`, `attachments`, `edited_at`, `created_at`, `client_request_id` (nullable; makes a retried send return the first message)
 - `is_reply`, `reply_to_message_id` (nullable, `ON DELETE SET NULL`; same channel): the answered message. `is_reply` with no `reply_to_message_id` is a reply to a deleted message. No text of the answered message is stored. Partial index `idx_messages_reply_to`; added in migration `071`, also for `dm_messages`.
 
+- `link_previews` (JSONB, nullable), `link_previews_hidden`: the cards of linked pages, and whether the author removed them. Added in migration `072`, also for `dm_messages`.
+
+### `link_preview_cache`
+
+- `url_hash` (SHA-256 of the address without its `#` part, primary key), `host`, `title`, `description`, `image_url`, `fetched_at`
+- What the server read from a linked page, without who linked to it. Rows are deleted after 24 hours; one without a title is a page that could not be read and is tried again after 10 minutes.
+
 ### `message_reactions`
 
 - `message_id`, `user_id`, `emoji`, `created_at`
@@ -211,6 +218,7 @@ Uniqueness (case-insensitive):
 
 - `id`, `channel_id`, `user_id`, `content`, `attachments`, `edited_at`, `created_at`, `client_request_id` (nullable; makes a retried send return the first message)
 - `is_reply`, `reply_to_message_id`: as in `messages` (index `idx_dm_messages_reply_to`)
+- `link_previews`, `link_previews_hidden`: as in `messages`
 
 ### `dm_message_reactions`
 

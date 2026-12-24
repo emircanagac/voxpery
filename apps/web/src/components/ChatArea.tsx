@@ -25,6 +25,7 @@ import { getAttachmentIdentity } from './chatAttachmentCache'
 import type { UiMessage } from './chatMessageLayout'
 import AutoGrowTextarea from './AutoGrowTextarea'
 import MessageReplyQuote from './MessageReplyQuote'
+import LinkPreviewCards from './LinkPreviewCards'
 import type { ReplyTarget } from '../messageReplies'
 import { captureVisibleMessageAnchor, estimateMessageRowHeight, extractEmbeddedMediaMarkdown, getEmojiOnlyCount, isMessageGroupedAt, parseReplyContent } from './chatMessageLayout'
 import { ReactionButton } from './MessageReactionButton'
@@ -153,6 +154,8 @@ interface ChatAreaProps {
     onPinMessage?: (messageId: string) => void
     onUnpinMessage?: (messageId: string) => void
     onToggleReaction?: (messageId: string, emoji: string, reacted: boolean) => void
+    /** Takes the cards of linked pages off an own message. */
+    onRemoveLinkPreviews?: (messageId: string) => void
     canSendMessages?: boolean
     /** Shown in place of the composer placeholder when sending is blocked (for example a timeout). */
     composerBlockedMessage?: string | null
@@ -230,6 +233,7 @@ export default function ChatArea({
     onPinMessage,
     onUnpinMessage,
     onToggleReaction,
+    onRemoveLinkPreviews,
     canSendMessages = true,
     composerBlockedMessage = null,
     typingIndicatorLabel: typingIndicatorLabelProp = null,
@@ -365,7 +369,17 @@ export default function ChatArea({
     const [clickedLink, setClickedLink] = useState<string | null>(null)
     const [profileCard, setProfileCard] = useState<MemberProfileMember | null>(null)
     const clickedLinkDialogRef = useRef<HTMLDivElement | null>(null)
-    const clickedLinkTriggerRef = useRef<HTMLAnchorElement | null>(null)
+    const clickedLinkTriggerRef = useRef<HTMLElement | null>(null)
+    /** Invites of this instance open in the app; every other address is confirmed first. */
+    const openMessageLink = (link: string, trigger: HTMLElement) => {
+        const inviteCode = onOpenInviteLink ? parseInviteLinkCode(link) : null
+        if (inviteCode && onOpenInviteLink) {
+            onOpenInviteLink(inviteCode)
+            return
+        }
+        clickedLinkTriggerRef.current = trigger
+        setClickedLink(link)
+    }
     const [emojiOpen, setEmojiOpen] = useState(false)
     const [messagePickerMode, setMessagePickerMode] = useState<MessagePickerMode>('emoji')
     const emojiPickerRef = useRef<HTMLDivElement | null>(null)
@@ -1913,13 +1927,7 @@ export default function ChatArea({
                 const link = linkInText(part)
                 const openLink = (e: ReactMouseEvent<HTMLAnchorElement>) => {
                     e.preventDefault()
-                    const inviteCode = onOpenInviteLink ? parseInviteLinkCode(link) : null
-                    if (inviteCode && onOpenInviteLink) {
-                        onOpenInviteLink(inviteCode)
-                        return
-                    }
-                    clickedLinkTriggerRef.current = e.currentTarget
-                    setClickedLink(link)
+                    openMessageLink(link, e.currentTarget)
                 }
                 return (
                     <Fragment key={idx}>
@@ -2484,6 +2492,15 @@ export default function ChatArea({
                                                         )
                                                     })}
                                                 </div>
+                                            )}
+                                            {editingMessageId !== msg.id && (
+                                                <LinkPreviewCards
+                                                    previews={msg.link_previews}
+                                                    onOpen={openMessageLink}
+                                                    onRemove={onRemoveLinkPreviews && msg.author?.user_id === currentUserId
+                                                        ? () => onRemoveLinkPreviews(msg.id)
+                                                        : undefined}
+                                                />
                                             )}
                                             {Array.isArray(msg.reactions) && msg.reactions.length > 0 && (
                                                 <div className="message-reactions">

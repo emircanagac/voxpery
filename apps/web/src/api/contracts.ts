@@ -141,6 +141,8 @@ export interface SystemFeatures {
     voice_url?: string | null
     /** VAPID public key; absent when the server does not send push notifications. */
     web_push_public_key?: string | null
+    /** Whether the server makes cards for the pages messages link to; older servers do not send it. */
+    link_previews_enabled?: boolean
 }
 
 export interface ServerDetail extends Server {

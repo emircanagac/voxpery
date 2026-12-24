@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Servers with more than 25 members have a search box above the member list. It also finds offline members and ignores accents and Turkish letters.
 - Clicking the quoted message above a reply goes to that message, in channels and direct messages. The quote now follows the message: it shows edits and new names, and says "Deleted message" when the message is gone.
 - Phones: the screen share button shows in calls where the browser can share the screen (Safari on iOS 27 and later).
+- Links in messages show a card with the title, text and picture of the page. The server reads the page, so the site does not see who is in the chat. You can remove the card from your own message, turn cards off under Settings > Appearance, and operators can turn them off with `LINK_PREVIEWS_ENABLED=false`.
 
 ### Changed
 - Servers: servers without a picture show two letters on their own color, so similar names are easy to tell apart.

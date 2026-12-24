@@ -52,6 +52,7 @@ export type DmConversationProps = {
   handlePinDmMessage: (messageId: string) => Promise<void>
   handleUnpinDmMessage: (messageId: string) => Promise<void>
   handleToggleDmReaction: (messageId: string, emoji: string, reacted: boolean) => Promise<void>
+  handleRemoveDmLinkPreviews: (messageId: string) => Promise<void>
   setGroupDmDialog: Dispatch<SetStateAction<{ kind: "settings" | "add"; channelId: string; } | null>>
   notificationJumpMessageId: string | null
   dmSearchJump: { channelId: string; messageId: string; } | null
@@ -104,6 +105,7 @@ export default function DmConversation(props: DmConversationProps) {
     handlePinDmMessage,
     handleUnpinDmMessage,
     handleToggleDmReaction,
+    handleRemoveDmLinkPreviews,
     setGroupDmDialog,
     notificationJumpMessageId,
     dmSearchJump,
@@ -228,6 +230,7 @@ export default function DmConversation(props: DmConversationProps) {
       onPinMessage={handlePinDmMessage}
       onUnpinMessage={handleUnpinDmMessage}
       onToggleReaction={handleToggleDmReaction}
+      onRemoveLinkPreviews={handleRemoveDmLinkPreviews}
       emptyStateTitle={isGroupDm ? t('Welcome to {{name}}', { name: dmChannel.peer_username }) : t('Start your conversation with {{name}}', { name: dmChannel.peer_username })}
       emptyStateDescription={isGroupDm ? t('This is the beginning of this group conversation.') : t('This is the beginning of your direct message history.')}
       headerActions={isGroupDm ? (

@@ -35,6 +35,8 @@ pub struct SystemFeaturesResponse {
     pub voice_url: Option<String>,
     /// VAPID public key browsers subscribe with; absent when push notifications are off.
     pub web_push_public_key: Option<String>,
+    /// Whether links in messages get cards with the title and picture of the page.
+    pub link_previews_enabled: bool,
 }
 
 pub fn router(_state: Arc<AppState>) -> Router<Arc<AppState>> {
@@ -61,6 +63,7 @@ async fn get_features(State(state): State<Arc<AppState>>) -> Json<SystemFeatures
             .web_push
             .as_ref()
             .map(|config| config.public_key().to_string()),
+        link_previews_enabled: state.link_previews_enabled,
     })
 }
 

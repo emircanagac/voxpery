@@ -1223,6 +1223,156 @@ button.message-reply-quote .message-reply-quote-text {
   z-index: 10040;
 }
 
+/* Cards of linked pages. The height is fixed: a row must not grow when a picture arrives
+   (LINK_PREVIEW_CARD_PX in chatMessageLayout.ts is this height with the gap). */
+.link-previews {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.link-preview-list {
+  flex: 0 1 460px;
+  min-width: 0;
+}
+
+.link-preview-card {
+  display: flex;
+  height: 94px;
+  margin-top: 6px;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  background: var(--bg-surface);
+  border: var(--border-subtle);
+  border-radius: 10px;
+  transition: background var(--transition-fast);
+}
+
+.link-preview-card:hover {
+  background: var(--bg-surface-hover);
+}
+
+.link-preview-card:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.link-preview-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 12px;
+}
+
+.link-preview-host {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.link-preview-host svg {
+  flex-shrink: 0;
+}
+
+.link-preview-host span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-preview-title,
+.link-preview-description {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+}
+
+.link-preview-title {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 19px;
+  -webkit-line-clamp: 1;
+}
+
+.link-preview-title:last-child {
+  -webkit-line-clamp: 2;
+}
+
+.link-preview-description {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+  -webkit-line-clamp: 2;
+}
+
+.link-preview-image {
+  flex: 0 0 92px;
+  width: 92px;
+  height: 100%;
+  object-fit: cover;
+  background: rgba(var(--ui-contrast-rgb), 0.05);
+}
+
+/* A narrow card keeps two lines for the title and one for the description. */
+@media (max-width: 599px) {
+  .link-preview-title {
+    -webkit-line-clamp: 2;
+  }
+
+  .link-preview-description {
+    -webkit-line-clamp: 1;
+  }
+
+  .link-preview-image {
+    flex-basis: 72px;
+    width: 72px;
+  }
+}
+
+.link-previews-remove {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 6px;
+  padding: 0;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.message:hover .link-previews-remove,
+.link-previews-remove:focus-visible {
+  opacity: 1;
+}
+
+.link-previews-remove:hover {
+  color: var(--text-primary);
+  background: rgba(var(--ui-contrast-rgb), 0.08);
+}
+
+@media (hover: none) {
+  .link-previews-remove {
+    width: 32px;
+    height: 32px;
+    opacity: 1;
+  }
+}
+
 .message-reactions {
   display: flex;
   flex-wrap: wrap;

@@ -8,19 +8,13 @@ use uuid::Uuid;
 
 use crate::errors::AppError;
 use crate::models::message::{MessageReply, MessageReplyAuthor, MessageWithAuthor};
+use crate::services::message_content::MessageSource;
 
 /// Longest text a reply shows of the message it answers.
 pub const REPLY_PREVIEW_MAX_CHARS: usize = 120;
 
 /// Earlier clients wrote the quote into the text of a reply, sometimes several deep.
 const MAX_QUOTE_DEPTH: usize = 8;
-
-/// Where the messages are stored.
-#[derive(Debug, Clone, Copy)]
-pub enum ReplySource {
-    Channel,
-    DirectMessage,
-}
 
 #[derive(sqlx::FromRow)]
 struct ReplyRow {
@@ -36,14 +30,14 @@ struct ReplyRow {
 pub async fn attach_replies(
     db: &PgPool,
     messages: &mut [MessageWithAuthor],
-    source: ReplySource,
+    source: MessageSource,
 ) -> Result<(), AppError> {
     if messages.is_empty() {
         return Ok(());
     }
     // The preview needs only the start of the text.
     let query = match source {
-        ReplySource::Channel => {
+        MessageSource::Channel => {
             r#"SELECT m.id AS message_id,
                       target.id AS target_id,
                       author.id AS author_id,
@@ -57,7 +51,7 @@ pub async fn attach_replies(
                LEFT JOIN users author ON author.id = target.user_id
                WHERE m.id = ANY($1) AND m.is_reply"#
         }
-        ReplySource::DirectMessage => {
+        MessageSource::DirectMessage => {
             r#"SELECT m.id AS message_id,
                       target.id AS target_id,
                       author.id AS author_id,

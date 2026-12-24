@@ -152,6 +152,7 @@ S3 compatible storage is optional:
 Optional integrations note:
 
 - Google OAuth is disabled unless `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are both set.
+- Link previews are on unless `LINK_PREVIEWS_ENABLED=false` (or `0`). The server reads the `https` pages people link to in messages, so it needs outbound HTTPS and those sites see the server's address. When off, no linked page is read, cards stored earlier are not shown, and Settings does not offer the option.
 - Notifications while Voxpery is closed (Web Push) are disabled unless `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` are all set; the server refuses to start when only some are set or the two keys do not belong together. Without them Settings does not offer the option. Generate the key pair once (on any machine with OpenSSL) and keep the private key as secret as `JWT_SECRET`:
 
   ```bash
