@@ -191,6 +191,16 @@ npm run rate-limit:check
 
 The specs in `e2e/` use a mock API. Tests marked `@core` run on every change (`test:e2e:ui-smoke`); `test:e2e:ui-regressions` runs the rest. The specs in `e2e-live/` (`test:e2e:live`) mock nothing: they start the server and the web app and need `E2E_DATABASE_URL` and `E2E_REDIS_URL`, which must point to a throwaway PostgreSQL and Redis database because every run creates accounts and servers.
 
+### Product picture
+
+`apps/web/src/assets/voxpery.png` (README, landing page, Flatpak store entry) and `apps/web/public/social-preview.png` (link previews) are the same picture of the real app. After a visible change to the voice screen, take it again:
+
+```bash
+npm run product-shot
+```
+
+The command starts the server and the web app, creates test accounts with drawn cameras and a drawn game, joins them to a voice channel and replaces both files; `npm run product-shot -- <file>` saves the picture there instead. It needs a running LiveKit on port 7880 with its key in `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`, an empty PostgreSQL database in `PRODUCT_SHOT_DATABASE_URL` (the account names are fixed, so create a new one for each run) and a throwaway Redis database in `PRODUCT_SHOT_REDIS_URL`. If a button or its name changed, adjust the steps at the end of `scripts/product-shots/shoot.mjs`; the drawings are in `art.mjs`.
+
 Appearance changes must follow the semantic token and startup rules in [THEMING.md](THEMING.md).
 
 Desktop bandwidth investigations must use the scenario controls and diagnostics
