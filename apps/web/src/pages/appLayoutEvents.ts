@@ -37,6 +37,9 @@ export interface AppLayoutEventContext {
     activeServerIdRef: RefObject<string | null>
     channelServerMapRef: RefObject<Record<string, string>>
     messagesByChannelRef: RefObject<Record<string, UiMessage[]>>
+    /** The channel whose loaded messages are an older page, not the latest ones. */
+    historicalChannelIdRef: RefObject<string | null>
+    onMessageBelowHistory: () => void
     tokenRef: RefObject<string | null>
     user: ReturnType<typeof useAuthStore.getState>['user']
     send: ReturnType<typeof useSocketStore.getState>['send']
@@ -62,6 +65,8 @@ export function handleAppLayoutEvent(event: WsEvent, {
     activeServerIdRef,
     channelServerMapRef,
     messagesByChannelRef,
+    historicalChannelIdRef,
+    onMessageBelowHistory,
     tokenRef,
     user,
     send,
@@ -132,7 +137,10 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const isCurrentVisibleChannel =
                     incomingChannelId === activeChannelIdRef.current
                     && isViewActive
-                if (isCurrentVisibleChannel) {
+                if (historicalChannelIdRef.current === incomingChannelId) {
+                    // An older page is loaded: the new message is not next to it, so it is only counted.
+                    if (incoming.author?.user_id !== user?.id) onMessageBelowHistory()
+                } else if (isCurrentVisibleChannel) {
                     setMessages((prev) => {
                         const next = applyIncomingMessage(prev, incoming, d.client_request_id, user?.id)
                         messagesByChannelRef.current[incomingChannelId] = next

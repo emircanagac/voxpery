@@ -143,6 +143,8 @@ interface ChatAreaProps {
     onGoToPinnedMessage?: (messageId: string) => void
     pinnedJumpLoadingId?: string | null
     onReturnToLatest?: () => void
+    /** Messages that arrived while `onReturnToLatest` is offered; the shown page leaves them out. */
+    newSinceHistoricalCount?: number
     returningToLatest?: boolean
     onPinMessage?: (messageId: string) => void
     onUnpinMessage?: (messageId: string) => void
@@ -219,6 +221,7 @@ export default function ChatArea({
     onGoToPinnedMessage,
     pinnedJumpLoadingId = null,
     onReturnToLatest,
+    newSinceHistoricalCount = 0,
     returningToLatest = false,
     onPinMessage,
     onUnpinMessage,
@@ -2505,7 +2508,7 @@ export default function ChatArea({
               messageInput={messageInput}
               messageInputWrapperRef={messageInputWrapperRef}
               messagePickerMode={messagePickerMode}
-              newWhileReadingCount={newWhileReadingCount}
+              newWhileReadingCount={isHistoricalView ? newSinceHistoricalCount : newWhileReadingCount}
               olderMessagesAnchorRef={olderMessagesAnchorRef}
               onCancelReply={onCancelReply}
               onPickAttachments={onPickAttachments}

@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - - When a moderator disconnects you from voice, a notice says so.
 - - An empty channel opened after a long one starts at the top instead of scrolled down with its welcome text cut off.
 - - "Go to message" from search and pinned messages shows the message in the middle of the chat on the first click, with older messages above it.
+- - While you look at old messages, new ones no longer appear right below them: they are counted on the arrow button, and sending a message brings you back to the latest ones.
 - - Files added to an unsent message stay with their channel or direct message when you open another one, and their upload continues.
 - - Links in messages no longer include the comma, period or bracket after them, and copying or middle-clicking a link gives its real address.
 - - "@" suggestions list names that begin with the typed letters first.

@@ -545,7 +545,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     setDmMessages(cached ?? [])
     try {
       const ui = await loadDmMessagesOnce(userId, channelId, () => dmApi.listMessages(channelId, token))
-      const merged = mergeLatestPageWithHistory(ui, withAuthorsFrom(cached ?? [], ui))
+      // Read now, not before the request: a message sent meanwhile is in there.
+      const merged = mergeLatestPageWithHistory(ui, withAuthorsFrom(cachedDmMessages(channelId) ?? [], ui))
       rememberDmMessages(channelId, merged)
       if (requestId === dmMessagesRequestRef.current && activeDmChannelIdRef.current === channelId) {
         setDmMessages(merged)
