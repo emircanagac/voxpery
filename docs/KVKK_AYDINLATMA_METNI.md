@@ -2,8 +2,8 @@
 
 # KVKK Aydınlatma Metni
 
-Sürüm: `2026-11-01`  
-Son güncelleme: 1 Kasım 2026
+Sürüm: `2026-12-24`  
+Son güncelleme: 24 Aralık 2026
 
 Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun (KVKK) 10. maddesi uyarınca hazırlanmıştır ve yalnızca voxpery.com adresindeki resmî barındırılan hizmet (web ve masaüstü uygulamaları) için geçerlidir. Kendi Voxpery sunucusunu işletenler, kendi veri işleme faaliyetlerinin ayrı veri sorumlusudur.
 
@@ -41,6 +41,7 @@ Web uygulaması oturumu açık tutan tek bir oturum çerezi ve Google ya da masa
 - **Google:** isteğe bağlı Google ile giriş ve e-posta doğrulama ile parola sıfırlama gibi hesap e-postalarının gönderimi.
 - **Tarayıcı bildirim servisleri:** Voxpery kapalıyken bildirimleri açarsanız bunları tarayıcınızın bildirim servisi (tarayıcıya göre Google, Mozilla, Apple ya da Microsoft) iletir. Bildirim mesajı değil, yalnız göndereni ve konuşmayı ya da kanalı içerir ve tarayıcınız için şifrelenir; bildirim servisi yalnız gönderim zamanını görür.
 - **GIPHY ve jsDelivr:** GIF araması cihazınızdan doğrudan GIPHY'ye gider ve sohbetteki GIPHY GIF'leri doğrudan GIPHY'den yüklenir. Hazır çıkartmalar jsDelivr ağından yüklenir. Her ikisi de arayan veya görüntüleyen herkesin IP adresini görür. Sohbette gösterilen diğer sitelerin resimleri Voxpery sunucusu üzerinden yüklenir, o siteler IP adresinizi görmez.
+- **Bağlantı verilen siteler:** bir mesajda bağlantı varsa Voxpery sunucusu o sayfayı okur ve başlığını, metnini ve resmini mesajın altında gösterir. Site, sayfanın adresini ve sunucumuzun adresini görür; mesajı kimin gönderdiğini ya da okuduğunu görmez. Ayarlar'dan bağlantı önizlemelerini kapatırsanız gönderdiğiniz bağlantılar okunmaz.
 - **GitHub:** masaüstü uygulamaları güncellemeleri GitHub'dan denetler ve indirir; GitHub cihazınızın IP adresini görür.
 
 Bu nedenle kişisel verileriniz yurt dışına (Almanya'ya ve bu sağlayıcılar aracılığıyla ABD dahil diğer ülkelere) aktarılır. Aktarımlarda sağlayıcılarla yapılan veri işleme sözleşmeleri esas alınır; KVKK m.9 kapsamındaki standart sözleşme ve bildirim süreçleri sağlayıcı bazında yürütülür.

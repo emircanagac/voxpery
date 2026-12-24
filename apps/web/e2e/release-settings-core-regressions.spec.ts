@@ -64,7 +64,7 @@ test.describe('mocked release and settings regressions', () => {
     await expect.poll(order).toEqual(['rail-0', 'rail-1', 'rail-2'])
   })
 
-  test('scrolls long server rails during drag without losing Social or create/join controls', async ({ page }) => {
+  test('scrolls long server rails during drag without losing Social or the add button', async ({ page }) => {
     const servers = Array.from({ length: 16 }, (_, i) => buildCoreServer({ id: `rail-${i}`, name: `Rail ${i}` }))
     await installMockCoreApi(page, createMockCoreState({ servers, channelsByServerId: { [servers[0].id]: buildCoreChannels(servers[0].id) } }))
     await page.setViewportSize({ width: 1920, height: 600 })
@@ -86,8 +86,7 @@ test.describe('mocked release and settings regressions', () => {
     await page.mouse.up()
     await expect(list.locator('[data-server-id]').first()).toHaveAttribute('data-server-id', 'rail-15')
     await expect(page.getByRole('link', { name: 'Social', exact: true })).toBeInViewport()
-    await expect(page.getByRole('button', { name: 'Create Server' })).toBeInViewport()
-    await expect(page.getByRole('button', { name: 'Join Server' })).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Add a server', exact: true })).toBeInViewport({ ratio: 1 })
   })
 
   for (const viewport of [{ width: 1920, height: 600 }, { width: 390, height: 844 }]) {
@@ -251,10 +250,13 @@ test.describe('mocked release and settings regressions', () => {
     const trigger = page.getByRole('button', { name: /Quick Search/ })
     await trigger.click()
     const dialog = page.getByRole('dialog', { name: 'Quick switcher' })
-    await expect(dialog.getByRole('heading')).toHaveText(['Direct messages', 'Servers', 'Channels'])
+    await expect(dialog.getByRole('heading')).toHaveText(['People', 'Servers', 'Channels'])
     const input = dialog.getByRole('textbox')
     await expect(input).toBeFocused()
-    await input.press('ArrowDown')
+    // The conversation comes before the friends without one, and nobody is listed twice.
+    await expect(dialog.locator('.quick-switcher-item').first()).toContainText('Friend 01')
+    await expect(dialog.locator('.quick-switcher-item', { hasText: 'Friend 01' })).toHaveCount(1)
+    for (let step = 0; step < 6; step += 1) await input.press('ArrowDown')
     await expect(dialog.locator('.quick-switcher-item.active')).toContainText(server.name)
     await input.fill('not-a-match')
     await expect(dialog.getByText(/No matches/)).toBeVisible()
@@ -300,7 +302,7 @@ test.describe('mocked release and settings regressions', () => {
       }
     }
     expect(checkedClippedRow).toBe(true)
-    const input = page.getByRole('textbox', { name: 'Search servers, channels, and direct messages' })
+    const input = page.getByRole('textbox', { name: 'Search people, servers and channels' })
     await input.fill('')
     await input.hover()
     for (let n = 0; n < 18; n++) await input.press('ArrowUp')
@@ -528,10 +530,10 @@ test.describe('mocked release and settings regressions', () => {
     ))
     const layoutBeforeError = await profileLayout()
     await profile.locator('input[type="file"]').setInputFiles({
-      name: 'oversized.png', mimeType: 'image/png', buffer: Buffer.alloc(2 * 1024 * 1024 + 1),
+      name: 'oversized.png', mimeType: 'image/png', buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
     })
     const sizeError = profile.getByRole('alert')
-    await expect(sizeError).toContainText('Profile photo must be 2 MB or smaller')
+    await expect(sizeError).toContainText('Profile photo must be 5 MB or smaller')
     await sizeError.click()
     expect(await profileLayout()).toEqual(layoutBeforeError)
     await expect(page.locator('.user-settings-modal')).toBeVisible()
@@ -631,8 +633,8 @@ test.describe('mocked release and settings regressions', () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     const profile = page.locator('.user-settings-section--profile')
     const input = profile.locator('input[type="file"]')
-    await input.setInputFiles({ name: 'large.gif', mimeType: 'image/gif', buffer: Buffer.alloc(730 * 1024 + 1) })
-    await expect(profile.getByRole('alert')).toContainText('A GIF must be 730 KB or smaller.')
+    await input.setInputFiles({ name: 'large.gif', mimeType: 'image/gif', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) })
+    await expect(profile.getByRole('alert')).toContainText('Profile photo must be 5 MB or smaller.')
     await input.setInputFiles({ name: 'moving.gif', mimeType: 'image/gif', buffer: gif })
     const editor = profile.locator('.profile-avatar-editor')
     await expect(editor.getByRole('group', { name: 'Photo preview' })).toBeVisible()
@@ -704,7 +706,7 @@ test.describe('mocked release and settings regressions', () => {
       return canvas.toDataURL('image/png').split(',')[1]
     })
     const chooser = page.waitForEvent('filechooser')
-    await profile.getByRole('button', { name: 'Banner', exact: true }).click()
+    await profile.getByRole('button', { name: 'Add banner', exact: true }).click()
     await (await chooser).setFiles({ name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from(source, 'base64') })
     await expect(profile.getByRole('heading', { name: 'Edit banner' })).toBeVisible()
     await profile.getByRole('button', { name: 'Save banner' }).click()
@@ -1355,8 +1357,8 @@ test.describe('mocked release and settings regressions', () => {
     expect(darkTheme.releaseBadge).not.toBe(lightTheme.releaseBadge)
     expect(darkTheme.jumpToLatest).not.toBe(lightTheme.jumpToLatest)
     await expect.poll(async () => {
-      return page.locator('.server-sidebar-actions').evaluate((element) => getComputedStyle(element).backgroundImage)
-    }).toContain('rgb(232, 235, 240)')
+      return page.locator('.server-sidebar-actions').evaluate((element) => getComputedStyle(element).backgroundColor)
+    }).toBe('rgb(232, 235, 240)')
 
     await expectNoHorizontalOverflow(modal)
 
@@ -1484,7 +1486,7 @@ test.describe('mocked release and settings regressions', () => {
     await expect(page.locator('html')).toHaveAttribute('data-custom-theme', 'true')
     const custom = await readSettledSemanticThemeSnapshot(page)
 
-    expect(light.memberSurface).not.toBe(dark.memberSurface)
+    expect(light.memberText).not.toBe(dark.memberText)
     expect(light.voiceSurface).not.toBe(dark.voiceSurface)
     expect(light.callbarSurface).not.toBe(dark.callbarSurface)
     expect(light.previewSurface).not.toBe(dark.previewSurface)
@@ -1512,16 +1514,7 @@ test.describe('mocked release and settings regressions', () => {
         await expect(page.locator('.member-sidebar')).toHaveCSS('width', '240px')
       }
       if (path === '/social') {
-        const resources = page.getByRole('navigation', { name: 'Voxpery resources' })
         await expect(page.locator('.home-side').getByRole('heading', { name: 'Friend Activity' })).toBeVisible()
-        await expect(resources.locator(':scope > *')).toHaveCount(3)
-        for (const action of await resources.locator(':scope > *').all()) {
-          await expect(action).toHaveCSS('border-top-width', '1px')
-          await expect(action).toHaveCSS('cursor', 'pointer')
-          await expect(action.locator('.social-resource-link-trailing')).toBeVisible()
-          await action.focus()
-          await expect(action).toHaveCSS('outline-style', 'solid')
-        }
       }
       await expect(page.locator('.feedback-card')).toHaveCount(0)
       await expect(page.getByRole('heading', { name: 'Share feedback on GitHub' })).toHaveCount(0)
@@ -1530,11 +1523,6 @@ test.describe('mocked release and settings regressions', () => {
       const support = page.getByRole('link', { name: 'Support Voxpery' })
       await expect(support).toHaveCount(1)
       await expect(support).toHaveAttribute('href', 'https://github.com/sponsors/emircanagac')
-      await expect(support).toHaveCSS('border-top-style', 'solid')
-      await expect(support).toHaveCSS('border-top-width', '1px')
-      await expect(support.locator('.social-resource-link-trailing')).toBeVisible()
-      const idleBackground = await support.evaluate((element) => getComputedStyle(element).backgroundColor)
-      expect(idleBackground).not.toBe('rgba(0, 0, 0, 0)')
       await support.focus()
       await expect(support).toBeFocused()
       await expect(support).toHaveCSS('outline-style', 'solid')
@@ -1718,26 +1706,21 @@ async function expectNoHorizontalOverflow(locator: import('@playwright/test').Lo
 
 async function expectCompactSupportDock(page: import('@playwright/test').Page) {
   const dock = page.locator('.support-dock')
-  const card = dock.locator('.project-support-link')
+  const rows = dock.locator('.support-dock-action')
   await expect(dock).toBeVisible()
-  await expect(card).toBeVisible()
+  await expect(rows).toHaveCount(2)
 
-  const boxes = await Promise.all([dock.boundingBox(), card.boundingBox()])
-  const [dockBox, cardBox] = boxes
-  expect(dockBox).not.toBeNull()
-  expect(cardBox).not.toBeNull()
-  if (!dockBox || !cardBox) return
-
+  const dockBox = (await dock.boundingBox())!
   expect(dockBox.width).toBe(240)
   expect(dockBox.height).toBe(80)
-  const insets = [
-    cardBox.x - dockBox.x,
-    dockBox.x + dockBox.width - cardBox.x - cardBox.width,
-    cardBox.y - dockBox.y,
-    dockBox.y + dockBox.height - cardBox.y - cardBox.height,
-  ]
-  expect(Math.min(...insets)).toBeGreaterThanOrEqual(7)
-  expect(Math.max(...insets) - Math.min(...insets)).toBeLessThanOrEqual(1)
+  for (const row of await rows.all()) {
+    const box = (await row.boundingBox())!
+    expect(box.x - dockBox.x).toBeGreaterThanOrEqual(8)
+    expect(dockBox.x + dockBox.width - box.x - box.width).toBeGreaterThanOrEqual(8)
+    expect(box.y - dockBox.y).toBeGreaterThanOrEqual(4)
+    expect(dockBox.y + dockBox.height - box.y - box.height).toBeGreaterThanOrEqual(4)
+    expect(box.height).toBeGreaterThanOrEqual(28)
+  }
 }
 
 async function readAppearanceThemeSnapshot(page: import('@playwright/test').Page) {
@@ -1786,7 +1769,7 @@ async function readSemanticThemeSnapshot(page: Page) {
       voiceSub: style('#appearance-contract-fixture .voice-stage-sub').color,
       callbarText: style('#appearance-contract-fixture .active-call-title-btn').color,
       previewText: style('#appearance-contract-fixture .chat-image-preview-title').color,
-      memberSurface: style('#appearance-contract-fixture .member-item').background,
+
       voiceSurface: style('#appearance-contract-fixture .voice-stage-tile').background,
       callbarSurface: style('#appearance-contract-fixture .active-call-bar').background,
       previewSurface: style('#appearance-contract-fixture .chat-image-preview-modal').background,
@@ -1810,6 +1793,9 @@ async function readSettledSemanticThemeSnapshot(page: import('@playwright/test')
       && snapshot.voiceSub === snapshot.secondary
       && snapshot.callbarText === snapshot.secondary
       && snapshot.previewText === snapshot.secondary
+      && await page.locator('#appearance-contract-fixture').evaluate((fixture) => (
+        fixture.getAnimations({ subtree: true }).every((animation) => animation.playState !== 'running')
+      ))
   }).toBe(true)
   const snapshot = await readSemanticThemeSnapshot(page)
   assertSemanticTextContract(snapshot)

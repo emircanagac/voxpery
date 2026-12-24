@@ -60,7 +60,10 @@ networks:
   proxy:
     ipam:
       config:
-        - subnet: 172.31.250.0/29
+        # The other services get their addresses from the upper half, so none of them can take
+        # the proxy's fixed address when it starts first.
+        - subnet: 172.31.250.0/28
+          ip_range: 172.31.250.8/29
 
 volumes:
   proxy_data:

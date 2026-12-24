@@ -7,7 +7,11 @@ use crate::errors::AppError;
 use crate::services::gif_images::{gif_size, read_gif};
 
 pub const MAX_REMOTE_IMAGE_PROXY_BYTES: usize = 3_000_000;
-pub const MAX_STORED_IMAGE_DATA_URL_BYTES: usize = 1_000_000;
+/// Largest file of a profile photo, banner or server icon. The web app checks the same number
+/// before an upload (`profileImageLimits.ts`).
+pub const MAX_PROFILE_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+/// The same file as a base64 `data:` URL, with room for its prefix.
+const MAX_STORED_IMAGE_DATA_URL_BYTES: usize = MAX_PROFILE_IMAGE_BYTES.div_ceil(3) * 4 + 64;
 /// A picture costs every viewer's browser four bytes per pixel, however small its file is.
 /// This many for a new profile photo, banner or server icon (16 MB), and for photos on other hosts.
 pub const MAX_PROFILE_IMAGE_PIXELS: u64 = 2048 * 2048;
@@ -312,11 +316,13 @@ fn normalize_stored_image_data_url(raw: &str, label: &str) -> Result<String, App
         )));
     }
     let bytes = strip_image_metadata(media_type, &bytes);
-    let normalized = format!("data:{media_type};base64,{}", BASE64.encode(&bytes));
-    if normalized.len() > MAX_STORED_IMAGE_DATA_URL_BYTES {
+    if bytes.len() > MAX_PROFILE_IMAGE_BYTES {
         return Err(AppError::Validation(format!("{label} image is too large")));
     }
-    Ok(normalized)
+    Ok(format!(
+        "data:{media_type};base64,{}",
+        BASE64.encode(&bytes)
+    ))
 }
 
 /// Decodes a stored `data:` image URL into its media type and bytes. Anything that is not a
@@ -742,12 +748,28 @@ mod tests {
     }
 
     #[test]
-    fn rejects_oversized_stored_data_urls() {
-        let large = format!(
-            "data:image/png;base64,{}",
-            "a".repeat(MAX_STORED_IMAGE_DATA_URL_BYTES)
-        );
-        assert!(validate_profile_avatar_url(&large).is_err());
+    fn photos_and_banners_share_one_size_limit() {
+        // Padded with zeros after the frame, so only the size differs.
+        let gif = |size: usize| {
+            let mut bytes =
+                b"GIF89a\x01\0\x01\0\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02\x44\x01\0".to_vec();
+            bytes.resize(size, 0);
+            format!("data:image/gif;base64,{}", BASE64.encode(bytes))
+        };
+        let largest = gif(MAX_PROFILE_IMAGE_BYTES);
+        let too_large = gif(MAX_PROFILE_IMAGE_BYTES + 1);
+        for validate in [
+            validate_profile_avatar_url,
+            validate_profile_banner,
+            validate_server_icon_image_url,
+        ] {
+            let stored = validate(&largest).unwrap();
+            assert!(decode_stored_image_data_url(&stored).is_some());
+            let error = validate(&too_large).unwrap_err().to_string();
+            assert!(error.contains("too large"), "{error}");
+        }
+        let far_too_large = format!("data:image/png;base64,{}", "a".repeat(8 * 1024 * 1024));
+        assert!(validate_profile_avatar_url(&far_too_large).is_err());
     }
 
     #[test]

@@ -1055,7 +1055,7 @@ pub(super) async fn google_oauth_callback(
                 )
                 .await
                 {
-                    Ok(true) => {}
+                    Ok(true) => crate::ws::recheck_user_sessions(&state, u.id),
                     Ok(false) => return failure("oauth_failed"),
                     Err(error) => {
                         tracing::warn!("Google OAuth account link failed: {}", error);

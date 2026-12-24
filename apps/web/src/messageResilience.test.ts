@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyIncomingMessage, createSendQueue, mergeLatestPageWithHistory, reconcileConfirmedMessage, withoutFailedDuplicates } from './messageResilience'
+import { applyIncomingMessage, createSendQueue, mergeLatestPageWithHistory, reconcileConfirmedMessage, savedMessageOver, withoutFailedDuplicates } from './messageResilience'
 
 type TestMessage = {
   id: string
@@ -32,6 +32,13 @@ describe('mergeLatestPageWithHistory', () => {
     const cached = [row('m1', 1), row('m2', 2), failed]
     const latest = [row('m2', 2), row('m3', 3)]
     expect(mergeLatestPageWithHistory(latest, cached).map((m) => m.id)).toEqual(['m1', 'm2', 'm3', 'local'])
+  })
+})
+
+describe('messages still sending while the conversation reloads', () => {
+  it('stay in the sending state', () => {
+    const sending: TestMessage = { ...row('local', 6), clientId: 'c1', clientStatus: 'sending' }
+    expect(mergeLatestPageWithHistory([row('m1', 1)], [sending]).at(-1)).toEqual(sending)
   })
 })
 
@@ -81,6 +88,11 @@ describe('withoutFailedDuplicates', () => {
       { ...base, id: 'sending-same', content: 'hello', clientId: 'c', clientStatus: 'sending' as const },
     ]
     expect(withoutFailedDuplicates(messages, 'hello', []).map(m => m.id)).toEqual(['sent', 'failed-other', 'sending-same'])
+  })
+
+  it('drops attempts AutoMod blocked, so changed text does not leave them behind', () => {
+    const blocked = { ...base, id: 'blocked', content: 'bad', clientId: 'a', clientStatus: 'failed' as const, clientError: 'FORBIDDEN:Message blocked by AutoMod rule: Links' }
+    expect(withoutFailedDuplicates([blocked], 'better', [])).toEqual([])
   })
 })
 
@@ -199,8 +211,30 @@ describe('placing confirmed messages by server time', () => {
     expect(messages.map((m) => m.id)).toEqual(['s1', 'm-a', 'm-b', 'm-c'])
   })
 
+  it('leaves a failed message in its place when later messages arrive or are sent', () => {
+    const failed = { ...sending('a', 2), clientStatus: 'failed' as const }
+    let messages = applyIncomingMessage([stored('s1', 1), failed], stored('x', 3), null, me)
+    messages = reconcileConfirmedMessage([...messages, sending('b', 4)], 'b', stored('m-b', 4, me))
+    expect(messages.map((m) => m.id)).toEqual(['s1', 'local-a', 'x', 'm-b'])
+  })
+
   it('places a message from someone else among the stored ones, above copies still sending', () => {
     const messages = applyIncomingMessage([stored('s1', 1), sending('a', 2)], stored('x', 3), null, me)
     expect(messages.map((m) => m.id)).toEqual(['s1', 'x', 'local-a'])
+  })
+})
+
+describe('link cards that arrive before the answer to the send or edit', () => {
+  const card = [{ url: 'https://a.example/' }]
+  const shown = { id: 'm1', created_at, content: 'https://a.example', link_previews: card }
+
+  it('stay on the message', () => {
+    const answer = { id: 'm1', created_at, content: 'https://a.example' } as typeof shown
+    expect(reconcileConfirmedMessage([shown], 'client-1', answer)).toEqual([shown])
+  })
+
+  it('go when the text is another one', () => {
+    const answer = { id: 'm1', created_at, content: 'no link' } as typeof shown
+    expect(savedMessageOver(shown, answer)).toEqual(answer)
   })
 })

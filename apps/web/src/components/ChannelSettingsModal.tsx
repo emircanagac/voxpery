@@ -394,8 +394,10 @@ export default function ChannelSettingsModal({
                                                         aria-current={selectedRoleId === role.id ? 'true' : undefined}
                                                         onClick={() => setSelectedRoleId(role.id)}
                                                     >
-                                                        <span className="channel-settings-role-dot" style={{ backgroundColor: role.color || 'var(--text-normal)' }} />
-                                                        {role.name}
+                                                        <span className="channel-settings-role-main">
+                                                            <span className="channel-settings-role-dot" style={{ backgroundColor: role.color || 'var(--text-secondary)' }} />
+                                                            {role.name}
+                                                        </span>
                                                     </button>
                                                 ))}
                                                 {loadingRoles && (

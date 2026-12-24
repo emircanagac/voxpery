@@ -1,8 +1,57 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DmChannel } from '../api'
+import { userNoteApi } from '../api/userNotes'
+import { useAppStore } from '../stores/app'
+import DmPeerPanel from './DmPeerPanel'
 import MemberProfileDialog from './MemberProfileDialog'
 
+const channel = {
+  id: 'dm-1', peer_id: 'alice', peer_username: 'alice', peer_avatar_url: null, peer_status: 'dnd',
+  peer_banner_url: '/api/images/users/alice/banner?v=1', peer_about_me: 'Night player', peer_account_created_at: '2025-01-03T12:00:00.000Z',
+} as DmChannel
+
 describe('MemberProfileDialog', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    useAppStore.setState({ dmChannels: [] })
+  })
+
+  it('puts the private note last and fills a short record from the direct message', () => {
+    useAppStore.setState({ dmChannels: [channel] })
+    render(<MemberProfileDialog
+      member={{ user_id: 'alice', username: 'alice', role: '', roles: ['VIP'] }}
+      isServerOwner={false}
+      onClose={vi.fn()}
+      actions={{ canSendDm: true, canAddFriend: false, onSendDm: vi.fn() }}
+    />)
+    const parts = [screen.getByRole('button', { name: 'Send DM' }), screen.getByText('Night player'),
+      screen.getByText('Member since'), screen.getByText('VIP'), screen.getByRole('textbox', { name: 'Note' })]
+    parts.reduce((before, after) => {
+      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      return after
+    })
+  })
+
+  it('shows a note saved in the profile card in the direct message panel too', async () => {
+    vi.spyOn(userNoteApi, 'get').mockResolvedValue({ note: 'old', updated_at: null })
+    const save = vi.spyOn(userNoteApi, 'save').mockResolvedValue({ note: 'new', updated_at: null })
+    render(<>
+      <DmPeerPanel channel={channel} />
+      <MemberProfileDialog member={{ user_id: 'alice', username: 'alice', role: '' }} isServerOwner={false} onClose={vi.fn()} />
+    </>)
+    const panel = screen.getByRole('region', { name: 'Profile of alice' })
+    expect(within(panel).getByText('Do Not Disturb')).toBeVisible()
+    expect(within(panel).getByText('Night player')).toBeVisible()
+    expect(within(panel).getByText('Jan 3, 2025')).toBeVisible()
+    const inCard = within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Note' })
+    await waitFor(() => expect(inCard).toHaveValue('old'))
+    fireEvent.change(inCard, { target: { value: 'new' } })
+    fireEvent.blur(inCard)
+    await waitFor(() => expect(within(panel).getByRole('textbox', { name: 'Note' })).toHaveValue('new'))
+    expect(save).toHaveBeenCalledOnce()
+  })
+
   it('traps keyboard focus and closes with Escape', () => {
     const onClose = vi.fn()
     render(<MemberProfileDialog

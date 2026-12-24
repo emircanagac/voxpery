@@ -8,10 +8,10 @@ use std::{
 
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 use uuid::Uuid;
 
-use crate::services::redact::ShortId;
+use crate::services::{permissions::ServerPermissionSnapshot, redact::ShortId};
 use crate::AppState;
 
 use super::cluster::{self, ClusterUpdate};
@@ -42,6 +42,7 @@ enum WsBusEnvelope {
 pub struct SessionQueue {
     sender: mpsc::Sender<WsEvent>,
     overflowed: Arc<AtomicBool>,
+    session_check: Arc<Notify>,
 }
 
 impl SessionQueue {
@@ -49,7 +50,13 @@ impl SessionQueue {
         Self {
             sender,
             overflowed: Arc::new(AtomicBool::new(false)),
+            session_check: Arc::new(Notify::new()),
         }
+    }
+
+    /// Completes when the session of this connection may have ended and must be checked now.
+    pub async fn session_check_requested(&self) {
+        self.session_check.notified().await;
     }
 
     pub fn is_closed(&self) -> bool {
@@ -80,6 +87,33 @@ fn deliver_user_event(state: &AppState, user_id: Uuid, event: WsEvent) {
                     ShortId(user_id)
                 );
             }
+        }
+    }
+}
+
+/// The device that made the change gets this long to receive its answer first: it signs out or
+/// switches to its new session by itself.
+const SESSION_CHECK_DELAY: Duration = Duration::from_secs(2);
+
+/// Makes every connection of the user check its session after sign-ins were ended (a changed
+/// password, for example), instead of waiting for the periodic check.
+pub fn recheck_user_sessions(state: &Arc<AppState>, user_id: Uuid) {
+    // The wait alone does not keep the state of a server that is going away.
+    let state = Arc::downgrade(state);
+    tokio::spawn(async move {
+        tokio::time::sleep(SESSION_CHECK_DELAY).await;
+        let Some(state) = state.upgrade() else {
+            return;
+        };
+        recheck_local_sessions(&state, user_id);
+        publish_cluster_update(&state, ClusterUpdate::SessionsEnded { user_id }).await;
+    });
+}
+
+pub(super) fn recheck_local_sessions(state: &AppState, user_id: Uuid) {
+    if let Some(sessions) = state.sessions.get(&user_id) {
+        for session in sessions.iter() {
+            session.session_check.notify_one();
         }
     }
 }
@@ -127,7 +161,22 @@ pub async fn publish_cluster_update(state: &AppState, update: ClusterUpdate) {
 }
 
 pub async fn publish_event(state: &Arc<AppState>, event: WsEvent) {
-    let _ = state.tx.send(BroadcastEvent::new(event.clone()));
+    publish_broadcast(state, BroadcastEvent::new(event)).await;
+}
+
+/// Publishes a voice event about a channel that was just deleted. Other instances cannot see who
+/// was allowed to view it, so there only `ServerChannelsUpdated` arrives.
+pub(crate) async fn publish_deleted_channel_event(
+    state: &Arc<AppState>,
+    event: WsEvent,
+    server: Arc<ServerPermissionSnapshot>,
+) {
+    publish_broadcast(state, BroadcastEvent::for_deleted_channel(event, server)).await;
+}
+
+async fn publish_broadcast(state: &Arc<AppState>, shared: BroadcastEvent) {
+    let event = shared.event().clone();
+    let _ = state.tx.send(shared);
     publish_envelope(
         state,
         WsBusEnvelope::Broadcast {

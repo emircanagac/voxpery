@@ -2,6 +2,7 @@ import { apiFetch } from './client'
 import type { AuthToken, MessageWithAuthor } from './contracts'
 import { buildMessageSearchQuery } from '../searchFilters'
 import { withCurrentAuthors } from '../messageAuthors'
+import { linkPreviewsForSending } from '../linkPreviewPreference'
 
 export const messageApi = {
     // Message lists keep profile changes that arrive while they load (withCurrentAuthors).
@@ -11,7 +12,7 @@ export const messageApi = {
             { token }
         )),
 
-    search: (channelId: string, q: string, token: AuthToken, limit = 100) =>
+    search: (channelId: string, q: string, token: AuthToken, limit?: number) =>
         withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
             `/api/messages/${channelId}/search?${buildMessageSearchQuery(q, limit)}`,
             { token },
@@ -29,10 +30,17 @@ export const messageApi = {
         attachments: unknown,
         token: AuthToken,
         clientRequestId?: string,
+        replyToMessageId?: string | null,
     ) =>
         apiFetch<MessageWithAuthor>(`/api/messages/${channelId}`, {
             method: 'POST',
-            body: { content, attachments, client_request_id: clientRequestId },
+            body: {
+                content,
+                attachments,
+                client_request_id: clientRequestId,
+                reply_to_message_id: replyToMessageId ?? undefined,
+                link_previews: linkPreviewsForSending(),
+            },
             token,
         }),
 
@@ -46,6 +54,13 @@ export const messageApi = {
         apiFetch<MessageWithAuthor>(`/api/messages/item/${messageId}`, {
             method: 'PATCH',
             body: { content },
+            token,
+        }),
+
+    /** Takes the cards of linked pages off an own message, for everyone. */
+    removeLinkPreviews: (messageId: string, token: AuthToken) =>
+        apiFetch<MessageWithAuthor>(`/api/messages/item/${messageId}/link-previews`, {
+            method: 'DELETE',
             token,
         }),
 

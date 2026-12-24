@@ -1,21 +1,13 @@
 /* Appearance contract: interactive and elevated UI follows the active theme. */
-.shell-quick-switch-btn,
-.shell-update-btn,
-.shell-update-btn--dock {
+.shell-quick-switch-btn {
   border-color: var(--btn-secondary-border);
   background: var(--btn-secondary-bg);
   color: var(--btn-secondary-text);
 }
 
-.shell-quick-switch-btn:hover,
-.shell-update-btn:hover:not(:disabled),
-.shell-update-btn--dock:hover:not(:disabled) {
+.shell-quick-switch-btn:hover {
   border-color: var(--btn-secondary-border-hover);
   background: var(--btn-secondary-bg-hover);
-  color: var(--text-primary);
-}
-
-.shell-update-dock-title {
   color: var(--text-primary);
 }
 
@@ -27,10 +19,6 @@
 .server-sidebar {
   --server-drop-line-color: var(--accent-primary);
   --server-drop-line-shadow: 0 0 10px var(--accent-soft-strong);
-}
-
-.server-voice-indicator {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-primary) 10%, var(--bg-popover)), var(--bg-popover));
 }
 
 .channel-category-btn.is-channel-drop-target::after,
@@ -135,18 +123,12 @@
 
 .chat-header-search-help-panel button:hover,
 .chat-header-pinned-btn[aria-expanded='true'],
-.chat-header-pinned-item:hover,
-.chat-header-pinned-goto:hover,
 .message-send-btn:hover:not(:disabled).is-ready,
 .chat-emoji-mode-tab.active,
 .chat-emoji-tab.active {
   border-color: var(--accent-border);
   background: var(--accent-soft-hover);
   color: var(--text-primary);
-}
-
-.chat-header-pinned-item-content-wrap {
-  border-left-color: var(--accent-border-strong);
 }
 
 .message-unread-divider {
@@ -248,30 +230,6 @@
   color: var(--text-secondary);
 }
 
-/* Member surfaces must remain readable in light and generated themes. */
-.member-sidebar:not(.member-sidebar--sheet) .member-category,
-.member-sidebar:not(.member-sidebar--sheet) .member-category-offline,
-.member-sidebar--sheet .member-category,
-.member-sidebar--sheet .member-category-offline {
-  background: rgba(var(--ui-contrast-rgb), 0.045);
-}
-
-.member-sidebar:not(.member-sidebar--sheet) .member-item,
-.member-sidebar--sheet .member-item {
-  border-color: rgba(var(--ui-contrast-rgb), 0.05);
-  background: rgba(var(--ui-contrast-rgb), 0.03);
-  box-shadow: inset 0 1px rgba(var(--ui-contrast-rgb), 0.02);
-}
-
-.member-sidebar:not(.member-sidebar--sheet) .member-item:hover,
-.member-sidebar--sheet .member-item:hover {
-  border-color: rgba(var(--ui-contrast-rgb), 0.09);
-  background: rgba(var(--ui-contrast-rgb), 0.065);
-}
-
-.member-sidebar:not(.member-sidebar--sheet) .member-name {
-  color: var(--text-primary);
-}
 
 .mobile-member-sheet {
   border-color: rgba(var(--ui-contrast-rgb), 0.1);
@@ -305,77 +263,6 @@
   border-color: rgba(var(--ui-contrast-rgb), 0.2);
   background: linear-gradient(180deg, var(--bg-elevated), var(--bg-surface));
   color: var(--text-secondary);
-}
-
-.callbar-frame {
-  border-color: var(--callbar-border, rgba(var(--ui-contrast-rgb), 0.18));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--callbar-tint, var(--text-secondary)) 5%, var(--bg-popover)), var(--bg-popover));
-  box-shadow: var(--shadow-medium), inset 0 0 0 1px color-mix(in srgb, var(--callbar-tint, var(--text-secondary)) 7%, transparent);
-}
-
-.active-call-bar {
-  --callbar-border: color-mix(in srgb, var(--text-positive) 34%, transparent);
-  --callbar-tint: var(--text-positive);
-}
-
-.active-call-title-btn {
-  color: var(--text-secondary);
-}
-
-.callbar-ping-chip,
-.callbar-control-btn {
-  border-color: rgba(var(--ui-contrast-rgb), 0.12);
-  background: rgba(var(--ui-contrast-rgb), 0.06);
-  color: var(--text-secondary);
-}
-
-.callbar-controls-center {
-  background: rgba(var(--ui-contrast-rgb), 0.04);
-}
-
-.callbar-control-btn:hover:not(:disabled) {
-  border-color: rgba(var(--ui-contrast-rgb), 0.3);
-  background: rgba(var(--ui-contrast-rgb), 0.14);
-  color: var(--text-primary);
-}
-
-.callbar-control-btn.is-live,
-.callbar-control-btn.danger,
-.callbar-control-btn.is-off {
-  border-color: color-mix(in srgb, var(--text-danger) 65%, transparent);
-  background: color-mix(in srgb, var(--text-danger) 22%, transparent);
-  color: var(--text-danger);
-}
-
-.callbar-control-btn.media-control.is-live {
-  border-color: color-mix(in srgb, var(--text-positive) 62%, transparent);
-  background: color-mix(in srgb, var(--text-positive) 20%, transparent);
-  color: var(--text-positive);
-}
-
-.callbar-control-btn.is-server-off {
-  border-color: color-mix(in srgb, var(--text-warning) 58%, transparent);
-  background: color-mix(in srgb, var(--text-warning) 22%, transparent);
-  color: var(--text-warning);
-}
-
-.callbar-control-btn.is-off:hover:not(:disabled),
-.callbar-control-btn.danger:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--text-danger) 80%, transparent);
-  background: color-mix(in srgb, var(--text-danger) 30%, transparent);
-  color: var(--text-danger);
-}
-
-.callbar-control-btn.media-control.is-live:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--text-positive) 78%, transparent);
-  background: color-mix(in srgb, var(--text-positive) 28%, transparent);
-  color: var(--text-positive);
-}
-
-.callbar-control-btn.is-server-off:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--text-warning) 75%, transparent);
-  background: color-mix(in srgb, var(--text-warning) 30%, transparent);
-  color: var(--text-warning);
 }
 
 /* Image preview chrome follows the selected palette; only the media remains neutral. */

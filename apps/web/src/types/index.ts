@@ -75,6 +75,28 @@ export interface Message {
         avatar_url?: string;
         role_color?: string | null;
     };
+    /** The message this one answers, as it is now; absent when it is not a reply. */
+    reply_to?: MessageReply | null;
+    /** Cards of the pages the message links to; absent when it has none. */
+    link_previews?: LinkPreview[];
+}
+
+export interface LinkPreview {
+    url: string;
+    host: string;
+    title: string;
+    description?: string | null;
+    image_url?: string | null;
+}
+
+/** What a reply shows of the message it answers. A deleted message has no id, author or preview. */
+export interface MessageReply {
+    id: string | null;
+    author: { user_id: string; username: string } | null;
+    /** Start of the text with its formatting marks, at most 120 characters. */
+    preview: string;
+    has_attachments: boolean;
+    deleted: boolean;
 }
 
 export interface MessageReaction {
@@ -98,6 +120,7 @@ export interface WsEventDataMap {
     MessageDeleted: { channel_id: string; message_id: string };
     /** `message.reactions[].reacted` is computed for `viewer_id`, the user who made the change. */
     MessageUpdated: { channel_id: string; message: Message; viewer_id: string };
+    MessagePinUpdated: { channel_id: string; message_id: string; pinned: boolean };
     Typing: { channel_id: string; user_id: string; username: string; is_typing: boolean };
     PresenceUpdate: { user_id: string; status: string; status_message: StatusMessage | null };
     FriendUpdate: { user_id: string };
@@ -127,6 +150,7 @@ export interface WsEventDataMap {
         screen_sharing: boolean;
         camera_on: boolean;
     };
+    VoiceMemberDisconnected: { channel_id: string };
     /** Sent only to the connection whose voice session another tab or device took over. */
     VoiceSessionMoved: {
         channel_id: string;
@@ -152,7 +176,7 @@ export interface WsEventDataMap {
         server_id: string | null;
         watching: boolean;
     };
-    UserUpdated: { user: { id: string; username: string; avatar_url: string | null; banner_url: string | null; status: string; status_message: StatusMessage | null } };
+    UserUpdated: { user: { id: string; username: string; avatar_url: string | null; banner_url: string | null; about_me?: string; status: string; status_message: StatusMessage | null } };
     Pong: { sent_at_ms: number };
 }
 

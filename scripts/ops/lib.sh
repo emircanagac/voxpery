@@ -32,7 +32,11 @@ compose_exec() {
 
 service_exists() {
   local service="$1"
-  compose config --services 2>/dev/null | grep -qx "$service"
+  # Read the whole list first: grep -q stops at its match, and with pipefail the broken pipe
+  # this gives compose would look like a missing service.
+  local services
+  services="$(compose config --services 2>/dev/null)" || return 1
+  grep -qxF -- "$service" <<<"$services"
 }
 
 resolve_service() {
@@ -59,9 +63,9 @@ resolve_service() {
 
 require_running_service() {
   local service="$1"
-  if ! compose ps --services --filter "status=running" | grep -qx "$service"; then
-    die "Service not running: $service"
-  fi
+  local running
+  running="$(compose ps --services --filter "status=running")" || die "Could not list the running services"
+  grep -qxF -- "$service" <<<"$running" || die "Service not running: $service"
 }
 
 redact_logs() {

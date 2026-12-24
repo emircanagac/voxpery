@@ -15,12 +15,14 @@ export function applyMessageUpdate<T extends MessageWithAuthor>(
   currentUserId: string | undefined,
 ): T {
   if (viewerId && currentUserId && viewerId === currentUserId) {
-    return { ...existing, ...incoming }
+    return { ...existing, ...incoming, link_previews: incoming.link_previews }
   }
   const ownReactions = new Map((existing.reactions ?? []).map((reaction) => [reaction.emoji, reaction.reacted]))
   return {
     ...existing,
     ...incoming,
+    // Left out by the server when the message has none, also after they were removed.
+    link_previews: incoming.link_previews,
     reactions: incoming.reactions?.map((reaction) => ({
       ...reaction,
       reacted: ownReactions.get(reaction.emoji) ?? false,

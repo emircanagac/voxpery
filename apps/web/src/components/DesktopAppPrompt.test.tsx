@@ -16,7 +16,7 @@ function stubMedia(matching: string | null) {
     matches: !!matching && query.includes(matching), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   }))
 }
-const link = () => screen.queryByRole('link', { name: 'Get the desktop app' })
+const link = () => screen.queryByRole('link', { name: 'Download desktop app' })
 
 describe('DesktopAppPrompt', () => {
   beforeEach(() => {

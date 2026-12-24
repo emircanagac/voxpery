@@ -78,7 +78,7 @@ import {
   supportsAudioOutputSelection,
   VOICE_INPUT_DEVICE_KEY,
   VOICE_OUTPUT_DEVICE_KEY,
-  VOICE_DEVICE_PREFERENCES_CHANGED_EVENT,
+
   type MicrophonePermissionState,
   type VoiceDeviceOption,
 } from '../voiceDevices'
@@ -115,12 +115,9 @@ import AccountCredentialDialogs from './AccountCredentialDialogs'
 import AccountDataDialogs from './AccountDataDialogs'
 import { applyProfileFields } from '../knownProfiles'
 import { isValidEmailAddress } from './accountValidation'
+import { MAX_PROFILE_IMAGE_BYTES, MAX_PROFILE_IMAGE_MB } from '../profileImageLimits'
 
-const MAX_PROFILE_IMAGE_BYTES = 2 * 1024 * 1024
-/** Banners are cropped and saved smaller, so an ordinary phone photo may be chosen. */
-const MAX_BANNER_SOURCE_BYTES = 10 * 1024 * 1024
-/** GIFs are saved as they are, so they must fit the server's limit of 1,000,000 characters of base64. */
-const MAX_PROFILE_GIF_KB = 730
+
 const DEFAULT_INPUT_VOLUME = 80
 const DEFAULT_OUTPUT_VOLUME = 80
 const PTT_KEY_KEY = 'voxpery-settings-ptt-key'
@@ -451,24 +448,14 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       setVoiceDevicesNeedAccess(effectivePermissionState !== 'granted')
 
       const storedInput = getStoredVoiceInputDeviceId()
-      const nextInput = storedInput && resolvedInputs.some((device) => device.id === storedInput) ? storedInput : ''
-      if (storedInput !== nextInput) {
-        if (nextInput) localStorage.setItem(VOICE_INPUT_DEVICE_KEY, nextInput)
-        else localStorage.removeItem(VOICE_INPUT_DEVICE_KEY)
-        window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
-      }
-      setSelectedInputDeviceId(nextInput)
+      // A chosen device that is unplugged shows as the default it falls back to, and stays stored
+      // so that it comes back with the device.
+      setSelectedInputDeviceId(resolvedInputs.some((device) => device.id === storedInput) ? storedInput : '')
 
       const storedOutput = getStoredVoiceOutputDeviceId()
-      const nextOutput = resolvedCanSelectOutput && storedOutput && resolvedOutputs.some((device) => device.id === storedOutput)
-        ? storedOutput
-        : ''
-      if (storedOutput !== nextOutput) {
-        if (nextOutput) localStorage.setItem(VOICE_OUTPUT_DEVICE_KEY, nextOutput)
-        else localStorage.removeItem(VOICE_OUTPUT_DEVICE_KEY)
-        window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
-      }
-      setSelectedOutputDeviceId(nextOutput)
+      setSelectedOutputDeviceId(
+        resolvedCanSelectOutput && resolvedOutputs.some((device) => device.id === storedOutput) ? storedOutput : '',
+      )
     } catch {
       setInputDevices([DEFAULT_INPUT_DEVICE_OPTION])
       setOutputDevices([DEFAULT_OUTPUT_DEVICE_OPTION])
@@ -491,14 +478,6 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     return () => mediaDevices?.removeEventListener?.('devicechange', handleDeviceChange)
   }, [refreshVoiceDevices])
 
-  useEffect(() => {
-    const handlePreferenceFallback = () => {
-      setSelectedInputDeviceId(getStoredVoiceInputDeviceId())
-      setSelectedOutputDeviceId(getStoredVoiceOutputDeviceId())
-    }
-    window.addEventListener(VOICE_DEVICE_PREFERENCES_CHANGED_EVENT, handlePreferenceFallback)
-    return () => window.removeEventListener(VOICE_DEVICE_PREFERENCES_CHANGED_EVENT, handlePreferenceFallback)
-  }, [])
 
   useEffect(() => {
     if (!showSettingsPanel || activeSettingsSection !== 'voice') return
@@ -1181,7 +1160,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       pushToast({
         level: 'info',
         title: t('Profile updated'),
-        message: t('Your profile details are visible to members of your shared servers.'),
+        message: t('Your profile details are visible to your friends and to members of your shared servers.'),
       })
     } catch (err) {
       pushToast({
@@ -1201,16 +1180,10 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       setAvatarSelectionError(t('Choose a JPEG, PNG, WebP, GIF, or AVIF image.'))
       return
     }
-    if (file.type === 'image/gif' && file.size > MAX_PROFILE_GIF_KB * 1024) {
-      setAvatarSelectionError(t('A GIF must be {{maxKb}} KB or smaller.', { maxKb: MAX_PROFILE_GIF_KB }))
-      return
-    }
-    const maxBytes = kind === 'banner' ? MAX_BANNER_SOURCE_BYTES : MAX_PROFILE_IMAGE_BYTES
-    if (file.size > maxBytes) {
-      const maxMb = Math.round(maxBytes / (1024 * 1024))
+    if (file.size > MAX_PROFILE_IMAGE_BYTES) {
       setAvatarSelectionError(kind === 'banner'
-        ? t('Banner image must be {{maxMb}} MB or smaller.', { maxMb })
-        : t('Profile photo must be {{maxMb}} MB or smaller.', { maxMb }))
+        ? t('Banner image must be {{maxMb}} MB or smaller.', { maxMb: MAX_PROFILE_IMAGE_MB })
+        : t('Profile photo must be {{maxMb}} MB or smaller.', { maxMb: MAX_PROFILE_IMAGE_MB }))
       return
     }
     setAvatarSelectionError(null)

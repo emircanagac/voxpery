@@ -119,6 +119,7 @@ pub(super) async fn set_password(
     }
     revoke_pending_account_tokens(&mut tx, claims.sub).await?;
     tx.commit().await?;
+    crate::ws::recheck_user_sessions(&state, claims.sub);
 
     let updated = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1")
         .bind(claims.sub)
@@ -547,7 +548,7 @@ pub(super) async fn request_email_verification(
                     )
                 })?;
             if !verify_password_async(password, &user.password_hash).await? {
-                return Err(AppError::InvalidCredentials);
+                return Err(wrong_current_password());
             }
         }
         let taken = sqlx::query_scalar::<_, i64>(
@@ -798,7 +799,7 @@ pub(super) async fn change_password(
         .ok_or(AppError::NotFound("User not found".into()))?;
 
     if !verify_password_async(&body.old_password, &user.password_hash).await? {
-        return Err(AppError::InvalidCredentials);
+        return Err(wrong_current_password());
     }
 
     let password_hash = hash_password_async(&body.new_password).await?;
@@ -813,6 +814,7 @@ pub(super) async fn change_password(
     .await?;
     revoke_pending_account_tokens(&mut tx, claims.sub).await?;
     tx.commit().await?;
+    crate::ws::recheck_user_sessions(&state, claims.sub);
 
     // Invalidate the current token if it can be extracted
     if let Some(token) = crate::middleware::auth::token_from_request(&headers, &state.cookie_name) {

@@ -53,6 +53,7 @@ async function buildStage(page: Page, kind: Kind, watching: boolean, participant
 async function layoutStage(page: Page, style: CSSProperties | null) {
   return page.evaluate((style) => {
     const stage = document.querySelector<HTMLElement>('#stage-fixture')!
+    stage.classList.toggle('screen-share-stage--fitted', !!style)
     // React sets custom properties (--stage-row-min) with setProperty; so does this.
     for (const [key, value] of Object.entries(style ?? {})) {
       if (key.startsWith('--')) stage.style.setProperty(key, String(value))

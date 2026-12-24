@@ -1,6 +1,7 @@
 import { parseMessageMarkdown, type MarkdownNode } from './messageMarkdown'
 
 const REPLY_PREFIX_RE = /^>\s*@[^:]+:\s*/s
+const MEDIA_LINK_RE = /!\[(gif|sticker)\]\(https?:\/\/[^\s)]+\)/gi
 
 function parseReplyEnvelope(content: string): { quote: string; body: string } | null {
   if (!content.startsWith('> @')) return null
@@ -31,16 +32,32 @@ export function cleanReplyQuotePreview(content: string): string {
   return text
 }
 
-export function createReplyContentSnippet(content: string, maxLength = 80): string {
-  let text = content.trim()
+/**
+ * A message's own text: without the quote that clients before 1.0.0 wrote into a reply, and with
+ * "GIF" in place of a GIF link. The server prepares reply previews the same way.
+ */
+export function answeredText(content: string): string {
+  let text = content.trimStart()
   for (let i = 0; i < 8; i += 1) {
     const parsed = parseReplyEnvelope(text)
     if (!parsed) break
     text = parsed.body || parsed.quote
   }
+  return text.replace(MEDIA_LINK_RE, (_match, kind: string) => (kind.toLowerCase() === 'gif' ? 'GIF' : 'Sticker')).trim()
+}
 
-  const normalized = cleanReplyQuotePreview(text)
-  return normalized.length > maxLength ? `${normalized.slice(0, maxLength)}...` : normalized
+/** Closes formatting that a shortened text left open, so its marks are not shown. */
+function closeFormatting(text: string): string {
+  if (!text.endsWith('…')) return text
+  const start = text.slice(0, -1)
+  if (start.split('```').length % 2 === 0) return `${start}…\n\`\`\``
+  const open = ['`', '**', '~~'].find((mark) => start.replace(/```[\s\S]*?```/g, '').split(mark).length % 2 === 0)
+  return open ? `${start}…${open}` : text
+}
+
+/** The preview of an answered message as a reader sees it, on one line. */
+export function replyPreviewText(preview: string): string {
+  return cleanReplyQuotePreview(closeFormatting(preview))
 }
 
 /**
@@ -49,5 +66,6 @@ export function createReplyContentSnippet(content: string, maxLength = 80): stri
  * fences.
  */
 export function messagePreviewText(content: string, maxLength = 280): string {
-  return createReplyContentSnippet(content, maxLength)
+  const text = cleanReplyQuotePreview(answeredText(content))
+  return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text
 }

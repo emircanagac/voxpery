@@ -6,6 +6,7 @@ import useViewportMenu from '../useViewportMenu'
 import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../stores/auth'
+import { useRevealActiveItem } from '../hooks/useRevealActiveItem'
 import { useAppStore } from '../stores/app'
 import { useSocketStore } from '../stores/socket'
 import { friendApi, serverApi, type Channel } from '../api'
@@ -123,6 +124,8 @@ export default function ChannelSidebar({
     const [peerVolumeByUserId, setPeerVolumeByUserId] = useState<Record<string, number>>(
         () => readRemotePlaybackVolumes(),
     )
+    const channelListRef = useRef<HTMLDivElement>(null)
+    useRevealActiveItem(channelListRef, activeChannelId)
     const menuRef = useRef<HTMLDivElement>(null)
     const menuTriggerRef = useRef<HTMLElement | null>(null)
     const menuKeyboardRef = useRef(false)
@@ -322,6 +325,7 @@ export default function ChannelSidebar({
 
             <div
                 className="channel-list"
+                ref={channelListRef}
                 onContextMenu={(e) => {
                     if (!canManageChannels || !onOpenCreateChannel) return
                     const target = e.target as HTMLElement
@@ -483,7 +487,8 @@ export default function ChannelSidebar({
                               </button>
                           )}
                         </div>
-                        {!collapsedCategories[category] && chs.map((ch) => {
+                        {/* A collapsed category still shows the open channel. */}
+                        {chs.filter((ch) => !collapsedCategories[category] || ch.id === activeChannelId).map((ch) => {
                             const isActive = activeChannelId === ch.id
                             const channelPerms = typeof ch.my_permissions === 'number' ? ch.my_permissions : 0
                             const canConnectVoice =
@@ -506,7 +511,8 @@ export default function ChannelSidebar({
                             return (
                                 <div key={ch.id}>
                                     <div
-                                        className={`channel-item ${isActive ? 'active' : ''} ${canManageChannels ? 'is-draggable' : ''} ${isVoiceLocked ? 'channel-item--disabled' : ''} ${isChannelMuted ? 'is-muted' : ''} ${dragOverChannel?.id === ch.id ? `drop-${dragOverChannel.position}` : ''}`}
+                                        data-item-id={ch.id}
+                                        className={`channel-item ${isActive ? 'active' : ''} ${canManageChannels ? 'is-draggable' : ''} ${isVoiceLocked ? 'channel-item--disabled' : ''} ${isChannelMuted ? 'is-muted' : ''} ${voiceMembers.length > 0 || (ch.channel_type === 'text' && (unreadByChannel[ch.id] ?? 0) > 0) ? 'has-activity' : ''} ${dragOverChannel?.id === ch.id ? `drop-${dragOverChannel.position}` : ''}`}
                                         role="button"
                                         tabIndex={0}
                                         aria-label={ch.channel_type === 'voice' ? t('Voice channel {{name}}', { name: ch.name }) : t('Text channel {{name}}', { name: ch.name })}

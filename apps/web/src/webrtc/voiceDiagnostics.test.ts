@@ -192,7 +192,7 @@ describe('voiceDiagnostics', () => {
         gateOpen: true,
         speaking: true,
         rmsDb: -36.5,
-        smoothedRmsDb: -39.2,
+
         onThresholdDb: -58,
         offThresholdDb: -62,
         openFrames: 2,

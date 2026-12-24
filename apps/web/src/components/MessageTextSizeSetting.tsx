@@ -23,7 +23,7 @@ export default function MessageTextSizeSetting() {
               type="button"
               role="radio"
               aria-checked={size === option.id}
-              aria-pressed={size === option.id}
+
               onClick={() => choose(option.id)}
             >
               {option.label} · {option.px}
@@ -31,7 +31,7 @@ export default function MessageTextSizeSetting() {
           ))}
         </div>
       </div>
-      <div className="message-text-size-preview" aria-label={t('Message text preview')}>
+      <div className="message-text-size-preview" role="group" aria-label={t('Message text preview')}>
         <div className="message-header">
           <span className="message-author">{t('Kai')}</span>
           <span className="message-timestamp">{t('Today at 21:04')}</span>

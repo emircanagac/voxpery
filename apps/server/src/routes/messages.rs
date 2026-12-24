@@ -20,10 +20,14 @@ use crate::{
     services::{
         automod,
         idempotency::normalize_client_request_id,
-        message_content::exceeds_message_limit,
+        link_previews::{
+            attach_link_previews, hide_link_previews, previewable_links, store_link_previews,
+        },
+        message_content::{exceeds_message_limit, MessageSource},
         moderation,
         permissions::{self, Permissions},
         rate_limit::{enforce_rate_limit, enforce_reaction_rate_limit},
+        replies::attach_replies,
     },
     ws::WsEvent,
     AppState,
@@ -53,6 +57,10 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route(
             "/item/{message_id}/reactions",
             axum::routing::post(add_message_reaction).delete(remove_message_reaction),
+        )
+        .route(
+            "/item/{message_id}/link-previews",
+            delete(remove_link_previews),
         )
         .route("/{channel_id}/search", get(search_messages))
         .route(
@@ -239,6 +247,8 @@ impl From<MessageRow> for MessageWithAuthor {
                 role_color: row.role_color,
             },
             reactions: Vec::new(),
+            reply_to: None,
+            link_previews: Vec::new(),
         }
     }
 }
@@ -267,8 +277,10 @@ fn normalize_reaction_emoji(raw: &str) -> Result<String, AppError> {
     Ok(emoji.to_string())
 }
 
-async fn attach_message_reactions(
-    db: &sqlx::PgPool,
+/// Fills in what is stored beside the messages: their reactions, the messages they answer and the
+/// cards of their links.
+async fn attach_message_details(
+    state: &AppState,
     messages: &mut [MessageWithAuthor],
     viewer_id: Uuid,
 ) -> Result<(), AppError> {
@@ -291,7 +303,7 @@ async fn attach_message_reactions(
     )
     .bind(&message_ids)
     .bind(viewer_id)
-    .fetch_all(db)
+    .fetch_all(&state.db)
     .await?;
 
     let mut by_message: HashMap<Uuid, Vec<MessageReactionSummary>> = HashMap::new();
@@ -314,7 +326,8 @@ async fn attach_message_reactions(
     for msg in messages.iter_mut() {
         msg.reactions = by_message.remove(&msg.id).unwrap_or_default();
     }
-    Ok(())
+    attach_replies(&state.db, messages, MessageSource::Channel).await?;
+    attach_link_previews(state, messages, MessageSource::Channel).await
 }
 
 async fn hydrate_message_attachments(
@@ -374,14 +387,24 @@ async fn get_messages(
                       ) as role_color
                FROM messages m
                INNER JOIN users u ON m.user_id = u.id
-               WHERE m.channel_id = $1 AND (m.created_at, m.id) >= ($2, $3)
-               ORDER BY m.created_at ASC, m.id ASC
-               LIMIT $4"#,
+               WHERE m.id IN (
+                   (SELECT id FROM messages
+                    WHERE channel_id = $1 AND (created_at, id) < ($2, $3)
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT $4)
+                   UNION ALL
+                   (SELECT id FROM messages
+                    WHERE channel_id = $1 AND (created_at, id) >= ($2, $3)
+                    ORDER BY created_at ASC, id ASC
+                    LIMIT $5)
+               )
+               ORDER BY m.created_at ASC, m.id ASC"#,
         )
         .bind(channel_id)
         .bind(created_at)
         .bind(target_id)
-        .bind(limit)
+        .bind(limit / 2)
+        .bind(limit - limit / 2)
         .fetch_all(&state.db)
         .await?;
         if !around_rows.iter().any(|row| row.id == around) {
@@ -452,14 +475,19 @@ async fn get_messages(
         rows.into_iter().rev().collect()
     };
     let mut result: Vec<MessageWithAuthor> = ordered_rows.into_iter().map(Into::into).collect();
-    attach_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_message_details(&state, &mut result, claims.sub).await?;
     hydrate_message_attachments(&state, &mut result).await?;
 
     Ok(Json(result))
 }
 
-/// Adds only the conditions a search uses: a plain `ILIKE` can use the trigram index (migration
-/// 063), while a branch on an empty parameter would not.
+/// Per user and conversation. The client spaces its searches to stay below this; see
+/// `useMessageSearch.ts`.
+pub(super) const SEARCH_RATE_LIMIT_PER_MINUTE: usize = 30;
+
+/// Adds only the conditions a search uses: `ILIKE` on exactly this expression can use the trigram
+/// index (migration 070), while a branch on an empty parameter would not. The expression makes the
+/// Turkish I/ı and İ/i match each other in both directions.
 pub(super) fn push_message_search_filters(
     builder: &mut QueryBuilder<Postgres>,
     pattern: Option<String>,
@@ -467,8 +495,8 @@ pub(super) fn push_message_search_filters(
     has_attachment: bool,
 ) {
     if let Some(pattern) = pattern {
-        builder.push(" AND m.content ILIKE ");
-        builder.push_bind(pattern);
+        builder.push(" AND translate(m.content, 'İIı', 'iii') ILIKE ");
+        builder.push_bind(pattern.replace(['İ', 'I', 'ı'], "i"));
         builder.push(r" ESCAPE '\'");
     }
     if let Some(author_pattern) = author_pattern {
@@ -494,7 +522,7 @@ async fn search_messages(
     enforce_rate_limit(
         &state.redis,
         format!("messages:search:{}:{}", claims.sub, channel_id),
-        15,
+        SEARCH_RATE_LIMIT_PER_MINUTE,
         Duration::from_secs(60),
         "Search rate limit exceeded. Please slow down.",
     )
@@ -547,7 +575,7 @@ async fn search_messages(
         .await?;
 
     let mut result: Vec<MessageWithAuthor> = rows.into_iter().rev().map(Into::into).collect();
-    attach_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_message_details(&state, &mut result, claims.sub).await?;
     hydrate_message_attachments(&state, &mut result).await?;
     Ok(Json(result))
 }
@@ -586,7 +614,7 @@ async fn list_channel_pins(
     .await?;
 
     let mut result: Vec<MessageWithAuthor> = rows.into_iter().map(Into::into).collect();
-    attach_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_message_details(&state, &mut result, claims.sub).await?;
     hydrate_message_attachments(&state, &mut result).await?;
     Ok(Json(result))
 }
@@ -676,6 +704,18 @@ async fn pin_channel_message(
     }
     tx.commit().await?;
 
+    if inserted.rows_affected() > 0 {
+        crate::ws::publish_event(
+            &state,
+            WsEvent::MessagePinUpdated {
+                channel_id,
+                message_id: body.message_id,
+                pinned: true,
+            },
+        )
+        .await;
+    }
+
     let row = sqlx::query_as::<_, MessageRow>(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
                   u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
@@ -700,8 +740,8 @@ async fn pin_channel_message(
     .ok_or_else(|| AppError::NotFound("Message not found".into()))?;
 
     let mut msg_with_author: MessageWithAuthor = row.into();
-    attach_message_reactions(
-        &state.db,
+    attach_message_details(
+        &state,
         std::slice::from_mut(&mut msg_with_author),
         claims.sub,
     )
@@ -759,6 +799,16 @@ async fn unpin_channel_message(
     )
     .await?;
 
+    crate::ws::publish_event(
+        &state,
+        WsEvent::MessagePinUpdated {
+            channel_id,
+            message_id,
+            pinned: false,
+        },
+    )
+    .await;
+
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
@@ -813,7 +863,7 @@ async fn send_message(
             ));
         }
         let mut message: MessageWithAuthor = row.into();
-        attach_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+        attach_message_details(&state, std::slice::from_mut(&mut message), claims.sub).await?;
         message.attachments = state
             .attachment_service
             .hydrate_attachments_for_output(
@@ -870,14 +920,17 @@ async fn send_message(
     )
     .await?;
 
-    // Insert and fetch with author in one round-trip using CTE
+    // Insert and fetch with author in one round-trip using CTE. The answered message must be in
+    // the same channel; one that is gone leaves a reply to a deleted message, so nothing is lost.
     let inserted_row = sqlx::query_as::<_, MessageRow>(
         r#"WITH new_msg AS (
                INSERT INTO messages (
                    id, channel_id, user_id, content, attachments, client_request_id, created_at,
-                   mention_everyone
+                   mention_everyone, is_reply, reply_to_message_id, link_previews_hidden
                )
-               VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7)
+               VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7, $8::uuid IS NOT NULL,
+                       (SELECT id FROM messages WHERE id = $8 AND channel_id = $2 FOR KEY SHARE),
+                       $9)
                ON CONFLICT (channel_id, user_id, client_request_id)
                    WHERE client_request_id IS NOT NULL
                DO NOTHING
@@ -906,6 +959,8 @@ async fn send_message(
     .bind(&normalized_attachments)
     .bind(&client_request_id)
     .bind(mention_everyone)
+    .bind(body.reply_to_message_id)
+    .bind(body.link_previews == Some(false))
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(row) = inserted_row.as_ref() {
@@ -938,8 +993,8 @@ async fn send_message(
     };
 
     let mut msg_with_author: MessageWithAuthor = row.into();
-    attach_message_reactions(
-        &state.db,
+    attach_message_details(
+        &state,
         std::slice::from_mut(&mut msg_with_author),
         claims.sub,
     )
@@ -965,6 +1020,7 @@ async fn send_message(
             },
         )
         .await;
+        prepare_link_previews(&state, msg_with_author.id, claims.sub, &content);
         if state.web_push.is_some() && (mention_everyone || !mentioned_ids.is_empty()) {
             let state = state.clone();
             let sender = msg_with_author.author.username.clone();
@@ -1154,16 +1210,20 @@ async fn edit_message(
         &state.db, server_id, channel_id, claims.sub, &content,
     )
     .await?;
+    // The cards belong to the links; an edit of the text around them keeps them.
+    let links_changed = previewable_links(&previous_content) != previewable_links(&content);
     let mut tx = state.db.begin().await?;
     let created_at: Option<crate::timestamp::Timestamp> = sqlx::query_scalar(
         r#"UPDATE messages
-           SET content = $1, edited_at = NOW(), mention_everyone = $2
+           SET content = $1, edited_at = NOW(), mention_everyone = $2,
+               link_previews = CASE WHEN $4 THEN NULL ELSE link_previews END
            WHERE id = $3
            RETURNING created_at"#,
     )
     .bind(&content)
     .bind(mention_everyone)
     .bind(message_id)
+    .bind(links_changed)
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(created_at) = created_at {
@@ -1221,8 +1281,8 @@ async fn edit_message(
     .await?;
 
     let mut msg_with_author: MessageWithAuthor = row.into();
-    attach_message_reactions(
-        &state.db,
+    attach_message_details(
+        &state,
         std::slice::from_mut(&mut msg_with_author),
         claims.sub,
     )
@@ -1246,7 +1306,73 @@ async fn edit_message(
     )
     .await;
 
+    if links_changed {
+        prepare_link_previews(&state, message_id, claims.sub, &content);
+    }
+
     Ok(Json(msg_with_author))
+}
+
+/// Reads the pages the message links to in the background and shows their cards to everyone.
+fn prepare_link_previews(state: &Arc<AppState>, message_id: Uuid, author_id: Uuid, content: &str) {
+    let (state, content) = (state.clone(), content.to_string());
+    tokio::spawn(async move {
+        let source = MessageSource::Channel;
+        let shown = match store_link_previews(&state, source, message_id, author_id, &content).await
+        {
+            Ok(true) => publish_message(&state, message_id, author_id)
+                .await
+                .map(|_| ()),
+            Ok(false) => Ok(()),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = shown {
+            tracing::warn!("Adding link previews to a message failed: {error}");
+        }
+    });
+}
+
+/// Sends the message as it is now to everyone who can see it.
+async fn publish_message(
+    state: &Arc<AppState>,
+    message_id: Uuid,
+    viewer_id: Uuid,
+) -> Result<MessageWithAuthor, AppError> {
+    let mut message = load_message_with_author(&state.db, message_id).await?;
+    attach_message_details(state, std::slice::from_mut(&mut message), viewer_id).await?;
+    hydrate_message_attachments(state, std::slice::from_mut(&mut message)).await?;
+    crate::ws::publish_event(
+        state,
+        WsEvent::MessageUpdated {
+            channel_id: message.channel_id,
+            message: message.clone(),
+            viewer_id,
+        },
+    )
+    .await;
+    Ok(message)
+}
+
+/// DELETE /api/messages/item/:message_id/link-previews — the author takes the cards off a message.
+async fn remove_link_previews(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path(message_id): Path<Uuid>,
+) -> Result<Json<MessageWithAuthor>, AppError> {
+    let (channel_id, author_id): (Uuid, Uuid) =
+        sqlx::query_as("SELECT channel_id, user_id FROM messages WHERE id = $1")
+            .bind(message_id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(AppError::NotFound("Message not found".into()))?;
+    if claims.sub != author_id {
+        return Err(AppError::Forbidden(
+            "Only the author can remove link previews".into(),
+        ));
+    }
+    check_channel_access(&state, channel_id, claims.sub).await?;
+    hide_link_previews(&state.db, MessageSource::Channel, message_id).await?;
+    Ok(Json(publish_message(&state, message_id, claims.sub).await?))
 }
 
 async fn load_message_with_author(
@@ -1355,8 +1481,8 @@ async fn add_message_reaction(
     tx.commit().await?;
 
     let mut msg_with_author = load_message_with_author(&state.db, message_id).await?;
-    attach_message_reactions(
-        &state.db,
+    attach_message_details(
+        &state,
         std::slice::from_mut(&mut msg_with_author),
         claims.sub,
     )
@@ -1418,8 +1544,8 @@ async fn remove_message_reaction(
     .await?;
 
     let mut msg_with_author = load_message_with_author(&state.db, message_id).await?;
-    attach_message_reactions(
-        &state.db,
+    attach_message_details(
+        &state,
         std::slice::from_mut(&mut msg_with_author),
         claims.sub,
     )

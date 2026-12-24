@@ -2,9 +2,9 @@ import { t } from '../i18n'
 import type { Message } from '../api'
 import type { ReactNode } from 'react'
 import type { Channel } from '../types'
-import { messagePreviewText } from '../replyPreview'
+import PinnedMessage from './PinnedMessage'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { AtSign, Hash, X, Search, ChevronLeft, ChevronRight, Pin, PinOff, Users } from 'lucide-react'
+import { AtSign, Hash, X, Search, ChevronLeft, Pin, Users } from 'lucide-react'
 
 interface ChatHeaderProps {
   activeChannel: Channel
@@ -28,7 +28,7 @@ interface ChatHeaderProps {
   pinnedJumpLoadingId: string | null
   pinnedMessages: Message[]
   pinnedOpen: boolean
-  scrollToMessageId: (messageId: string, behavior?: ScrollBehavior) => void
+  scrollToMessageId: (messageId: string) => void
   searchDropdownRef: RefObject<HTMLDivElement | null>
   searchHelpRef: RefObject<HTMLDetailsElement | null>
   searchInputRef: RefObject<HTMLInputElement | null>
@@ -205,50 +205,19 @@ export default function ChatHeader({
                           ) : (
                               <ul className="chat-header-pinned-list">
                                   {pinnedMessages.map((m) => (
-                                      <li key={m.id} className="chat-header-pinned-item">
-                                          <div className="chat-header-pinned-item-meta">
-                                              <div className="chat-header-pinned-item-head">
-                                                  <span className="chat-header-pinned-item-author-group">
-                                                      <span className="chat-header-pinned-item-author-label">{t('From')}</span>
-                                                      <span className="chat-header-pinned-item-author">{m.author?.username}</span>
-                                                  </span>
-                                                  {m.created_at && (
-                                                      <span className="chat-header-pinned-item-date">{formatPinnedDate(m.created_at)}</span>
-                                                  )}
-                                              </div>
-                                              <div className="chat-header-pinned-item-content-wrap">
-                                                  <span className="chat-header-pinned-item-content-label">{t('Message')}</span>
-                                                  <span className="chat-header-pinned-item-content">{messagePreviewText(m.content, 200)}</span>
-                                              </div>
-                                          </div>
-                                          <div className="chat-header-pinned-item-actions">
-                                              <button
-                                                  type="button"
-                                                  className="chat-header-pinned-goto"
-                                                  title={t('Go to message')}
-                                                  aria-label={t('Go to message')}
-                                                  disabled={pinnedJumpLoadingId !== null}
-                                                  aria-busy={pinnedJumpLoadingId === m.id}
-                                                  onClick={() => {
-                                                      setPinnedOpen(false)
-                                                      if (onGoToPinnedMessage) onGoToPinnedMessage(m.id)
-                                                      else scrollToMessageId(m.id)
-                                                  }}
-                                              >
-                                                  <ChevronRight size={18} aria-hidden />
-                                              </button>
-                                              {onUnpinMessage && (
-                                                  <button
-                                                      type="button"
-                                                      className="chat-header-pinned-unpin"
-                                                      title={t('Unpin')}
-                                                      onClick={() => onUnpinMessage(m.id)}
-                                                  >
-                                                      <PinOff size={14} />
-                                                  </button>
-                                              )}
-                                          </div>
-                                      </li>
+                                      <PinnedMessage
+                                          key={m.id}
+                                          message={m}
+                                          date={formatPinnedDate(m.created_at)}
+                                          isLoading={pinnedJumpLoadingId === m.id}
+                                          disabled={pinnedJumpLoadingId !== null}
+                                          onGoToMessage={() => {
+                                              setPinnedOpen(false)
+                                              if (onGoToPinnedMessage) onGoToPinnedMessage(m.id)
+                                              else scrollToMessageId(m.id)
+                                          }}
+                                          onUnpin={onUnpinMessage && (() => onUnpinMessage(m.id))}
+                                      />
                                   ))}
                               </ul>
                           )}

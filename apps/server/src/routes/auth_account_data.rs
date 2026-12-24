@@ -200,7 +200,7 @@ pub(super) fn export_avatar_file(avatar_url: Option<&str>) -> Option<(String, Ve
         _ => return None,
     };
     let bytes = BASE64.decode(encoded.as_bytes()).ok()?;
-    if bytes.is_empty() || bytes.len() > 2 * 1024 * 1024 {
+    if bytes.is_empty() || bytes.len() > crate::services::avatar_images::MAX_PROFILE_IMAGE_BYTES {
         return None;
     }
     Some((format!("files/avatar.{extension}"), bytes))
@@ -307,7 +307,7 @@ pub(super) async fn export_my_data(
                 )
             })?;
         if !verify_password_async(password, &account.password_hash).await? {
-            return Err(AppError::InvalidCredentials);
+            return Err(wrong_current_password());
         }
     }
 
@@ -839,7 +839,7 @@ pub(super) async fn delete_my_account(
             .as_deref()
             .ok_or_else(|| AppError::Validation("Password is required".into()))?;
         if !verify_password_async(password, &user.password_hash).await? {
-            return Err(AppError::InvalidCredentials);
+            return Err(wrong_current_password());
         }
     }
 

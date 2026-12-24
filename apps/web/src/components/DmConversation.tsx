@@ -8,11 +8,11 @@ import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useAppStore } from '../stores/app'
 import OnboardingCard from './OnboardingCard'
 import { ROUTES } from '../routes'
-import { createReplyContentSnippet } from '../replyPreview'
+import { replyTo, type ReplyTarget } from '../messageReplies'
 import { setPersistedSocialView, type SocialView } from '../socialView'
 import type { FriendsFilter } from '../friendsList'
 import type { CachedDmMessage } from '../dmMessageCache'
-import type { DraftAttachmentItem } from '../draftAttachments'
+import type { AttachmentDrafts } from '../hooks/useAttachmentDrafts'
 
 /** Everything DmConversation reads or changes; the state itself stays in its parent. */
 export type DmConversationProps = {
@@ -32,22 +32,19 @@ export type DmConversationProps = {
   dmConversationReady: boolean
   isNotificationHistoryPending: boolean
   dmUnreadDividerCount: number
-  dmDraftAttachments: DraftAttachmentItem[]
+  dmAttachmentDrafts: AttachmentDrafts
   dmInput: string
-  handleDmAttachmentPick: (files: FileList | null) => Promise<void>
-  setDmDraftAttachments: Dispatch<SetStateAction<DraftAttachmentItem[]>>
-  handleRetryDmAttachment: (localId: string) => Promise<void>
   handleDmInputChange: (value: string) => void
   handleSendDm: (_e?: FormEvent<Element> | undefined, forceContent?: string | undefined) => Promise<void>
   handleRetryDmMessage: (clientId: string) => Promise<void>
-  setDeleteDmConfirmMessageId: Dispatch<SetStateAction<string | null>>
+  onDeleteDmMessage: (messageId: string) => void
   editingDmMessageId: string | null
   editingDmContent: string
   setEditingDmMessageId: Dispatch<SetStateAction<string | null>>
   setEditingDmContent: Dispatch<SetStateAction<string>>
   saveDmEdit: () => Promise<void>
-  replyingToDm: { id: string; username: string; contentSnippet: string; } | null
-  setReplyingToDm: Dispatch<SetStateAction<{ id: string; username: string; contentSnippet: string; } | null>>
+  replyingToDm: ReplyTarget | null
+  setReplyingToDm: Dispatch<SetStateAction<ReplyTarget | null>>
   isMessagesView: boolean
   dmSearch: string
   setDmSearch: Dispatch<SetStateAction<string>>
@@ -55,12 +52,15 @@ export type DmConversationProps = {
   handlePinDmMessage: (messageId: string) => Promise<void>
   handleUnpinDmMessage: (messageId: string) => Promise<void>
   handleToggleDmReaction: (messageId: string, emoji: string, reacted: boolean) => Promise<void>
+  handleRemoveDmLinkPreviews: (messageId: string) => Promise<void>
   setGroupDmDialog: Dispatch<SetStateAction<{ kind: "settings" | "add"; channelId: string; } | null>>
   notificationJumpMessageId: string | null
   dmSearchJump: { channelId: string; messageId: string; } | null
   handleDmNotificationAnchorVisible: () => void
   setDmSearchJump: Dispatch<SetStateAction<{ channelId: string; messageId: string; } | null>>
   dmSearchResults: Message[] | null
+  dmSearchError: string | null
+  retryDmSearch: () => void
   goToDmSearchResult: (messageId: string) => Promise<void>
   dmSearchJumpLoadingId: string | null
   navigate: NavigateFunction
@@ -85,15 +85,12 @@ export default function DmConversation(props: DmConversationProps) {
     dmConversationReady,
     isNotificationHistoryPending,
     dmUnreadDividerCount,
-    dmDraftAttachments,
+    dmAttachmentDrafts,
     dmInput,
-    handleDmAttachmentPick,
-    setDmDraftAttachments,
-    handleRetryDmAttachment,
     handleDmInputChange,
     handleSendDm,
     handleRetryDmMessage,
-    setDeleteDmConfirmMessageId,
+    onDeleteDmMessage,
     editingDmMessageId,
     editingDmContent,
     setEditingDmMessageId,
@@ -108,12 +105,15 @@ export default function DmConversation(props: DmConversationProps) {
     handlePinDmMessage,
     handleUnpinDmMessage,
     handleToggleDmReaction,
+    handleRemoveDmLinkPreviews,
     setGroupDmDialog,
     notificationJumpMessageId,
     dmSearchJump,
     handleDmNotificationAnchorVisible,
     setDmSearchJump,
     dmSearchResults,
+    dmSearchError,
+    retryDmSearch,
     goToDmSearchResult,
     dmSearchJumpLoadingId,
     navigate,
@@ -195,15 +195,15 @@ export default function DmConversation(props: DmConversationProps) {
       loading={(!dmConversationReady || isNotificationHistoryPending)
         && (displayedDmMessages.length === 0 || isNotificationHistoryPending)}
       unreadDividerCount={dmUnreadDividerCount}
-      draftAttachments={dmDraftAttachments}
+      draftAttachments={dmAttachmentDrafts.attachments}
       messageInput={dmInput}
-      onPickAttachments={handleDmAttachmentPick}
-      onRemoveAttachment={(index) => setDmDraftAttachments((prev) => prev.filter((_, i) => i !== index))}
-      onRetryAttachment={handleRetryDmAttachment}
+      onPickAttachments={dmAttachmentDrafts.add}
+      onRemoveAttachment={dmAttachmentDrafts.remove}
+      onRetryAttachment={dmAttachmentDrafts.retry}
       onMessageInputChange={handleDmInputChange}
       onSendMessage={handleSendDm}
       onRetryMessage={handleRetryDmMessage}
-      onDeleteMessage={setDeleteDmConfirmMessageId}
+      onDeleteMessage={onDeleteDmMessage}
       editingMessageId={editingDmMessageId}
       editingContent={editingDmContent}
       onEditMessage={(msg) => {
@@ -222,11 +222,7 @@ export default function DmConversation(props: DmConversationProps) {
       mentionUsers={dmMentionUsers}
       replyingTo={replyingToDm}
       onCancelReply={() => setReplyingToDm(null)}
-      onReplyToMessage={(msg) => {
-        const username = msg.author?.username ?? t('User')
-        const snippet = createReplyContentSnippet(msg.content)
-        setReplyingToDm({ id: msg.id, username, contentSnippet: snippet })
-      }}
+      onReplyToMessage={(msg) => setReplyingToDm(replyTo(msg))}
       isViewActive={isMessagesView}
       searchQuery={dmSearch}
       onSearchChange={setDmSearch}
@@ -234,6 +230,7 @@ export default function DmConversation(props: DmConversationProps) {
       onPinMessage={handlePinDmMessage}
       onUnpinMessage={handleUnpinDmMessage}
       onToggleReaction={handleToggleDmReaction}
+      onRemoveLinkPreviews={handleRemoveDmLinkPreviews}
       emptyStateTitle={isGroupDm ? t('Welcome to {{name}}', { name: dmChannel.peer_username }) : t('Start your conversation with {{name}}', { name: dmChannel.peer_username })}
       emptyStateDescription={isGroupDm ? t('This is the beginning of this group conversation.') : t('This is the beginning of your direct message history.')}
       headerActions={isGroupDm ? (
@@ -250,7 +247,9 @@ export default function DmConversation(props: DmConversationProps) {
       jumpToMessageId={notificationJumpMessageId
         ?? (dmSearchJump?.channelId === activeDmChannelId ? dmSearchJump.messageId : null)}
       onJumpToMessageHandled={notificationJumpMessageId ? handleDmNotificationAnchorVisible : () => setDmSearchJump(null)}
-      searchResults={dmSearch.trim() ? dmSearchResults : null}
+      searchResults={dmSearchResults}
+      searchError={dmSearchError}
+      onRetrySearch={retryDmSearch}
       searchScopeLabel={t('this conversation')}
       onGoToSearchResult={(messageId) => { void goToDmSearchResult(messageId) }}
       searchJumpingMessageId={dmSearchJumpLoadingId}

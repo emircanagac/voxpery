@@ -95,6 +95,7 @@
     height: 100%;
     border-radius: inherit;
     border: var(--border-subtle);
+    overflow: hidden;
     background: var(--bg-elevated);
     color: var(--text-primary);
   font-weight: 800;
@@ -150,6 +151,7 @@
 }
 
 .server-settings-header__icon--placeholder {
+  overflow: hidden;
   background: var(--bg-elevated);
   border: var(--border-subtle);
   color: var(--text-primary);
@@ -286,7 +288,7 @@
 
 .server-settings-nav__item {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   width: 100%;
   text-align: left;
@@ -545,6 +547,7 @@
 }
 
 .channel-settings-role-main {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -742,6 +745,18 @@
 
 .user-profile-preview-action-group {
   display: contents;
+}
+
+/* Beside the photo there is room for one row, below the banner's edge. */
+.user-profile-preview-card.has-banner .user-profile-preview-actions {
+  max-width: none;
+  flex-wrap: nowrap;
+}
+
+.user-profile-preview-card.has-banner .user-profile-preview-actions .account-action-btn {
+  width: auto;
+  min-width: 96px;
+  padding-inline: 12px;
 }
 
 .user-profile-preview-actions .account-action-btn {
@@ -1379,6 +1394,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
+  gap: 8px;
   min-width: fit-content;
 }
 
@@ -1450,12 +1466,14 @@
   max-height: min(640px, calc(100dvh - 32px));
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 24px;
+  padding: var(--member-profile-padding);
   border-radius: 8px;
+  --member-profile-padding: 24px;
+  --member-profile-surface: color-mix(in srgb, var(--accent-primary) 8%, var(--bg-popover));
 }
 
 .member-profile-banner {
-  margin: -24px -24px 16px;
+  margin: calc(-1 * var(--member-profile-padding)) calc(-1 * var(--member-profile-padding)) 0;
   aspect-ratio: 3;
   background: var(--bg-tertiary);
 }
@@ -1485,6 +1503,26 @@
   height: 64px;
   flex-shrink: 0;
   font-size: 26px;
+}
+
+/* With a banner the photo sits half on it, in a ring of the card's own color, above the name. */
+.member-profile-dialog.has-banner {
+  background: var(--member-profile-surface);
+}
+
+.member-profile-dialog.has-banner .member-profile-header {
+  display: block;
+  position: relative;
+  margin-top: -40px;
+  padding-right: 0;
+}
+
+.member-profile-dialog.has-banner .member-profile-avatar {
+  width: 80px;
+  height: 80px;
+  margin-bottom: 12px;
+  font-size: 32px;
+  box-shadow: 0 0 0 5px var(--member-profile-surface);
 }
 
 .member-profile-dialog .member-profile-username {
@@ -1528,7 +1566,7 @@
   font-size: 13px;
 }
 
-.member-profile-dialog .member-profile-section {
+:is(.member-profile-dialog, .dm-peer) .member-profile-section {
   margin-top: 16px;
   padding: 16px 0 0;
   border: 0;
@@ -1537,7 +1575,8 @@
   background: transparent;
 }
 
-.member-profile-dialog .member-profile-section-title {
+:is(.member-profile-dialog, .dm-peer) .member-profile-section-title {
+  display: block;
   margin-bottom: 8px;
   color: var(--text-secondary);
   font-size: 12px;
@@ -1576,7 +1615,7 @@
 
 @media (max-width: 560px) {
   .member-profile-dialog {
-    padding: 18px;
+    --member-profile-padding: 18px;
   }
 }
 
@@ -2986,13 +3025,22 @@
   overflow-wrap: anywhere;
 }
 
-.server-welcome-guide__task svg {
-  color: var(--text-positive);
-  flex-shrink: 0;
-}
 
 .server-welcome-guide__channel {
   cursor: pointer;
+}
+
+/* A starter task is only read, so it must not look like a button or a box to tick. */
+.server-welcome-guide__task {
+  padding: 7px 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.server-welcome-guide__task::before {
+  content: '•';
 }
 
 .server-welcome-guide__channel:hover {

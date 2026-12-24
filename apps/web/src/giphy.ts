@@ -1,7 +1,7 @@
 import type { GifOption } from './emoji'
-import { runtimeConfig } from './runtimeConfig'
+import { deploymentKey } from './runtimeConfig'
 
-const GIPHY_API_KEY = (runtimeConfig().giphyApiKey || import.meta.env.VITE_GIPHY_API_KEY || '').trim()
+const GIPHY_API_KEY = deploymentKey('giphyApiKey', import.meta.env.VITE_GIPHY_API_KEY)
 const GIPHY_PAGE_SIZE = 30
 
 type GiphyRendition = {

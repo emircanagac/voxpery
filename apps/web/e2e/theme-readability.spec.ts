@@ -95,28 +95,20 @@ test.describe('readability in every theme', () => {
     })
   }
 
-  test('no direct message shows behind the desktop app link, and the last one stays reachable', async ({ page }) => {
+  test('the desktop app link stands clear of the direct messages, and the last one stays reachable', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 })
     await openWithTheme(page, 'voxpery')
     await page.goto('/social')
-    const dock = page.locator('.shell-app-prompt')
-    await expect(dock).toBeVisible()
+    const link = page.getByRole('link', { name: 'Download desktop app' })
+    await expect(link).toBeVisible()
     const rows = page.locator('.social-dm-item')
     await expect(rows).toHaveCount(24)
-    // Fully opaque from edge to edge of the list.
-    expect(await dock.evaluate((element) => {
-      const context = document.createElement('canvas').getContext('2d')!
-      context.fillStyle = getComputedStyle(element).backgroundColor
-      context.fillRect(0, 0, 1, 1)
-      return context.getImageData(0, 0, 1, 1).data[3]
-    })).toBe(255)
-    const dockBox = (await dock.boundingBox())!
     const rowBox = (await rows.first().boundingBox())!
-    expect(dockBox.x).toBeLessThanOrEqual(rowBox.x)
-    expect(dockBox.x + dockBox.width).toBeGreaterThanOrEqual(rowBox.x + rowBox.width)
+    expect((await link.boundingBox())!.x).toBeGreaterThanOrEqual(rowBox.x + rowBox.width)
 
     await page.locator('.social-sidebar').evaluate((list) => { list.scrollTop = list.scrollHeight })
+    const account = (await page.locator('.left-bottom-panel').boundingBox())!
     const last = (await rows.last().boundingBox())!
-    expect(last.y + last.height).toBeLessThanOrEqual(dockBox.y)
+    expect(last.y + last.height).toBeLessThanOrEqual(account.y)
   })
 })

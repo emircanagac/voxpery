@@ -76,10 +76,10 @@ vi.mock('../secureStorage', () => ({
 }))
 
 vi.mock('../updater', () => ({
-  DESKTOP_UPDATE_STATUS_EVENT: 'voxpery-desktop-update-status',
   checkForUpdates: vi.fn(),
   downloadAndInstallUpdate: vi.fn(),
   getDesktopAppVersion: vi.fn(),
+  installUpdateOnQuit: vi.fn(),
   updateProgressLabel: vi.fn(() => 'Downloading…'),
 }))
 
@@ -233,13 +233,12 @@ describe('AppShell social refresh', () => {
     expect(useAuthStore.getState().user).toMatchObject({ username: 'renamed', avatar_url: '/new.png', email: localUser.email })
   })
 
-  it.each(['/social', '/social/dm', '/servers'])('shows only project support in the footer on %s', (path) => {
+  it.each(['/social', '/social/dm', '/servers'])('shows the desktop app and project support in the footer on %s', (path) => {
     renderAppShell(path)
     const footer = screen.getByRole('contentinfo', { name: 'Voxpery support' })
     const links = footer.querySelectorAll('a')
-    expect(links).toHaveLength(1)
-    expect(links[0].textContent).toBe('Support Voxpery')
-    expect(links[0].getAttribute('href')).toBe('https://github.com/sponsors/emircanagac')
+    expect([...links].map((link) => link.textContent)).toEqual(['Download desktop app', 'Support Voxpery'])
+    expect(links[1].getAttribute('href')).toBe('https://github.com/sponsors/emircanagac')
     expect(screen.queryByText('Share feedback on GitHub')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Report a bug' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Request a feature' })).toBeNull()

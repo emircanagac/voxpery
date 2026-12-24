@@ -55,4 +55,13 @@ describe('applyMessageUpdate', () => {
     expect(next.clientStatus).toBe('sent')
     expect(next.content).toBe('edited')
   })
+
+  it('adds link cards and takes them off again when the server leaves them out', () => {
+    const card = { url: 'https://a.example/', host: 'a.example', title: 'A' }
+    for (const viewer of ['alice', 'bob']) {
+      const withCard = applyMessageUpdate(message([]), { ...message([]), link_previews: [card] }, viewer, 'alice')
+      expect(withCard.link_previews).toEqual([card])
+      expect(applyMessageUpdate(withCard, message([]), viewer, 'alice').link_previews).toBeUndefined()
+    }
+  })
 })

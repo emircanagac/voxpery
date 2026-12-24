@@ -38,7 +38,7 @@ redis_cli() {
   compose_exec "$REDIS_SERVICE" sh -c 'if [ -n "${REDIS_PASSWORD:-}" ]; then export REDISCLI_AUTH="$REDIS_PASSWORD"; fi; exec redis-cli "$@"' redis-cli "$@"
 }
 
-if ! redis_cli ping | grep -qx "PONG"; then
+if [[ "$(redis_cli ping)" != "PONG" ]]; then
   die "Redis readiness check failed"
 fi
 

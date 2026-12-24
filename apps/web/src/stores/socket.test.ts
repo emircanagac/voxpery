@@ -7,6 +7,8 @@ const { reportObservabilityEvent } = vi.hoisted(() => ({
 }))
 
 vi.mock('../observability', () => ({ reportObservabilityEvent }))
+const getMe = vi.hoisted(() => vi.fn())
+vi.mock('../api/auth', () => ({ authApi: { getMe } }))
 
 // WebSocket ready state constants
 const WS_CONNECTING = 0
@@ -73,6 +75,7 @@ describe('WebSocket Store', () => {
     })
     MockWebSocket.instances = []
     reportObservabilityEvent.mockClear()
+    getMe.mockReset().mockRejectedValue(new Error('Authentication required'))
     vi.clearAllTimers()
     vi.useFakeTimers()
   })
@@ -387,6 +390,34 @@ describe('WebSocket Store', () => {
     expect(state.shouldReconnect).toBe(false)
     expect(reconnectListener).not.toHaveBeenCalled()
     unsubscribe()
+  })
+
+  it('asks the server whether the session ended, and reconnects when it did not', async () => {
+    useSocketStore.getState().connect('test-token')
+    await vi.runAllTimersAsync()
+    // Offline at first, then the server still knows this session.
+    getMe.mockReset().mockRejectedValueOnce(new Error('Network error')).mockResolvedValue({ id: 'me' })
+    useSocketStore.getState().socket?.close(4001)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(getMe).toHaveBeenCalledExactlyOnceWith('test-token')
+    expect(MockWebSocket.instances).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(getMe).toHaveBeenCalledTimes(2)
+    expect(MockWebSocket.instances).toHaveLength(2)
+    expect(useSocketStore.getState().isConnected).toBe(true)
+  })
+
+  it('stays disconnected when the person signs out while the session is being checked', async () => {
+    useSocketStore.getState().connect('test-token')
+    await vi.runAllTimersAsync()
+    let answer: (user: unknown) => void = () => {}
+    getMe.mockReset().mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    useSocketStore.getState().socket?.close(4001)
+    useSocketStore.getState().disconnect()
+    answer({ id: 'me' })
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(MockWebSocket.instances).toHaveLength(1)
   })
 
   it('keeps reconnecting after the eighth attempt and reports the long outage once', async () => {

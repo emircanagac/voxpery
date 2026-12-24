@@ -1,9 +1,12 @@
 import { t } from '../i18n'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { userNoteApi } from '../api/userNotes'
 import { useAuthStore } from '../stores/auth'
 
 const MAX_NOTE_LENGTH = 1000
+
+/** Open note fields: the DM panel and a profile card can show the same person's note at once. */
+const openFields = new Set<(userId: string, note: string) => void>()
 
 interface MemberNoteFieldProps {
   userId: string
@@ -16,6 +19,7 @@ export default function MemberNoteField({ userId, username, autoFocus }: MemberN
   const token = useAuthStore((state) => state.token)
   const [note, setNote] = useState('')
   const [status, setStatus] = useState<'loading' | 'unavailable' | 'ready' | 'saved' | 'failed'>('loading')
+  const inputId = useId()
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const savedRef = useRef('')
   const draftRef = useRef('')
@@ -48,16 +52,28 @@ export default function MemberNoteField({ userId, username, autoFocus }: MemberN
       if (!loadedRef.current || value === savedRef.current) return false
       await userNoteApi.save(userId, value, token)
       savedRef.current = value
+      openFields.forEach((update) => update(userId, value))
       return true
     }
   }, [userId, token])
+  useEffect(() => {
+    const update = (savedUserId: string, value: string) => {
+      // Text being written here is kept; it is saved over the other field's note.
+      if (savedUserId !== userId || !loadedRef.current || draftRef.current.trim() !== savedRef.current) return
+      savedRef.current = value
+      draftRef.current = value
+      setNote(value)
+    }
+    openFields.add(update)
+    return () => { openFields.delete(update) }
+  }, [userId])
   useEffect(() => () => { void saveRef.current().catch(() => { }) }, [])
 
   return (
     <div className="member-profile-section">
-      <label className="member-profile-section-title" htmlFor="member-profile-note">{t('Note')}</label>
+      <label className="member-profile-section-title" htmlFor={inputId}>{t('Note')}</label>
       <textarea
-        id="member-profile-note"
+        id={inputId}
         ref={inputRef}
         className="member-profile-note-input"
         rows={2}

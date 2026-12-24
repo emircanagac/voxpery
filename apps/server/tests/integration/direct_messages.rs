@@ -226,6 +226,61 @@ async fn friend_dm_channel_open_returns_channel_info() {
 }
 
 #[tokio::test]
+async fn dm_peer_details_need_a_friendship_or_a_shared_server() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (viewer_auth, viewer_id, _) = register_named_user(&mut app, "viewer").await;
+    let (_, peer_id, _) = register_named_user(&mut app, "peer").await;
+    sqlx::query("UPDATE users SET about_me = 'Night player' WHERE id = $1")
+        .bind(peer_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let request = |method: &str, uri: String| {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("Authorization", &viewer_auth)
+            .body(Body::empty())
+            .unwrap()
+    };
+
+    // Every new account joins the first server; without it the two have nothing in common.
+    sqlx::query("DELETE FROM server_members WHERE user_id = $1")
+        .bind(viewer_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    // Anyone may open a DM with someone who accepts them; that alone shows no profile details.
+    let open = format!("/api/dm/channels/{peer_id}");
+    let (status, body) = oneshot(&mut app, request("POST", open.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    let channel: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(channel["peer_about_me"].is_null() && channel["peer_account_created_at"].is_null());
+
+    befriend(&state, viewer_id, peer_id).await;
+    let (_, body) = oneshot(&mut app, request("POST", open)).await;
+    let channel: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(channel["peer_about_me"], "Night player");
+    let (_, body) = oneshot(&mut app, request("GET", "/api/dm/channels".into())).await;
+    let channels: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(channels[0]["peer_about_me"], "Night player");
+    assert!(channels[0]["peer_account_created_at"].is_string());
+
+    sqlx::query("DELETE FROM friendships WHERE user_a = $1 OR user_b = $1")
+        .bind(viewer_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let (_, body) = oneshot(&mut app, request("GET", "/api/dm/channels".into())).await;
+    let channels: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(channels[0]["peer_about_me"].is_null());
+}
+
+#[tokio::test]
 async fn dm_channel_visibility_and_pinning_persist_for_each_user() {
     let Some(_) = test_db_url() else {
         eprintln!("SKIP: DATABASE_URL not set");
@@ -601,7 +656,7 @@ async fn dm_message_search_rate_limit_matches_server_search() {
             .body(Body::empty())
             .unwrap()
     };
-    for attempt in 1..=15 {
+    for attempt in 1..=30 {
         let (status, body) = oneshot(&mut app, search_request()).await;
         assert_eq!(
             status,
@@ -614,7 +669,7 @@ async fn dm_message_search_rate_limit_matches_server_search() {
     assert_eq!(
         status,
         StatusCode::TOO_MANY_REQUESTS,
-        "the sixteenth DM search should be rate limited: {}",
+        "the thirty-first DM search should be rate limited: {}",
         String::from_utf8_lossy(&body)
     );
 }
@@ -849,6 +904,27 @@ async fn dm_edits_and_deletions_reach_every_member_session() {
         assert_eq!(event["data"]["viewer_id"], json!(peer_id));
         assert_eq!(event["data"]["message"]["reactions"][0]["count"], 1);
         assert_eq!(event["data"]["message"]["reactions"][0]["reacted"], true);
+    }
+
+    for (method, path, body, pinned) in [
+        ("POST", "", Some(json!({ "message_id": message_id })), true),
+        ("DELETE", message_id.as_str(), None, false),
+    ] {
+        let uri = format!("/api/dm/channels/{channel_id}/pins/{path}");
+        let (status, body) = api_json(
+            &mut app,
+            method,
+            uri.trim_end_matches('/'),
+            &author_auth,
+            body,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        for ws in [&mut peer_ws, &mut author_other_ws] {
+            let event = receive_ws_event(ws, "MessagePinUpdated").await;
+            assert_eq!(event["data"]["message_id"], message_id.as_str());
+            assert_eq!(event["data"]["pinned"], pinned);
+        }
     }
 
     let (status, _) = api_json(

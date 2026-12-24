@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseMessageMarkdown } from './messageMarkdown'
+import { linkInText, parseMessageMarkdown } from './messageMarkdown'
 
 describe('parseMessageMarkdown', () => {
   it('parses bold, italic, strikethrough and inline code', () => {
@@ -37,6 +37,24 @@ describe('parseMessageMarkdown', () => {
       'keeps \ue001 private-use text **as typed**',
     ]
     for (const text of plain) expect(parseMessageMarkdown(text)).toEqual([{ type: 'text', text }])
+  })
+
+  it('formats a link without taking the closing marks into it', () => {
+    expect(parseMessageMarkdown('**https://voxpery.com**')).toEqual([
+      { type: 'bold', children: [{ type: 'text', text: 'https://voxpery.com' }] },
+    ])
+  })
+
+  it.each([
+    ['https://voxpery.com/help)', 'https://voxpery.com/help'],
+    ['https://voxpery.com/help),', 'https://voxpery.com/help'],
+    ['https://voxpery.com/?q=a&b=c!', 'https://voxpery.com/?q=a&b=c'],
+    ['https://tr.wikipedia.org/wiki/Python_(dil)', 'https://tr.wikipedia.org/wiki/Python_(dil)'],
+    ['https://tr.wikipedia.org/wiki/Python_(dil)).', 'https://tr.wikipedia.org/wiki/Python_(dil)'],
+    ['https://voxpery.com/', 'https://voxpery.com/'],
+    ['https://voxpery.com/a...', 'https://voxpery.com/a'],
+  ])('finds the link in %s', (text, link) => {
+    expect(linkInText(text)).toBe(link)
   })
 
   it('formats text that contains digits and hex-like letters', () => {

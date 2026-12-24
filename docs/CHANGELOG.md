@@ -5,6 +5,86 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-24
+
+### Added
+- The welcome screen has buttons to create a server or join one with an invite.
+- Servers: a single "+" below the server list creates a server or joins one with an invite.
+- Voice: while you are not in a call, the bottom of the window shows the voice channels where people are talking, friends first, and joins one with a click, with your microphone on or off. When nobody is in voice it offers the channel you used last.
+- Friends: "Join" beside a friend in Friend Activity joins their voice channel without leaving the page.
+- Servers with more than 25 members have a search box above the member list. It also finds offline members and ignores accents and Turkish letters.
+- Clicking the quoted message above a reply goes to that message, in channels and direct messages. The quote now follows the message: it shows edits and new names, and says "Deleted message" when the message is gone.
+- Phones: the screen share button shows in calls where the browser can share the screen (Safari on iOS 27 and later).
+- Links in messages show a card with the title, text and picture of the page. The server reads the page, so the site does not see who is in the chat. You can remove the card from your own message, turn cards off under Settings > Appearance, and operators can turn them off with `LINK_PREVIEWS_ENABLED=false`.
+
+### Changed
+- Servers: servers without a picture show two letters on their own color, so similar names are easy to tell apart.
+- Servers: the number of people in voice is larger and easier to read on the server icon.
+- Channels: the open channel stands out, icons line up with the names, and people in voice are shown larger.
+- Voice: the call controls are one compact box with the channel, the server and the connection quality. The ping number appears when you point at the name or hold it on a phone, and by itself when the connection is slow.
+- Voice: the microphone and headphone buttons appear only during a call. The crossed microphone beside "Join" joins muted for that call.
+- Voice channel: photos and names grow with their tiles, and people left over in the last row stand in the middle.
+- Voice channel: only the ring around the photo lights up while someone speaks, not the whole tile. Camera tiles keep their lit edge.
+- Voice channel: camera tiles always show whose camera it is.
+- The photo on a profile card grows and sits half over the banner, with the name and status below it. A card without a banner looks as before.
+- A profile card now shows the actions first and your private note last. The note box uses the color of the other text fields, and a letter in place of a photo stands on the same blue as elsewhere.
+- The profile preview in Settings looks like the profile card: the banner runs from edge to edge with its buttons on it, and the photo buttons sit beside the photo.
+- Beside a direct message you now see the other person: banner, photo, status, about text, sign-up date and your private note. Friend Activity stays on the Friends page and beside group conversations.
+- The member list uses flat rows under quiet headings, like the channel list.
+- A reply can use all 4000 characters; the quote no longer counts.
+- Pinned messages look like the messages in the chat: photo, name, date, text and pictures, without boxes inside boxes.
+- The message box grows with your text, up to about 14 lines (a third of the screen on phones), and so does the box for editing a message.
+- The @ list shows each person's photo and status, on taller rows that are easier to tap.
+- Quick Search shows the photos and status of people and the pictures of servers, and also finds friends you have no open chat with; picking one opens the chat.
+- Windows and macOS app: updates download by themselves in the background, never starting during a voice call. Click "Restart to update" to install one at once; otherwise it is installed when you quit.
+- The desktop app download (or its update) and Support Voxpery now sit together in the bottom right corner. The Community, GitHub and About links are gone from the friends page; About stays in Settings, and Community on the empty friends page.
+- Desktop (Windows): sharing your screen shows a Voxpery bar with Stop sharing and Hide instead of "tauri.localhost is sharing your screen". Viewers do not see it.
+- Profile photos, banners and server icons, moving GIFs included, may be up to 5 MB each.
+- The Privacy Notice and the KVKK notice explain what link cards do: the server contacts the linked site. Everyone on voxpery.com is asked to acknowledge the new version.
+
+### Fixed
+- Self-hosting: the prebuilt web image starts when `WEB_API_URL` is set, as in the "Public server with HTTPS" setup. The container could not rewrite its own nginx settings and kept restarting.
+- Self-hosting: the bundled HTTPS proxy starts on a new server. Another service could take its fixed address first ("Address already in use"). When you update an existing setup, `docker compose ... up -d` replaces the proxy network; if it reports an address conflict, run `docker compose ... down` once and start again.
+- Self-hosting: without your own Turnstile key the sign-up page no longer asks for a CAPTCHA that belongs to voxpery.com, so the first account can be created. The same goes for the GIPHY key.
+- Self-hosting: the server starts on a machine without IPv6.
+- Self-hosting: the health check and the nightly backup no longer fail now and then with "Could not resolve compose service" while everything runs.
+- Kicking a member without writing a reason works; it failed with "Invalid request".
+- A mistyped current password, when changing your password or email or deleting your account, shows an error in the dialog instead of signing you out.
+- Message search no longer says "No messages found" when it was only slowed down: typing sends one search instead of one per letter, and a search that fails says so and offers "Try again", in channels and direct messages.
+- Message search lists the newest match first, says "100+ results" when there are more, and finds Turkish words whichever way I/ı and İ/i are written ("ışık" finds "Işık").
+- New accounts and accounts without a server see the welcome screen instead of an endless loading screen.
+- Creating or joining a server from the Social page opens that server.
+- Joining a server from the "Join a Server" window shows its rules and asks to accept them, as an invite link does.
+- Replies use the same text size and color as other messages, and follow the "Message text size" setting.
+- One font everywhere: names, buttons and fields no longer fall back to the browser's own font, and Inter now comes with the app.
+- Counts of members, rules and roles are translated in the Turkish interface.
+- The box for editing a message uses the app font and the chosen message text size.
+- Server Settings: menu labels are centered on their icons, role names sit beside their color, and report buttons have space between them. Timing out yourself is no longer offered.
+- The check mark of the chosen status uses the accent color instead of red.
+- Starter tasks in the welcome guide no longer look like buttons.
+- The note about your servers in the account deletion window lines up with the rest.
+- Readability and screen readers: larger sensitivity scale numbers, unread dots are read out, and the ring around status dots matches the theme.
+- Pinned messages update right away for everyone who has the channel or direct message open.
+- Changing your password signs your other devices out within seconds and says so; they used to freeze without a word.
+- Deleting a voice channel with people in it corrects the "in voice" count for everyone.
+- Names on messages take a new role color right away, as in the member list.
+- When a moderator disconnects you from voice, a notice says so.
+- An empty channel opened after a long one starts at the top instead of scrolled down with its welcome text cut off.
+- "Go to message" from search and pinned messages shows the message in the middle of the chat on the first click, with older messages above it.
+- While you look at old messages, new ones no longer appear right below them: they are counted on the arrow button, and sending a message brings you back to the latest ones.
+- A message that could not be sent can be deleted and keeps its place in the chat. A message blocked by an AutoMod rule names the rule and no longer offers "Retry".
+- Files added to an unsent message stay with their channel or direct message when you open another one, and their upload continues.
+- Links in messages no longer include the comma, period or bracket after them, and copying or middle-clicking a link gives its real address.
+- "@" suggestions list names that begin with the typed letters first.
+- Opening a channel or server from quick search scrolls the lists to it.
+- Voice: your own speaking light goes out about a quarter of a second after you stop talking, instead of up to 1.6 seconds, and no longer blinks for others while you speak quietly.
+- Voice: the microphone and speaker you chose are no longer forgotten when you unplug them. The call uses the default ones with a short notice, and returns to yours when you plug them in again.
+- Voice: on a computer, a microphone that drops out while Voxpery is in the background comes back within seconds; if it cannot, you get a notice.
+- Servers: the voice count no longer covers the mention count on a server icon, and the unread dot sits at the top right instead of on the picture.
+- Voice: the leave button leaves the call even while you look at another voice channel; it moved you to that channel instead.
+- Starting a reply in one direct message and opening another no longer carries the reply over.
+- Members who came online while you were opening a server no longer stay listed as offline.
+
 ## [0.9.1] - 2026-12-23
 
 ### Security
@@ -29,7 +109,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The message menu (three dots) can be used with the keyboard alone: arrow keys move through it, and Escape or Tab closes it and returns to the message.
 - Phones: the report buttons in Server Settings and the message text size choices no longer run off a narrow screen.
 - Settings: Escape while choosing the push-to-talk key or resetting the invite link cancels only that, instead of closing the settings.
-- Browser: direct messages no longer show through and around the "Get the desktop app" link.
 - Light theme: the box shown while your own stream preview is off, and the "No picture" notice, are readable; they were dark text on black.
 - Keyboard: closing a dialog, or removing the row you are on in Server Settings, keeps the focus where you were instead of losing it. The direct message delete question can be closed with Escape, and Tab stays in it.
 - Keyboard and screen readers: "Back to Login", the microphone and speaker lists and the Safety tabs in Server Settings work with the keyboard alone, and the selected settings section, role, custom color errors, username hints and the result of email verification are announced.

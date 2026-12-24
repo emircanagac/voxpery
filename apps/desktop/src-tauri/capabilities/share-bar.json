@@ -1,0 +1,13 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "share-bar",
+    "description": "The small bar shown on Windows while the user shares their screen (src/share_bar.rs).",
+    "platforms": ["windows"],
+    "windows": ["share-bar-*"],
+    "permissions": [
+        "core:window:allow-start-dragging",
+        "allow-desktop-share-bar-ready",
+        "allow-desktop-share-bar-stop",
+        "allow-desktop-close-share-bar"
+    ]
+}

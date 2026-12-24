@@ -1,6 +1,8 @@
+import { MAX_PROFILE_IMAGE_BYTES } from '../profileImageLimits'
+
 export const AVATAR_CROP_PREVIEW_SIZE = 240
 export const AVATAR_CROP_OUTPUT_SIZE = 512
-export const AVATAR_CROP_MAX_DATA_URL_LENGTH = 1_000_000
+export const AVATAR_CROP_MAX_DATA_URL_LENGTH = Math.floor(MAX_PROFILE_IMAGE_BYTES / 3) * 4
 
 /** Profile banners are three times as wide as high. */
 export const BANNER_ASPECT = 3

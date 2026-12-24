@@ -6,7 +6,7 @@ import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { formatDate } from '../dateFormat'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
-import { knownBannerUrl, knownStatusMessage } from '../knownProfiles'
+import { knownBannerUrl, knownDmPeer, knownStatusMessage } from '../knownProfiles'
 import { useStatusMessageText } from '../statusMessage'
 import type { StatusMessage } from '../types'
 import MemberNoteField from './MemberNoteField'
@@ -61,6 +61,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
   // The lists hold what others see; the user's own message also shows to them while invisible.
   const ownStatusMessage = useAuthStore((state) => state.user?.status_message)
   const listedStatusMessage = useAppStore((state) => knownStatusMessage(state, member.user_id))
+  const dmPeer = useAppStore((state) => knownDmPeer(state, member.user_id))
   const statusText = useStatusMessageText(member.user_id === currentUserId
     ? ownStatusMessage
     : listedStatusMessage === undefined ? member.status_message : listedStatusMessage)
@@ -109,8 +110,8 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
   const showBaseRoleBadge = baseRoleNormalized.length > 0
     && baseRoleNormalized !== 'member'
     && !(isServerOwner && baseRoleNormalized === 'owner')
-  const aboutMe = member.about_me?.trim()
-  const accountCreatedAt = formatProfileDate(member.account_created_at)
+  const aboutMe = (member.about_me ?? dmPeer?.peer_about_me)?.trim()
+  const accountCreatedAt = formatProfileDate(member.account_created_at ?? dmPeer?.peer_account_created_at)
   const serverJoinedAt = formatProfileDate(member.server_joined_at)
 
   return (
@@ -158,9 +159,6 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
             </span>
           )}
         </div>
-        {!onEditProfile && member.user_id !== currentUserId && (
-          <MemberNoteField key={member.user_id} userId={member.user_id} username={member.username} autoFocus={focusNote} />
-        )}
         {onEditProfile && <button type="button" className="member-profile-action" onClick={onEditProfile}><Settings size={14} />{t('Edit profile')}</button>}
         {actions && (actions.canSendDm || actions.canAddFriend) && (
           <div className="member-profile-actions" role="group" aria-label={t('Actions for {{username}}', { username: member.username })}>
@@ -202,7 +200,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
         )}
         {roleLabels.length > 0 && (
           <div className="member-profile-section">
-          <div className="member-profile-section-title">{t('Roles in server')}</div>
+            <div className="member-profile-section-title">{t('Roles in server')}</div>
             <div className="member-profile-badges member-profile-badges--stack">
               {roleLabels.map((label) => (
                 <span
@@ -215,6 +213,9 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
               ))}
             </div>
           </div>
+        )}
+        {!onEditProfile && member.user_id !== currentUserId && (
+          <MemberNoteField key={member.user_id} userId={member.user_id} username={member.username} autoFocus={focusNote} />
         )}
       </section>
     </div>

@@ -1,13 +1,16 @@
 import { t } from '../i18n'
 import { tRich } from '../i18nRich'
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
-import { PlusCircle, LogIn, LogOut, Settings, Volume2 } from 'lucide-react'
+import { LogOut, Settings, Volume2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../stores/auth'
+import { useRevealActiveItem } from '../hooks/useRevealActiveItem'
 import { useAppStore } from '../stores/app'
 import { resolveServerIconUrl, serverApi } from '../api'
 import { formatBadgeCount } from '../formatUnreadBadgeCount'
 import ModalSurface from './ModalSurface'
+import ServerAddMenu from './ServerAddMenu'
+import ServerLetters from './ServerLetters'
 import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 
 interface ServerSidebarProps {
@@ -24,6 +27,7 @@ interface ServerSidebarProps {
 type DragIntent = 'before' | 'after'
 
 const PREFETCH_DELAY_MS = 120
+const BADGE_COUNT_MAX = 99
 
 export default function ServerSidebar({
     onCreateServer,
@@ -121,6 +125,8 @@ export default function ServerSidebar({
     const [ownerLeaveGuardServerId, setOwnerLeaveGuardServerId] = useState<string | null>(null)
 
     const sidebarRef = useRef<HTMLDivElement>(null)
+    const serverListRef = useRef<HTMLDivElement>(null)
+    useRevealActiveItem(serverListRef, effectiveActiveId)
     const prefetchRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const dragPreviewCanvasRef = useRef<HTMLCanvasElement | null>(null)
     const dragPointerYRef = useRef<number | null>(null)
@@ -192,8 +198,6 @@ export default function ServerSidebar({
         }
         e.dataTransfer.setDragImage(dragPreviewCanvasRef.current, 0, 0)
     }
-
-    const getInitial = (name: string) => name.charAt(0).toUpperCase()
 
     useEffect(() => {
         const fromStorage = localStorage.getItem(orderStorageKey)
@@ -330,7 +334,8 @@ export default function ServerSidebar({
         return (
             <div
                 key={server.id}
-                className={`server-icon-wrapper ${dropLineClass} ${draggedServerId === server.id ? 'is-drag-source' : ''} ${unreadCount > 0 ? 'has-unread' : ''}`}
+                data-item-id={server.id}
+                className={`server-icon-wrapper ${dropLineClass} ${draggedServerId === server.id ? 'is-drag-source' : ''}`}
             >
                 <button
                     type="button"
@@ -367,22 +372,24 @@ export default function ServerSidebar({
                     title={server.name}
                     aria-label={server.name}
                 >
-                    {server.icon_url ? <img src={resolveServerIconUrl(server.icon_url) ?? ''} alt={server.name} /> : getInitial(server.name)}
+                    {server.icon_url ? <img src={resolveServerIconUrl(server.icon_url) ?? ''} alt={server.name} /> : <ServerLetters id={server.id} name={server.name} />}
                     {isVoiceActive && (
                         <span
                             className="server-voice-indicator"
                             aria-label={(voiceCount === 1 ? t('{{count}} user in voice', { count: voiceCount }) : t('{{count}} users in voice', { count: voiceCount }))}
                             title={voiceCount === 1 ? t('1 user in voice') : t('{{voiceCount}} users in voice', { voiceCount })}
                         >
-                            <Volume2 size={8} strokeWidth={2.4} aria-hidden />
-                            <span className="server-voice-indicator-count">{formatBadgeCount(voiceCount)}</span>
+                            <Volume2 size={11} strokeWidth={2.6} aria-hidden />
+                            <span className="server-voice-indicator-count">{formatBadgeCount(voiceCount, BADGE_COUNT_MAX)}</span>
                         </span>
                     )}
                     {isMuted && <span className="server-muted-indicator" aria-hidden="true" />}
                 </button>
-                {unreadCount > 0 && (
+                {/* A mention count already says that there is something unread. */}
+                {unreadCount > 0 && mentionCount === 0 && (
                     <span
                         className="server-unread-dot"
+                        role="img"
                         aria-label={(unreadCount === 1 ? t('{{count}} unread message', { count: unreadCount }) : t('{{count}} unread messages', { count: unreadCount }))}
                         title={unreadCount === 1 ? t('1 unread message') : t('{{unreadCount}} unread messages', { unreadCount })}
                     />
@@ -390,10 +397,11 @@ export default function ServerSidebar({
                 {mentionCount > 0 && (
                     <span
                         className="server-unread-badge server-mention-badge"
+                        role="img"
                         aria-label={(mentionCount === 1 ? t('{{count}} mention', { count: mentionCount }) : t('{{count}} mentions', { count: mentionCount }))}
                         title={mentionCount === 1 ? t('1 mention') : t('{{mentionCount}} mentions', { mentionCount })}
                     >
-                        {formatBadgeCount(mentionCount)}
+                        {formatBadgeCount(mentionCount, BADGE_COUNT_MAX)}
                     </span>
                 )}
             </div>
@@ -427,7 +435,7 @@ export default function ServerSidebar({
                 clearDragUiState()
             }}
         >
-            <div className="server-sidebar-scroll">
+            <div className="server-sidebar-scroll" ref={serverListRef}>
                 {serversLoading && orderedServers.length === 0 && (
                     <>
                         {Array.from({ length: 3 }).map((_, index) => (
@@ -441,39 +449,7 @@ export default function ServerSidebar({
 
             </div>
 
-            <div className="server-sidebar-actions">
-                <div className="server-separator" />
-
-                <button
-                    type="button"
-                    className="server-icon server-add"
-                    onClick={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        onCreateServer(e.currentTarget)
-                    }}
-                    title={t('Create Server')}
-                    aria-label={t('Create Server')}
-                >
-                    <PlusCircle size={20} />
-                </button>
-                <div className="server-action-label">{t('Create')}</div>
-
-                <button
-                    type="button"
-                    className="server-icon server-add"
-                    onClick={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        onJoinServer(e.currentTarget)
-                    }}
-                    title={t('Join Server')}
-                    aria-label={t('Join Server')}
-                >
-                    <LogIn size={18} />
-                </button>
-                <div className="server-action-label">{t('Join')}</div>
-            </div>
+            <ServerAddMenu onCreateServer={onCreateServer} onJoinServer={onJoinServer} />
 
             {contextMenu && (() => {
                 const server = servers.find((s) => s.id === contextMenu.id)

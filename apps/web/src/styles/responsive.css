@@ -26,6 +26,7 @@ textarea {
 :root[data-custom-accent='true'] .user-panel .user-avatar,
 :root[data-custom-accent='true'] .member-avatar,
 :root[data-custom-accent='true'] .member-profile-avatar,
+:root[data-custom-accent='true'] .dm-peer-avatar,
 :root[data-custom-accent='true'] .home-member-avatar,
 :root[data-custom-accent='true'] .friends-request-avatar,
 :root[data-custom-accent='true'] .message-avatar,
@@ -54,7 +55,7 @@ textarea {
   white-space: nowrap;
 }
 
-.theme-mode-control button:hover:not([aria-pressed='true']) {
+.theme-mode-control button:hover:not([aria-pressed='true'], [aria-checked='true']) {
   background: rgba(var(--ui-contrast-rgb), 0.06);
   color: var(--text-primary);
 }
@@ -64,7 +65,7 @@ textarea {
   outline-offset: 1px;
 }
 
-.theme-mode-control button[aria-pressed='true'] {
+.theme-mode-control button:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
 }
@@ -254,7 +255,7 @@ textarea {
   }
 
   .unified-sidebar {
-    padding-bottom: calc(var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px) + 8px);
+    padding-bottom: calc(var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
   }
 
   .unified-sidebar-dm-section {
@@ -262,12 +263,17 @@ textarea {
     padding: 0 4px 8px;
   }
 
-  .server-action-label {
-    display: none;
+  /* The account dock covers the bottom of the screen here, so the "+" stands above it. */
+  .server-sidebar-actions {
+    height: auto;
+    padding: 8px 0;
   }
 
-  .unified-sidebar-separator,
-  .server-separator {
+  .server-icon-wrapper {
+    --server-icon-size: 42px;
+  }
+
+  .unified-sidebar-separator {
     width: 26px;
     margin: 0;
   }
@@ -281,16 +287,8 @@ textarea {
     border-radius: 14px;
   }
 
-  .server-icon {
-    font-size: 16px;
-  }
-
-  .server-voice-indicator {
-    min-width: 24px;
-    height: 18px;
-    padding: 0 5px 0 4px;
-    right: -3px;
-    bottom: -3px;
+  .server-icon .server-letters {
+    font-size: 15px;
   }
 
   .unified-content-friends::before {
@@ -571,20 +569,18 @@ textarea {
     display: none;
   }
 
-  .chat-header-pinned-item {
-    flex-direction: column;
-    gap: 8px;
+  .chat-header-pinned-item-body {
+    grid-column: 2 / -1;
   }
 
-  .chat-header-pinned-item-head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
+  .chat-header-pinned-goto,
+  .chat-header-pinned-unpin {
+    width: 36px;
+    height: 36px;
   }
 
   .chat-header-pinned-item-actions {
-    width: 100%;
-    justify-content: flex-end;
+    margin-top: -8px;
   }
 
   .mobile-member-sheet-backdrop {
@@ -685,52 +681,15 @@ textarea {
 
   .member-sidebar--sheet {
     padding: 10px 10px 12px;
-    gap: 4px;
   }
 
-  .member-sidebar--sheet .member-category {
-    align-self: flex-start;
-    margin: 6px 4px 4px;
-    padding: 4px 8px;
-    border-radius: 999px;
-    background: rgba(var(--ui-contrast-rgb), 0.05);
-    letter-spacing: 0.06em;
+  /* 16 px keeps iOS from zooming into the field. */
+  .member-sidebar--sheet .member-search__field {
+    height: 40px;
   }
 
-  .member-sidebar--sheet .member-category-online {
-    background: rgba(67, 181, 129, 0.14);
-    color: var(--status-online);
-  }
-
-  .member-sidebar--sheet .member-category-offline {
-    background: rgba(var(--ui-contrast-rgb), 0.04);
-    color: var(--text-muted);
-    opacity: 1;
-  }
-
-  .member-sidebar--sheet .member-item {
-    padding: 8px 10px;
-    border-radius: 12px;
-    background: rgba(var(--ui-contrast-rgb), 0.035);
-    border: 1px solid rgba(var(--ui-contrast-rgb), 0.05);
-    gap: 10px;
-    cursor: pointer;
-    pointer-events: auto;
-  }
-
-  .member-sidebar--sheet .member-item:hover {
-    background: rgba(var(--ui-contrast-rgb), 0.055);
-    border-color: rgba(var(--ui-contrast-rgb), 0.08);
-  }
-
-  .member-sidebar--sheet .member-avatar {
-    width: 34px;
-    height: 34px;
-    font-size: 12px;
-  }
-
-  .shell-update-dock {
-    display: none;
+  .member-sidebar--sheet .member-search__field input {
+    font-size: 16px;
   }
 
   .left-bottom-panel .user-bar-wrap {
@@ -810,10 +769,6 @@ textarea {
     display: none;
   }
 
-  .callbar-overlay .callbar-frame {
-    max-width: none;
-  }
-
   .screen-share-stage {
     left: calc(var(--server-bar-width) + 12px);
     right: 12px;
@@ -868,9 +823,9 @@ textarea {
   }
 
   .screen-share-stage--strip .voice-stage-avatar {
-    width: 28px;
-    height: 28px;
-    font-size: 13px;
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
   }
 
   .screen-share-stage--strip .voice-stage-hidden-media-tile {
@@ -885,8 +840,7 @@ textarea {
   .voice-stage-tile {
     width: 100%;
     min-height: 0;
-    gap: 6px;
-    padding: 10px 8px;
+    padding: 0 6px;
   }
 
   .voice-stage-hidden-media-tile {
@@ -907,121 +861,66 @@ textarea {
     min-height: var(--stage-row-min, 0px);
   }
 
-  .voice-stage-avatar {
-    width: 48px;
-    height: 48px;
-    font-size: 20px;
-  }
-
-  .voice-stage-name {
-    font-size: 13px;
-    text-align: center;
-    word-break: break-word;
-  }
-
-  .voice-stage-sub {
-    font-size: 10px;
-  }
 
   .callbar-overlay {
     justify-content: center;
     padding: 0;
   }
 
-  .callbar-overlay .callbar-wrap {
-    width: 100%;
-    max-width: none;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 100%;
-  }
-
-  .callbar-frame {
-    width: 100%;
-    max-width: 100%;
-    min-height: 42px;
-    padding: 4px;
-    border-radius: 12px;
-    gap: 5px;
-  }
-
-  .callbar-status {
-    display: none;
-  }
-
-  .callbar-idle .callbar-status {
-    display: flex;
-    flex: 0 1 auto;
-    padding-right: 8px;
-  }
-
-  .callbar-idle::after {
-    display: none;
-  }
-
-  .active-call-title,
-  .active-call-title-btn {
-    font-size: 11px;
-  }
-
-  .active-call-title-btn {
-    max-width: 40px;
-    padding: 0;
-  }
-
-  .callbar-controls-center {
-    gap: 5px;
-    padding: 3px 4px;
-    border-radius: 10px;
-  }
-
-  .callbar-controls-right {
-    gap: 5px;
-    padding-left: 0;
-    margin-left: auto;
-    flex: 0 0 auto;
-  }
-
-  .callbar-connection-inline {
-    display: inline-flex;
+  /* The name gives way first: every control stays a full touch target. */
+  .active-call-bar {
     gap: 6px;
+    height: 56px;
+    padding: 0 6px;
   }
 
-  .callbar-overlay .callbar-frame {
-    width: fit-content;
-    max-width: 100%;
-    margin: 0 auto;
+  .active-call-title-btn {
+    padding: 3px 4px;
   }
 
-  .callbar-ping-chip {
-    min-width: 66px;
-    padding: 0 7px;
+  .active-call-title-btn .voice-room-picture,
+  .voice-room-faces {
+    display: none;
   }
 
-  .callbar-ping-inline-icon {
-    width: 18px;
-    height: 18px;
-    border-radius: 8px;
+  .callbar-controls {
+    gap: 4px;
   }
 
-  /* Every call control is a 44px touch target. */
-  .callbar-control-btn,
-  .callbar-control-btn.danger {
+  .callbar-control-btn {
     width: 44px;
-    min-width: 44px;
     height: 44px;
   }
 
-  .callbar-control-btn-disconnect,
-  .callbar-control-btn-disconnect.is-disconnect-state,
-  .callbar-control-btn-disconnect.is-disconnect-pending {
-    box-shadow: none;
+  .voice-rooms {
+    gap: 6px;
   }
 
-  .callbar-control-btn svg {
-    width: 13px;
-    height: 13px;
+  .voice-room-card {
+    gap: 8px;
+  }
+
+  .voice-room-join button {
+    min-width: 40px;
+    height: 40px;
+  }
+
+  .voice-rooms-more-btn {
+    min-width: 52px;
+    padding: 0 8px;
+  }
+
+  .voice-rooms-menu-item {
+    min-height: 44px;
+  }
+
+  .voice-rooms-start {
+    height: 44px;
+    padding: 0 10px;
+  }
+
+  .voice-rooms-hint {
+    display: none;
   }
 
   .home-main:not(.home-main-dm) {
@@ -1051,11 +950,8 @@ textarea {
   }
 
   .chat-area {
-    padding-bottom: calc(50px + var(--composer-mobile-bottom-gap) + var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
-  }
-
-  .chat-area.chat-area-replying {
-    padding-bottom: calc(88px + var(--composer-mobile-bottom-gap) + var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
+    /* `--composer-height` follows the message box, its reply bar and its attachments. */
+    padding-bottom: calc(var(--composer-height, 46px) + 4px + var(--composer-mobile-bottom-gap) + var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
   }
 
   .message-input-container {
@@ -1094,6 +990,10 @@ textarea {
     padding: 3px;
   }
 
+  button.message-reply-quote .message-reply-quote-text {
+    -webkit-line-clamp: 2;
+  }
+
   .message-input-container > * {
     pointer-events: auto;
   }
@@ -1102,7 +1002,11 @@ textarea {
     left: 0;
     right: 0;
     bottom: calc(100% + 6px);
-    max-height: min(196px, 34vh);
+    max-height: min(264px, 34vh);
+  }
+
+  .mention-suggest-item {
+    min-height: 44px;
   }
 
   .message-input-wrapper {
@@ -1117,15 +1021,27 @@ textarea {
     width: 44px;
     height: 44px;
     flex: 0 0 44px;
+    margin-bottom: 0;
     padding: 0;
   }
 
   .message-input {
-    padding: 10px 0;
+    max-height: min(300px, 33dvh);
+    padding: 12px 0;
   }
 
-  .message-input-actions {
+  .dm-edit-row .home-search {
+    max-height: min(300px, 33dvh);
+  }
+
+  .message-input-wrapper .message-input-actions {
     gap: 1px;
+    margin-bottom: 0;
+  }
+
+  .message-input-wrapper .message-character-count,
+  .message-input-wrapper .message-truncation-note {
+    line-height: 44px;
   }
 
   .auth-page {
@@ -1423,6 +1339,33 @@ textarea {
 
   .user-profile-preview-meta {
     flex: 1 1 calc(100% - 78px);
+  }
+
+  /* The photo covers the lower left of a small banner, so its buttons sit at the top. */
+  .user-profile-preview-banner {
+    aspect-ratio: 2.4;
+  }
+
+  .user-profile-preview-banner-actions {
+    top: 8px;
+    right: 8px;
+    bottom: auto;
+    gap: 6px;
+  }
+
+  .user-profile-preview-banner-actions .user-toggle {
+    width: auto;
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+
+  .user-profile-preview-card.has-banner .user-profile-preview-actions {
+    flex-wrap: wrap;
+  }
+
+  .user-profile-preview-card.has-banner .user-profile-preview-actions .account-action-btn {
+    padding-inline: 6px;
   }
 
   .profile-status-actions {
@@ -1923,20 +1866,15 @@ textarea {
   }
 }
 
-/* Phones narrower than 430px cannot fit five 44px call controls and the ping: camera, screen
-   share and leave stay equal to each other, and microphone and deafen keep the full size. */
+/* Phones up to 430px: five 44px controls would leave no room for the channel name. */
 @media (max-width: 430px) {
-  .callbar-control-btn,
-  .callbar-control-btn.danger {
+  .callbar-control-btn {
     width: 40px;
-    min-width: 40px;
     height: 40px;
   }
 
-  .callbar-control-btn.audio-control {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
+  .callbar-controls {
+    gap: 3px;
   }
 }
 
@@ -1969,22 +1907,37 @@ textarea {
     gap: 0;
   }
 
-  .callbar-control-btn:not(.audio-control),
-  .callbar-control-btn.danger {
+  /* The channel names keep room next to the buttons. */
+  .callbar-control-btn {
+    width: 36px;
+  }
+
+  /* With screen sharing as the fifth button the channel name needs still more: narrower buttons, and
+     the signal icon goes; the ping, which shows on a weak connection, has its color. */
+  .active-call-bar:has(.callbar-controls > :nth-child(4)) .callbar-control-btn {
     width: 32px;
-    min-width: 32px;
-    height: 32px;
   }
 
-  .callbar-ping-chip {
-    min-width: 28px;
-    width: 28px;
-    padding: 0 4px;
-    justify-content: center;
+  .active-call-bar:has(.callbar-controls > :nth-child(4)) .active-call-title-btn {
+    padding: 3px 2px;
   }
 
-  .callbar-ping-chip .callbar-ping-value {
+  .active-call-bar:has(.callbar-controls > :nth-child(4)) .voice-place-name svg,
+  .active-call-bar:has(.callbar-controls > :nth-child(4)) .voice-place-line > svg {
     display: none;
+  }
+
+  .active-call-bar:has(.callbar-controls > :nth-child(4)) .voice-place-swap {
+    min-width: 0;
+  }
+
+  .voice-room-card > .voice-room-picture {
+    display: none;
+  }
+
+  .voice-rooms-more-btn {
+    min-width: 46px;
+    padding: 0 4px;
   }
 }
 
@@ -2008,20 +1961,5 @@ textarea {
     grid-auto-rows: minmax(auto, 1fr);
     align-content: stretch;
     overflow-y: auto;
-  }
-
-  .voice-stage-tile {
-    min-height: 0;
-    padding: 8px 6px;
-  }
-
-  .voice-stage-avatar {
-    width: 42px;
-    height: 42px;
-    font-size: 18px;
-  }
-
-  .voice-stage-name {
-    font-size: 12px;
   }
 }

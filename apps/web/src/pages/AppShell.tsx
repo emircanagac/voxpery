@@ -2,22 +2,23 @@ import { t } from '../i18n'
 import { Outlet, useNavigate, useLocation } from 'react-router'
 import { markStartup } from '../startupTiming'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownToLine, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import ActiveCallBar from '../components/ActiveCallBar'
+import VoiceJoinCards from '../components/VoiceJoinCards'
+import { useCompactLayout } from '../hooks/useCompactLayout'
 import QuickSwitcher, { type QuickSwitcherItem } from '../components/QuickSwitcher'
-import { channelSwitcherItem } from '../components/quickSwitcherItems'
-import DesktopAppPrompt from '../components/DesktopAppPrompt'
+import { channelSwitcherItem, peopleSwitcherItems, serverSwitcherItem } from '../components/quickSwitcherItems'
 import KeyboardShortcutsDialog from '../components/KeyboardShortcutsDialog'
 import UserBar from '../components/UserBar'
-import { ProjectSupportLink } from '../components/SocialInfoPanel'
+import SupportDock from '../components/SupportDock'
 import WindowControls from '../components/WindowControls'
 import { useToastStore } from '../stores/toast'
-import { useDesktopUpdateInstall } from '../hooks/useDesktopUpdateInstall'
+import { useBackgroundDesktopUpdate } from '../hooks/useBackgroundDesktopUpdate'
 import { useChannelSubscriptions } from '../hooks/useChannelSubscriptions'
 import { authApi, dmApi, friendApi, serverApi, type User } from '../api'
 import { touchDmChannelActivity, upsertDmChannel } from '../friendsList'
@@ -33,13 +34,7 @@ import type { DmNotificationLocationState } from '../dmNotificationNavigation'
 import { listenForDesktopQuit } from '../voiceExit'
 import { isSocialDmViewVisible } from '../socialView'
 import { isTauri } from '../secureStorage'
-import {
-  checkForUpdates,
-  DESKTOP_UPDATE_STATUS_EVENT,
-  getDesktopAppVersion,
-  type DesktopUpdateStatusDetail,
-  type UpdateResult,
-} from '../updater'
+import { getDesktopAppVersion, installUpdateOnQuit } from '../updater'
 import { ROUTES } from '../routes'
 import ConnectionBanner from '../components/ConnectionBanner'
 import { setPersistedSocialView } from '../socialView'
@@ -47,7 +42,6 @@ import { applyProfileFields } from '../knownProfiles'
 import { formatAppVersionBadge } from '../appVersion'
 import { shellDocumentTitle, shellPlaceName } from './shellTitle'
 
-const DESKTOP_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 const SOCIAL_FALLBACK_SYNC_INTERVAL_MS = 5 * 60 * 1000
 const SOCIAL_FOREGROUND_STALE_MS = 30 * 1000
 const BUILD_APP_VERSION = formatAppVersionBadge(import.meta.env.VITE_APP_VERSION)
@@ -77,6 +71,7 @@ export default function AppShell() {
     setDmChannelIds,
     setDmChannels,
     setDmUnreadFromChannels,
+    friends,
     setFriends,
     setSocialDataReady,
     activeDmChannelId,
@@ -99,6 +94,7 @@ export default function AppShell() {
       setDmChannelIds: s.setDmChannelIds,
       setDmChannels: s.setDmChannels,
       setDmUnreadFromChannels: s.setDmUnreadFromChannels,
+      friends: s.friends,
       setFriends: s.setFriends,
       setSocialDataReady: s.setSocialDataReady,
       activeDmChannelId: s.activeDmChannelId,
@@ -139,7 +135,7 @@ export default function AppShell() {
       navigate(ROUTES.dm, { state })
     })
     const stopListening = listenForNotificationClicks()
-    const stopQuitListener = listenForDesktopQuit()
+    const stopQuitListener = listenForDesktopQuit(installUpdateOnQuit)
     return () => {
       stopListening()
       stopQuitListener()
@@ -147,19 +143,13 @@ export default function AppShell() {
     }
   }, [navigate])
 
-  const [desktopUpdate, setDesktopUpdate] = useState<UpdateResult | null>(null)
-  const {
-    installing: installingDesktopUpdate,
-    statusLabel: desktopUpdateStatus,
-    install: installDesktopUpdateNow,
-  } = useDesktopUpdateInstall()
-  const lastDesktopUpdateToastVersionRef = useRef<string | null>(null)
   const previousPathnameRef = useRef(location.pathname)
   const channels = useAppStore((s) => s.channels)
   const channelsByServerId = useAppStore((s) => s.channelsByServerId)
   const servers = useAppStore((s) => s.servers)
   const activeChannelId = useAppStore((s) => s.activeChannelId)
   const joinedVoiceChannelId = useAppStore((s) => s.joinedVoiceChannelId)
+  useBackgroundDesktopUpdate(joinedVoiceChannelId !== null)
   const previousUnreadCountRef = useRef(0)
   const desktopUnreadInitializedRef = useRef(false)
   const [showQuickSwitcher, setShowQuickSwitcher] = useState(false)
@@ -217,49 +207,6 @@ export default function AppShell() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
-
-  useEffect(() => {
-    if (!isTauri()) return
-    let cancelled = false
-    const applyUpdateResult = (result: UpdateResult) => {
-      if (cancelled) return
-      setDesktopUpdate((previous) => {
-        if (result.available) return result
-        if (result.error && previous?.available) return previous
-        return result
-      })
-      if (
-        result.available
-        && lastDesktopUpdateToastVersionRef.current !== result.version
-      ) {
-        lastDesktopUpdateToastVersionRef.current = result.version
-        pushToast({
-          level: 'info',
-          title: t('Update available'),
-          message: t('Voxpery {{version}} can be installed when you are ready.', { version: result.version }),
-        })
-      }
-    }
-    const onUpdateStatus = (event: Event) => {
-      const detail = (event as CustomEvent<DesktopUpdateStatusDetail>).detail
-      if (!detail) return
-      applyUpdateResult(detail.result)
-    }
-    window.addEventListener(DESKTOP_UPDATE_STATUS_EVENT, onUpdateStatus as EventListener)
-    const run = async () => {
-      const result = await checkForUpdates()
-      applyUpdateResult(result)
-    }
-    void run()
-    const intervalId = window.setInterval(() => {
-      void run()
-    }, DESKTOP_UPDATE_CHECK_INTERVAL_MS)
-    return () => {
-      cancelled = true
-      window.removeEventListener(DESKTOP_UPDATE_STATUS_EVENT, onUpdateStatus as EventListener)
-      window.clearInterval(intervalId)
-    }
-  }, [pushToast])
 
   useEffect(() => {
     const syncUnreadFeedback = (state: ReturnType<typeof useAppStore.getState>) => {
@@ -469,6 +416,7 @@ export default function AppShell() {
             username: updatedUser.username,
             avatar_url: updatedUser.avatar_url ?? null,
             banner_url: updatedUser.banner_url ?? null,
+            about_me: updatedUser.about_me,
             status: updatedUser.status,
             status_message: updatedUser.status_message ?? null,
           })
@@ -591,6 +539,8 @@ export default function AppShell() {
     null
   const isFriendsOrDm =
     location.pathname === ROUTES.home || location.pathname === ROUTES.dm
+  const isCompactLayout = useCompactLayout()
+  const activeServerId = useAppStore((s) => s.activeServerId)
   const isServerView =
     location.pathname === ROUTES.servers || location.pathname.startsWith(`${ROUTES.servers}/`)
   const showVoiceStage = isServerView ? !!activeChannelId : false
@@ -605,13 +555,6 @@ export default function AppShell() {
   }, [titlePlace, unreadTotal])
   useEffect(() => () => { document.title = 'Voxpery' }, [])
   const quickSwitcherItems = useMemo<QuickSwitcherItem[]>(() => {
-    const serverItems: QuickSwitcherItem[] = servers.map((server) => ({
-      id: `server:${server.id}`,
-      kind: 'server',
-      label: server.name,
-      subtitle: t('Jump to server'),
-      searchText: `${server.name} ${server.invite_code ?? ''}`,
-    }))
 
     const channelItems: QuickSwitcherItem[] = Object.values(channelsByServerId)
       .flatMap((serverChannels) => serverChannels)
@@ -620,16 +563,8 @@ export default function AppShell() {
         servers.find((server) => server.id === channel.server_id)?.name ?? t('Server'),
       ))
 
-    const dmItems: QuickSwitcherItem[] = dmChannels.map((channel) => ({
-      id: `dm:${channel.id}`,
-      kind: 'dm',
-      label: channel.peer_username,
-      subtitle: t('Direct message'),
-      searchText: `${channel.peer_username} direct message dm`,
-    }))
-
-    return [...dmItems, ...serverItems, ...channelItems]
-  }, [channelsByServerId, dmChannels, servers])
+    return [...peopleSwitcherItems(dmChannels, friends), ...servers.map(serverSwitcherItem), ...channelItems]
+  }, [channelsByServerId, dmChannels, friends, servers])
 
   const handleQuickSwitchSelect = (item: QuickSwitcherItem) => {
     setShowQuickSwitcher(false)
@@ -640,6 +575,11 @@ export default function AppShell() {
       setActiveDmChannelId(dmChannelId)
       clearDmUnread(dmChannelId)
       navigate(ROUTES.dm)
+      return
+    }
+
+    if (item.kind === 'friend') {
+      navigate(ROUTES.dm, { state: { openDmUserId: item.id.replace('friend:', '') } })
       return
     }
 
@@ -707,7 +647,7 @@ export default function AppShell() {
             type="button"
             className="shell-quick-switch-btn"
             onClick={() => setShowQuickSwitcher(true)}
-            title={t('Search servers, channels, and direct messages')}
+            title={t('Search people, servers and channels')}
           >
             <Search size={14} />
             <span className="shell-quick-switch-label">{t('Quick Search')}</span>
@@ -725,36 +665,22 @@ export default function AppShell() {
         <Outlet />
       </main>
       {/* Voice call bar — fixed to bottom of chat area, visible in both server and DM views */}
-      <div className="callbar-overlay">
+      <section className="callbar-overlay" aria-label={t('Voice')}>
         <ActiveCallBar
           selectedVoiceChannelId={selectedVoiceChannelId}
           activeChannelId={showVoiceStage ? activeChannelId : null}
+          idle={(
+            <VoiceJoinCards
+              viewedServerId={isServerView ? activeServerId : null}
+              friendsShownElsewhere={location.pathname === ROUTES.home && !isCompactLayout}
+              isCompact={isCompactLayout}
+            />
+          )}
         />
-      </div>
-      <footer className="support-dock" aria-label={t('Voxpery support')}>
-        <ProjectSupportLink />
-      </footer>
+      </section>
+      <SupportDock />
       {/* User profile bar — stays in left sidebar */}
       <div className="left-bottom-panel">
-        {isTauri() && desktopUpdate?.available && (
-          <div className="shell-update-dock">
-            <button
-              type="button"
-              className="shell-update-btn shell-update-btn--dock"
-              onClick={() => void installDesktopUpdateNow()}
-              disabled={installingDesktopUpdate}
-              title={t('Install Voxpery {{version}}', { version: desktopUpdate.version })}
-            >
-              <span className="shell-update-dock-copy">
-                <span className="shell-update-dock-title">
-                  {installingDesktopUpdate ? desktopUpdateStatus : t('Install {{version}}', { version: desktopUpdate.version })}
-                </span>
-              </span>
-              <ArrowDownToLine size={14} aria-hidden />
-            </button>
-          </div>
-        )}
-        {!IS_DESKTOP_WINDOW && <DesktopAppPrompt />}
         <UserBar compactSettingsTarget={compactSettingsTarget} />
       </div>
       {showKeyboardShortcuts && <KeyboardShortcutsDialog onClose={() => setShowKeyboardShortcuts(false)} />}

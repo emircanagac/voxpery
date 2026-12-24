@@ -65,7 +65,8 @@ const serverHeader = (page: Page) => page.locator('.channel-header-server:visibl
 
 /** The owner creates a server in the app; returns its ids and invite code. */
 async function createServer(owner: Page, name: string) {
-  await owner.getByRole('button', { name: 'Create Server', exact: true }).click()
+  await owner.getByRole('button', { name: 'Add a server', exact: true }).click()
+  await owner.getByRole('menuitem', { name: 'Create a server' }).click()
   const dialog = owner.getByRole('dialog', { name: 'Create a Server', exact: true })
   await dialog.getByPlaceholder('My Awesome Server').fill(name)
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()

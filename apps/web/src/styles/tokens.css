@@ -86,6 +86,11 @@
   --text-muted: #9f9fae;
   --text-link: #8b9ddf;
   --text-positive: #43b581;
+  /* White text on them is readable (4.5:1) in every theme. */
+  --voice-join-bg: #1d8350;
+  --voice-join-bg-hover: #19754a;
+  --voice-leave-bg: #c93a49;
+  --voice-leave-bg-hover: #b43240;
   --text-warning: #faa61a;
   --text-danger: #f36868;
 
@@ -100,7 +105,6 @@
   /* Badge background matches the panel it sits in (overridden per panel) */
   --status-badge-bg: var(--bg-chat);
   /* Text-safe variants of status and accent fills. */
-  --status-online-text: var(--status-online);
   --accent-gradient-text: #fff;
   --badge-danger-bg: var(--btn-danger-bg);
 
@@ -110,7 +114,6 @@
   --member-sidebar-width: clamp(200px, calc(62.5vw - 400px), 240px);
   --header-height: 48px;
   --mobile-bottom-dock-height: 80px;
-  --mobile-voice-callbar-offset: 0px;
   --composer-side-gap: 0px;
   --composer-bottom-gap: 0px;
   --composer-mobile-side-gap: 0px;
@@ -118,7 +121,7 @@
   --voice-stage-gap: 14px;
 
   /* Typography */
-  --font-primary: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-primary: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
 
   /* Borders */
@@ -257,7 +260,6 @@
   --text-warning: #8a5300;
   --text-danger: #b4233a;
   --status-offline: #77808f;
-  --status-online-text: color-mix(in srgb, var(--text-positive) 82%, #000);
   --border-subtle: 1px solid rgba(31, 35, 43, 0.12);
   --shadow-low: 0 1px 3px rgba(25, 32, 45, 0.12);
   --shadow-medium: 0 5px 16px rgba(25, 32, 45, 0.14);
@@ -318,7 +320,6 @@
   --text-warning: var(--user-theme-text-warning);
   --text-danger: var(--user-theme-text-danger);
   --status-offline: #64748b;
-  --status-online-text: color-mix(in srgb, var(--status-online) 65%, var(--text-primary));
   --border-subtle: 1px solid rgba(255, 255, 255, 0.08);
   --shadow-low: 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-medium: 0 4px 12px rgba(0, 0, 0, 0.4);
@@ -345,7 +346,6 @@
   --text-warning: var(--user-theme-text-warning);
   --text-danger: var(--user-theme-text-danger);
   --status-offline: #77808f;
-  --status-online-text: color-mix(in srgb, var(--text-positive) 82%, #000);
   --border-subtle: 1px solid rgba(31, 35, 43, 0.12);
   --shadow-low: 0 1px 3px rgba(25, 32, 45, 0.12);
   --shadow-medium: 0 5px 16px rgba(25, 32, 45, 0.14);

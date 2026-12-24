@@ -2,6 +2,7 @@ import { apiFetch } from './client'
 import type { AuthToken, DmChannel, DmReadState, MessageWithAuthor } from './contracts'
 import { buildMessageSearchQuery } from '../searchFilters'
 import { withCurrentAuthors } from '../messageAuthors'
+import { linkPreviewsForSending } from '../linkPreviewPreference'
 
 export const dmApi = {
     listChannels: (token: AuthToken) =>
@@ -33,7 +34,7 @@ export const dmApi = {
             { token },
         )),
 
-    searchMessages: (channelId: string, q: string, token: AuthToken, limit = 100) =>
+    searchMessages: (channelId: string, q: string, token: AuthToken, limit?: number) =>
         withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
             `/api/dm/messages/${channelId}/search?${buildMessageSearchQuery(q, limit)}`,
             { token },
@@ -45,10 +46,17 @@ export const dmApi = {
         attachments: unknown,
         token: AuthToken,
         clientRequestId?: string,
+        replyToMessageId?: string | null,
     ) =>
         apiFetch<MessageWithAuthor>(`/api/dm/messages/${channelId}`, {
             method: 'POST',
-            body: { content, attachments, client_request_id: clientRequestId },
+            body: {
+                content,
+                attachments,
+                client_request_id: clientRequestId,
+                reply_to_message_id: replyToMessageId ?? undefined,
+                link_previews: linkPreviewsForSending(),
+            },
             token,
         }),
 
@@ -61,6 +69,13 @@ export const dmApi = {
 
     deleteMessage: (messageId: string, token: AuthToken) =>
         apiFetch<void>(`/api/dm/messages/item/${messageId}`, {
+            method: 'DELETE',
+            token,
+        }),
+
+    /** Takes the cards of linked pages off an own message, for everyone. */
+    removeLinkPreviews: (messageId: string, token: AuthToken) =>
+        apiFetch<MessageWithAuthor>(`/api/dm/messages/item/${messageId}/link-previews`, {
             method: 'DELETE',
             token,
         }),

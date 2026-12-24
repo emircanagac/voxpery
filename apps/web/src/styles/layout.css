@@ -29,7 +29,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 10px 0;
+  padding: 10px 0 0;
   gap: 10px;
   overflow-y: hidden;
   overflow-x: hidden;
@@ -115,8 +115,8 @@
   flex: 1 1 auto;
   min-height: 0;
   padding-top: 0;
-  padding-bottom: 10px;
-  gap: 10px;
+  padding-bottom: 0;
+  gap: 0;
 }
 
 .unified-content {
@@ -435,93 +435,6 @@ body:has(.desktop-window-strip):not(:has(.shell-topbar)) #root {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-}
-
-.shell-update-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.14);
-  border-radius: var(--border-radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  padding: 5px 8px;
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.shell-update-dock {
-  display: flex;
-  justify-content: center;
-  /* The list ends at the dock, clear of the sidebar's border, instead of showing around the button. */
-  margin-right: 1px;
-  padding: 8px 12px;
-  background: var(--bg-surface);
-}
-
-.shell-update-btn--dock {
-  width: auto;
-  min-height: 34px;
-  justify-content: center;
-  gap: 8px;
-  padding: 7px 11px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent-primary) 22%, transparent);
-  border-color: rgba(147, 197, 253, 0.26);
-  color: #edf4ff;
-  box-shadow:
-    0 10px 18px rgba(8, 13, 28, 0.18),
-    inset 0 1px 0 rgba(var(--ui-contrast-rgb), 0.05);
-}
-
-.shell-update-btn--dock:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-primary) 30%, transparent);
-  border-color: rgba(191, 219, 254, 0.38);
-}
-
-.shell-update-dock-copy {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.shell-update-dock-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: #f3f7ff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* The dock covers the sidebar's last rows: leave room for it under the list, as for the user panel. */
-@media (min-width: 960px) and (min-height: 600px) {
-  .shell-layout:has(> .left-bottom-panel > .shell-update-dock) .channel-sidebar,
-  .shell-layout:has(> .left-bottom-panel > .shell-update-dock) .unified-content-friends .social-sidebar {
-    padding-bottom: 138px;
-  }
-}
-
-/* A short window needs the room for the list. */
-@media (max-height: 599px) {
-  .shell-app-prompt {
-    display: none;
-  }
-}
-
-.shell-app-prompt .shell-update-btn {
-  text-decoration: none;
-}
-
-.shell-update-btn:hover:not(:disabled) {
-  color: var(--text-primary);
-  background: rgba(var(--ui-contrast-rgb), 0.06);
-}
-
-.shell-update-btn:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
 }
 
 .shell-content {

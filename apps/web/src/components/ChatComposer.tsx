@@ -1,15 +1,18 @@
 import { t } from '../i18n'
-import type { KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import type { DraftAttachmentItem } from '../draftAttachments'
 import type { Channel } from '../types'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
 import { Send, Paperclip, X, Smile, ArrowDown, LoaderCircle } from 'lucide-react'
 import { hasPendingDraftAttachments } from '../draftAttachments'
+import AutoGrowTextarea from './AutoGrowTextarea'
 import EmojiPicker from './EmojiPicker'
 import DraftAttachmentCard from './DraftAttachmentCard'
 import { setLastExpressionMode } from '../expressionPreferences'
-import { messageBodyLimit, MESSAGE_COUNTER_THRESHOLD } from '../messageLength'
+import { MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS } from '../messageLength'
+import { replySummary, type ReplyTarget } from '../messageReplies'
+import PersonAvatar from './PersonAvatar'
 
 export type MentionUser = {
     user_id: string
@@ -20,12 +23,6 @@ export type MentionUser = {
 
 export type MessagePickerMode = 'emoji' | 'gif'
 
-function mentionStatusTone(status?: string | null): 'online' | 'dnd' | 'offline' {
-  const normalized = (status ?? 'offline').toLowerCase()
-  if (normalized === 'online') return 'online'
-  if (normalized === 'dnd') return 'dnd'
-  return 'offline'
-}
 
 interface ChatComposerProps {
   activeChannel: Channel
@@ -61,7 +58,7 @@ interface ChatComposerProps {
   onReturnToLatest: (() => void) | undefined
   preservingOlderMessagesRef: RefObject<boolean>
   remainingCharacters: number
-  replyingTo: { id: string; username: string; contentSnippet: string; } | null | undefined
+  replyingTo: ReplyTarget | null | undefined
   returningToLatest: boolean
   setEmojiOpen: Dispatch<SetStateAction<boolean>>
   setMessagePickerMode: Dispatch<SetStateAction<MessagePickerMode>>
@@ -126,9 +123,34 @@ export default function ChatComposer({
   userReadingHistoryRef,
   userScrollIntentUntilRef,
 }: ChatComposerProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const mentionMenuRef = useRef<HTMLDivElement>(null)
+
+  // Choosing with the arrow keys can leave the part of the list in view.
+  useEffect(() => {
+      mentionMenuRef.current?.children[mentionActiveIndex]?.scrollIntoView({ block: 'nearest' })
+  }, [mentionActiveIndex])
+
+  // On compact layouts the composer lies over the chat, which leaves room for its current height.
+  useEffect(() => {
+      const container = containerRef.current
+      const chatArea = container?.closest<HTMLElement>('.chat-area')
+      if (!container || !chatArea || typeof ResizeObserver === 'undefined') return
+      let frame = 0
+      const observer = new ResizeObserver(() => {
+          cancelAnimationFrame(frame)
+          frame = requestAnimationFrame(() => chatArea.style.setProperty('--composer-height', `${container.offsetHeight}px`))
+      })
+      observer.observe(container)
+      return () => {
+          observer.disconnect()
+          cancelAnimationFrame(frame)
+      }
+  }, [])
+
   return (
     <>
-      <div className="message-input-container">
+      <div className="message-input-container" ref={containerRef}>
           {(showJumpToLatest || onReturnToLatest) && (
               <button
                   type="button"
@@ -168,15 +190,15 @@ export default function ChatComposer({
           )}
           {replyingTo && onCancelReply && (
               <div className="message-reply-bar">
-                  <span className="message-reply-bar-label">{t('Replying to @')}{replyingTo.username}</span>
-                  <span className="message-reply-bar-snippet">{replyingTo.contentSnippet}</span>
+                  <span className="message-reply-bar-label">{t('Replying to @')}{replyingTo.author?.username}</span>
+                  <span className="message-reply-bar-snippet">{replySummary(replyingTo)}</span>
                   <button type="button" className="message-reply-bar-cancel" onClick={onCancelReply} aria-label={t('Cancel reply')}>
                       <X size={14} />
                   </button>
               </div>
           )}
           {mentionOpen && mentionSuggestions.length > 0 && (
-              <div id="mention-suggestions" className="mention-suggest-menu" role="listbox" aria-label={t('Mention suggestions')}>
+              <div ref={mentionMenuRef} id="mention-suggestions" className="mention-suggest-menu" role="listbox" aria-label={t('Mention suggestions')}>
                   {mentionSuggestions.map((member, index) => (
                       <button
                           key={`${member.user_id}-${member.username}`}
@@ -192,10 +214,7 @@ export default function ChatComposer({
                           }}
                       >
                           {member.user_id !== '__all__' && (
-                              <span
-                                  className={`mention-suggest-status mention-suggest-status--${mentionStatusTone(member.status)}`}
-                                  aria-hidden="true"
-                              />
+                              <PersonAvatar username={member.username} avatarUrl={member.avatar_url} status={member.status} playOnHoverOf=".mention-suggest-item" />
                           )}
                           <span className="mention-suggest-name">@{member.username}</span>
                           {member.user_id === '__all__' && (
@@ -273,7 +292,7 @@ export default function ChatComposer({
                   </div>,
                   document.body
               )}
-              <textarea
+              <AutoGrowTextarea
                   ref={textareaRef}
                   className="message-input"
                   aria-label={isDm ? (isGroupDm ? t('Message {{name}}', { name: activeChannel.name }) : t('Message @{{name}}', { name: activeChannel.name })) : t('Message #{{name}}', { name: activeChannel.name })}
@@ -281,7 +300,7 @@ export default function ChatComposer({
                   aria-controls={mentionOpen && mentionSuggestions.length > 0 ? 'mention-suggestions' : undefined}
                   aria-activedescendant={mentionOpen && mentionSuggestions.length > 0 ? `mention-option-${mentionActiveIndex}` : undefined}
                   value={messageInput}
-                  maxLength={messageBodyLimit(replyingTo) * 2}
+                  maxLength={MESSAGE_MAX_CHARACTERS * 2}
                   disabled={!canSendMessages}
                   onChange={(e) => handleInputChange(e.target.value, e.target.selectionStart)}
                   onKeyDown={handleKeyDown}
@@ -300,7 +319,6 @@ export default function ChatComposer({
                   placeholder={canSendMessages
                       ? (useCompactMobileTimestamp ? t('Message') : (isDm ? (isGroupDm ? t('Message {{name}}', { name: activeChannel.name }) : t('Message @{{name}}', { name: activeChannel.name })) : t('Message #{{name}}', { name: activeChannel.name })))
                       : (composerBlockedMessage ?? (useCompactMobileTimestamp ? t('Read only') : t('You don\'t have permission to send messages in #{{name}}', { name: activeChannel.name })))}
-                  rows={1}
               />
               {/* The counter appears for the last 200 characters only; at 0 it turns red. */}
               {canSendMessages && remainingCharacters <= MESSAGE_COUNTER_THRESHOLD && (
@@ -310,7 +328,7 @@ export default function ChatComposer({
               )}
               {canSendMessages && inputWasShortened && (
                   <span className="message-truncation-note" role="status">
-                      {t('Shortened to {{count}} characters', { count: messageBodyLimit(replyingTo) })}
+                      {t('Shortened to {{count}} characters', { count: MESSAGE_MAX_CHARACTERS })}
                   </span>
               )}
               <div className="message-input-actions" aria-label={t('Message actions')}>

@@ -45,6 +45,9 @@
                 "allow-desktop-show-notification",
                 "allow-desktop-set-input-bindings",
                 "allow-desktop-ready-to-quit",
+                "allow-desktop-install-update-on-quit",
+                "allow-desktop-show-share-bar",
+                "allow-desktop-close-share-bar",
                 {
                     "identifier": "http:default",
                     "allow": [

@@ -234,7 +234,7 @@
 }
 
 .channel-category {
-  padding: 16px 16px 4px;
+  padding: 10px 16px 2px;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
@@ -355,6 +355,12 @@
   gap: 6px;
   transition: background-color var(--transition-fast), color var(--transition-fast);
   font-size: 14px;
+  color: var(--text-secondary);
+}
+
+/* Unread messages or people inside keep a name bright. */
+.channel-item.has-activity {
+  color: var(--text-primary);
 }
 
 .channel-item.is-draggable {
@@ -414,8 +420,16 @@
 }
 
 .channel-item.active {
-  background: rgba(var(--ui-contrast-rgb), 0.06);
+  background: var(--accent-soft-hover);
   color: var(--text-primary);
+}
+
+.channel-item.active .channel-name {
+  font-weight: 600;
+}
+
+.channel-item.active .channel-icon {
+  color: color-mix(in srgb, var(--accent-primary) 62%, var(--text-primary));
 }
 
 .channel-item.is-muted {
@@ -445,7 +459,7 @@
 }
 
 .channel-item .channel-icon {
-  font-size: 18px;
+  display: inline-flex;
   color: var(--text-muted);
   flex-shrink: 0;
 }
@@ -465,7 +479,7 @@
   height: 22px;
   gap: 5px;
   padding: 0 2px;
-  color: var(--text-positive);
+  color: color-mix(in srgb, var(--text-positive) 85%, var(--text-primary));
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
@@ -550,7 +564,7 @@
 }
 
 .voice-participants {
-  margin: 0 8px 2px 32px;
+  margin: 0 8px 2px 24px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -559,13 +573,14 @@
 .voice-participant {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 28px;
+  gap: 7px;
+  min-height: 36px;
+  box-sizing: border-box;
   padding: 2px 6px;
   border: 1px solid transparent;
   border-radius: 8px;
-  font-size: 13px;
-  color: var(--text-secondary);
+  font-size: 14px;
+  color: var(--text-primary);
   outline: none;
   transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
@@ -578,14 +593,14 @@
 }
 
 .voice-participant-avatar {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   border-radius: 999px;
   background: var(--accent-gradient);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--accent-gradient-text);
   position: relative;
@@ -627,13 +642,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* Changes without a transition: one repaint instead of one per frame. */
 .voice-participant-name.is-speaking {
   color: rgba(45, 212, 191, 0.98);
   text-shadow: 0 0 10px rgba(45, 212, 191, 0.32);
+}
+
+:root[data-theme='light'] .voice-participant-name.is-speaking {
+  color: #0b6e63;
+  text-shadow: none;
 }
 
 .voice-live-badge {
@@ -679,7 +699,7 @@
   margin-left: 0;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   color: var(--text-danger);
   flex: 0 0 auto;
 }

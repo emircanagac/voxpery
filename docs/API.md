@@ -72,7 +72,7 @@ Important behavior:
   - `dm_privacy` values: `everyone`, `friends`; new accounts default to `everyone`. With `friends`, a non-friend cannot start a DM, send to one, edit their messages there, add a reaction or pin, except in a one-to-one DM where the `friends` user has written themselves (writing to someone is consent to their reply); otherwise `403`. Ending a friendship resets that consent: only messages written after it ended count. Removing a reaction or a pin and deleting your own message stay possible.
   - Optional profile field: `about_me` (maximum 190 characters).
   - `status_text` sets the status message shown under the name: one line, at most 80 characters; an empty text removes it. `status_duration_secs` (60 to 604800) ends it after that time; without it the message stays until it is changed. The profile returns it as `status_message` (`{ text, expires_at }` or `null`), and so do the member, friend and direct message lists (`peer_status_message` for the other person of a direct message). Lists return `null` for anyone who appears offline, so an invisible user cannot be told from an absent one.
-  - `banner` uploads the wide picture on top of the profile card as a base64 `data:` PNG, JPEG, GIF or WebP (same limits as an uploaded avatar: 1,000,000 characters and 4,194,304 pixels; addresses on other hosts are refused); `clear_banner: true` removes it. The profile and the member, friend and direct message lists return it as `banner_url` (`peer_banner_url` for the other person of a direct message).
+  - `banner` uploads the wide picture on top of the profile card as a base64 `data:` PNG, JPEG, GIF or WebP (same limits as an uploaded avatar and server icon: a file of 5 MB and 4,194,304 pixels; addresses on other hosts are refused); `clear_banner: true` removes it. The profile and the member, friend and direct message lists return it as `banner_url` (`peer_banner_url` for the other person of a direct message).
   - Usernames may contain ASCII letters in either case, digits, underscores, and periods. Display casing is preserved, while uniqueness, login, search, mentions, and friend lookup remain case-insensitive.
   - A username can be changed once every 7 days; the API is the authority for the cooldown.
 - `GET /api/auth/check-username?username=...`
@@ -143,6 +143,7 @@ Notes:
   - Public integration capability flags used by web and desktop clients.
   - `turn_enabled` is true when `TURN_URLS` is configured; voice clients request TURN credentials only then.
   - `registration_mode` is `open`, `invite` or `closed`. Clients hide sign-up when it is `closed` and ask for an invite when it is `invite`. Servers older than v0.6.0 do not send it; treat a missing value as `open`.
+  - `link_previews_enabled` tells whether the server makes cards for linked pages. Servers older than v1.0.0 do not send it; treat a missing value as `false`.
   - `voice_url` is the public LiveKit address (`LIVEKIT_WS_URL`), or `null`. The desktop app reads it when a user connects to a self-hosted server, to allow that voice origin.
 - `POST /api/system/observability/events`
   - Public, rate-limited, best-effort operational event endpoint.
@@ -328,14 +329,23 @@ are unchanged. Category names in URL path segments must be percent-encoded
 ## Message Endpoints (Server Channels)
 
 - `GET /api/messages/:channel_id?before=<uuid>&limit=<n>`
-- `GET /api/messages/:channel_id?around=<uuid>&limit=<n>` returns a bounded page starting at the target message and moving toward newer messages. The target must exist in the requested channel; missing targets return `404`. `before` and `around` cannot be combined. Both forms require channel view access.
+- `GET /api/messages/:channel_id?around=<uuid>&limit=<n>` returns a bounded page, oldest first, with the target message in the middle: up to half of the page before it, the rest from the target on. The target must exist in the requested channel; missing targets return `404`. `before` and `around` cannot be combined. Both forms require channel view access.
 - `GET /api/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&limit=<n>`
+  - Returns the newest `limit` matches (1 to 200, 100 by default), oldest first. Matching ignores case, and the Turkish I/ı and İ/i count as one letter.
   - `from` filters by message author username.
   - `has_attachment=true` returns only messages with one or more attachments.
 - `POST /api/messages/:channel_id` (requires `SEND_MESSAGES`)
   - Optional `client_request_id` makes network retries return the original message without a second database row or WebSocket broadcast. Reusing the ID with different content returns `409`.
 - `PATCH /api/messages/item/:message_id` (author only; requires `SEND_MESSAGES`, and shares the message rate limit and raid protection)
-- Server-channel and direct messages are limited to 4000 Unicode code points, including any reply quote prepended by the client. Send and edit requests exceeding this limit are rejected by the API.
+- Server-channel and direct messages are limited to 4000 Unicode code points. Send and edit requests exceeding this limit are rejected by the API.
+- Replies: `POST /api/messages/:channel_id` and `POST /api/dm/messages/:channel_id` accept an optional `reply_to_message_id`, a message of the same channel or conversation. A message that is a reply carries `reply_to: { id, author: { user_id, username }, preview, has_attachments, deleted }` wherever messages are returned; other messages have no `reply_to`.
+  - `preview` is the start of the answered message (at most 120 characters, GIF links named "GIF"), read from it each time, so edits and renames show. It keeps formatting marks; clients remove them.
+  - When the answered message is deleted, `id` and `author` are `null`, `preview` is empty and `deleted` is `true`. A `reply_to_message_id` that is unknown or belongs to another channel gives the same result instead of an error, and tells nothing about that message.
+  - Clients before 1.0.0 wrote the quote into the text (`> @name: quote`, an empty line, the answer). Those messages are not converted.
+- Link previews: a message whose links have cards carries `link_previews: [{ url, host, title, description?, image_url? }]` (at most 3) wherever messages are returned; other messages have no `link_previews`. The server reads the pages after the message is saved, so the cards arrive with a later `MessageUpdated`. `image_url` is the address on the linked site; load it through the image proxy.
+  - `link_previews: false` in a send request asks for no cards on that message.
+  - An edit that changes the links reads the new ones; other edits keep the cards.
+  - `DELETE /api/messages/item/:message_id/link-previews` and `DELETE /api/dm/messages/item/:message_id/link-previews` (author only) take the cards off for everyone, for good, and return the message.
 - `DELETE /api/messages/item/:message_id` (author or `MANAGE_MESSAGES`)
 - Enabled AutoMod rules are evaluated before server-channel sends/edits are stored or broadcast. Keyword, link, invite, and mention-spam checks normalize invisible Unicode format/control characters before matching, and compare text case-insensitively with Turkish letters folded onto their base letter (`I`/`İ`/`ı`/`i` all match, as do `ş`/`s`, `ğ`/`g`, `ü`/`u`, `ö`/`o`, `ç`/`c` and `â`/`a`). The rule tester in Server Settings > Safety > AutoMod applies the same rules.
 - Active member timeouts block server-channel sends/edits and new reactions before persistence or broadcast.
@@ -411,6 +421,7 @@ Web Push for direct messages and mentions while the recipient has no open connec
 
 - `GET /api/dm/channels`
   - Returns visible DM channel metadata including `unread_count`, `last_message_at`, and the per-user `is_pinned` / `pinned_at` preference.
+  - `peer_about_me` and `peer_account_created_at` describe the other person of a one-to-one DM. They are `null` unless that person is the caller's friend or shares a server with them.
   - Pinned conversations are returned first; pinned and unpinned groups are each ordered by latest message activity.
   - Channels hidden by the current user are excluded until explicitly reopened or a message newer than the hide action arrives.
 - `POST /api/dm/channels/:peer_id`
@@ -487,7 +498,7 @@ Current key limits (Redis-backed):
 - Change password: 5/hour per user
 - Friend request: 5/min per user
 - DM channel create: 5/min per user
-- Server and DM message search: 15/min per user/channel
+- Server and DM message search: 30/min per user/channel
 - Message send: `MESSAGE_RATE_LIMIT_MAX` / `MESSAGE_RATE_LIMIT_WINDOW_SECS`
 - TURN credentials: 30/min per user
 - LiveKit tokens: 30/min per user and 20/min per user/voice channel

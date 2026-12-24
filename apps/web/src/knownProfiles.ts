@@ -1,9 +1,8 @@
 import type { MemberInfo } from './api'
+import { rememberProfileFields, type ProfileFields } from './memberProfiles'
 import type { StatusMessage } from './types'
 import { useAppStore } from './stores/app'
 
-/** The public profile fields that lists keep a copy of. */
-export type ProfileFields = Partial<Pick<MemberInfo, 'username' | 'avatar_url' | 'banner_url' | 'about_me' | 'status' | 'status_message'>>
 
 type AppState = ReturnType<typeof useAppStore.getState>
 
@@ -39,6 +38,7 @@ const defined = <T extends object>(fields: T) =>
 export function applyProfileFields(userId: string, fields: ProfileFields): void {
   const store = useAppStore.getState()
   const member = defined(fields)
+  rememberProfileFields(userId, member)
   const members = patchList(store.members ?? [], (entry) => entry.user_id === userId, member)
   if (members !== store.members) store.setMembers(members)
 
@@ -63,6 +63,7 @@ export function applyProfileFields(userId: string, fields: ProfileFields): void 
     peer_banner_url: fields.banner_url,
     peer_status: fields.status,
     peer_status_message: fields.status_message,
+    peer_about_me: fields.about_me,
   })
   let channels = patchList(store.dmChannels ?? [], (channel) => channel.peer_id === userId, peer)
   if (channels.some((channel) => channel.members?.some((entry) => entry.id === userId))) {
@@ -90,6 +91,10 @@ function knownPerson(state: AppState, userId: string): KnownPerson | undefined {
   }
   return undefined
 }
+
+/** The one-to-one DM with a user, which carries their profile details. */
+export const knownDmPeer = (state: AppState, userId: string) =>
+  state.dmChannels?.find((channel) => !channel.is_group && channel.peer_id === userId)
 
 export const knownBannerUrl = (state: AppState, userId: string) => knownPerson(state, userId)?.banner_url
 export const knownStatusMessage = (state: AppState, userId: string) => knownPerson(state, userId)?.status_message

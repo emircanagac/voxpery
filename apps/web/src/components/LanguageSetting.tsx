@@ -33,7 +33,7 @@ export default function LanguageSetting() {
             role="radio"
             lang={option.id}
             aria-checked={current === option.id}
-            aria-pressed={current === option.id}
+
             onClick={() => {
               if (option.id !== current) chooseLanguage(option.id)
             }}

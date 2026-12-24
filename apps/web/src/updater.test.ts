@@ -1,9 +1,10 @@
 import type { DownloadEvent } from '@tauri-apps/plugin-updater'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useDesktopUpdateStore } from './stores/desktopUpdate'
 import {
-  DESKTOP_UPDATE_STATUS_EVENT,
   checkForUpdatesWithRuntime,
   downloadAndInstallUpdateWithRuntime,
+  installUpdateOnQuitWithRuntime,
   updateProgressLabel,
   type UpdateProgress,
   type UpdateResult,
@@ -16,7 +17,8 @@ function createRuntime(options?: {
     body?: string | null
     date?: string | null
     download?: (onEvent?: (event: DownloadEvent) => void) => Promise<void>
-    install?: () => Promise<void>
+    install?: (options?: { restartAfterInstall?: boolean }) => Promise<void>
+    close?: () => Promise<void>
   } | null
   checkRejects?: boolean
 }) {
@@ -31,6 +33,7 @@ function createRuntime(options?: {
           date: options.update.date,
           download,
           install,
+          close: options.update.close,
         }
   const check = options?.checkRejects
     ? vi.fn<() => Promise<typeof update>>(() => Promise.reject(new Error('updater failed')))
@@ -42,6 +45,8 @@ function createRuntime(options?: {
       prepareForInstall: vi.fn(() => Promise.resolve()),
       leaveVoice: vi.fn(() => Promise.resolve()),
       relaunch: vi.fn(() => Promise.resolve()),
+      downloadsInBackground: () => true,
+      mayInstallOnQuit: vi.fn(() => Promise.resolve(true)),
     },
     check,
     download,
@@ -49,20 +54,23 @@ function createRuntime(options?: {
   }
 }
 
-function listenForUpdateStatus() {
-  const events: UpdateResult[] = []
-  const listener = (event: Event) => {
-    events.push((event as CustomEvent<{ result: UpdateResult }>).detail.result)
-  }
-  window.addEventListener(DESKTOP_UPDATE_STATUS_EVENT, listener)
-  return {
-    events,
-    stop: () => window.removeEventListener(DESKTOP_UPDATE_STATUS_EVENT, listener),
-  }
+/** Every value the store takes, in order. */
+function follow<T>(select: (state: ReturnType<typeof useDesktopUpdateStore.getState>) => T | null) {
+  const events: T[] = []
+  const stop = useDesktopUpdateStore.subscribe((state, previous) => {
+    const value = select(state)
+    if (value !== null && value !== select(previous)) events.push(value)
+  })
+  return { events, stop }
 }
+const listenForUpdateStatus = () => follow<UpdateResult>((state) => state.result)
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
+  // A check that finds nothing also drops what an earlier test downloaded.
+  useDesktopUpdateStore.setState({ installing: false })
+  await checkForUpdatesWithRuntime(createRuntime({ update: null }).runtime)
+  useDesktopUpdateStore.setState(useDesktopUpdateStore.getInitialState(), true)
 })
 
 describe('desktop updater', () => {
@@ -78,7 +86,7 @@ describe('desktop updater', () => {
     expect(download).not.toHaveBeenCalled()
     expect(install).not.toHaveBeenCalled()
     expect(flatpakRuntime.relaunch).not.toHaveBeenCalled()
-    expect(status.events).toEqual([])
+    expect(status.events).toEqual([{ available: false, managedExternally: true, managedBy: 'flatpak' }])
     status.stop()
   })
 
@@ -189,9 +197,10 @@ describe('desktop updater', () => {
         },
       },
     })
-    const progress: UpdateProgress[] = []
+    const { events: progress, stop } = follow<UpdateProgress>((state) => state.progress)
 
-    await downloadAndInstallUpdateWithRuntime(runtime, (next) => progress.push(next))
+    await downloadAndInstallUpdateWithRuntime(runtime)
+    stop()
 
     expect(progress).toEqual([
       { phase: 'downloading', percent: 0 },
@@ -210,9 +219,10 @@ describe('desktop updater', () => {
         },
       },
     })
-    const progress: UpdateProgress[] = []
+    const { events: progress, stop } = follow<UpdateProgress>((state) => state.progress)
 
-    await downloadAndInstallUpdateWithRuntime(runtime, (next) => progress.push(next))
+    await downloadAndInstallUpdateWithRuntime(runtime)
+    stop()
 
     expect(progress[0]).toEqual({ phase: 'downloading', percent: null })
     expect(updateProgressLabel(progress[0])).toBe('Downloading…')
@@ -236,5 +246,91 @@ describe('desktop updater', () => {
 
     await expect(checkForUpdatesWithRuntime(runtime)).resolves.toEqual({ available: false, error: true })
     await expect(downloadAndInstallUpdateWithRuntime(runtime)).resolves.toBe(false)
+  })
+
+  it('downloads a found update in the background, once, and installs it without downloading again', async () => {
+    const { runtime, download, install, check } = createRuntime({ update: { version: '0.3.0' } })
+
+    await checkForUpdatesWithRuntime(runtime, () => true)
+    await checkForUpdatesWithRuntime(runtime, () => true)
+    await vi.waitFor(() => expect(useDesktopUpdateStore.getState().readyVersion).toBe('0.3.0'))
+    expect(download).toHaveBeenCalledTimes(1)
+    expect(install).not.toHaveBeenCalled()
+    expect(runtime.prepareForInstall).not.toHaveBeenCalled()
+
+    check.mockClear()
+    await expect(downloadAndInstallUpdateWithRuntime(runtime)).resolves.toBe(true)
+    // It installs what is there, also without a connection.
+    expect(check).not.toHaveBeenCalled()
+    expect(download).toHaveBeenCalledTimes(1)
+    expect(install).toHaveBeenCalledWith()
+  })
+
+  it('does not download during a call or on Linux', async () => {
+    const { runtime, download } = createRuntime({ update: { version: '0.3.0' } })
+    await checkForUpdatesWithRuntime(runtime, () => false)
+    await checkForUpdatesWithRuntime(runtime)
+    await checkForUpdatesWithRuntime({ ...runtime, downloadsInBackground: () => false }, () => true)
+    expect(download).not.toHaveBeenCalled()
+    expect(useDesktopUpdateStore.getState()).toMatchObject({ result: { available: true, version: '0.3.0' }, readyVersion: null })
+  })
+
+  it('tries a failed background download again at the next check', async () => {
+    let attempts = 0
+    const { runtime, download } = createRuntime({
+      update: { download: async () => { attempts += 1; if (attempts === 1) throw new Error('offline') } },
+    })
+    await checkForUpdatesWithRuntime(runtime, () => true)
+    await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(useDesktopUpdateStore.getState().readyVersion).toBeNull()
+
+    await checkForUpdatesWithRuntime(runtime, () => true)
+    await vi.waitFor(() => expect(useDesktopUpdateStore.getState().readyVersion).toBe('0.2.0'))
+  })
+
+  it('replaces a downloaded update with a newer one, and drops one that was withdrawn', async () => {
+    const closed: string[] = []
+    const older = createRuntime({ update: { version: '0.3.0', close: async () => { closed.push('0.3.0') } } })
+    const newer = createRuntime({ update: { version: '0.4.0', close: async () => { closed.push('0.4.0') } } })
+    await checkForUpdatesWithRuntime(older.runtime, () => true)
+    await vi.waitFor(() => expect(useDesktopUpdateStore.getState().readyVersion).toBe('0.3.0'))
+    await checkForUpdatesWithRuntime(newer.runtime, () => true)
+    await vi.waitFor(() => expect(useDesktopUpdateStore.getState().readyVersion).toBe('0.4.0'))
+    expect(closed).toEqual(['0.3.0'])
+
+    // A failed check keeps it; a check that finds no release does not.
+    await checkForUpdatesWithRuntime(createRuntime({ checkRejects: true }).runtime, () => true)
+    expect(useDesktopUpdateStore.getState()).toMatchObject({ readyVersion: '0.4.0', result: { available: true } })
+    await checkForUpdatesWithRuntime(createRuntime({ update: null }).runtime, () => true)
+    expect(useDesktopUpdateStore.getState()).toMatchObject({ readyVersion: null, result: { available: false } })
+    await vi.waitFor(() => expect(closed).toEqual(['0.3.0', '0.4.0']))
+  })
+
+  it('installs a downloaded update on quit without starting the app again', async () => {
+    const { runtime, install } = createRuntime({ update: {} })
+    await installUpdateOnQuitWithRuntime(runtime)
+    expect(runtime.mayInstallOnQuit).not.toHaveBeenCalled()
+
+    await checkForUpdatesWithRuntime(runtime, () => true)
+    await vi.waitFor(() => expect(useDesktopUpdateStore.getState().readyVersion).toBe('0.2.0'))
+    // The shell refuses while the computer shuts down, and on Linux.
+    await installUpdateOnQuitWithRuntime({ ...runtime, mayInstallOnQuit: () => Promise.resolve(false) })
+    expect(install).not.toHaveBeenCalled()
+
+    await installUpdateOnQuitWithRuntime(runtime)
+    expect(install).toHaveBeenCalledWith({ restartAfterInstall: false })
+    expect(runtime.relaunch).not.toHaveBeenCalled()
+  })
+
+  it('does not start a second install while one runs', async () => {
+    let finish = () => {}
+    const { runtime, install } = createRuntime({ update: { install: () => new Promise<void>((resolve) => { finish = resolve }) } })
+    const first = downloadAndInstallUpdateWithRuntime(runtime)
+    await vi.waitFor(() => expect(install).toHaveBeenCalledTimes(1))
+    await expect(downloadAndInstallUpdateWithRuntime(runtime)).resolves.toBe(false)
+    finish()
+    await expect(first).resolves.toBe(true)
+    expect(install).toHaveBeenCalledTimes(1)
   })
 })

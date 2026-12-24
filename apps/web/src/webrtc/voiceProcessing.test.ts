@@ -143,14 +143,26 @@ describe('VoiceActivityDetector', () => {
     expect(changes).toEqual([true, false])
   })
 
-  it('keeps speaking through a short pause inside a sentence', () => {
+  it('keeps speaking through the pauses between words', () => {
     const detector = new VoiceActivityDetector(SAMPLE_RATE, settings)
     const { changes, process } = track(detector)
     const voice = speech(0.05)
     run(0.6, voice, process)
-    run(0.3, silence, process)
+    run(0.2, silence, process)
     run(0.6, voice, process)
     expect(changes).toEqual([true])
+  })
+
+  it.each([0.5, 0.05, 0.005])('ends within 0.3 seconds of silence after speech at level %s', (level) => {
+    for (const aggressiveIsolation of [false, true]) {
+      const detector = new VoiceActivityDetector(SAMPLE_RATE, { ...settings, aggressiveIsolation })
+      const { changes, process } = track(detector)
+      run(2, speech(level), process)
+      run(0.24, silence, process)
+      expect(changes).toEqual([true])
+      run(0.06, silence, process)
+      expect(changes).toEqual([true, false])
+    }
   })
 
   it('stays closed for sound below the speaking threshold', () => {
@@ -230,13 +242,13 @@ describe('RemoteSpeakingDetector', () => {
     return changes
   }
 
-  it('lights on speech within one 50 ms read and only reports the changes', () => {
+  it('lights on speech within one analysis frame and only reports the changes', () => {
     const detector = new RemoteSpeakingDetector(SAMPLE_RATE)
     expect(feed(detector, silence, 0.5)).toEqual([])
     const changes = feed(detector, speech(0.05), 1)
     expect(changes).toHaveLength(1)
     expect(changes[0].speaking).toBe(true)
-    expect(changes[0].at).toBeLessThanOrEqual(60)
+    expect(changes[0].at).toBeLessThanOrEqual(20)
     expect(detector.speaking).toBe(true)
   })
 
@@ -251,6 +263,18 @@ describe('RemoteSpeakingDetector', () => {
     expect(changes[0].speaking).toBe(false)
     expect(changes[0].at).toBeGreaterThanOrEqual(240)
     expect(changes[0].at).toBeLessThanOrEqual(310)
+  })
+
+  it('does not blink when quiet speech comes in short bursts', () => {
+    const detector = new RemoteSpeakingDetector(SAMPLE_RATE)
+    const voice = speech(0.02)
+    let sample = 0
+    // 12 ms of voice every 60 ms.
+    const bursts = (block: Float32Array) => {
+      voice(block)
+      for (let i = 0; i < block.length; i++, sample++) if (sample % 2880 >= 576) block[i] = 0
+    }
+    expect(feed(detector, bursts, 3)).toHaveLength(1)
   })
 
   it('stays on between the off and on thresholds and ignores levels below the on threshold', () => {

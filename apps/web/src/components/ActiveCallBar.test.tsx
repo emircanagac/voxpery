@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MemberInfo } from '../api'
@@ -16,10 +16,13 @@ import {
   setGlobalMuteShortcutCaptureActive,
 } from '../globalMuteShortcut'
 import ActiveCallBar from './ActiveCallBar'
+import type { VoiceJoinOptions } from './voiceChannelNavigation'
 import { SCREEN_SHARE_CAPTURE_READY_EVENT } from '../webrtc/hooks/useLocalMedia'
 import * as voiceDevices from '../voiceDevices'
 import { isBrowserSupported } from 'livekit-client'
 import { useVoiceNetworkStore } from '../webrtc/voiceNetworkStore'
+
+type VoiceWindow = Window & { __voxperyJoinVoice?: (id: string, options?: VoiceJoinOptions) => Promise<void> }
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
 afterEach(() => {
@@ -217,7 +220,7 @@ function renderActiveCallBar(
   const setRemoteMicrophonePlaybackMuted = vi.fn<(muted: boolean) => void>()
   const voice = {
     state: voiceState(overrides),
-    joinVoice: vi.fn(),
+    joinVoice: vi.fn(async (channelId: string) => { voice.state.joinedChannelId = channelId }),
     moveVoice: vi.fn().mockResolvedValue(undefined),
     leaveVoice: vi.fn(),
     startScreenShare: vi.fn().mockResolvedValue({ hasAudio: true, audioPublished: true }),
@@ -294,11 +297,12 @@ describe('ActiveCallBar regressions', () => {
   it('shows how long the join took next to the ping during the call', () => {
     useVoiceNetworkStore.getState().setPingMs(7.4)
     renderActiveCallBar({ lastJoinMs: 1340 })
-    expect(screen.getByRole('status', { name: /Voice ping/ })).toHaveAttribute('title', 'Voice ping: 7ms. Joined in 1.3 s.')
+    const place = screen.getByRole('button', { name: 'Return to Voxpery / General' })
+    expect(place).toHaveAccessibleDescription('Voice ping: 7 ms. Joined in 1.3 s.')
 
-    // A new sample redraws the chip; a sample that shows the same value changes nothing.
+    // A new sample redraws the line; a sample that shows the same value changes nothing.
     act(() => useVoiceNetworkStore.getState().setPingMs(42.2))
-    expect(screen.getByRole('status', { name: /Voice ping/ })).toHaveAttribute('title', 'Voice ping: 42ms. Joined in 1.3 s.')
+    expect(place).toHaveAccessibleDescription('Voice ping: 42 ms. Joined in 1.3 s.')
     const state = useVoiceNetworkStore.getState()
     state.setPingMs(41.8)
     expect(useVoiceNetworkStore.getState()).toBe(state)
@@ -345,7 +349,6 @@ describe('ActiveCallBar regressions', () => {
     try {
       const { voice, rerender } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
       const view = () => <MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>
-      expect(screen.getByRole('button', { name: 'Mute microphone' })).toBeInTheDocument()
       voice.joinVoice.mockImplementation(async () => {
         voice.state.joinedChannelId = voiceChannel.id
         voice.state.microphoneUnavailable = true
@@ -359,7 +362,6 @@ describe('ActiveCallBar regressions', () => {
       voice.state.joinedChannelId = null
       voice.state.microphoneUnavailable = false
       rerender(view())
-      expect(screen.getByRole('button', { name: 'Mute microphone' })).toBeInTheDocument()
       expect(voice.setVoiceControls).toHaveBeenLastCalledWith(false, false, false)
     } finally {
       capture.mockRestore()
@@ -447,14 +449,16 @@ describe('ActiveCallBar regressions', () => {
     expect(voice.joinVoice).not.toHaveBeenCalled()
     capture.mockRestore()
   })
-  it('prepares voice controls without a stream or joining and restores the previous mute choice after deafen', () => {
-    const { voice, container } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
-    expect(screen.getByRole('group', { name: 'Voice preferences' })).toBeVisible()
-    expect(screen.getByRole('group', { name: 'Voice preferences' })).toHaveClass('callbar-frame')
-    expect(screen.getByText('Not in voice')).toBeVisible()
+  it('shows the idle content instead of call controls while not in voice', () => {
+    const { container, rerender } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
+    rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={null} activeChannelId={null} idle={<p>Join cards</p>} /></MemoryRouter>)
+    expect(screen.getByText('Join cards')).toBeVisible()
     expect(container.querySelector('.active-call-bar')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Turn on camera' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Share screen' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('restores the previous mute choice after deafen', () => {
+    const { voice } = renderActiveCallBar()
     fireEvent.click(screen.getByRole('button', { name: 'Mute microphone' }))
     expect(voice.setVoiceControls).toHaveBeenLastCalledWith(true, false, false)
     fireEvent.click(screen.getByRole('button', { name: 'Deafen' }))
@@ -468,31 +472,119 @@ describe('ActiveCallBar regressions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Deafen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Undeafen' }))
     expect(voice.setVoiceControls).toHaveBeenLastCalledWith(false, false, false)
-    expect(voice.joinVoice).not.toHaveBeenCalled()
-    expect(voice.startCamera).not.toHaveBeenCalled()
-    expect(voice.startScreenShare).not.toHaveBeenCalled()
   })
 
-  it('keeps pre-join deafen and mute across connection and disconnection', async () => {
-    const { voice, rerender } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
+  it('keeps deafen and mute for the next call', async () => {
+    const { voice, rerender } = renderActiveCallBar()
+    const view = () => <MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>
     fireEvent.click(screen.getByRole('button', { name: 'Deafen' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Leave voice channel' })) })
+    expect(voice.leaveVoice).toHaveBeenCalledOnce()
+    voice.state.joinedChannelId = null
+    voice.state.localStream = null
+    rerender(view())
+    expect(screen.queryByRole('button', { name: 'Undeafen' })).not.toBeInTheDocument()
+
     const mic = mediaTrack('audio', 'joined-muted-mic')
     voice.state.joinedChannelId = voiceChannel.id
     voice.state.localStream = new MediaStream([mic])
-    rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
+    rerender(view())
     expect(mic.enabled).toBe(false)
-    expect(screen.queryByText('Not in voice')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Undeafen' }).closest('.active-call-bar')).toHaveClass('callbar-frame')
-    expect(screen.getByRole('button', { name: 'Undeafen' })).toHaveClass('is-off')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Leave voice channel' })) })
-    expect(voice.leaveVoice).toHaveBeenCalledOnce()
     expect(voice.setVoiceControls).toHaveBeenLastCalledWith(true, true, false)
-    voice.state.joinedChannelId = null
-    voice.state.localStream = null
-    rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
-    expect(screen.getByText('Not in voice')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Undeafen' }))
     expect(voice.setVoiceControls).toHaveBeenLastCalledWith(false, false, false)
+  })
+
+  it('joins muted from the first moment and gives the own mute choice back on leave', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn() } })
+    const mic = mediaTrack('audio', 'muted-join-mic')
+    const stream = new MediaStream([mic])
+    const { voice, rerender } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
+    const view = () => <MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>
+    const capture = vi.spyOn(voiceDevices, 'getPreferredMicrophoneStream').mockImplementation(async () => {
+      expect(voice.setVoiceControls).toHaveBeenLastCalledWith(true, false, false)
+      return stream
+    })
+    voice.joinVoice.mockImplementation(async () => {
+      voice.state.joinedChannelId = voiceChannel.id
+      voice.state.localStream = stream
+    })
+    try {
+      const join = (window as VoiceWindow).__voxperyJoinVoice!
+      // Another page may be opened meanwhile: this join is not tied to the channel on screen.
+      await act(async () => {
+        const pending = join(voiceChannel.id, { muted: true, inPlace: true })
+        useAppStore.getState().setActiveChannel('another-channel')
+        await pending
+      })
+      rerender(view())
+      expect(voice.joinVoice).toHaveBeenCalledWith(voiceChannel.id, { preflightStream: stream })
+      expect(mic.enabled).toBe(false)
+      expect(screen.getByRole('button', { name: 'Unmute microphone' })).toBeEnabled()
+
+      voice.state.joinedChannelId = null
+      voice.state.localStream = null
+      rerender(view())
+      expect(voice.setVoiceControls).toHaveBeenLastCalledWith(false, false, false)
+    } finally {
+      capture.mockRestore()
+    }
+  })
+
+  it('gives the own mute choice back when a muted join fails', async () => {
+    vi.mocked(isBrowserSupported).mockReturnValueOnce(false)
+    const { voice } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
+    const join = (window as VoiceWindow).__voxperyJoinVoice!
+    await act(async () => { await expect(join('voice-1', { muted: true })).rejects.toThrow('WebRTC') })
+    expect(voice.setVoiceControls.mock.calls).toEqual([[true, false, false], [false, false, false]])
+  })
+
+  it('leaves the call from the page of another voice channel', async () => {
+    const { voice } = renderActiveCallBar({ joinedChannelId: 'voice-elsewhere' })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Leave voice channel' })) })
+    expect(voice.leaveVoice).toHaveBeenCalledOnce()
+    expect(voice.moveVoice).not.toHaveBeenCalled()
+  })
+
+  it('shows the ping on hover and on a long press, and by itself when it is high', () => {
+    vi.useFakeTimers()
+    try {
+      useVoiceNetworkStore.getState().setPingMs(50)
+      renderActiveCallBar()
+      const place = screen.getByRole('button', { name: 'Return to Voxpery / General' })
+      const ping = place.querySelector('.voice-place-ping')!
+      const point = (type: 'pointerOver' | 'pointerOut' | 'pointerDown' | 'pointerUp', pointerType: string) => {
+        const event = createEvent[type](place)
+        Object.defineProperty(event, 'pointerType', { value: pointerType })
+        fireEvent(place, event)
+      }
+      expect(ping).toHaveClass('is-hidden')
+      expect(ping).toHaveTextContent('50 ms')
+      point('pointerOver', 'mouse')
+      expect(ping).not.toHaveClass('is-hidden')
+      point('pointerOut', 'mouse')
+      expect(ping).toHaveClass('is-hidden')
+
+      point('pointerDown', 'touch')
+      act(() => { vi.advanceTimersByTime(400) })
+      expect(ping).not.toHaveClass('is-hidden')
+      point('pointerUp', 'touch')
+      fireEvent.click(place)
+      expect(useAppStore.getState().activeServerId).not.toBe(server.id)
+      act(() => { vi.advanceTimersByTime(1900) })
+      expect(ping).not.toHaveClass('is-hidden')
+      act(() => { vi.advanceTimersByTime(200) })
+      expect(ping).toHaveClass('is-hidden')
+      fireEvent.click(place)
+      expect(useAppStore.getState().activeServerId).toBe(server.id)
+
+      act(() => useVoiceNetworkStore.getState().setPingMs(130))
+      expect(ping).not.toHaveClass('is-hidden')
+      expect(place.querySelector('.voice-place-line')).toHaveClass('is-fair')
+    } finally {
+      vi.useRealTimers()
+      act(() => useVoiceNetworkStore.getState().setPingMs(null))
+    }
   })
 
   it('locks audio preferences while joining to avoid changing the capture mid-connection', () => {
@@ -500,7 +592,6 @@ describe('ActiveCallBar regressions', () => {
     const { voice } = renderActiveCallBar({ joinedChannelId: null, localStream: null, isJoining: true })
     expect(screen.getByRole('button', { name: 'Mute microphone' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Deafen' })).toBeDisabled()
-    expect(screen.queryByText('Not in voice')).not.toBeInTheDocument()
     fireEvent.keyDown(window, { code: 'F9' })
     fireEvent(window, new Event(GLOBAL_MUTE_SHORTCUT_EVENT))
     expect(voice.setVoiceControls).not.toHaveBeenCalled()
@@ -526,6 +617,7 @@ describe('ActiveCallBar regressions', () => {
     setGlobalMuteShortcutCaptureActive(false)
     vi.clearAllMocks()
     mockMobileViewport(false)
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getDisplayMedia: vi.fn() } })
     useToastStore.setState({ toasts: [] })
     delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
     Object.defineProperty(HTMLMediaElement.prototype, 'play', {
@@ -596,7 +688,8 @@ describe('ActiveCallBar regressions', () => {
       watchedRemoteScreenPeerIds: new Set(),
     })
 
-    expect(cameraView.querySelector('.screen-share-info-text')?.textContent).toContain('Camera')
+    // A camera tile says who it shows, a stream also what it is.
+    expect(cameraView.querySelector('.screen-share-info-text')?.textContent).toBe('admin')
     expect(cameraView.querySelector('.screen-share-volume-container')).toBeNull()
   })
 
@@ -913,7 +1006,8 @@ describe('ActiveCallBar regressions', () => {
       act(() => observers.forEach((measure) => measure()))
       const tiles = stage.children.length
       expect(stage.style.gridAutoRows).toMatch(/^\d+px$/)
-      const tileWidth = parseFloat(stage.style.gridTemplateColumns.match(/(\d+)px/)![1])
+      // Two tracks per tile, each half a tile without its share of the gap.
+      const tileWidth = 2 * parseFloat(stage.style.gridTemplateColumns.match(/([\d.]+)px/)![1])
       expect(tileWidth / parseFloat(stage.style.gridAutoRows)).toBeCloseTo(16 / 9, 1)
       expect(tiles).toBeGreaterThan(0)
 
@@ -955,7 +1049,7 @@ describe('ActiveCallBar regressions', () => {
       const stage = container.querySelector<HTMLElement>('.screen-share-stage')!
       const tile = () => container.querySelector<HTMLElement>('.remote-screen-preview')!
       act(() => observers.forEach((measure) => measure()))
-      const cellWidth = parseFloat(stage.style.gridTemplateColumns.match(/(\d+)px/)![1])
+      const cellWidth = 2 * parseFloat(stage.style.gridTemplateColumns.match(/([\d.]+)px/)![1])
       const cellHeight = parseFloat(stage.style.gridAutoRows)
       expect(cellWidth / cellHeight).toBeCloseTo(16 / 9, 1)
 
@@ -1190,6 +1284,22 @@ describe('ActiveCallBar regressions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('screen-start'))
+  })
+
+  it('offers screen sharing where the browser has it, on phones too', () => {
+    mockMobileViewport(true)
+    const { unmount } = renderActiveCallBar()
+    expect(screen.getByRole('button', { name: 'Share screen' })).toBeEnabled()
+    unmount()
+
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {} })
+    for (const phone of [true, false]) {
+      mockMobileViewport(phone)
+      const view = renderActiveCallBar()
+      expect(screen.getByRole('button', { name: 'Turn on camera' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Share screen' })).toBeNull()
+      view.unmount()
+    }
   })
 
   it('treats an intentionally silent screen share as a valid session', async () => {
@@ -1799,28 +1909,22 @@ describe('ActiveCallBar regressions', () => {
     expect(voice.playVoiceCue).toHaveBeenCalledWith('mute')
   })
 
-  it('prepares idle microphone preferences through desktop shortcut events without joining', () => {
-    const { voice } = renderActiveCallBar({
-      joinedChannelId: null,
-      localStream: null,
-    })
-
+  it('ignores the mute shortcut while not in voice, where nothing would show its effect', () => {
+    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F9')
+    const { voice } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
     fireEvent(window, new Event(GLOBAL_MUTE_SHORTCUT_EVENT))
-
-    expect(voice.setVoiceControls).toHaveBeenLastCalledWith(true, false, false)
-    expect(voice.playVoiceCue).toHaveBeenCalledWith('mute')
-    fireEvent(window, new Event(GLOBAL_MUTE_SHORTCUT_EVENT))
-    expect(voice.setVoiceControls).toHaveBeenLastCalledWith(false, false, false)
-    expect(voice.joinVoice).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { code: 'F9' })
+    expect(voice.setVoiceControls).not.toHaveBeenCalled()
+    expect(voice.playVoiceCue).not.toHaveBeenCalled()
   })
 
   it.each([
     { shortcut: 'F9', code: 'F9', modifiers: {} },
     { shortcut: 'G', code: 'KeyG', modifiers: {} },
     { shortcut: 'CommandOrControl+Shift+M', code: 'KeyM', modifiers: { ctrlKey: true, shiftKey: true } },
-  ])('uses $shortcut before joining while preserving typing, repeat and deafen guards', ({ shortcut, code, modifiers }) => {
+  ])('uses $shortcut while preserving typing, repeat and deafen guards', ({ shortcut, code, modifiers }) => {
     localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, shortcut)
-    const { voice } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
+    const { voice } = renderActiveCallBar()
     const input = document.createElement('input')
     document.body.append(input)
     fireEvent.keyDown(input, { code, ...modifiers })

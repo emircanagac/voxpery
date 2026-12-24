@@ -127,6 +127,8 @@ pub struct UserBroadcastProfile {
     pub avatar_url: Option<String>,
     #[serde(default)]
     pub banner_url: Option<String>,
+    #[serde(default)]
+    pub about_me: String,
     /// The presence others see, like in `PresenceUpdate`.
     pub status: String,
     #[serde(default)]
@@ -174,6 +176,7 @@ impl UserBroadcastProfile {
             username: u.username.clone(),
             avatar_url: client_avatar_url(u.id, u.avatar_url.clone()),
             banner_url: u.banner_url.clone(),
+            about_me: u.about_me.clone(),
             status: visible_status.to_string(),
             status_message: u
                 .status_message

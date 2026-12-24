@@ -42,6 +42,20 @@ describe('API Error Handling', () => {
     await expect(apiFetch('/api/friends')).rejects.toThrow('Unauthorized')
     expect(onExpired).toHaveBeenCalledTimes(1)
   })
+  it('keeps the session when an older server answers a wrong current password with 401', async () => {
+    const onExpired = vi.fn()
+    setAuthFailureHandler(onExpired)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'Invalid credentials' }), { status: 401 })))
+    await expect(apiFetch('/api/auth/change-password', { method: 'POST', body: {} })).rejects.toThrow('Invalid credentials')
+    expect(onExpired).not.toHaveBeenCalled()
+  })
+  it('announces JSON only when there is a body', async () => {
+    const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response('{}'))
+    vi.stubGlobal('fetch', request)
+    await apiFetch('/api/servers/s/members/u', { method: 'DELETE' })
+    await apiFetch('/api/servers/s/members/u', { method: 'DELETE', body: { reason: 'spam' } })
+    expect(request.mock.calls.map(([, init]) => init.headers)).toEqual([{}, { 'Content-Type': 'application/json' }])
+  })
   it('ignores a late 401 from a request that started before the session changed', async () => {
     const onExpired = vi.fn()
     setAuthFailureHandler(onExpired)

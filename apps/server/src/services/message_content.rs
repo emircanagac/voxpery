@@ -1,3 +1,10 @@
+/// Where a message is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageSource {
+    Channel,
+    DirectMessage,
+}
+
 pub const MAX_MESSAGE_CHARACTERS: usize = 4000;
 
 pub fn exceeds_message_limit(content: &str) -> bool {

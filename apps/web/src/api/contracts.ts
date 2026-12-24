@@ -141,6 +141,8 @@ export interface SystemFeatures {
     voice_url?: string | null
     /** VAPID public key; absent when the server does not send push notifications. */
     web_push_public_key?: string | null
+    /** Whether the server makes cards for the pages messages link to; older servers do not send it. */
+    link_previews_enabled?: boolean
 }
 
 export interface ServerDetail extends Server {
@@ -209,6 +211,9 @@ export interface DmChannel {
     peer_banner_url?: string | null
     peer_status: string
     peer_status_message?: StatusMessage | null
+    /** Only for friends and people in a shared server; servers older than v1.0.0 do not send them. */
+    peer_about_me?: string | null
+    peer_account_created_at?: string | null
     last_message_at: string | null
     unread_count: number
     pinned_at: string | null

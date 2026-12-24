@@ -38,7 +38,7 @@ export interface VoiceActivityDiagnostics {
   gateOpen?: boolean
   speaking?: boolean
   rmsDb?: number
-  smoothedRmsDb?: number
+
   onThresholdDb?: number
   offThresholdDb?: number
   openFrames?: number

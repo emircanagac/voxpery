@@ -17,7 +17,7 @@ global DM channel WebSocket subscription.
 
 The frontend tests reject reintroducing the six-second poll and protect the
 five-minute fallback cadence. Desktop updater checks remain event-independent
-and run at most once every six hours. Observability remains event-driven and is
+and run at start, once an hour and after sleep. Observability remains event-driven and is
 disabled by default for self-hosted deployments.
 
 ## Measurement scenarios

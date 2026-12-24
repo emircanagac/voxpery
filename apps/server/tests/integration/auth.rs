@@ -885,6 +885,24 @@ async fn password_change_invalidates_old_token() {
     let (old_token, _) = register_user(&mut app, &email, &username, old_password).await;
     let old_auth = format!("Bearer {}", old_token);
 
+    // A mistyped password is not an ended session, so neither request may answer 401.
+    for (method, path, body) in [
+        (
+            "POST",
+            "/api/auth/change-password",
+            json!({ "old_password": "not-the-password", "new_password": new_password }),
+        ),
+        (
+            "DELETE",
+            "/api/auth/account",
+            json!({ "confirm": "DELETE", "password": "not-the-password" }),
+        ),
+    ] {
+        let (status, body) = api_json(&mut app, method, path, &old_auth, Some(body)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {body}");
+        assert_eq!(body["error"], "Current password is incorrect");
+    }
+
     let change_body = json!({
         "old_password": old_password,
         "new_password": new_password
@@ -1440,7 +1458,7 @@ async fn data_export_returns_user_profile_and_messages() {
         ))
         .unwrap();
     let (wrong_password_status, _) = oneshot(&mut app, wrong_password_req).await;
-    assert_eq!(wrong_password_status, StatusCode::UNAUTHORIZED);
+    assert_eq!(wrong_password_status, StatusCode::FORBIDDEN);
 
     let req = Request::builder()
         .method("POST")
@@ -2480,11 +2498,7 @@ async fn changing_email_needs_the_password_and_waits_for_confirmation() {
         Some(json!({ "email": next_email, "current_password": "not-the-password" })),
     )
     .await;
-    assert_eq!(
-        status,
-        StatusCode::UNAUTHORIZED,
-        "a wrong password is refused"
-    );
+    assert_eq!(status, StatusCode::FORBIDDEN, "a wrong password is refused");
 
     // With the password the request goes through to delivery (no SMTP in tests), but the
     // account keeps its address until the new one is confirmed.

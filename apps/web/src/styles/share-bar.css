@@ -1,0 +1,64 @@
+/* The bar the Windows desktop app shows while the user shares their screen. It lies over other
+   apps, so it looks the same in every theme. The app rounds the corners of the window. */
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #17203d;
+}
+
+.share-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  padding: 8px 10px 8px 14px;
+  color: #f1f4fb;
+  font: 500 14px/20px 'Inter Variable', 'Segoe UI', sans-serif;
+  white-space: nowrap;
+  user-select: none;
+  cursor: default;
+}
+
+/* Dragging works from the whole bar, not only the gaps between its parts. */
+.share-bar > img,
+.share-bar-text {
+  pointer-events: none;
+}
+
+.share-bar button {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.share-bar-stop {
+  background: #c93a4b;
+  color: #fff;
+}
+
+.share-bar-stop:hover {
+  background: #d64a5b;
+}
+
+.share-bar button.share-bar-hide {
+  margin-left: -4px;
+  padding: 0 12px;
+  background: transparent;
+  color: #b4bdd6;
+  font-weight: 500;
+}
+
+.share-bar button.share-bar-hide:hover {
+  background: rgb(255 255 255 / 8%);
+  color: #f1f4fb;
+}
+
+.share-bar button:focus-visible {
+  outline: 2px solid #9db8ff;
+  outline-offset: 1px;
+}

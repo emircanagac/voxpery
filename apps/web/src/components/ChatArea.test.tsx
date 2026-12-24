@@ -34,6 +34,7 @@ vi.mock('@tanstack/react-virtual', () => ({
       measureElement: measureVirtualElement,
       measure: measureVirtualizer,
       scrollToIndex,
+      getOffsetForIndex: (index: number) => [index * 120, 'center'],
       containerRef: () => {},
     }
   },
@@ -361,18 +362,34 @@ describe('ChatArea regressions', () => {
     else expect(send).toBeDisabled()
   })
 
-  it('caps pasted Unicode text and shows the reply-adjusted character budget', () => {
+  it('caps pasted Unicode text, and a reply takes nothing of the character budget', () => {
     const onMessageInputChange = vi.fn()
     renderChatArea({
       messageInput: '',
       onMessageInputChange,
-      replyingTo: { id: 'message-1', username: 'alice', contentSnippet: 'hello' },
+      replyingTo: { id: 'message-1', author: { user_id: 'user-2', username: 'alice' }, preview: 'hello', has_attachments: false, deleted: false },
     })
     const input = screen.getByPlaceholderText('Message #general')
     fireEvent.change(input, { target: { value: '😀'.repeat(4100), selectionStart: 4100 } })
-    expect(Array.from(onMessageInputChange.mock.lastCall?.[0] ?? '')).toHaveLength(3983)
+    expect(Array.from(onMessageInputChange.mock.lastCall?.[0] ?? '')).toHaveLength(4000)
     // The counter stays out of the way until the last 200 characters of the budget.
     expect(screen.queryByLabelText('Characters remaining')).not.toBeInTheDocument()
+  })
+
+  it('shows the answered message above a reply and goes to it', () => {
+    const onGoToSearchResult = vi.fn()
+    const reply_to = { id: 'message-1', author: { user_id: 'user-2', username: 'alice' }, preview: '**hello** there', has_attachments: false, deleted: false }
+    const view = renderChatArea({ onGoToSearchResult, messages: [{ ...message('message-2', 'my answer', 1), reply_to }] })
+    expect(screen.getByText('my answer').closest('.message-text')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Reply to @alice\s*hello there$/ }))
+    expect(onGoToSearchResult).toHaveBeenCalledWith('message-1')
+    view.unmount()
+
+    renderChatArea({
+      messages: [{ ...message('message-2', 'my answer', 1), reply_to: { id: null, author: null, preview: '', has_attachments: false, deleted: true } }],
+    })
+    expect(screen.getByText('Deleted message')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Reply to @/ })).not.toBeInTheDocument()
   })
 
   it('shows the characters left only near the limit, in red at zero', () => {
@@ -816,20 +833,22 @@ describe('ChatArea regressions', () => {
         return { top: 0, bottom: 360, left: 0, right: 800, width: 800, height: 360, x: 0, y: 0, toJSON: () => ({}) }
       }
       if (this.dataset.messageId === 'message-2') {
-        return { top: 40, bottom: 100, left: 0, right: 800, width: 800, height: 60, x: 0, y: 40, toJSON: () => ({}) }
+        const top = 540 - (this.closest('.chat-messages')?.scrollTop ?? 0)
+        return { top, bottom: top + 60, left: 0, right: 800, width: 800, height: 60, x: 0, y: top, toJSON: () => ({}) }
       }
       return { top: 400, bottom: 460, left: 0, right: 800, width: 800, height: 60, x: 0, y: 400, toJSON: () => ({}) }
     })
 
-    renderChatArea({
+    const { container } = renderChatArea({
       jumpToMessageId: 'message-2',
       onJumpToMessageHandled: handled,
     })
 
-    await waitFor(() => {
-      expect(scrollToIndex).toHaveBeenCalledWith(1, { align: 'start', behavior: 'auto' })
-      expect(handled).toHaveBeenCalledTimes(1)
-    })
+    await waitFor(() => expect(handled).toHaveBeenCalledTimes(1))
+    const scroller = container.querySelector('.chat-messages') as HTMLDivElement
+    const row = scroller.querySelector('[data-message-id="message-2"]') as HTMLElement
+    const middle = row.getBoundingClientRect().top + 30
+    expect(middle).toBeCloseTo(scroller.clientHeight / 2, 0)
     rectSpy.mockRestore()
   })
 
@@ -1246,6 +1265,14 @@ describe('ChatArea regressions', () => {
     expect(save).toHaveBeenCalledOnce()
     fireEvent.keyDown(editor, { key: 'Escape' })
     expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('offers the first steps when there is no channel to open', () => {
+    const create = vi.fn()
+    renderChatArea({ activeChannel: undefined, emptyStateActions: [{ label: 'Create a server', onClick: create }] })
+    expect(screen.getByRole('heading', { name: 'Welcome to Voxpery' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Create a server' }))
+    expect(create).toHaveBeenCalledOnce()
   })
 
   it('opens an author profile and closes it with Escape', () => {

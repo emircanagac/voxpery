@@ -2,11 +2,12 @@ import { t } from '../i18n'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
-import { serverApi, channelApi, type Channel, type MessageWithAuthor, type WsEvent } from '../api'
+import { serverApi, channelApi, messageApi, type Channel, type MessageWithAuthor, type WsEvent } from '../api'
 import { useToastStore } from '../stores/toast'
 import { scheduleChannelRead } from '../notificationSync'
-import { rememberProfileUpdate, withUpdatedAuthor } from '../messageAuthors'
-import { applyMessageUpdate } from '../messageUpdates'
+import { rememberProfileUpdate, withRoleColors, withUpdatedAuthor } from '../messageAuthors'
+import { withPinUpdate } from '../messagePins'
+import { withoutMessage, withUpdatedMessage } from '../messageReplies'
 import { applyIncomingMessage } from '../messageResilience'
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
 import { getServerNotificationPreference, shouldNotifyForServerMessage, shouldTrackServerUnread } from '../notificationPreferences'
@@ -36,6 +37,9 @@ export interface AppLayoutEventContext {
     activeServerIdRef: RefObject<string | null>
     channelServerMapRef: RefObject<Record<string, string>>
     messagesByChannelRef: RefObject<Record<string, UiMessage[]>>
+    /** The channel whose loaded messages are an older page, not the latest ones. */
+    historicalChannelIdRef: RefObject<string | null>
+    onMessageBelowHistory: () => void
     tokenRef: RefObject<string | null>
     user: ReturnType<typeof useAuthStore.getState>['user']
     send: ReturnType<typeof useSocketStore.getState>['send']
@@ -61,6 +65,8 @@ export function handleAppLayoutEvent(event: WsEvent, {
     activeServerIdRef,
     channelServerMapRef,
     messagesByChannelRef,
+    historicalChannelIdRef,
+    onMessageBelowHistory,
     tokenRef,
     user,
     send,
@@ -79,10 +85,18 @@ export function handleAppLayoutEvent(event: WsEvent, {
             Promise.all([detailPromise, channelsPromise, categoriesPromise])
                 .then(([detail, chs, categories]) => {
                     const store = useAppStore.getState()
-                    store.setMembersForServer(sid, detail.members ?? [])
+                    const members = detail.members ?? []
+                    store.setMembersForServer(sid, members)
                     if (activeServerIdRef.current === sid) {
-                        store.setMembers(detail.members ?? [])
+                        store.setMembers(members)
+                        // A role given to an author, or its new color, shows on their messages too.
+                        setMessages((prev) => withRoleColors(prev, members))
+                        setChannelPins((prev) => withRoleColors(prev, members))
                     }
+                    Object.entries(messagesByChannelRef.current).forEach(([channelId, cached]) => {
+                        if (channelServerMapRef.current[channelId] !== sid) return
+                        messagesByChannelRef.current[channelId] = withRoleColors(cached, members)
+                    })
                     setMyServerPermissions((prev) => ({ ...prev, [detail.id]: detail.my_permissions ?? 0 }))
 
                     if (!refreshChannels) return
@@ -123,7 +137,10 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const isCurrentVisibleChannel =
                     incomingChannelId === activeChannelIdRef.current
                     && isViewActive
-                if (isCurrentVisibleChannel) {
+                if (historicalChannelIdRef.current === incomingChannelId) {
+                    // An older page is loaded: the new message is not next to it, so it is only counted.
+                    if (incoming.author?.user_id !== user?.id) onMessageBelowHistory()
+                } else if (isCurrentVisibleChannel) {
                     setMessages((prev) => {
                         const next = applyIncomingMessage(prev, incoming, d.client_request_id, user?.id)
                         messagesByChannelRef.current[incomingChannelId] = next
@@ -188,12 +205,30 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const messageId = d.message_id
                 if (!channelId || !messageId) break
                 if (channelId === activeChannelIdRef.current) {
-                    setMessages((prev) => prev.filter((m) => m.id !== messageId))
+                    setMessages((prev) => withoutMessage(prev, messageId))
                 }
                 const cached = messagesByChannelRef.current[channelId]
                 if (cached) {
-                    messagesByChannelRef.current[channelId] = cached.filter((m) => m.id !== messageId)
+                    messagesByChannelRef.current[channelId] = withoutMessage(cached, messageId)
                 }
+                if (channelId === activeChannelIdRef.current) {
+                    setChannelPins((prev) => withoutMessage(prev, messageId))
+                }
+                break
+            }
+            case 'MessagePinUpdated': {
+                const d = event.data
+                if (!d.channel_id || d.channel_id !== activeChannelIdRef.current) break
+                const message = messagesByChannelRef.current[d.channel_id]?.find((m) => m.id === d.message_id)
+                if (d.pinned && !message) {
+                    messageApi.listPins(d.channel_id, tokenRef.current)
+                        .then((pins) => {
+                            if (activeChannelIdRef.current === d.channel_id) setChannelPins(pins)
+                        })
+                        .catch(() => {})
+                    break
+                }
+                setChannelPins((prev) => withPinUpdate(prev, d, message))
                 break
             }
             case 'MessageUpdated': {
@@ -201,15 +236,13 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const channelId = d.channel_id
                 const message = d.message
                 if (!channelId || !message?.id) break
-                const update = (m: UiMessage) => (m.id === message.id
-                    ? applyMessageUpdate(m, message, d.viewer_id, user?.id)
-                    : m)
+                const update = (list: UiMessage[]) => withUpdatedMessage(list, message, d.viewer_id, user?.id)
                 if (channelId === activeChannelIdRef.current) {
-                    setMessages((prev) => prev.map(update))
+                    setMessages(update)
                 }
                 const cached = messagesByChannelRef.current[channelId]
                 if (cached) {
-                    messagesByChannelRef.current[channelId] = cached.map(update)
+                    messagesByChannelRef.current[channelId] = update(cached)
                 }
                 break
             }
@@ -241,6 +274,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                     username: updated.username,
                     avatar_url: updated.avatar_url ?? null,
                     banner_url: updated.banner_url ?? null,
+                    about_me: updated.about_me,
                     status: updated.status,
                     status_message: updated.status_message ?? null,
                 })
@@ -412,6 +446,16 @@ export function handleAppLayoutEvent(event: WsEvent, {
                     const cached = withRestriction(store.membersByServerId[d.server_id] ?? [])
                     if (cached) store.setMembersForServer(d.server_id, cached)
                 }
+                break
+            }
+            case 'VoiceMemberDisconnected': {
+                // Every session of the account hears this; only the one in that call shows it.
+                if (event.data.channel_id !== useAppStore.getState().joinedVoiceChannelId) break
+                pushToast({
+                    level: 'info',
+                    title: t('Removed from voice'),
+                    message: t('A moderator disconnected you from the voice channel.'),
+                })
                 break
             }
             case 'VoiceMemberMoveRequested': {

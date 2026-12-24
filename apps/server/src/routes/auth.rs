@@ -114,6 +114,12 @@ fn clear_auth_cookie_header(state: &AppState) -> HeaderMap {
     headers
 }
 
+/// A signed-in user mistyped their password. Not a `401`: that would tell the client that the
+/// session has ended.
+fn wrong_current_password() -> AppError {
+    AppError::Forbidden("Current password is incorrect".into())
+}
+
 fn feature_disabled(message: &str) -> AppError {
     AppError::FeatureDisabled(message.to_string())
 }
@@ -897,6 +903,8 @@ async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> impl 
                 )
                     .into_response();
             }
+            // Other tabs of this browser share the session that just ended.
+            crate::ws::recheck_user_sessions(&state, data.claims.sub);
         }
     }
 

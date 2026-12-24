@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { ChevronRight, PhoneOff, Mic, MicOff, Monitor, Volume2, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff } from 'lucide-react'
+import { PhoneOff, Mic, MicOff, Monitor, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isBrowserSupported } from 'livekit-client'
@@ -10,11 +10,17 @@ import { useLiveKitVoice } from '../webrtc/useLiveKitVoice'
 import { MicrophoneBlockedError } from '../webrtc/microphoneBlocked'
 import { SCREEN_SHARE_CAPTURE_READY_EVENT } from '../webrtc/hooks/useLocalMedia'
 import { shouldUseLightweightMobileVoicePipeline } from '../webrtc/hooks/useAudioEngine'
+import { useWindowsShareBar } from '../hooks/useWindowsShareBar'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
-import { applyPreferredAudioOutputDevice, getPreferredMicrophoneStream, VOICE_SETTINGS_CHANGED_EVENT } from '../voiceDevices'
+import {
+  applyPreferredAudioOutputDevice,
+  getPreferredMicrophoneStream,
+  refreshPreferredOutputDevice,
+  VOICE_SETTINGS_CHANGED_EVENT,
+} from '../voiceDevices'
 import {
   canOpenDesktopMediaPermissionSettings,
   desktopMediaPermissionRecoveryMessage,
@@ -23,8 +29,10 @@ import {
 } from '../desktopMediaPermissions'
 import { classifyVoiceError } from '../webrtc/voiceDiagnostics'
 import VoiceNetworkProbe from '../webrtc/VoiceNetworkProbe'
-import VoicePingChip from './VoicePingChip'
-import { screenShareAudioSupported } from '../webrtc/screenShareAudioSupport'
+import VoicePlaceButton from './VoicePlaceButton'
+import type { VoiceJoinOptions } from './voiceChannelNavigation'
+import { rememberLastVoiceChannelId } from '../voiceRooms'
+import { screenShareAudioSupported, screenShareSupported } from '../webrtc/screenShareAudioSupport'
 import { ROUTES } from '../routes'
 import { attachMediaStreamPreview } from '../mediaStreamPreview'
 import { resolveAvatarUrl } from '../api'
@@ -50,7 +58,7 @@ import {
   storeScreenShareQuality,
   type ScreenShareQuality,
 } from '../webrtc/screenShareQuality'
-import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
+import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stageLastRowStart, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
 import {
   getStoredGlobalMuteShortcut,
   GLOBAL_MUTE_SHORTCUT_EVENT,
@@ -108,7 +116,11 @@ interface ActiveCallBarProps {
   selectedVoiceChannelId: string | null
   /** Only show the voice stage (participants grid) when user has this channel selected (e.g. clicked voice channel in sidebar). */
   activeChannelId: string | null
+  /** Shown in place of the call box while the user is not in voice. */
+  idle?: ReactNode
 }
+
+type VoiceJoinWindow = Window & { __voxperyJoinVoice?: (channelId: string, options?: VoiceJoinOptions) => Promise<void> }
 
 const THEATER_STRIP_VISIBLE_KEY = 'voxpery-focus-strip-visible'
 
@@ -145,7 +157,7 @@ const RemoteAudioPlaybackLayer = memo(function RemoteAudioPlaybackLayer({
   )
 })
 
-export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId }: ActiveCallBarProps) {
+export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId, idle }: ActiveCallBarProps) {
   const navigate = useNavigate()
   const lightweightMobileVoice = useMemo(() => shouldUseLightweightMobileVoicePipeline(), [])
   const desktopRuntime = useMemo(() => isTauri(), [])
@@ -169,7 +181,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     networkProbe,
   } = useLiveKitVoice()
   const { user } = useAuthStore()
-  const { members, voiceStates, channels, channelsByServerId, servers, setActiveServer, setActiveChannel, voiceControls, screenShareViewerIdsByPublisherId } = useAppStore(
+  const { members, voiceStates, channels, channelsByServerId, servers, setActiveServer, setActiveChannel, voiceControls, screenShareViewerIdsByPublisherId, joiningVoiceChannelId } = useAppStore(
     useShallow((s) => ({
       members: s.members,
       voiceStates: s.voiceStates,
@@ -180,6 +192,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       setActiveChannel: s.setActiveChannel,
       voiceControls: s.voiceControls,
       screenShareViewerIdsByPublisherId: s.screenShareViewerIdsByPublisherId,
+      joiningVoiceChannelId: s.joiningVoiceChannelId,
     }))
   )
   const allKnownChannels = useMemo(() => {
@@ -192,29 +205,18 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     })
     return [...byId.values()]
   }, [channels, channelsByServerId])
-  const voiceLocation = useMemo(() => {
-    const shorten = (value: string, max: number) =>
-      value.length <= max ? value : `${value.slice(0, Math.max(1, max - 1))}…`
-
-    const id = state.joinedChannelId ?? selectedVoiceChannelId
-    if (!id) return { full: t('Voice'), display: t('Voice') }
-    const ch = allKnownChannels.find((c) => c.id === id)
-    if (!ch) return { full: t('Voice'), display: t('Voice') }
-    const serverName = servers.find((s) => s.id === ch.server_id)?.name ?? t('Server')
-    const full = `${serverName} / ${ch.name}`
-
-    return { full, display: shorten(ch.name, 24) }
-  }, [state.joinedChannelId, selectedVoiceChannelId, allKnownChannels, servers])
+  // The channel of the call box: a move to another channel shows its target right away.
+  const callChannelId = joiningVoiceChannelId ?? state.joinedChannelId ?? selectedVoiceChannelId
+  const callChannel = allKnownChannels.find((channel) => channel.id === callChannelId) ?? null
+  const callServer = servers.find((server) => server.id === callChannel?.server_id) ?? null
   const goToVoiceChannel = () => {
-    const id = state.joinedChannelId ?? selectedVoiceChannelId
-    const serverId = id ? allKnownChannels.find((c) => c.id === id)?.server_id ?? null : null
-    if (!id || !serverId) return
-    setActiveServer(serverId)
-    setActiveChannel(id)
+    if (!callChannel) return
+    setActiveServer(callChannel.server_id)
+    setActiveChannel(callChannel.id)
     navigate(ROUTES.servers)
   }
   const pushToast = useToastStore((s) => s.pushToast)
-  const [joinFailure, setJoinFailure] = useState<{ channelId: string; message: string } | null>(null)
+  const [joinFailure, setJoinFailure] = useState<{ channelId: string; options?: VoiceJoinOptions; message: string } | null>(null)
   // Why the user is in voice without a microphone, while the notice is shown.
   const [listenOnlyReason, setListenOnlyReason] = useState<string | null>(null)
   const [enablingMicrophone, setEnablingMicrophone] = useState(false)
@@ -267,7 +269,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const localControl = user?.id ? voiceControls[user.id] : null
   const serverMuted = !!state.joinedChannelId && !!localControl?.serverMuted
   const serverDeafened = !!state.joinedChannelId && !!localControl?.serverDeafened
-  const [blockedAutoJoinChannelId, setBlockedAutoJoinChannelId] = useState<string | null>(null)
+
   const [showCameraConfirm, setShowCameraConfirm] = useState(false)
   /** The quality picked in the dialog that opens before the system's screen picker; null while it is closed. */
   const [screenShareSetupQuality, setScreenShareSetupQuality] = useState<ScreenShareQuality | null>(null)
@@ -317,8 +319,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
   const deafenedRef = useRef(deafened)
   const prevMutedBeforeDeafenRef = useRef(false)
   /** The mute choice from before a listener join; `null` when no listener mode is active. */
-  const mutedBeforeListenerRef = useRef<boolean | null>(null)
-  const previousJoinedChannelIdRef = useRef<string | null>(null)
+  const mutedBeforeJoinRef = useRef<boolean | null>(null)
+
   const micTestAutoDeafenedRef = useRef(false)
   const micTestPrevMutedRef = useRef(false)
   const remoteAudioRefsRef = useRef<Map<string, HTMLAudioElement>>(new Map())
@@ -626,6 +628,17 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       void applyPreferredAudioOutputDevice(el)
     }
   }, [])
+
+  // The call moves to the default speaker when the chosen one is unplugged, and back when it returns.
+  useEffect(() => {
+    const mediaDevices = navigator.mediaDevices
+    const followDevices = () => {
+      void refreshPreferredOutputDevice().then(applyOutputDeviceToElements)
+    }
+    followDevices()
+    mediaDevices?.addEventListener?.('devicechange', followDevices)
+    return () => mediaDevices?.removeEventListener?.('devicechange', followDevices)
+  }, [applyOutputDeviceToElements])
 
   const applyOutputVolumeToElements = useCallback((vol: number) => {
     const global = Math.min(1, Math.max(0, vol))
@@ -1111,38 +1124,37 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     return () => media.removeEventListener('change', sync)
   }, [])
 
-  useEffect(() => {
-    if (typeof document === 'undefined') return
-    const root = document.documentElement
-    if (isMobileViewport && showActiveCallBar) {
-      root.style.setProperty('--mobile-voice-callbar-offset', '0px')
-      return () => {
-        root.style.removeProperty('--mobile-voice-callbar-offset')
-      }
-    }
-    root.style.removeProperty('--mobile-voice-callbar-offset')
-    return () => {
-      root.style.removeProperty('--mobile-voice-callbar-offset')
-    }
-  }, [isMobileViewport, showActiveCallBar])
 
   // Auto-join disabled intentionally:
   // voice join/leave should only happen on explicit user action (sidebar confirm or callbar button).
 
-  const joinWithPreflight = useCallback(async (channelId: string, preflightStream?: MediaStream) => {
+  /** Turns the microphone off for this call only; the user's own choice comes back on leave. */
+  const muteForThisCall = useCallback(() => {
+    setMuted((current) => {
+      if (mutedBeforeJoinRef.current === null) mutedBeforeJoinRef.current = current
+      return true
+    })
+  }, [])
+
+  const joinWithPreflight = useCallback(async (channelId: string, options: VoiceJoinOptions = {}) => {
       if (!channelId) return
       if (state.isJoining || joinPendingRef.current) throw new Error('Another voice connection is already in progress.')
       if (state.joinedChannelId === channelId) return
       joinPendingRef.current = true
       setPreflightPending(true)
+      if (options.muted) {
+        // Before the microphone opens, so nothing is heard from the first moment on.
+        muteForThisCall()
+        setVoiceControls(true, deafenedRef.current, false)
+      }
       useAppStore.getState().setVoiceJoinFailedChannelId(null)
       const generation = ++joinGenerationRef.current
       const accountId = useAuthStore.getState().user?.id
       const channelContext = useAppStore.getState().activeChannelId
       const isCurrentAttempt = () => generation === joinGenerationRef.current
         && accountId === useAuthStore.getState().user?.id
-        && channelContext === useAppStore.getState().activeChannelId
-      let micStream: MediaStream | null = preflightStream ?? null
+        && (options.inPlace || channelContext === useAppStore.getState().activeChannelId)
+      let micStream = null as MediaStream | null
       try {
         if (!isBrowserSupported()) throw new Error('WebRTC voice is not supported by this app runtime. Use a supported browser or update the desktop runtime.')
         if (state.joinedChannelId) {
@@ -1152,14 +1164,12 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         }
         // Without a usable microphone (none, not allowed, or busy) the user still joins and listens.
         let listenOnly: string | null = null
-        if (!micStream) {
-          try {
-            if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access is not supported in this browser.')
-            micStream = await getPreferredMicrophoneStream()
-          } catch (micError) {
-            listenOnly = mapMicPreflightError(micError)
-            if (!listenOnly) throw micError
-          }
+        try {
+          if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access is not supported in this browser.')
+          micStream = await getPreferredMicrophoneStream()
+        } catch (micError) {
+          listenOnly = mapMicPreflightError(micError)
+          if (!listenOnly) throw micError
         }
         if (!isCurrentAttempt()) {
           micStream?.getTracks().forEach((track) => track.stop())
@@ -1172,11 +1182,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         if (generation === joinGenerationRef.current) {
           setJoinFailure(null)
           if (listenOnly) {
-            // Listener mode forces the microphone off; the user's own choice comes back on leave.
-            setMuted((current) => {
-              if (mutedBeforeListenerRef.current === null) mutedBeforeListenerRef.current = current
-              return true
-            })
+            muteForThisCall()
             setListenOnlyReason(listenOnly)
           }
         }
@@ -1185,7 +1191,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         if (isCurrentAttempt()) useAppStore.getState().setVoiceJoinFailedChannelId(channelId)
         const message = mapMicPreflightError(err)
         if (isCurrentAttempt() && message) {
-          setJoinFailure({ channelId, message })
+          setJoinFailure({ channelId, options, message })
         } else if (isCurrentAttempt()) {
           setJoinFailure(null)
           const rawMessage = err instanceof Error ? err.message : t('Failed to join voice')
@@ -1200,18 +1206,17 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         joinPendingRef.current = false
         if (generation === joinGenerationRef.current) setPreflightPending(false)
       }
-  }, [joinVoice, mapMicPreflightError, moveVoice, pushToast, state.isJoining, state.joinedChannelId])
+  }, [joinVoice, mapMicPreflightError, moveVoice, muteForThisCall, pushToast, setVoiceControls, state.isJoining, state.joinedChannelId])
 
   // Cancels a join that is still connecting from the voice channel view, the same way leaving
   // from the call bar does: the new generation keeps the attempt from reporting an error.
   const cancelPendingJoin = useCallback(() => {
     if (!state.isJoining && !joinPendingRef.current) return
-    const joiningChannelId = useAppStore.getState().joiningVoiceChannelId
+
     joinGenerationRef.current++
     setPreflightPending(false)
     micTestAutoDeafenedRef.current = false
     leaveVoice()
-    if (joiningChannelId) setBlockedAutoJoinChannelId(joiningChannelId)
   }, [leaveVoice, state.isJoining])
 
   useEffect(() => {
@@ -1224,20 +1229,17 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
 
   // Both the sidebar and dock use the same permission/retry path.
   useEffect(() => {
-    ; (window as Window & { __voxperyJoinVoice?: (channelId: string, preflightStream?: MediaStream) => Promise<void> }).__voxperyJoinVoice = joinWithPreflight
+    const voiceWindow = window as VoiceJoinWindow
+    voiceWindow.__voxperyJoinVoice = joinWithPreflight
     return () => {
-      if ((window as Window & { __voxperyJoinVoice?: (channelId: string, preflightStream?: MediaStream) => Promise<void> }).__voxperyJoinVoice === joinWithPreflight) {
-        delete (window as Window & { __voxperyJoinVoice?: (channelId: string, preflightStream?: MediaStream) => Promise<void> }).__voxperyJoinVoice
-      }
+      if (voiceWindow.__voxperyJoinVoice === joinWithPreflight) delete voiceWindow.__voxperyJoinVoice
     }
   }, [joinWithPreflight])
 
+  // The join cards offer the channel used last while nobody is in voice.
   useEffect(() => {
-    if (!blockedAutoJoinChannelId) return
-    if (selectedVoiceChannelId !== blockedAutoJoinChannelId) {
-      queueMicrotask(() => setBlockedAutoJoinChannelId(null))
-    }
-  }, [blockedAutoJoinChannelId, selectedVoiceChannelId])
+    if (user?.id && state.joinedChannelId) rememberLastVoiceChannelId(user.id, state.joinedChannelId)
+  }, [state.joinedChannelId, user?.id])
 
   useEffect(() => {
     if (!state.lastError) {
@@ -1262,7 +1264,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     setEnablingMicrophone(true)
     try {
       await enableMicrophone()
-      mutedBeforeListenerRef.current = null
+      mutedBeforeJoinRef.current = null
       setListenOnlyReason(null)
       setMuted(false)
       setVoiceControls(false, deafened, state.isScreenSharing)
@@ -1276,27 +1278,28 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     }
   }, [deafened, enableMicrophone, enablingMicrophone, mapMicPreflightError, playVoiceCue, setVoiceControls, state.isScreenSharing])
 
-  // Leaving a call joined as a listener gives back the user's own mute choice, so the button and
-  // the next join do not stay muted.
+  // Leaving a call joined as a listener or muted, or a failed or cancelled join of that kind, gives
+  // back the user's own mute choice, so the next join does not stay muted.
   useEffect(() => {
-    const wasJoined = !!previousJoinedChannelIdRef.current
-    previousJoinedChannelIdRef.current = state.joinedChannelId
-    if (!wasJoined || state.joinedChannelId) return
-    const restore = mutedBeforeListenerRef.current
+    if (state.joinedChannelId || state.isJoining || preflightPending) return
+    const restore = mutedBeforeJoinRef.current
     if (restore === null) return
-    mutedBeforeListenerRef.current = null
+    mutedBeforeJoinRef.current = null
     setListenOnlyReason(null)
     setMuted(restore || deafened)
     setVoiceControls(restore || deafened, deafened, false)
-  }, [deafened, setVoiceControls, state.joinedChannelId])
+  }, [deafened, muted, preflightPending, setVoiceControls, state.isJoining, state.joinedChannelId])
 
   const toggleMute = useCallback(() => {
-    if (state.microphoneUnavailable && state.joinedChannelId) {
+    // Without a call there is no button that would show what the shortcut did.
+    if (!state.joinedChannelId) return
+    if (state.microphoneUnavailable) {
       void turnOnMicrophone()
       return
     }
     const stream = localStreamRef.current ?? state.localStream
-    if (state.isJoining || deafened || (state.joinedChannelId && !stream)) return
+    if (state.isJoining || deafened || !stream) return
+    mutedBeforeJoinRef.current = null
     const next = !muted
     const shouldMuteTrack = next || deafened || serverMuted || serverDeafened
     for (const t of stream?.getAudioTracks() ?? []) t.enabled = !shouldMuteTrack
@@ -1341,24 +1344,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [toggleMute])
 
-  const handleJoinLeave = async () => {
-    if (!selectedVoiceChannelId && !state.joinedChannelId) return
-    if (!selectedVoiceChannelId) return
-    if (state.isJoining || isInThisChannel) {
-      // Leaving while the join is still connecting cancels it: leaveVoice() invalidates the
-      // pending connection, and the new generation keeps this attempt from reporting an error.
-      if (state.isJoining) {
-        joinGenerationRef.current++
-        setPreflightPending(false)
-      }
-      micTestAutoDeafenedRef.current = false
-      leaveVoice()
-      setBlockedAutoJoinChannelId(selectedVoiceChannelId)
-    } else {
-      try { await joinWithPreflight(selectedVoiceChannelId) } catch { return }
-      micTestAutoDeafenedRef.current = false
-      setBlockedAutoJoinChannelId(null)
+  const leaveCall = () => {
+    if (state.isJoining) {
+      cancelPendingJoin()
+      return
     }
+    micTestAutoDeafenedRef.current = false
+    leaveVoice()
   }
 
   const toggleDeafen = () => {
@@ -1445,11 +1437,16 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     state.localStream,
   ])
 
+  const stopSharing = () => {
+    stopScreenShare()
+    playVoiceCue('screen-stop')
+  }
+  useWindowsShareBar(state.screenStream?.getVideoTracks()[0], stopSharing)
+
   const handleScreenShare = async () => {
     if (!state.joinedChannelId) return
     if (state.isScreenSharing) {
-      stopScreenShare()
-      playVoiceCue('screen-stop')
+      stopSharing()
       return
     }
     // The quality is picked first, then the system's screen and window picker opens.
@@ -1610,6 +1607,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       isMobileViewport ? 140 : 180,
     )
     : null
+  // Avatar, name and status line of participant tiles follow the tile's size.
+  const stageTileSizes = stageFit && !hasTheaterFocus ? voiceStageTileSizes(stageFit.tileWidth, stageFit.tileHeight) : null
   const stageColumns = stageFit && !hasTheaterFocus ? stageFit.columns : getStageColumns(totalStageTiles)
   // Media tiles keep a 16:9 frame; before the stage is measured the grid falls back to equal cells.
   const stageStyle: CSSProperties | undefined = hasTheaterFocus
@@ -1620,35 +1619,38 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         '--stage-tile-aspect': `${stageFit.tileWidth} / ${stageFit.tileHeight}`,
       } as CSSProperties
       : undefined
-    : stageFit
-      ? (() => {
-        // Avatar and name of participant tiles grow with the tile (see voiceStageTileSizes).
-        const sizes = voiceStageTileSizes(stageFit.tileWidth, stageFit.tileHeight)
-        return {
-          ...stageGridStyle(stageFit, isMobileViewport),
-          '--voice-stage-avatar-size': `${sizes.avatar}px`,
-          '--voice-stage-name-size': `${sizes.name}px`,
-        } as CSSProperties
-      })()
+    : stageFit && stageTileSizes
+      ? {
+        ...stageGridStyle(stageFit, isMobileViewport),
+        '--voice-stage-avatar-size': `${stageTileSizes.avatar}px`,
+        '--voice-stage-name-size': `${stageTileSizes.name}px`,
+      } as CSSProperties
       : { gridTemplateColumns: `repeat(${stageColumns}, minmax(0, 1fr))` }
   const stageDensity = totalStageTiles > 9 ? 'dense' : totalStageTiles > 6 ? 'crowded' : 'standard'
-  // Strip tiles come from several lists, so the ones past the strip's line are marked in the DOM.
+  // Tiles come from several lists, so the ones past the strip's line, and the one that starts a
+  // centered last row, are marked in the DOM.
   useLayoutEffect(() => {
     if (!stageElement) return
-    const tiles = Array.from(stageElement.children).filter((child) => (
-      !child.classList.contains('is-theater-focused')
+    const tiles = Array.from(stageElement.children).filter((child): child is HTMLElement => (
+      child instanceof HTMLElement
+      && !child.classList.contains('is-theater-focused')
       && !child.classList.contains('screen-share-strip-toggle')
       && !child.classList.contains('screen-share-strip-more')
+      && !child.classList.contains('voice-stage-pending-camera')
     ))
     tiles.forEach((tile, index) => tile.toggleAttribute('data-strip-overflow', showTheaterStrip && index >= stripShownCount))
+    // Streams and cameras are shown first (`order: -1` in voice.css).
+    const isMedia = (tile: HTMLElement) => Number(tile.classList.contains('voice-stage-share-tile'))
+    const shownOrder = [...tiles].sort((a, b) => isMedia(b) - isMedia(a))
+    const lastRow = stageFit && !hasTheaterFocus ? stageLastRowStart(tiles.length, stageFit.columns) : null
+    shownOrder.forEach((tile, index) => {
+      tile.style.gridColumnStart = lastRow?.index === index ? String(lastRow.track) : ''
+    })
   })
   const roomState = state.livekit.roomState
   const roomConnected = roomState === 'connected'
   const roomReconnecting = roomState === 'reconnecting'
-  const joiningTargetChannelId = state.isJoining ? selectedVoiceChannelId : null
-  const hasActiveVoiceSession = !!(state.joinedChannelId || joiningTargetChannelId)
-  const isDisconnectVisualActive = hasActiveVoiceSession
-  const isDisconnectPendingVisual = hasActiveVoiceSession && !roomConnected
+  const hasActiveVoiceSession = !!state.joinedChannelId || state.isJoining
   // How long the join took stays readable for the call, so slow joins can be reported.
   const joinTimeText = state.joinedChannelId && state.lastJoinMs !== null
     ? ' ' + t('Joined in {{seconds}} s.', { seconds: (state.lastJoinMs / 1000).toFixed(1) })
@@ -1664,9 +1666,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
     ? state.microphoneUnavailable
       ? t('Microphone unavailable: you joined as a listener. Allow microphone access, then use Turn on microphone.')
       : t('Microphone is starting.')
-    : showActiveCallBar
-      ? micControlLabel
-      : t('{{action}}. Applies when you join voice.', { action: deafened ? t('Undeafen to unmute microphone') : micControlLabel })
+    : micControlLabel
   const deafenControlLabel = deafened
     ? t('Undeafen')
     : serverDeafened
@@ -1674,33 +1674,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
       : t('Deafen')
   const cameraControlLabel = state.cameraStream ? t('Turn off camera') : t('Turn on camera')
   const screenShareControlLabel = state.isScreenSharing ? t('Stop sharing') : t('Share screen')
-  const disconnectControlLabel = isDisconnectVisualActive ? t('Leave voice channel') : t('Join voice channel')
-  const audioControls = (
-    <>
-      <button
-        type="button"
-        onClick={toggleMute}
-        disabled={state.isJoining || deafened || (!!state.joinedChannelId && !state.localStream)}
-        className={`callbar-control-btn audio-control ${muted ? 'is-off' : (serverMuted || serverDeafened) ? 'is-server-off' : ''}`}
-        aria-label={micControlLabel}
-        aria-pressed={muted}
-        title={micControlTitle}
-      >
-        {(muted || serverMuted || serverDeafened) ? <MicOff size={16} /> : <Mic size={16} />}
-      </button>
-      <button
-        type="button"
-        onClick={toggleDeafen}
-        disabled={state.isJoining}
-        className={`callbar-control-btn audio-control ${deafened ? 'is-off' : serverDeafened ? 'is-server-off' : ''}`}
-        aria-label={deafenControlLabel}
-        aria-pressed={deafened}
-        title={showActiveCallBar ? deafenControlLabel : t('{{deafenControlLabel}}. Applies when you join voice.', { deafenControlLabel })}
-      >
-        {(deafened || serverDeafened) ? <HeadphoneOff size={16} /> : <Headphones size={16} />}
-      </button>
-    </>
-  )
+
 
   useEffect(() => {
     if (!hasActiveVoiceSession) {
@@ -1780,20 +1754,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
         <p>{joinFailure.message}</p>
         <div className="legal-consent-actions">
           <button type="button" className="btn btn-primary" disabled={preflightPending || state.isJoining}
-            onClick={() => { void joinWithPreflight(joinFailure.channelId).catch(() => {}) }}>{t('Try again')}</button>
+            onClick={() => { void joinWithPreflight(joinFailure.channelId, joinFailure.options).catch(() => {}) }}>{t('Try again')}</button>
           {canOpenDesktopMediaPermissionSettings() && <button type="button" className="btn btn-secondary"
             onClick={() => void openDesktopMediaPermissionSettings('microphone')}>{t('Open settings')}</button>}
           <button type="button" className="btn btn-secondary" onClick={() => { joinGenerationRef.current++; setJoinFailure(null); setPreflightPending(false) }}>{t('Cancel')}</button>
         </div>
       </section>}
-      {!showActiveCallBar && (
-        <div className="callbar-wrap">
-          <div className="callbar-frame callbar-idle" role="group" aria-label={t('Voice preferences')}>
-            <div className="callbar-status callbar-idle-status"><span className="active-call-title">{t('Not in voice')}</span></div>
-            <div className="callbar-controls-center">{audioControls}</div>
-          </div>
-        </div>
-      )}
+      {!showActiveCallBar && idle}
       {state.cameraStream && (
         <video
           ref={attachCameraKeepaliveElement}
@@ -1887,6 +1854,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             showVoiceStage={showVoiceStage}
             stageColumns={stageColumns}
             stageDensity={stageDensity}
+            stageFitted={!!stageTileSizes}
+            stageStatusShown={stageTileSizes?.status ?? true}
             stageStyle={stageStyle}
             state={state}
             stripHiddenCount={stripHiddenCount}
@@ -1898,47 +1867,55 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId 
             voiceControls={voiceControls}
             watchedRemoteScreenPeerIds={watchedRemoteScreenPeerIds}
           />
-          <div className="callbar-wrap">
-            <div className="callbar-frame active-call-bar">
+            <div className="callbar-frame active-call-bar" role="group" aria-label={t('Voice call')}>
               <RemoteAudioPlaybackLayer
                 remoteStreams={state.remoteStreams}
                 watchedScreenPeerIds={watchedRemoteScreenPeerIds}
                 renderAudioElement={renderRemoteAudioElement}
               />
-              <div className="callbar-status">
+              <VoicePlaceButton
+                server={callServer}
+                channelName={callChannel?.name ?? t('Voice')}
+                active={hasActiveVoiceSession}
+                joinTimeText={joinTimeText}
+                onOpen={goToVoiceChannel}
+              />
+              <div className="callbar-controls">
                 <button
                   type="button"
-                  className="active-call-title active-call-title-btn"
-                  onClick={goToVoiceChannel}
-                  title={t('Return to {{full}}', { full: voiceLocation.full })}
-                  aria-label={t('Return to {{full}}', { full: voiceLocation.full })}
+                  onClick={toggleMute}
+                  disabled={state.isJoining || deafened || !state.localStream}
+                  className={`callbar-control-btn ${muted ? 'is-off' : (serverMuted || serverDeafened) ? 'is-server-off' : ''}`}
+                  aria-label={micControlLabel}
+                  aria-pressed={muted}
+                  title={micControlTitle}
                 >
-                  <Volume2 className="active-call-title-icon" size={14} aria-hidden="true" />
-                  <span className="active-call-title-label">{voiceLocation.display}</span>
-                  <ChevronRight size={14} aria-hidden="true" />
+                  {(muted || serverMuted || serverDeafened) ? <MicOff size={16} /> : <Mic size={16} />}
                 </button>
-              </div>
-              <div className="callbar-controls-center">
-                {audioControls}
-                <button onClick={handleCamera} disabled={!state.joinedChannelId} className={`callbar-control-btn media-control ${state.cameraStream ? 'is-live' : ''}`} aria-label={cameraControlLabel} title={cameraControlLabel}>
+                <button
+                  type="button"
+                  onClick={toggleDeafen}
+                  disabled={state.isJoining}
+                  className={`callbar-control-btn ${deafened ? 'is-off' : serverDeafened ? 'is-server-off' : ''}`}
+                  aria-label={deafenControlLabel}
+                  aria-pressed={deafened}
+                  title={deafenControlLabel}
+                >
+                  {(deafened || serverDeafened) ? <HeadphoneOff size={16} /> : <Headphones size={16} />}
+                </button>
+                <button type="button" onClick={handleCamera} disabled={!state.joinedChannelId} className={`callbar-control-btn media-control ${state.cameraStream ? 'is-live' : ''}`} aria-label={cameraControlLabel} title={cameraControlLabel}>
                   {state.cameraStream ? <Video size={16} /> : <VideoOff size={16} />}
                 </button>
-                {!isMobileViewport && (
-                  <button onClick={handleScreenShare} disabled={!state.joinedChannelId} className={`callbar-control-btn media-control ${state.isScreenSharing ? 'is-live' : ''}`} aria-label={screenShareControlLabel} title={screenShareControlLabel}>
+                {screenShareSupported() && (
+                  <button type="button" onClick={handleScreenShare} disabled={!state.joinedChannelId} className={`callbar-control-btn media-control ${state.isScreenSharing ? 'is-live' : ''}`} aria-label={screenShareControlLabel} title={screenShareControlLabel}>
                     <Monitor size={16} />
                   </button>
                 )}
               </div>
-              <div className="callbar-controls-right">
-                <span className="callbar-connection-inline">
-                  <VoicePingChip active={hasActiveVoiceSession} joinTimeText={joinTimeText} />
-                </span>
-                <button onClick={handleJoinLeave} className={`callbar-control-btn callbar-control-btn-disconnect danger ${isDisconnectVisualActive ? 'is-live is-disconnect-state' : ''} ${isDisconnectPendingVisual ? 'is-disconnect-pending' : ''}`} aria-label={disconnectControlLabel} title={disconnectControlLabel}>
-                  <PhoneOff size={16} style={{ transform: isDisconnectVisualActive ? 'none' : 'rotate(135deg)' }} />
-                </button>
-              </div>
+              <button type="button" onClick={leaveCall} className={`callbar-control-btn callbar-control-btn-disconnect${roomConnected ? '' : ' is-disconnect-pending'}`} aria-label={t('Leave voice channel')} title={t('Leave voice channel')}>
+                <PhoneOff size={16} />
+              </button>
             </div>
-          </div>
         </>
       )}
     </>

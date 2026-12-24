@@ -71,6 +71,8 @@ pub struct Config {
     pub smtp_password: Option<String>,
     /// Require verified email addresses for flows that enforce email trust.
     pub email_verification_required: bool,
+    /// Cards for links in messages; the server then requests the linked pages.
+    pub link_previews_enabled: bool,
     /// Who may create an account (`REGISTRATION_MODE`: open, invite or closed).
     pub registration_mode: crate::services::registration::RegistrationMode,
     /// Public base URL for attachment links (optional, falls back to PUBLIC_API_URL).
@@ -289,6 +291,9 @@ impl Config {
             email_verification_required: std::env::var("EMAIL_VERIFICATION_REQUIRED")
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false),
+            link_previews_enabled: std::env::var("LINK_PREVIEWS_ENABLED")
+                .map(|v| !(v.trim() == "0" || v.trim().eq_ignore_ascii_case("false")))
+                .unwrap_or(true),
             registration_mode: crate::services::registration::RegistrationMode::parse(
                 std::env::var("REGISTRATION_MODE").ok().as_deref(),
             )

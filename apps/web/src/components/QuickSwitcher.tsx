@@ -1,37 +1,56 @@
 import { t } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Hash, MessageCircleMore, Search, Server, Volume2, X } from 'lucide-react'
+import { Hash, Search, Server as ServerIcon, Users, Volume2, X } from 'lucide-react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { foldSearchText } from '../textSearch'
+import type { Server } from '../types'
+import PersonAvatar from './PersonAvatar'
+import ServerPicture from './ServerPicture'
 
 export type QuickSwitcherItem = {
   id: string
-  kind: 'server' | 'channel' | 'dm'
+  /** `dm` is an open conversation (also a group); `friend` is a friend without one. */
+  kind: 'server' | 'channel' | 'dm' | 'friend'
   /** Voice channels are listed with the text channels; picking one opens it without joining. */
   channelType?: 'text' | 'voice'
   label: string
   subtitle?: string
   searchText: string
+  /** Set for people, not for group conversations. */
+  person?: { avatarUrl: string | null; status: string }
+  server?: Pick<Server, 'id' | 'name' | 'icon_url'>
 }
 
-function itemIcon(item: QuickSwitcherItem) {
-  if (item.kind === 'server') return <Server size={15} />
-  if (item.kind === 'channel') return item.channelType === 'voice' ? <Volume2 size={15} /> : <Hash size={15} />
-  return <MessageCircleMore size={15} />
+function ItemPicture({ item }: { item: QuickSwitcherItem }) {
+  if (item.person) {
+    return <PersonAvatar username={item.label} avatarUrl={item.person.avatarUrl} status={item.person.status} playOnHoverOf=".quick-switcher-item" />
+  }
+  if (item.server) return <ServerPicture server={item.server} className="quick-switcher-item-icon quick-switcher-item-picture" />
+  return (
+    <span className="quick-switcher-item-icon" aria-hidden="true">
+      {item.kind === 'server' ? <ServerIcon size={15} />
+        : item.kind !== 'channel' ? <Users size={15} />
+          : item.channelType === 'voice' ? <Volume2 size={15} /> : <Hash size={15} />}
+    </span>
+  )
 }
 
 function itemKindLabel(item: QuickSwitcherItem) {
   if (item.kind === 'server') return t('Server')
   if (item.kind === 'channel') return item.channelType === 'voice' ? t('Voice') : t('Channel')
-  return 'DM'
+  if (item.kind === 'friend') return t('Friend')
+  return item.person ? 'DM' : t('Group')
 }
 
-const ITEM_GROUPS = [
-  { kind: 'dm', label: t('Direct messages') },
-  { kind: 'server', label: t('Servers') },
-  { kind: 'channel', label: t('Channels') },
-] as const
+const ITEM_GROUPS: { kinds: QuickSwitcherItem['kind'][]; label: string }[] = [
+  { kinds: ['dm', 'friend'], label: t('People') },
+  { kinds: ['server'], label: t('Servers') },
+  { kinds: ['channel'], label: t('Channels') },
+]
+const MAX_ITEMS = 18
+/** What each group shows at least, so that many matches in one do not push the others out. */
+const GROUP_ITEMS = MAX_ITEMS / ITEM_GROUPS.length
 
 export default function QuickSwitcher({
   items,
@@ -65,8 +84,14 @@ export default function QuickSwitcher({
         return a.item.label.localeCompare(b.item.label)
       })
       .map((entry) => entry.item)
-    return ITEM_GROUPS.flatMap(group => matches.filter(item => item.kind === group.kind)
-      .slice(0, normalizedQuery ? 18 : 6)).slice(0, 18)
+    const groups = ITEM_GROUPS.map(group => matches.filter(item => group.kinds.includes(item.kind)))
+    if (!normalizedQuery) return groups.flatMap(group => group.slice(0, GROUP_ITEMS))
+    let spare = MAX_ITEMS - groups.reduce((total, group) => total + Math.min(group.length, GROUP_ITEMS), 0)
+    return groups.flatMap(group => {
+      const extra = Math.min(Math.max(group.length - GROUP_ITEMS, 0), spare)
+      spare -= extra
+      return group.slice(0, GROUP_ITEMS + extra)
+    })
   }, [items, query])
 
   useEffect(() => {
@@ -130,8 +155,8 @@ export default function QuickSwitcher({
           <input
             ref={inputRef}
             className="quick-switcher-input"
-            placeholder={t('Search servers, channels, and direct messages')}
-            aria-label={t('Search servers, channels, and direct messages')}
+            placeholder={t('Search people, servers and channels')}
+            aria-label={t('Search people, servers and channels')}
             value={query}
             onChange={(event) => {
               scrollSelectionRef.current = true
@@ -151,9 +176,9 @@ export default function QuickSwitcher({
             </div>
           ) : (
             ITEM_GROUPS.map(group => {
-              const groupItems = filteredItems.filter(item => item.kind === group.kind)
+              const groupItems = filteredItems.filter(item => group.kinds.includes(item.kind))
               if (!groupItems.length) return null
-              return <section className="quick-switcher-group" key={group.kind} aria-label={group.label}>
+              return <section className="quick-switcher-group" key={group.label} aria-label={group.label}>
                 <h3 className="quick-switcher-group-title">{group.label}</h3>
                 {groupItems.map(item => {
                   const index = filteredItems.indexOf(item)
@@ -168,9 +193,7 @@ export default function QuickSwitcher({
                       }}
                       onClick={() => onSelect(item)}
                     >
-                      <span className={`quick-switcher-item-icon quick-switcher-item-icon-${item.kind}`} aria-hidden>
-                        {itemIcon(item)}
-                      </span>
+                      <ItemPicture item={item} />
                       <span className="quick-switcher-item-copy">
                         <span className="quick-switcher-item-label">{item.label}</span>
                         {item.subtitle ? (

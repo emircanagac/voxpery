@@ -40,20 +40,24 @@ test.describe('mocked core UI smoke', () => {
     await expect(page.getByPlaceholder('Message @Friend 01')).toBeVisible()
   })
 
-  test('offers the desktop app above the user panel without covering the last channel', { tag: '@core' }, async ({ page }) => {
+  test('offers the desktop app above the support link in the bottom right corner', { tag: '@core' }, async ({ page }) => {
     const server = buildCoreServer()
-    const base = buildCoreChannels(server.id)
-    const extra = Array.from({ length: 30 }, (_, index) => ({ ...base[0], id: `extra-${index}`, name: `room-${index}`, position: 50 + index }))
-    await installMockCoreApi(page, createMockCoreState({ servers: [server], channelsByServerId: { [server.id]: [...base, ...extra] } }))
-    await page.goto('/servers')
-    await page.locator(`.server-icon[data-server-id="${server.id}"]`).click()
-
-    const offer = page.getByRole('link', { name: 'Get the desktop app' })
-    await expect(offer).toHaveAttribute('target', '_blank')
-    const lastChannel = page.locator('.channel-item').last()
-    await lastChannel.scrollIntoViewIfNeeded()
-    const channelBox = (await lastChannel.boundingBox())!
-    expect(channelBox.y + channelBox.height).toBeLessThanOrEqual((await offer.boundingBox())!.y)
+    await installMockCoreApi(page, createMockCoreState({ servers: [server], channelsByServerId: { [server.id]: buildCoreChannels(server.id) } }))
+    for (const path of ['/servers', '/social']) {
+      await page.goto(path)
+      const corner = page.getByRole('contentinfo', { name: 'Voxpery support' })
+      await expect(corner.getByRole('link')).toHaveText(['Download desktop app', 'Support Voxpery'])
+      const offer = corner.getByRole('link', { name: 'Download desktop app' })
+      await expect(offer).toHaveAttribute('target', '_blank')
+      const [box, offerBox, supportBox] = [
+        (await corner.boundingBox())!, (await offer.boundingBox())!,
+        (await corner.getByRole('link', { name: 'Support Voxpery' }).boundingBox())!,
+      ]
+      expect(offerBox.y).toBeGreaterThan(box.y)
+      expect(offerBox.y + offerBox.height).toBeLessThanOrEqual(supportBox.y)
+      expect(supportBox.y + supportBox.height).toBeLessThanOrEqual(box.y + box.height)
+      expect(await corner.locator('span').evaluateAll((labels) => labels.every((label) => label.scrollWidth <= label.clientWidth))).toBe(true)
+    }
   })
 
   test('shows unread and mention badges kept by the server and marks the opened channel read', { tag: '@core' }, async ({ page }) => {
@@ -107,7 +111,7 @@ test.describe('mocked core UI smoke', () => {
   })
 
   for (const scenario of [{ width: 1920, theme: 'dark' }, { width: 320, theme: 'light' }]) {
-    test(`prepares voice without capture and retains preferences across views at ${scenario.width}px`, { tag: '@core' }, async ({ page }, testInfo) => {
+    test(`offers a voice channel in every view without opening the microphone at ${scenario.width}px`, { tag: '@core' }, async ({ page }, testInfo) => {
       const server = buildCoreServer()
       await installMockCoreApi(page, createMockCoreState({
         servers: [server], channelsByServerId: { [server.id]: buildCoreChannels(server.id) },
@@ -115,7 +119,6 @@ test.describe('mocked core UI smoke', () => {
       }))
       await page.addInitScript(theme => {
         localStorage.setItem('voxpery-settings-theme', theme)
-        localStorage.setItem('voxpery-settings-global-mute-shortcut', 'F9')
         const activity = { captures: 0, voiceCommands: 0 }
         Reflect.set(window, '__voiceReadyActivity', activity)
         const queryPermission = navigator.permissions.query.bind(navigator.permissions)
@@ -132,61 +135,29 @@ test.describe('mocked core UI smoke', () => {
       }, scenario.theme)
       await page.setViewportSize({ width: scenario.width, height: 844 })
       await page.goto('/servers')
-      const dock = page.getByRole('group', { name: 'Voice preferences' })
-      await expect(dock).toContainText('Not in voice')
-      await expect(dock).toHaveClass(/callbar-frame/)
-      await expect(dock).toHaveCSS('border-top-width', '1px')
-      await expect(dock).toHaveCSS('border-top-style', 'solid')
-      await expect(dock.locator('.callbar-controls-center')).toBeVisible()
-      const micBox = (await dock.getByRole('button', { name: 'Mute microphone', exact: true }).boundingBox())!
-      const controlsBox = (await dock.locator('.callbar-controls-center').boundingBox())!
-      expect(micBox.height).toBe(scenario.width < 960 ? 44 : 36)
-      expect(micBox.width).toBe(micBox.height)
-      await expect(dock.locator('.audio-control svg').first()).toHaveCSS('width', scenario.width < 960 ? '13px' : '16px')
-      if (scenario.width === 1920) {
-        const frameBox = (await dock.boundingBox())!
-        expect(frameBox.width).toBe(600)
-        expect(Math.abs(controlsBox.x + controlsBox.width / 2 - frameBox.x - frameBox.width / 2)).toBeLessThan(1)
+      const dock = page.getByRole('group', { name: 'Join voice' })
+      const card = dock.getByRole('group')
+      const expectCard = async () => {
+        await expect(card).toHaveCount(1)
+        await expect(card).toContainText('No one here yet')
+        await expect(card.getByRole('button', { name: /^Join .+ with your microphone off$/ })).toBeEnabled()
+        await expect(page.getByRole('button', { name: 'Mute microphone' })).toHaveCount(0)
+        const cardBox = (await card.boundingBox())!
+        const overlayBox = (await page.locator('.callbar-overlay').boundingBox())!
+        expect(cardBox.x).toBeGreaterThanOrEqual(overlayBox.x)
+        expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(overlayBox.x + overlayBox.width)
+        expect(Math.abs(cardBox.x + cardBox.width / 2 - overlayBox.x - overlayBox.width / 2)).toBeLessThan(1)
+        expect(overlayBox.height).toBe(scenario.width < 960 ? 64 : 80)
       }
-      const originalHeight = await page.locator('.callbar-overlay').evaluate(el => el.getBoundingClientRect().height)
-      await page.keyboard.press('F9')
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toHaveAttribute('aria-pressed', 'true')
-      await page.keyboard.press('F9')
-      await dock.getByRole('button', { name: 'Mute microphone', exact: true }).click({ position: { x: 4, y: 4 } })
-      await dock.getByRole('button', { name: 'Deafen', exact: true }).click()
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toBeDisabled()
-      await expect(dock.getByRole('button', { name: 'Undeafen', exact: true })).toHaveClass(/is-off/)
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toHaveCSS('opacity', '1')
-      await dock.getByRole('button', { name: 'Undeafen', exact: true }).hover()
-      await expect.poll(() => dock.evaluate(el => {
-        const buttons = Array.from(el.querySelectorAll('button'))
-        return buttons.every(button => button.getAnimations().every(animation => animation.playState !== 'running'))
-          && new Set(buttons.map(button => getComputedStyle(button).color)).size === 1
-      })).toBe(true)
-      await dock.getByRole('button', { name: 'Undeafen', exact: true }).click()
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toBeEnabled()
+      await expectCard()
+      const join = card.getByRole('button').first()
+      expect((await join.boundingBox())!.height).toBe(scenario.width < 960 ? 40 : 34)
       await page.getByRole('link', { name: 'Social', exact: true }).click()
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toHaveClass(/is-off/)
+      await expectCard()
       await page.getByRole('button', { name: 'Open DM with Friend 01', exact: true }).click()
       await expect(page).toHaveURL(/\/social\/dm/)
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toHaveClass(/is-off/)
-      await page.locator('.message-input:visible').focus()
-      await page.keyboard.press('F9')
-      await expect(dock.getByRole('button', { name: 'Unmute microphone', exact: true })).toHaveAttribute('aria-pressed', 'true')
-      await dock.getByRole('button', { name: 'Unmute microphone', exact: true }).click()
-      await dock.getByRole('button', { name: 'Deafen', exact: true }).click()
-      await dock.getByRole('button', { name: 'Undeafen', exact: true }).click()
-      await expect(dock.getByRole('button', { name: 'Mute microphone', exact: true })).toHaveAttribute('aria-pressed', 'false')
-      await dock.getByRole('button', { name: 'Mute microphone', exact: true }).press('Tab')
-      await expect(dock.getByRole('button', { name: 'Deafen', exact: true })).toBeFocused()
-      await expect(dock.getByRole('button', { name: 'Deafen', exact: true })).toHaveCSS('outline-style', 'solid')
+      await expectCard()
       expect(await page.evaluate(() => Reflect.get(window, '__voiceReadyActivity'))).toEqual({ captures: 0, voiceCommands: 0 })
-      expect(await page.locator('.callbar-overlay').evaluate(el => el.getBoundingClientRect().height)).toBe(originalHeight)
-      expect(await dock.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-      expect(await dock.evaluate(el => {
-        const bounds = el.getBoundingClientRect()
-        return bounds.left >= 0 && bounds.right <= window.innerWidth
-      })).toBe(true)
       await page.locator('.callbar-overlay').screenshot({ path: testInfo.outputPath('idle-voice-dock.png') })
     })
   }
@@ -194,29 +165,25 @@ test.describe('mocked core UI smoke', () => {
   test('keeps connected audio touch targets inside the existing footer with every control visible', async ({ page }, testInfo) => {
     await installMockCoreApi(page, createMockCoreState())
     await page.goto('/social')
-    await expect(page.getByRole('group', { name: 'Voice preferences' })).toBeVisible()
+    await expect(page.getByRole('group', { name: 'Join voice' })).toBeVisible()
     // This layout fixture checks the connected chrome, not a real media session.
     await page.evaluate(() => {
-      const idle = document.querySelector<HTMLElement>('.callbar-frame')!
-      const frame = idle.cloneNode(true) as HTMLElement
+      const idle = document.querySelector<HTMLElement>('.voice-rooms')!
+      const frame = document.createElement('div')
       frame.className = 'callbar-frame active-call-bar'
+      frame.setAttribute('role', 'group')
       frame.setAttribute('aria-label', 'Connected voice layout fixture')
-      const status = frame.querySelector<HTMLElement>('.callbar-status')!
-      status.className = 'callbar-status'
-      status.textContent = 'Test voice'
-      const controls = frame.querySelector<HTMLElement>('.callbar-controls-center')!
-      for (const label of ['Camera', 'Share screen']) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'callbar-control-btn media-control'
-        button.setAttribute('aria-label', label)
-        button.textContent = label[0]
-        controls.append(button)
-      }
-      const right = document.createElement('div')
-      right.className = 'callbar-controls-right'
-      right.innerHTML = '<span class="callbar-connection-inline"><span class="callbar-ping-chip is-good" role="status" aria-label="Voice ping: 92ms." title="Voice ping: 92ms."><span class="callbar-ping-inline-icon" aria-hidden="true">~</span><span class="callbar-ping-value">92ms</span></span></span><button type="button" class="callbar-control-btn danger" aria-label="Leave voice channel">X</button>'
-      frame.append(right)
+      const control = (label: string, className = '') => `<button type="button" class="callbar-control-btn ${className}" aria-label="${label}">${label[0]}</button>`
+      frame.innerHTML = `
+        <button type="button" class="active-call-title-btn" aria-label="Return to the channel">
+          <span class="voice-room-picture"></span>
+          <span class="voice-place-copy">
+            <span class="voice-place-name"><strong>A rather long voice channel name</strong></span>
+            <span class="voice-place-line is-good"><span class="voice-place-swap"><span class="is-hidden">A rather long server name</span><span class="voice-place-ping">92 ms</span></span></span>
+          </span>
+        </button>
+        <div class="callbar-controls">${['Mute microphone', 'Deafen', 'Camera', 'Share screen'].map((label) => control(label)).join('')}</div>
+        ${control('Leave voice channel', 'callbar-control-btn-disconnect')}`
       idle.style.display = 'none'
       idle.after(frame)
     })
@@ -228,9 +195,8 @@ test.describe('mocked core UI smoke', () => {
       expect(frameBox.height).toBeLessThanOrEqual(footerBox.height)
       expect(frameBox.x).toBeGreaterThanOrEqual(footerBox.x)
       expect(frameBox.x + frameBox.width).toBeLessThanOrEqual(footerBox.x + footerBox.width)
-      const buttons = await frame.getByRole('button').all()
       let previousRight = frameBox.x
-      for (const button of buttons) {
+      for (const button of await frame.getByRole('button').all()) {
         const box = (await button.boundingBox())!
         expect(box.x).toBeGreaterThanOrEqual(previousRight)
         expect(box.x + box.width).toBeLessThanOrEqual(frameBox.x + frameBox.width)
@@ -238,10 +204,14 @@ test.describe('mocked core UI smoke', () => {
         expect(box.y + box.height).toBeLessThanOrEqual(footerBox.y + footerBox.height)
         previousRight = box.x + box.width
       }
-      await expect(frame.getByRole('button', { name: 'Mute microphone' })).toHaveCSS('width', width < 960 ? '44px' : '36px')
-      await expect(frame.getByRole('status')).toHaveAttribute('aria-label', 'Voice ping: 92ms.')
-      if (width <= 360) await expect(frame.locator('.callbar-ping-value')).toBeHidden()
-      else await expect(frame.locator('.callbar-ping-value')).toBeVisible()
+      const target = width <= 360 ? '32px' : width <= 430 ? '40px' : width < 960 ? '44px' : '38px'
+      await expect(frame.getByRole('button', { name: 'Mute microphone' })).toHaveCSS('width', target)
+      // The ping replaces the server name without being cut off, even beside five buttons.
+      const ping = frame.locator('.voice-place-ping')
+      await expect(ping).toBeVisible()
+      expect(await ping.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+      const pingBox = (await ping.boundingBox())!
+      expect(pingBox.x + pingBox.width).toBeLessThanOrEqual((await frame.getByRole('button', { name: 'Mute microphone' }).boundingBox())!.x)
       await frame.screenshot({ path: testInfo.outputPath(`connected-layout-fixture-${width}.png`) })
     }
   })
@@ -360,7 +330,7 @@ test.describe('mocked core UI smoke', () => {
     await expect(page.getByRole('region', { name: 'Enable notifications' })).toHaveCount(0)
   })
 
-  test('keeps Social resource links compact and keyboard accessible without leaving the app', async ({ page }) => {
+  test('keeps the corner links keyboard accessible without leaving the app', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState())
     await page.setViewportSize({ width: 1920, height: 1080 })
     await page.addInitScript(() => {
@@ -371,50 +341,31 @@ test.describe('mocked core UI smoke', () => {
     await page.goto('/social')
 
     const panel = page.getByRole('complementary', { name: 'Voxpery information' })
-    const community = panel.getByRole('button', { name: 'Community' })
-    const star = panel.getByRole('link', { name: 'Star on GitHub' })
-    const about = panel.getByRole('link', { name: 'About Voxpery' })
     const sponsorLink = page.getByRole('link', { name: 'Support Voxpery' })
     await expect(panel).toHaveCSS('width', '240px')
     await expect(panel.getByRole('heading', { name: 'Friend Activity' })).toBeVisible()
     await expect(panel.getByRole('heading', { name: 'Voxpery', exact: true })).toHaveCount(0)
     await expect(panel.locator('.community-card, .community-note')).toHaveCount(0)
     await expect(page.locator('.feedback-card')).toHaveCount(0)
-    await expect(page.getByRole('link', { name: /Support Voxpery/ })).toHaveCount(1)
+    await expect(page.getByRole('link', { name: /Star on GitHub|About Voxpery/ })).toHaveCount(0)
+    await expect(sponsorLink).toHaveCount(1)
     await expect(sponsorLink).toHaveAttribute('href', 'https://github.com/sponsors/emircanagac')
     await expect(sponsorLink).toHaveAttribute('target', '_blank')
-    await community.focus()
+    const voice = page.getByRole('group', { name: 'Join voice' })
+    await voice.getByRole('button', { name: 'Join with an invite', exact: true }).focus()
     await page.keyboard.press('Tab')
-    await expect(star).toBeFocused()
-    await expect(star).toHaveCSS('outline-style', 'solid')
-    await page.keyboard.press('Enter')
-    await page.keyboard.press('Tab')
-    await expect(about).toBeFocused()
-    await page.keyboard.press('Enter')
-    await page.keyboard.press('Tab')
-    const voicePreferences = page.getByRole('group', { name: 'Voice preferences' })
-    await expect(voicePreferences.getByRole('button', { name: 'Mute microphone', exact: true })).toBeFocused()
-    await page.keyboard.press('Tab')
-    await expect(voicePreferences.getByRole('button', { name: 'Deafen', exact: true })).toBeFocused()
+    const download = page.getByRole('link', { name: 'Download desktop app' })
+    await expect(download).toBeFocused()
+    await expect(download).toHaveCSS('outline-style', 'solid')
     await page.keyboard.press('Tab')
     await expect(sponsorLink).toBeFocused()
+    await expect(sponsorLink).toHaveCSS('outline-style', 'solid')
     await page.keyboard.press('Enter')
-    expect(await page.evaluate(() => Reflect.get(window, '__socialOpenedUrls'))).toEqual([
-      'https://github.com/emircanagac/voxpery',
-      new URL('/about', page.url()).href,
-      'https://github.com/sponsors/emircanagac',
-    ])
+    expect(await page.evaluate(() => Reflect.get(window, '__socialOpenedUrls'))).toEqual(['https://github.com/sponsors/emircanagac'])
     await expect(page).toHaveURL(/\/social$/)
-    await page.screenshot({ path: 'test-results/social-resources-desktop.png' })
-
-    await star.locator('span').evaluate((element) => { element.textContent = 'VeryLongResourceLabel'.repeat(8) })
-    await expect.poll(() => panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
-    const starBox = (await panel.locator('.social-resource-link--star').boundingBox())!
-    const footerBox = (await sponsorLink.boundingBox())!
-    expect(starBox.y + starBox.height).toBeLessThan(footerBox.y)
   })
 
-  test('keeps Social resource contrast and flat surfaces across dark and light themes', async ({ page }) => {
+  test('keeps corner link contrast and flat surfaces across dark and light themes', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState())
     await page.setViewportSize({ width: 1920, height: 1080 })
     await page.goto('/social')
@@ -424,7 +375,7 @@ test.describe('mocked core UI smoke', () => {
       await page.locator('.user-settings-modal .theme-option', { hasText: theme }).click()
       await page.getByRole('button', { name: 'Done', exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
-      const rows = await page.locator('.social-resource-link').evaluateAll((elements) => {
+      const rows = await page.locator('.support-dock-action').evaluateAll((elements) => {
         const rgb = (color: string) => color.match(/[\d.]+/g)!.map(Number)
         const luminance = (color: number[]) => color.slice(0, 3).reduce((sum, value, index) => {
           const channel = value / 255
@@ -433,7 +384,7 @@ test.describe('mocked core UI smoke', () => {
         }, 0)
         return elements.map((element) => {
           const style = getComputedStyle(element)
-          const surface = rgb(getComputedStyle(element.closest('.home-side, .support-dock')!).backgroundColor)
+          const surface = rgb(getComputedStyle(element.closest('.support-dock')!).backgroundColor)
           // Resolve color-mix through a canvas before compositing a translucent row.
           const canvas = document.createElement('canvas')
           canvas.width = canvas.height = 1
@@ -452,18 +403,18 @@ test.describe('mocked core UI smoke', () => {
           }
         })
       })
-      expect(rows).toHaveLength(4)
+      expect(rows).toHaveLength(2)
       for (const row of rows) {
         expect(row.contrast).toBeGreaterThanOrEqual(4.5)
         expect(row.backgroundImage).toBe('none')
         expect(row.backdropFilter).toBe('none')
       }
-      await page.screenshot({ path: `test-results/social-resources-${theme.toLowerCase()}.png` })
+      await page.screenshot({ path: `test-results/corner-links-${theme.toLowerCase()}.png` })
     }
   })
 
   for (const theme of ['Dark', 'Custom Light']) {
-    test(`unifies right panel surfaces and resource row states in ${theme}`, async ({ page }) => {
+    test(`unifies right panel surfaces in ${theme}`, async ({ page }) => {
       const server = buildCoreServer()
       await installMockCoreApi(page, createMockCoreState({
         servers: [server],
@@ -489,43 +440,6 @@ test.describe('mocked core UI smoke', () => {
       const surface = await panel.evaluate((element) => getComputedStyle(element).backgroundColor)
       await expect(page.locator('.support-dock')).toHaveCSS('background-color', surface)
       await expect(panel.getByRole('heading', { name: 'Friend Activity' })).toBeVisible()
-      const panelBox = (await panel.boundingBox())!
-      const navBox = (await panel.locator('.social-resource-nav').boundingBox())!
-      expect(navBox.y).toBeGreaterThanOrEqual(panelBox.y)
-      expect(navBox.y).toBeGreaterThan(panelBox.y + 40)
-      expect(navBox.y + navBox.height).toBeLessThanOrEqual(panelBox.y + panelBox.height - 80)
-      const rows = page.locator('.social-resource-nav .social-resource-link')
-      const rowStyles = await rows.evaluateAll((elements) => elements.map((element) => {
-        const style = getComputedStyle(element)
-        return {
-          background: style.backgroundColor,
-          padding: style.padding,
-          height: style.height,
-          radius: style.borderRadius,
-          weight: style.fontWeight,
-          color: style.color,
-          borderStyle: style.borderTopStyle,
-          borderWidth: style.borderTopWidth,
-        }
-      }))
-      expect(rowStyles).toHaveLength(3)
-      expect(new Set(rowStyles.map((style) => JSON.stringify(style))).size).toBe(1)
-      expect(rowStyles[0].background).not.toBe('rgba(0, 0, 0, 0)')
-      expect(rowStyles[0].borderStyle).toBe('solid')
-      expect(rowStyles[0].borderWidth).toBe('1px')
-      await expect(rows.locator('.social-resource-link-trailing')).toHaveCount(3)
-      const hoverColors: string[] = []
-      for (let index = 0; index < 3; index++) {
-        const row = rows.nth(index)
-        await row.hover()
-        hoverColors.push(await row.evaluate((element) => getComputedStyle(element).backgroundColor))
-        await row.focus()
-        await page.keyboard.press('Tab')
-        await page.keyboard.press('Shift+Tab')
-        await expect(row).toBeFocused()
-        await expect(row).toHaveCSS('outline-style', 'solid')
-      }
-      expect(new Set(hoverColors).size).toBe(1)
       await page.mouse.move(320, 10)
       await page.screenshot({ path: `test-results/right-panel-social-${theme.replace(' ', '-').toLowerCase()}.png` })
       await page.goto('/servers')
@@ -540,7 +454,7 @@ test.describe('mocked core UI smoke', () => {
     })
   }
 
-  test('preserves Social resource responsiveness across the panel breakpoints', async ({ page }) => {
+  test('preserves the corner links across the panel breakpoints', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState())
     for (const viewport of [
       { width: 1024, height: 600 }, { width: 960, height: 600 }, { width: 959, height: 600 },
@@ -549,21 +463,20 @@ test.describe('mocked core UI smoke', () => {
       await page.setViewportSize(viewport)
       await page.goto('/social')
       const panel = page.getByRole('complementary', { name: 'Voxpery information', includeHidden: true })
-      const support = page.locator('.project-support-link')
+      const support = page.locator('.support-dock-support')
       if (viewport.width >= 960) {
         await expect(panel).toHaveCSS('width', viewport.width >= 1024 ? '240px' : '200px')
         await expect(panel).toBeVisible()
         await expect(support).toBeInViewport()
-        const actionBox = (await panel.getByRole('link', { name: 'About Voxpery' }).boundingBox())!
-        const supportBox = (await support.boundingBox())!
-        expect(actionBox.y + actionBox.height).toBeLessThan(supportBox.y)
+        await expect(page.getByRole('link', { name: 'Download desktop app' })).toBeInViewport()
+        expect(await page.locator('.support-dock span').evaluateAll((labels) => labels.every((label) => label.scrollWidth <= label.clientWidth))).toBe(true)
       } else {
         await expect(panel).toBeHidden()
         await expect(support).toBeHidden()
         await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeInViewport()
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-      await page.screenshot({ path: `test-results/social-resources-${viewport.width}.png` })
+      await page.screenshot({ path: `test-results/corner-links-${viewport.width}.png` })
     }
   })
 
@@ -571,6 +484,7 @@ test.describe('mocked core UI smoke', () => {
     test(`opens the existing Community flow when already joined is ${alreadyJoined}`, async ({ page }) => {
       const server = buildCoreServer({ name: 'Voxpery', invite_code: 'voxpery' })
       const state = createMockCoreState({
+        friends: [],
         servers: alreadyJoined ? [server] : [],
         inviteServersByCode: { voxpery: server },
         channelsByServerId: { [server.id]: buildCoreChannels(server.id) },
@@ -578,8 +492,7 @@ test.describe('mocked core UI smoke', () => {
       })
       await installMockCoreApi(page, state)
       await page.goto('/social')
-      await page.getByRole('complementary', { name: 'Voxpery information' })
-        .getByRole('button', { name: 'Community' }).focus()
+      await page.getByRole('button', { name: alreadyJoined ? 'Open community' : 'Join community' }).focus()
       await page.keyboard.press('Enter')
       await expect(page).toHaveURL(/\/servers$/)
       await expect(page.locator('.channel-header-title')).toHaveText('Voxpery')
@@ -939,7 +852,9 @@ test.describe('mocked core UI smoke', () => {
     const server = buildCoreServer()
     const channels = buildCoreChannels(server.id)
     const state = createMockCoreState({
-      friends: buildFriends(4),
+      friends: buildFriends(4).map((friend) => friend.username === 'Friend 03'
+        ? { ...friend, id: '3f1c2d4e-0000-4000-8000-000000000003' }
+        : friend),
       servers: [server],
       channelsByServerId: { [server.id]: channels },
       membersByServerId: { [server.id]: buildCoreMembers() },
@@ -961,26 +876,39 @@ test.describe('mocked core UI smoke', () => {
     await page.setViewportSize({ width: 1366, height: 768 })
 
     await page.goto('/servers')
-    await page.getByTitle('Search servers, channels, and direct messages').click()
-    await page.getByPlaceholder('Search servers, channels, and direct messages').fill('announcements')
+    await page.getByTitle('Search people, servers and channels').click()
+    await page.getByPlaceholder('Search people, servers and channels').fill('announcements')
     await page.getByRole('dialog', { name: 'Quick switcher' }).getByRole('button', { name: /announcements/ }).click()
 
     await expect(page).toHaveURL(/\/servers/)
     await expect(page.locator('.chat-header .channel-title')).toHaveText('announcements')
 
     // Voice channels are listed too; picking one opens the channel without joining it.
-    await page.getByTitle('Search servers, channels, and direct messages').click()
-    await page.getByPlaceholder('Search servers, channels, and direct messages').fill('lounge')
+    await page.getByTitle('Search people, servers and channels').click()
+    await page.getByPlaceholder('Search people, servers and channels').fill('lounge')
     await page.getByRole('dialog', { name: 'Quick switcher' }).getByRole('button', { name: /Voice Lounge.*Voice/ }).click()
-    await expect(page.getByRole('button', { name: 'Join voice' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Join voice', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Leave voice channel' })).toHaveCount(0)
 
-    await page.getByTitle('Search servers, channels, and direct messages').click()
-    await page.getByPlaceholder('Search servers, channels, and direct messages').fill('Friend 01')
+    await page.getByTitle('Search people, servers and channels').click()
+    await page.getByPlaceholder('Search people, servers and channels').fill('Friend 01')
     await page.getByRole('dialog', { name: 'Quick switcher' }).getByRole('button', { name: /Friend 01/ }).click()
 
     await expect(page).toHaveURL(/\/social\/dm/)
     await expect(page.getByPlaceholder('Message @Friend 01')).toBeVisible()
+
+    // A friend without a conversation is found too, and picking them starts one.
+    const search = page.getByPlaceholder('Search people, servers and channels')
+    await page.getByTitle('Search people, servers and channels').click()
+    await search.fill('Friend 03')
+    await expect(page.locator('.quick-switcher-item')).toHaveCount(1)
+    await expect(page.locator('.quick-switcher-item')).toContainText('no open chat')
+    await search.press('Enter')
+    await expect(page.getByPlaceholder('Message @Friend 03')).toBeVisible()
+    await page.getByTitle('Search people, servers and channels').click()
+    await search.fill('Friend 03')
+    await expect(page.locator('.quick-switcher-item')).toHaveCount(1)
+    await expect(page.locator('.quick-switcher-item')).toContainText('DM')
   })
 
   test('keeps message actions wired for edit, reaction, pin, search, and delete', { tag: '@core' }, async ({ page }) => {

@@ -2284,6 +2284,107 @@ async fn livekit_rejoin_and_permission_changes_remove_unauthorized_participants(
 }
 
 #[tokio::test]
+async fn changing_the_password_closes_the_other_devices_within_seconds() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (auth, _, password) = register_named_user(&mut app, "devices").await;
+    let addr = spawn_ws_app(&state).await;
+    let mut other_device = connect_ws(addr, &auth).await;
+    ws_barrier(&mut other_device).await;
+
+    let (status, body) = api_json(
+        &mut app,
+        "POST",
+        "/api/auth/change-password",
+        &auth,
+        Some(json!({ "old_password": password, "new_password": "An0ther-password-now" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let close_code = tokio::time::timeout(std::time::Duration::from_secs(6), async {
+        while let Some(Ok(message)) = other_device.next().await {
+            if let WsMessage::Close(frame) = message {
+                return frame.map(|frame| u16::from(frame.code));
+            }
+        }
+        None
+    })
+    .await
+    .expect("the other device stays connected with an ended session");
+    assert_eq!(close_code, Some(4001));
+}
+
+#[tokio::test]
+async fn members_hear_about_pins_and_a_moderator_ending_their_call() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (owner_auth, _, _) = register_named_user(&mut app, "owner").await;
+    let (server_id, text_channel_id, invite_code) =
+        create_server_with_default_text_channel(&mut app, &state, &owner_auth, "Pins").await;
+    let voice_channel_id = voice_channel_of(&state, server_id).await;
+    let (member_auth, member_id, _) = register_named_user(&mut app, "member").await;
+    join_with_invite(&mut app, &member_auth, &invite_code).await;
+    let (status, message) = api_json(
+        &mut app,
+        "POST",
+        &format!("/api/messages/{text_channel_id}"),
+        &member_auth,
+        Some(json!({ "content": "worth keeping" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{message}");
+    let message_id = message["id"].as_str().unwrap().to_string();
+
+    let addr = spawn_ws_app(&state).await;
+    let mut member_ws = connect_ws(addr, &member_auth).await;
+    ws_subscribe(&mut member_ws, &[text_channel_id]).await;
+    let mut owner_ws = connect_ws(addr, &owner_auth).await;
+    ws_subscribe(&mut owner_ws, &[text_channel_id]).await;
+
+    for (method, path, body, pinned) in [
+        ("POST", "", Some(json!({ "message_id": message_id })), true),
+        ("DELETE", message_id.as_str(), None, false),
+    ] {
+        let uri = format!("/api/messages/{text_channel_id}/pins/{path}");
+        let (status, body) = api_json(
+            &mut app,
+            method,
+            uri.trim_end_matches('/'),
+            &owner_auth,
+            body,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let event = receive_ws_event(&mut member_ws, "MessagePinUpdated").await;
+        assert_eq!(event["data"]["channel_id"], text_channel_id.to_string());
+        assert_eq!(event["data"]["message_id"], message_id.as_str());
+        assert_eq!(event["data"]["pinned"], pinned);
+    }
+
+    ws_send(
+        &mut member_ws,
+        json!({ "type": "JoinVoice", "data": { "channel_id": voice_channel_id } }),
+    )
+    .await;
+    receive_ws_event(&mut owner_ws, "VoiceStateUpdate").await;
+    ws_send(
+        &mut owner_ws,
+        json!({ "type": "DisconnectVoiceMember", "data": { "target_user_id": member_id } }),
+    )
+    .await;
+    let notice = receive_ws_event(&mut member_ws, "VoiceMemberDisconnected").await;
+    assert_eq!(notice["data"]["channel_id"], voice_channel_id.to_string());
+    let left = receive_ws_event(&mut owner_ws, "VoiceStateUpdate").await;
+    assert!(left["data"]["channel_id"].is_null());
+}
+
+#[tokio::test]
 async fn hidden_voice_channel_activity_is_not_broadcast_to_members_who_cannot_view_it() {
     let Some(_) = test_db_url() else {
         eprintln!("SKIP: DATABASE_URL not set");
@@ -2338,6 +2439,28 @@ async fn hidden_voice_channel_activity_is_not_broadcast_to_members_who_cannot_vi
     assert!(left["data"]["channel_id"].is_null());
     assert_no_ws_event_mentioning(&mut outsider_ws, "VoiceStateUpdate", &marker, quiet).await;
     assert_no_ws_event_mentioning(&mut outsider_ws, "VoiceControlUpdate", &marker, quiet).await;
+
+    // Deleting the channel ends the call for the same people, although the channel is gone by then.
+    ws_send(
+        &mut insider_ws,
+        json!({ "type": "JoinVoice", "data": { "channel_id": voice_channel_id } }),
+    )
+    .await;
+    let joined = receive_ws_event(&mut owner_ws, "VoiceStateUpdate").await;
+    assert_eq!(joined["data"]["channel_id"], voice_channel_id.to_string());
+    let (status, body) = api_json(
+        &mut app,
+        "DELETE",
+        &format!("/api/channels/{voice_channel_id}"),
+        &owner_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "delete failed: {body}");
+    let left = receive_ws_event(&mut owner_ws, "VoiceStateUpdate").await;
+    assert_eq!(left["data"]["user_id"], insider_id.to_string());
+    assert!(left["data"]["channel_id"].is_null());
+    assert_no_ws_event_mentioning(&mut outsider_ws, "VoiceStateUpdate", &marker, quiet).await;
 }
 
 #[tokio::test]

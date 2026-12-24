@@ -3,7 +3,7 @@ import {
   applyPreferredAudioOutputDevice,
   enumerateVoiceDevices,
   getPreferredMicrophoneStream,
-  VOICE_DEVICE_PREFERENCES_CHANGED_EVENT,
+  refreshPreferredOutputDevice,
   VOICE_INPUT_DEVICE_KEY,
   VOICE_OUTPUT_DEVICE_KEY,
 } from './voiceDevices'
@@ -91,7 +91,7 @@ describe('voice device preferences', () => {
     expect(localStorage.getItem(VOICE_INPUT_DEVICE_KEY)).toBe('custom-mic')
   })
 
-  it('silently falls back to the system microphone when a saved device disappears', async () => {
+  it('uses the system microphone while the chosen one is unplugged and keeps the choice', async () => {
     const fallbackStream = {} as MediaStream
     const getUserMedia = vi.fn()
       .mockRejectedValueOnce(unavailableDeviceError())
@@ -101,8 +101,6 @@ describe('voice device preferences', () => {
       value: { getUserMedia },
     })
     localStorage.setItem(VOICE_INPUT_DEVICE_KEY, 'removed-mic')
-    const preferenceChanged = vi.fn()
-    window.addEventListener(VOICE_DEVICE_PREFERENCES_CHANGED_EVENT, preferenceChanged)
 
     await expect(getPreferredMicrophoneStream()).resolves.toBe(fallbackStream)
     expect(getUserMedia).toHaveBeenCalledTimes(2)
@@ -117,9 +115,7 @@ describe('voice device preferences', () => {
       video: false,
     })
     expect(getUserMedia.mock.calls[1][0].audio).not.toHaveProperty('deviceId')
-    expect(localStorage.getItem(VOICE_INPUT_DEVICE_KEY)).toBeNull()
-    expect(preferenceChanged).toHaveBeenCalledOnce()
-    window.removeEventListener(VOICE_DEVICE_PREFERENCES_CHANGED_EVENT, preferenceChanged)
+    expect(localStorage.getItem(VOICE_INPUT_DEVICE_KEY)).toBe('removed-mic')
   })
 
   it('retries with unconstrained audio when optional processing constraints report no device', async () => {
@@ -175,7 +171,7 @@ describe('voice device preferences', () => {
     expect(localStorage.getItem(VOICE_INPUT_DEVICE_KEY)).toBe('custom-mic')
   })
 
-  it('silently falls back to the system speaker when a saved output disappears', async () => {
+  it('uses the system speaker while the chosen one is unplugged and keeps the choice', async () => {
     Object.defineProperty(HTMLMediaElement.prototype, 'setSinkId', {
       configurable: true,
       value: vi.fn(),
@@ -196,7 +192,28 @@ describe('voice device preferences', () => {
     await expect(applyPreferredAudioOutputDevice(element)).resolves.toBe(true)
     expect(setSinkId).toHaveBeenNthCalledWith(1, 'removed-speaker')
     expect(setSinkId).toHaveBeenNthCalledWith(2, 'default')
-    expect(localStorage.getItem(VOICE_OUTPUT_DEVICE_KEY)).toBeNull()
+    expect(localStorage.getItem(VOICE_OUTPUT_DEVICE_KEY)).toBe('removed-speaker')
+  })
+
+  it('leaves the sink of an unplugged speaker and returns to it when it is back', async () => {
+    Object.defineProperty(HTMLMediaElement.prototype, 'setSinkId', { configurable: true, value: vi.fn() })
+    const element = { sinkId: 'headset' } as HTMLAudioElement & { sinkId: string }
+    Object.assign(element, { setSinkId: async (id: string) => { Object.assign(element, { sinkId: id }) } })
+    let outputs = ['default', 'speakers']
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { enumerateDevices: async () => outputs.map((deviceId) => ({ kind: 'audiooutput', deviceId, label: deviceId })) },
+    })
+    localStorage.setItem(VOICE_OUTPUT_DEVICE_KEY, 'headset')
+
+    await refreshPreferredOutputDevice()
+    await applyPreferredAudioOutputDevice(element)
+    expect(element.sinkId).toBe('default')
+
+    outputs = ['default', 'speakers', 'headset']
+    await refreshPreferredOutputDevice()
+    await applyPreferredAudioOutputDevice(element)
+    expect(element.sinkId).toBe('headset')
   })
 
   it('preserves a custom speaker when output switching is blocked rather than unavailable', async () => {

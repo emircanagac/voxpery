@@ -1,6 +1,6 @@
 [package]
 name = "voxpery-desktop"
-version = "0.9.1"
+version = "1.0.0"
 edition = "2021"
 description = "Voxpery Desktop - Tauri-based desktop app"
 license = "AGPL-3.0-only"
@@ -32,10 +32,10 @@ tauri-plugin-updater = { version = "=3.0.0-alpha.3", default-features = false, f
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
 
-# Push-to-talk listener (src/input_hook/windows.rs).
+# Push-to-talk listener (src/input_hook/windows.rs) and the screen share bar (src/share_bar.rs).
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-native-keyring-store = "1"
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 # Windows and macOS keep the system webview (WebView2 / WKWebView).
 [target.'cfg(not(target_os = "linux"))'.dependencies]

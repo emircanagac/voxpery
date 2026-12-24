@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::services::redact::ShortId;
 use crate::{
     errors::AppError,
-    services::voice_moderation::ServerVoiceModeration,
+    services::{permissions::ServerPermissionSnapshot, voice_moderation::ServerVoiceModeration},
     ws::{self, access::can_join_voice_channel, WsEvent},
     AppState,
 };
@@ -137,11 +137,40 @@ fn voice_control_event_from_state(
     }
 }
 
+/// A server whose channels are being deleted, as it was before the deletion. Afterwards the
+/// database can no longer tell who may see that people left those channels.
+pub struct DeletedVoiceScope {
+    server_id: Uuid,
+    permissions: Arc<ServerPermissionSnapshot>,
+}
+
+impl DeletedVoiceScope {
+    /// Must be called before the channels are deleted.
+    pub async fn load(state: &AppState, server_id: Uuid) -> Result<Self, AppError> {
+        Ok(Self {
+            server_id,
+            permissions: Arc::new(
+                ServerPermissionSnapshot::load(&state.db, server_id, None).await?,
+            ),
+        })
+    }
+}
+
 pub(crate) async fn clear_local_voice_session(
     state: &Arc<AppState>,
     user_id: Uuid,
     channel_id: Uuid,
     reason: &str,
+) {
+    end_local_voice_session(state, user_id, channel_id, reason, None).await;
+}
+
+async fn end_local_voice_session(
+    state: &Arc<AppState>,
+    user_id: Uuid,
+    channel_id: Uuid,
+    reason: &str,
+    deleted: Option<&DeletedVoiceScope>,
 ) {
     let removed = state
         .voice_sessions
@@ -159,7 +188,10 @@ pub(crate) async fn clear_local_voice_session(
     state
         .screen_share_viewers
         .retain(|(viewer_id, publisher_id), _| *viewer_id != user_id && *publisher_id != user_id);
-    let server_id = server_id_for_channel_from_state(state, channel_id).await;
+    let server_id = match deleted {
+        Some(scope) => Some(scope.server_id),
+        None => server_id_for_channel_from_state(state, channel_id).await,
+    };
     let _ = state.voice_controls.remove(&user_id);
     cleanup_voice_channel_active_since_if_empty(state, channel_id);
 
@@ -170,27 +202,27 @@ pub(crate) async fn clear_local_voice_session(
         reason
     );
 
-    ws::publish_event(
-        state,
-        WsEvent::VoiceStateUpdate {
-            channel_id: None,
-            user_id,
-            server_id,
-            channel_active_since_ms: None,
-            previous_channel_id: Some(channel_id),
-        },
-    )
-    .await;
-    ws::publish_event(
-        state,
-        voice_control_event_from_state(
-            user_id,
-            server_id,
-            channel_id,
-            (false, false, false, false, false, false),
-        ),
-    )
-    .await;
+    let left = WsEvent::VoiceStateUpdate {
+        channel_id: None,
+        user_id,
+        server_id,
+        channel_active_since_ms: None,
+        previous_channel_id: Some(channel_id),
+    };
+    let controls = voice_control_event_from_state(
+        user_id,
+        server_id,
+        channel_id,
+        (false, false, false, false, false, false),
+    );
+    for event in [left, controls] {
+        match deleted {
+            Some(scope) => {
+                ws::publish_deleted_channel_event(state, event, scope.permissions.clone()).await
+            }
+            None => ws::publish_event(state, event).await,
+        }
+    }
 }
 
 fn livekit_http_base_url(ws_url: &str) -> Option<String> {
@@ -641,7 +673,12 @@ async fn delete_livekit_room_checked(
 
 /// Ends voice in channels that are being removed (channel or server deletion): clears the
 /// local sessions and closes the LiveKit rooms, retrying in the background on failure.
-pub async fn close_voice_rooms(state: &Arc<AppState>, channel_ids: &[Uuid], reason: &str) {
+pub async fn close_voice_rooms(
+    state: &Arc<AppState>,
+    scope: &DeletedVoiceScope,
+    channel_ids: &[Uuid],
+    reason: &str,
+) {
     for &channel_id in channel_ids {
         let user_ids: Vec<Uuid> = state
             .voice_sessions
@@ -650,7 +687,7 @@ pub async fn close_voice_rooms(state: &Arc<AppState>, channel_ids: &[Uuid], reas
             .map(|entry| *entry.key())
             .collect();
         for user_id in user_ids {
-            clear_local_voice_session(state, user_id, channel_id, reason).await;
+            end_local_voice_session(state, user_id, channel_id, reason, Some(scope)).await;
         }
         match delete_livekit_room_checked(state, channel_id).await {
             Ok(()) | Err(AppError::FeatureDisabled(_)) => {}

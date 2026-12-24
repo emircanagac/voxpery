@@ -1,10 +1,10 @@
 import { getLocaleTag, t } from '../i18n'
-import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
+import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { COMPACT_LAYOUT_MAX_WIDTH } from '../layout'
 import { AtSign, Hash, Volume2, X, Save, Search, ChevronLeft, Users, Star } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import type { Attachment } from '../types'
+import type { Attachment, MessageReply } from '../types'
 import type { GifOption } from '../emoji'
 import type { MessageWithAuthor, Channel } from '../api'
 import AvatarImage from './AvatarImage'
@@ -19,15 +19,20 @@ import MessageInlineActions from './MessageInlineActions'
 import { type MemberProfileMember } from './MemberProfileDialog'
 import MessageAuthorProfileDialog from './MessageAuthorProfileDialog'
 import { getFavoriteGifs, toggleFavoriteGif, getLastExpressionMode } from '../expressionPreferences'
-import { countMessageCharacters, messageBodyLimit, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
+import { countMessageCharacters, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
 import { AttachmentLink } from './MessageAttachments'
 import { getAttachmentIdentity } from './chatAttachmentCache'
 import type { UiMessage } from './chatMessageLayout'
+import AutoGrowTextarea from './AutoGrowTextarea'
+import MessageReplyQuote from './MessageReplyQuote'
+import LinkPreviewCards from './LinkPreviewCards'
+import type { ReplyTarget } from '../messageReplies'
 import { captureVisibleMessageAnchor, estimateMessageRowHeight, extractEmbeddedMediaMarkdown, getEmojiOnlyCount, isMessageGroupedAt, parseReplyContent } from './chatMessageLayout'
 import { ReactionButton } from './MessageReactionButton'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { describeSendError } from '../messageSendError'
-import { parseMessageMarkdown, type MarkdownNode } from '../messageMarkdown'
+import { LINK_SOURCE, linkInText, parseMessageMarkdown, type MarkdownNode } from '../messageMarkdown'
+import { isTauri } from '../secureStorage'
 import { useAppStore } from '../stores/app'
 import { cancelVoiceJoinFromNavigation, joinVoiceChannelFromNavigation } from './voiceChannelNavigation'
 import type { VoiceJoinStage } from '../webrtc/voiceJoinTiming'
@@ -57,8 +62,10 @@ type UnreadDividerSnapshot = {
 }
 
 /** Synthetic entry for @all mention (server-wide). Shown at top when user types @. */
+const MENTION_OR_LINK = new RegExp(`(@[^\\s@]{2,32}|${LINK_SOURCE})`, 'g')
 const MENTION_ALL: MentionUser = { user_id: '__all__', username: 'all' }
 const TOP_AUTO_LOAD_THRESHOLD_PX = 96
+const IMAGE_PREVIEW_SELECTOR = '.chat-image-preview-backdrop'
 const USER_SCROLL_INTENT_WINDOW_MS = 1200
 
 type ReadingPosition = { messageId: string; offsetTop: number }
@@ -103,8 +110,8 @@ interface ChatAreaProps {
     onMarkUnread?: (messageId: string) => Promise<void>
     /** Changes when the open channel is marked read (Shift+Esc): its unread divider goes away. */
     unreadDividerResetKey?: number
-    onReplyToMessage?: (msg: { id: string; author?: { username?: string }; content: string }) => void
-    replyingTo?: { id: string; username: string; contentSnippet: string } | null
+    onReplyToMessage?: (msg: UiMessage) => void
+    replyingTo?: ReplyTarget | null
     onCancelReply?: () => void
     editingMessageId?: string | null
     editingContent?: string
@@ -130,6 +137,8 @@ interface ChatAreaProps {
     searchQuery?: string
     /** When set, search results open in a separate panel and the conversation stays visible. `null` = loading. */
     searchResults?: MessageWithAuthor[] | null
+    searchError?: string | null
+    onRetrySearch?: () => void
     searchScopeLabel?: string
     onGoToSearchResult?: (messageId: string) => void
     searchJumpingMessageId?: string | null
@@ -139,10 +148,14 @@ interface ChatAreaProps {
     onGoToPinnedMessage?: (messageId: string) => void
     pinnedJumpLoadingId?: string | null
     onReturnToLatest?: () => void
+    /** Messages that arrived while `onReturnToLatest` is offered; the shown page leaves them out. */
+    newSinceHistoricalCount?: number
     returningToLatest?: boolean
     onPinMessage?: (messageId: string) => void
     onUnpinMessage?: (messageId: string) => void
     onToggleReaction?: (messageId: string, emoji: string, reacted: boolean) => void
+    /** Takes the cards of linked pages off an own message. */
+    onRemoveLinkPreviews?: (messageId: string) => void
     canSendMessages?: boolean
     /** Shown in place of the composer placeholder when sending is blocked (for example a timeout). */
     composerBlockedMessage?: string | null
@@ -205,6 +218,8 @@ export default function ChatArea({
     onScrollRefReady,
     searchQuery = '',
     searchResults,
+    searchError,
+    onRetrySearch,
     searchScopeLabel = t('this conversation'),
     onGoToSearchResult,
     searchJumpingMessageId = null,
@@ -213,10 +228,12 @@ export default function ChatArea({
     onGoToPinnedMessage,
     pinnedJumpLoadingId = null,
     onReturnToLatest,
+    newSinceHistoricalCount = 0,
     returningToLatest = false,
     onPinMessage,
     onUnpinMessage,
     onToggleReaction,
+    onRemoveLinkPreviews,
     canSendMessages = true,
     composerBlockedMessage = null,
     typingIndicatorLabel: typingIndicatorLabelProp = null,
@@ -262,7 +279,7 @@ export default function ChatArea({
     const messagesScrollRef = useRef<HTMLDivElement>(null)
     const virtualListSpacerRef = useRef<HTMLDivElement | null>(null)
     const currentChatChannelId = activeChannel?.id ?? null
-    const remainingCharacters = messageBodyLimit(replyingTo) - countMessageCharacters(messageInput)
+    const remainingCharacters = MESSAGE_MAX_CHARACTERS - countMessageCharacters(messageInput)
     // Set when pasted or typed text was cut to the limit, so the user is told instead of losing it silently.
     const [inputWasShortened, setInputWasShortened] = useState(false)
     const currentChatChannelIdRef = useRef<string | null>(currentChatChannelId)
@@ -352,7 +369,17 @@ export default function ChatArea({
     const [clickedLink, setClickedLink] = useState<string | null>(null)
     const [profileCard, setProfileCard] = useState<MemberProfileMember | null>(null)
     const clickedLinkDialogRef = useRef<HTMLDivElement | null>(null)
-    const clickedLinkTriggerRef = useRef<HTMLAnchorElement | null>(null)
+    const clickedLinkTriggerRef = useRef<HTMLElement | null>(null)
+    /** Invites of this instance open in the app; every other address is confirmed first. */
+    const openMessageLink = (link: string, trigger: HTMLElement) => {
+        const inviteCode = onOpenInviteLink ? parseInviteLinkCode(link) : null
+        if (inviteCode && onOpenInviteLink) {
+            onOpenInviteLink(inviteCode)
+            return
+        }
+        clickedLinkTriggerRef.current = trigger
+        setClickedLink(link)
+    }
     const [emojiOpen, setEmojiOpen] = useState(false)
     const [messagePickerMode, setMessagePickerMode] = useState<MessagePickerMode>('emoji')
     const emojiPickerRef = useRef<HTMLDivElement | null>(null)
@@ -422,9 +449,10 @@ export default function ChatArea({
     const mentionSuggestions = useMemo(() => {
         if (!mentionOpen) return []
         const query = mentionQuery.trim().toLowerCase()
-        const filtered = query.length === 0
-            ? mentionCandidates
-            : mentionCandidates.filter((member) => member.username.toLowerCase().includes(query))
+        const matches = mentionCandidates.filter((member) => member.username.toLowerCase().includes(query))
+        // Names that begin with the typed letters come before names that only contain them.
+        const beginsWithQuery = (member: MentionUser) => member.username.toLowerCase().startsWith(query)
+        const filtered = [...matches.filter(beginsWithQuery), ...matches.filter((member) => !beginsWithQuery(member))]
         // @all notifies a server channel; a direct message only has its two participants.
         const showAll = !isDm && (query.length === 0 || 'all'.startsWith(query))
         const withAll = showAll ? [MENTION_ALL, ...filtered] : filtered
@@ -1238,7 +1266,8 @@ export default function ChatArea({
 
     /* When replying to a message, scroll so the replied-to message stays visible above the reply bar */
     useEffect(() => {
-        if (!replyingTo?.id || messages.length === 0) return
+        // A reply that came back with a failed send leaves the list where it is.
+        if (!replyingTo?.id || replyingTo.restored || messages.length === 0) return
         const index = messages.findIndex((m) => m.id === replyingTo.id)
         if (index < 0) return
         markUserReadingHistory()
@@ -1309,23 +1338,60 @@ export default function ChatArea({
         return isMessageGroupedAt(messages, index, firstUnreadIndex)
     }
 
-    const scrollToMessageId = useCallback((messageId: string, behavior: ScrollBehavior = 'smooth') => {
-        const index = messages.findIndex((m) => m.id === messageId)
-        if (index >= 0) {
-            markUserReadingHistory()
-            rowVirtualizer.scrollToIndex(index, { align: 'start', behavior })
-            if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
-            setHighlightedMessageId(messageId)
-            highlightTimeoutRef.current = setTimeout(() => {
-                setHighlightedMessageId(null)
-                highlightTimeoutRef.current = null
-            }, 2500)
-        }
+    const latestMessagesRef = useRef(messages)
+    latestMessagesRef.current = messages
+    const centeringFrameRef = useRef(0)
+    /* Shows a message in the middle of the list and highlights it. Rows around it are measured
+       only once they render, which moves the message again, so it is put back in the middle until
+       it stays there. A scroll by the user ends this. */
+    const scrollToMessageId = useCallback((messageId: string, onShown?: () => void) => {
         setPinnedOpen(false)
-    }, [markUserReadingHistory, messages, rowVirtualizer])
+        if (!latestMessagesRef.current.some((message) => message.id === messageId)) return
+        markUserReadingHistory()
+        userScrollIntentUntilRef.current = 0
+        if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
+        setHighlightedMessageId(messageId)
+        highlightTimeoutRef.current = setTimeout(() => {
+            setHighlightedMessageId(null)
+            highlightTimeoutRef.current = null
+        }, 2500)
+        const generation = scrollGenerationRef.current
+        let frames = 0
+        let settledFrames = 0
+        const center = () => {
+            const el = messagesScrollRef.current
+            const interrupted = generation !== scrollGenerationRef.current || userScrollIntentUntilRef.current > 0
+            const index = latestMessagesRef.current.findIndex((message) => message.id === messageId)
+            if (!el || index < 0 || interrupted) return
+            const row = Array.from(el.querySelectorAll<HTMLElement>('[data-message-id]'))
+                .find((candidate) => candidate.dataset.messageId === messageId)
+            const before = el.scrollTop
+            runProgrammaticScroll(() => {
+                if (row) {
+                    const rowRect = row.getBoundingClientRect()
+                    // A message taller than the list starts at its top.
+                    const gap = Math.max(0, (el.clientHeight - rowRect.height) / 2)
+                    el.scrollTop += rowRect.top - el.getBoundingClientRect().top - gap
+                } else {
+                    el.scrollTop = rowVirtualizer.getOffsetForIndex(index, 'center')?.[0] ?? el.scrollTop
+                }
+            })
+            settledFrames = row && Math.abs(el.scrollTop - before) <= 1 ? settledFrames + 1 : 0
+            frames += 1
+            const done = settledFrames === 3 || frames === 40
+            if (!done) centeringFrameRef.current = requestAnimationFrame(center)
+            else {
+                syncAutoScrollState()
+                if (row) onShown?.()
+            }
+        }
+        cancelAnimationFrame(centeringFrameRef.current)
+        center()
+    }, [markUserReadingHistory, rowVirtualizer, runProgrammaticScroll, syncAutoScrollState])
 
     useEffect(() => () => {
         if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
+        cancelAnimationFrame(centeringFrameRef.current)
     }, [])
 
     useLayoutEffect(() => {
@@ -1333,35 +1399,14 @@ export default function ChatArea({
         const exists = messages.some((message) => message.id === jumpToMessageId)
         if (!exists) return
         shouldAutoScrollRef.current = false
-        scrollToMessageId(jumpToMessageId, 'auto')
         let cancelled = false
-        let attempts = 0
-        const confirmVisible = () => {
-            if (cancelled) return
-            const scroller = messagesScrollRef.current
-            const row = scroller
-                ? Array.from(scroller.querySelectorAll<HTMLElement>('[data-message-id]'))
-                    .find((candidate) => candidate.dataset.messageId === jumpToMessageId)
-                : null
-            if (scroller && row) {
-                const scrollerRect = scroller.getBoundingClientRect()
-                const rowRect = row.getBoundingClientRect()
-                if (rowRect.bottom > scrollerRect.top && rowRect.top < scrollerRect.bottom) {
-                    syncAutoScrollState()
-                    onJumpToMessageHandled?.()
-                    return
-                }
-            }
-            attempts += 1
-            if (attempts >= 12) return
-            scrollToMessageId(jumpToMessageId, 'auto')
-            requestAnimationFrame(confirmVisible)
-        }
-        requestAnimationFrame(confirmVisible)
+        scrollToMessageId(jumpToMessageId, () => {
+            if (!cancelled) onJumpToMessageHandled?.()
+        })
         return () => {
             cancelled = true
         }
-    }, [jumpToMessageId, messages, onJumpToMessageHandled, scrollToMessageId, syncAutoScrollState])
+    }, [jumpToMessageId, messages, onJumpToMessageHandled, scrollToMessageId])
 
     const closeMentionMenu = () => {
         setMentionOpen(false)
@@ -1402,7 +1447,7 @@ export default function ChatArea({
         const after = messageInput.slice(cursor)
         const mentionText = `@${member.username} `
         const next = `${before}${mentionText}${after}`
-        onMessageInputChange(truncateMessage(next, messageBodyLimit(replyingTo)))
+        onMessageInputChange(truncateMessage(next, MESSAGE_MAX_CHARACTERS))
         closeMentionMenu()
         requestAnimationFrame(() => {
             textareaRef.current?.focus()
@@ -1412,7 +1457,7 @@ export default function ChatArea({
     }
 
     const handleInputChange = (value: string, cursor: number | null) => {
-        const bounded = truncateMessage(value, messageBodyLimit(replyingTo))
+        const bounded = truncateMessage(value, MESSAGE_MAX_CHARACTERS)
         setInputWasShortened(bounded.length < value.length)
         onMessageInputChange(bounded)
         typing.draftChanged(bounded)
@@ -1438,9 +1483,9 @@ export default function ChatArea({
     }, [draftAttachments.length, messageInput, onSendMessage, snapToBottom, typingSent])
 
     const canStartEditing = !!(onEditMessage && onSaveEdit && onCancelEdit)
-    const startEditing = (msg: { id: string; content: string }) => {
+    const startEditing = (msg: { id: string; content: string; reply_to?: MessageReply | null }) => {
         if (!onEditMessage) return
-        const parsed = parseReplyContent(msg.content)
+        const parsed = msg.reply_to ? null : parseReplyContent(msg.content)
         if (parsed) {
             const quotePart = msg.content.slice(0, msg.content.indexOf('\n\n'))
             onEditMessage({ id: msg.id, content: msg.content, contentToEdit: parsed.replyBody, replyQuotePart: quotePart })
@@ -1485,7 +1530,7 @@ export default function ChatArea({
         const start = inputEl?.selectionStart ?? messageInput.length
         const end = inputEl?.selectionEnd ?? start
         const next = `${messageInput.slice(0, start)}${emoji}${messageInput.slice(end)}`
-        onMessageInputChange(truncateMessage(next, messageBodyLimit(replyingTo)))
+        onMessageInputChange(truncateMessage(next, MESSAGE_MAX_CHARACTERS))
         setEmojiOpen(false)
         requestAnimationFrame(() => {
             const pos = start + emoji.length
@@ -1595,11 +1640,13 @@ export default function ChatArea({
         if (!pinnedOpen) return
         const close = (e: MouseEvent) => {
             if (pinnedDropdownRef.current?.contains(e.target as Node)) return
+            // A pinned picture opened in full size is not part of the panel in the page, but belongs to it.
+            if ((e.target as Element).closest?.(IMAGE_PREVIEW_SELECTOR)) return
             setPinnedOpen(false)
         }
         // Escape closes the panel like the search panel and returns focus to its button.
         const onKeyDown = (e: globalThis.KeyboardEvent) => {
-            if (e.key !== 'Escape') return
+            if (e.key !== 'Escape' || document.querySelector(IMAGE_PREVIEW_SELECTOR)) return
             setPinnedOpen(false)
             pinnedDropdownRef.current?.querySelector<HTMLButtonElement>('.chat-header-pinned-btn')?.focus()
         }
@@ -1865,10 +1912,7 @@ export default function ChatArea({
     })
 
     const renderInlineText = (text: string, keyPrefix: string) => {
-        // Split by mentions OR direct http/https URLs
-        // We match mentions: @[^\s@]{2,32} or @all or @everyone
-        // And we match urls: https?:\/\/[^\s]+
-        const parts = text.split(/(@[^\s@]{2,32}|@all|@everyone|https?:\/\/[^\s]+)/g)
+        const parts = text.split(MENTION_OR_LINK)
         return parts.map((part, partIndex) => {
             const idx = `${keyPrefix}-${partIndex}`
             if (!part) return null
@@ -1880,25 +1924,26 @@ export default function ChatArea({
                 return <span key={idx}>{part}</span>
             }
             if (part.startsWith('http://') || part.startsWith('https://')) {
-
+                const link = linkInText(part)
+                const openLink = (e: ReactMouseEvent<HTMLAnchorElement>) => {
+                    e.preventDefault()
+                    openMessageLink(link, e.currentTarget)
+                }
                 return (
-                    <a
-                        key={idx}
-                        href="#"
-                        className="chat-link"
-                        onClick={(e) => {
-                            e.preventDefault()
-                            const inviteCode = onOpenInviteLink ? parseInviteLinkCode(part) : null
-                            if (inviteCode && onOpenInviteLink) {
-                                onOpenInviteLink(inviteCode)
-                                return
-                            }
-                            clickedLinkTriggerRef.current = e.currentTarget
-                            setClickedLink(part)
-                        }}
-                    >
-                        {part}
-                    </a>
+                    <Fragment key={idx}>
+                        <a
+                            href={link}
+                            target="_blank"
+                            rel="noopener noreferrer nofollow"
+                            className="chat-link"
+                            onClick={openLink}
+                            // A browser opens a middle click in a new tab; the desktop app has none.
+                            onAuxClick={(e) => { if (isTauri() && e.button === 1) openLink(e) }}
+                        >
+                            {link}
+                        </a>
+                        {part.slice(link.length)}
+                    </Fragment>
                 )
             }
             if (part.startsWith('@')) {
@@ -1966,8 +2011,15 @@ export default function ChatArea({
         )
     }
 
-    const renderMessageContent = (content: string) => {
-        const parsed = parseReplyContent(content)
+    const goToMessage = (messageId: string) => {
+        if (onGoToSearchResult) onGoToSearchResult(messageId)
+        else scrollToMessageId(messageId)
+    }
+
+    const renderMessageContent = (message: UiMessage) => {
+        const { content, reply_to: reply } = message
+        // Clients before 1.0.0 wrote the quote into the text; it stays plain text.
+        const parsed = reply ? null : parseReplyContent(content)
         if (parsed) {
             return (
                 <div className="message-reply-block">
@@ -1980,9 +2032,16 @@ export default function ChatArea({
             )
         }
         const emojiOnlyCount = getEmojiOnlyCount(content)
-        return (
+        const text = (
             <div className={`message-text${emojiOnlyCount > 0 ? ` message-text--emoji-only message-text--emoji-count-${emojiOnlyCount}` : ''}`}>
                 {renderMessageWithMentions(content)}
+            </div>
+        )
+        if (!reply) return text
+        return (
+            <div className="message-reply-block">
+                <MessageReplyQuote reply={reply} isLoading={!!reply.id && searchJumpingMessageId === reply.id} onGoToMessage={goToMessage} />
+                {content.trim() ? text : null}
             </div>
         )
     }
@@ -2000,6 +2059,20 @@ export default function ChatArea({
                     <div className="core-landing">
                         <h2>{t('Welcome to Voxpery')}</h2>
                         <p>{t('Simple communication focused on what matters most.')}</p>
+                        {!!emptyStateActions?.length && (
+                            <div className="core-landing-actions">
+                                {emptyStateActions.map((action) => (
+                                    <button
+                                        key={action.label}
+                                        type="button"
+                                        className={`home-onboarding-btn ${action.variant === 'secondary' ? 'home-onboarding-btn--secondary' : ''}`}
+                                        onClick={action.onClick}
+                                    >
+                                        {action.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                         <div className="core-pillars">
                             <div className="core-pillar">
                                 <div className="core-pillar-title">{t('Messaging')}</div>
@@ -2114,7 +2187,7 @@ export default function ChatArea({
     }
 
     return (
-        <div className={`chat-area${replyingTo ? ' chat-area-replying' : ''}${showSearchPanel ? ' chat-area--search-panel' : ''}`} ref={chatAreaRef}>
+        <div className={`chat-area${showSearchPanel ? ' chat-area--search-panel' : ''}`} ref={chatAreaRef}>
             <ChatHeader
               activeChannel={activeChannel}
               applySearchFilter={applySearchFilter}
@@ -2154,13 +2227,14 @@ export default function ChatArea({
                 <MessageSearchPanel
                     query={searchQuery}
                     results={searchResults ?? null}
+                    error={searchError}
+                    onRetry={onRetrySearch}
                     scopeLabel={searchScopeLabel}
                     jumpingMessageId={searchJumpingMessageId}
                     onClose={closeSearch}
                     onGoToMessage={(messageId) => {
                         if (window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches) closeSearch()
-                        if (onGoToSearchResult) onGoToSearchResult(messageId)
-                        else scrollToMessageId(messageId)
+                        goToMessage(messageId)
                     }}
                 />
             )}
@@ -2186,20 +2260,22 @@ export default function ChatArea({
                         )}
                     </div>
                 )}
+                {/* The keys matter: the virtualizer writes the list height into its own element, which
+                    React must not reuse for the other states. */}
                 {loading ? (
-                    <div className="chat-loading-state" aria-hidden="true">
+                    <div key="loading" className="chat-loading-state" aria-hidden="true">
                         <div className="chat-loading-bubble" />
                         <div className="chat-loading-bubble short" />
                         <div className="chat-loading-bubble" />
                     </div>
                 ) : messages.length === 0 && isSearching ? (
-                    <div className="welcome-screen" role="status">
+                    <div key="no-results" className="welcome-screen" role="status">
                         <Search size={32} aria-hidden />
                         <h2>{t('No messages found')}</h2>
                         <p>{t('Try another search or remove a filter.')}</p>
                     </div>
                 ) : messages.length === 0 ? (
-                    <div className="welcome-screen">
+                    <div key="welcome" className="welcome-screen">
                         <div className="welcome-icon">
                             {isDm ? (isGroupDm ? <Users size={36} aria-hidden="true" /> : <AtSign size={36} aria-hidden="true" />) : <Hash size={36} />}
                         </div>
@@ -2224,6 +2300,7 @@ export default function ChatArea({
                     </div>
                 ) : (
                     <div
+                        key="messages"
                         ref={setVirtualListSpacer}
                         className="virtual-list-spacer"
                     >
@@ -2342,10 +2419,9 @@ export default function ChatArea({
                                                 )}
                                             {editingMessageId === msg.id ? (
                                                 <div className="dm-edit-row">
-                                                    <textarea
+                                                    <AutoGrowTextarea
                                                         className="home-search"
                                                         aria-label={t('Edit message')}
-                                                        rows={3}
                                                         autoFocus
                                                         value={editingContent}
                                                         onChange={(e) => onEditingContentChange?.(truncateMessage(e.target.value, MESSAGE_MAX_CHARACTERS))}
@@ -2377,7 +2453,7 @@ export default function ChatArea({
                                                     </div>
                                                 </div>
                                             ) : (
-                                                renderMessageContent(msg.content)
+                                                renderMessageContent(msg)
                                             )}
                                             {msg.clientStatus === 'failed' && msg.clientId && (() => {
                                                 const failure = describeSendError(msg.clientError)
@@ -2396,6 +2472,14 @@ export default function ChatArea({
                                                                 {t('Retry')}
                                                             </button>
                                                         )}
+                                                        <button
+                                                            type="button"
+                                                            className="message-retry-btn is-delete"
+                                                            aria-label={t('Delete this unsent message')}
+                                                            onClick={() => onDeleteMessage?.(msg.id)}
+                                                        >
+                                                            {t('Delete')}
+                                                        </button>
                                                         <span className="message-retry-error">{t(failure.message)}</span>
                                                     </div>
                                                 )
@@ -2408,6 +2492,15 @@ export default function ChatArea({
                                                         )
                                                     })}
                                                 </div>
+                                            )}
+                                            {editingMessageId !== msg.id && (
+                                                <LinkPreviewCards
+                                                    previews={msg.link_previews}
+                                                    onOpen={openMessageLink}
+                                                    onRemove={onRemoveLinkPreviews && msg.author?.user_id === currentUserId
+                                                        ? () => onRemoveLinkPreviews(msg.id)
+                                                        : undefined}
+                                                />
                                             )}
                                             {Array.isArray(msg.reactions) && msg.reactions.length > 0 && (
                                                 <div className="message-reactions">
@@ -2458,7 +2551,7 @@ export default function ChatArea({
               messageInput={messageInput}
               messageInputWrapperRef={messageInputWrapperRef}
               messagePickerMode={messagePickerMode}
-              newWhileReadingCount={newWhileReadingCount}
+              newWhileReadingCount={isHistoricalView ? newSinceHistoricalCount : newWhileReadingCount}
               olderMessagesAnchorRef={olderMessagesAnchorRef}
               onCancelReply={onCancelReply}
               onPickAttachments={onPickAttachments}

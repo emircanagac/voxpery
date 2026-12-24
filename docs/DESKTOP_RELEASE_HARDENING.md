@@ -45,9 +45,9 @@ This document defines Voxpery desktop release hardening policy for metadata, dee
 - If local backend access is needed for development, it must live in a dev-only config and never ship in the default release capability set.
 - Voxpery development uses `apps/desktop/src-tauri/tauri.dev.conf.json` together with `cargo tauri dev --config tauri.dev.conf.json` for local backend connectivity.
 - Capabilities:
-  - `tauri.conf.json` enables only the `default` capability (`app.security.capabilities: ["default"]`), so the release `gen/schemas/capabilities.json` contains only `default`.
+  - `tauri.conf.json` enables only `default` (the main window) and `share-bar` (`app.security.capabilities`), so the release `gen/schemas/capabilities.json` contains nothing else. `share-bar` is for the small window Windows shows while the user shares a screen: it may show itself, be dragged, ask to end the share and close, and nothing else.
   - The development capability (`dev-local-api`, HTTP access to the local backend) is inlined in `tauri.dev.conf.json`. No file in `capabilities/` may grant loopback targets or remote origins.
-  - `validate-security-policies.mjs` enforces all three rules.
+  - `validate-security-policies.mjs` enforces these rules.
   - `default` is a local capability: the bundled app is served from the runtime's own scheme URL (`https://tauri.localhost` on Windows and Linux CEF, `tauri://localhost` on macOS), and Tauri treats that origin as local. In development, the `devUrl` counts as local.
   - The app's own commands (`desktop_*`) are listed in `build.rs` (`AppManifest::commands`), so Tauri checks them against capabilities like plugin commands. `default` grants each one with an `allow-*` permission. Pages from other origins inside the window, such as a server's captcha frame, have no capability and are refused; `ipc_access_tests` in `src/main.rs` covers this. A new command must be added to both `build.rs` and `default.json`, or the app refuses it.
   - Check on each platform that sign-in, keyring persistence, the updater and HTTP requests work in an installed release build.
@@ -216,7 +216,9 @@ Before publishing a desktop release:
 7. Confirm Windows startup launch stays in the tray until the user opens Voxpery from the tray, and tray Show opens a maximized window.
 8. Confirm installer/update preparation closes tray/minimize state cleanly before install.
    - On Windows, start Voxpery from a login (`--autostart`), install an update from Settings, and confirm the new version opens in front. The updater relaunches with the old process's arguments; `desktop_prepare_for_update_install` writes an `update-relaunch` marker (valid 30 minutes) to the app config folder, and `main.rs` shows the window when it finds that marker. A later login without an update still starts in the tray.
-   - An update downloads first and shows its progress; only then does the app prepare to close and start the installer. A failed download leaves close-to-tray working.
+   - An update downloads first; only then does the app prepare to close and start the installer. A failed download leaves close-to-tray working.
+   - Windows and macOS download updates in the background (`useBackgroundDesktopUpdate.ts`: at start, hourly, after sleep, not during a voice call). The user restarts to install, or the update is installed on quit: the page asks `desktop_install_update_on_quit`, which agrees only while the app is quitting (not restarting), not while Windows shuts down and on macOS only where the user may replace the app, and gives the install 30 seconds. The installer then does not start the app. Quitting with Cmd+Q on macOS does not go through this; the update waits for the next chance.
+   - Linux does neither: the packages are over 100 MB and installing them can ask for the administrator password.
    - A signed-out desktop user sees the update on the sign-in page.
 9. On a clean macOS account, confirm microphone and screen-recording prompts identify Voxpery and the app remains listed in both Privacy & Security sections.
 10. Start screen share on macOS and confirm remote voice volume remains stable while the native picker opens, after a source is selected, and while Voxpery is unfocused.

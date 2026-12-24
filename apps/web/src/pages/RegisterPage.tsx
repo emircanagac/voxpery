@@ -18,7 +18,7 @@ import { currentLegalAcceptance } from '../legal'
 import LegalAcknowledgements from '../components/LegalAcknowledgements'
 import RegistrationCaptcha from '../components/RegistrationCaptcha'
 import DesktopRegistrationCaptcha from '../components/DesktopRegistrationCaptcha'
-import { runtimeConfig } from '../runtimeConfig'
+import { deploymentKey } from '../runtimeConfig'
 import DesktopSignInCode from '../components/DesktopSignInCode'
 
 function GoogleLogoIcon() {
@@ -74,7 +74,7 @@ export default function RegisterPage() {
     const inviteRequired = registrationMode === 'invite'
     const missingInviteMessage = t('Enter the invite link or code you were given.')
 
-    const turnstileSiteKey = runtimeConfig().turnstileSiteKey || import.meta.env.VITE_TURNSTILE_SITE_KEY
+    const turnstileSiteKey = deploymentKey('turnstileSiteKey', import.meta.env.VITE_TURNSTILE_SITE_KEY)
     const desktopApp = isTauri()
 
     const handleGoogleLogin = async () => {

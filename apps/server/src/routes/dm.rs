@@ -18,15 +18,17 @@ use crate::{
     },
     services::{
         idempotency::normalize_client_request_id,
-        message_content::exceeds_message_limit,
+        link_previews::{
+            attach_link_previews, hide_link_previews, previewable_links, store_link_previews,
+        },
+        message_content::{exceeds_message_limit, MessageSource},
         rate_limit::{enforce_rate_limit, enforce_reaction_rate_limit},
+        replies::attach_replies,
     },
     ws::WsEvent,
     AppState,
 };
 
-const DM_SEARCH_RATE_LIMIT_MAX: usize = 15;
-const DM_SEARCH_RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 /// Members of a group DM, the creator included.
 pub const MAX_GROUP_DM_MEMBERS: usize = 8;
 const MAX_GROUP_DM_NAME_CHARS: usize = 64;
@@ -51,6 +53,11 @@ pub struct DmChannelInfo {
     pub peer_status: String,
     #[sqlx(default)]
     pub peer_status_message: Option<sqlx::types::Json<StatusMessage>>,
+    /// Shown to friends and members of a shared server only, like the member profile.
+    #[sqlx(skip)]
+    pub peer_about_me: Option<String>,
+    #[sqlx(skip)]
+    pub peer_account_created_at: Option<crate::timestamp::Timestamp>,
     pub last_message_at: Option<crate::timestamp::Timestamp>,
     pub unread_count: i64,
     pub pinned_at: Option<crate::timestamp::Timestamp>,
@@ -120,6 +127,9 @@ pub struct SendDmMessageRequest {
     pub content: Option<String>,
     pub attachments: Option<serde_json::Value>,
     pub client_request_id: Option<String>,
+    pub reply_to_message_id: Option<Uuid>,
+    /// `false`: the sender wants no cards for the links in this message.
+    pub link_previews: Option<bool>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -198,6 +208,8 @@ impl From<DmMessageRow> for MessageWithAuthor {
                 role_color: None,
             },
             reactions: Vec::new(),
+            reply_to: None,
+            link_previews: Vec::new(),
         }
     }
 }
@@ -226,8 +238,10 @@ fn normalize_reaction_emoji(raw: &str) -> Result<String, AppError> {
     Ok(emoji.to_string())
 }
 
-async fn attach_dm_message_reactions(
-    db: &sqlx::PgPool,
+/// Fills in what is stored beside the messages: their reactions, the messages they answer and the
+/// cards of their links.
+async fn attach_dm_message_details(
+    state: &AppState,
     messages: &mut [MessageWithAuthor],
     viewer_id: Uuid,
 ) -> Result<(), AppError> {
@@ -250,7 +264,7 @@ async fn attach_dm_message_reactions(
     )
     .bind(&message_ids)
     .bind(viewer_id)
-    .fetch_all(db)
+    .fetch_all(&state.db)
     .await?;
 
     let mut by_message: HashMap<Uuid, Vec<MessageReactionSummary>> = HashMap::new();
@@ -273,7 +287,8 @@ async fn attach_dm_message_reactions(
     for msg in messages.iter_mut() {
         msg.reactions = by_message.remove(&msg.id).unwrap_or_default();
     }
-    Ok(())
+    attach_replies(&state.db, messages, MessageSource::DirectMessage).await?;
+    attach_link_previews(state, messages, MessageSource::DirectMessage).await
 }
 
 async fn hydrate_dm_attachments(
@@ -329,6 +344,10 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route(
             "/messages/item/{message_id}/reactions",
             axum::routing::post(add_dm_reaction).delete(remove_dm_reaction),
+        )
+        .route(
+            "/messages/item/{message_id}/link-previews",
+            delete(remove_dm_link_previews),
         )
         .route_layer(middleware::from_fn_with_state(
             state,
@@ -416,15 +435,21 @@ async fn list_dm_channels(
     .fetch_all(&state.db)
     .await?;
 
+    let peer_ids: Vec<Uuid> = rows.iter().map(|row| row.peer_id).collect();
+    let mut details = load_peer_details(&state.db, claims.sub, &peer_ids).await?;
+
     // Use live WebSocket sessions for peer online/offline.
     let mut with_presence: Vec<DmChannelInfo> = rows
         .into_iter()
         .map(|r| {
             let peer_status = visible_presence(&r.peer_status, state.is_online(r.peer_id));
             let peer_status_message = status_message_for(&peer_status, r.peer_status_message);
+            let (peer_about_me, peer_account_created_at) = details.remove(&r.peer_id).unzip();
             DmChannelInfo {
                 peer_status,
                 peer_status_message,
+                peer_about_me,
+                peer_account_created_at,
                 ..r
             }
         })
@@ -443,6 +468,41 @@ async fn list_dm_channels(
     });
 
     Ok(Json(with_presence))
+}
+
+/// "About me" and the sign-up date of the `peer_ids` who are friends with `viewer_id` or share a
+/// server with them. Anyone else who can write to a person does not see these.
+async fn load_peer_details(
+    db: &sqlx::PgPool,
+    viewer_id: Uuid,
+    peer_ids: &[Uuid],
+) -> Result<HashMap<Uuid, (String, crate::timestamp::Timestamp)>, AppError> {
+    let rows = sqlx::query_as::<_, (Uuid, String, crate::timestamp::Timestamp)>(
+        r#"SELECT u.id, u.about_me, u.created_at
+           FROM users u
+           WHERE u.id = ANY($2)
+             AND (
+               EXISTS (
+                 SELECT 1 FROM friendships f
+                 WHERE (f.user_a = $1 AND f.user_b = u.id)
+                    OR (f.user_a = u.id AND f.user_b = $1)
+               )
+               OR EXISTS (
+                 SELECT 1
+                 FROM server_members mine
+                 INNER JOIN server_members theirs ON theirs.server_id = mine.server_id
+                 WHERE mine.user_id = $1 AND theirs.user_id = u.id
+               )
+             )"#,
+    )
+    .bind(viewer_id)
+    .bind(peer_ids)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, about_me, created_at)| (id, (about_me, created_at)))
+        .collect())
 }
 
 /// Group DMs of `user_id` (all of them, or only `only_channel`), with their members. Hidden
@@ -775,9 +835,16 @@ async fn get_or_create_dm_channel(
     tx.commit().await?;
 
     let peer_status = visible_presence(&info.peer_status, state.is_online(info.peer_id));
+    let (peer_about_me, peer_account_created_at) =
+        load_peer_details(&state.db, claims.sub, &[info.peer_id])
+            .await?
+            .remove(&info.peer_id)
+            .unzip();
     let info = DmChannelInfo {
         peer_status_message: status_message_for(&peer_status, info.peer_status_message),
         peer_status,
+        peer_about_me,
+        peer_account_created_at,
         ..info
     };
 
@@ -867,7 +934,7 @@ async fn get_dm_messages(
     };
 
     let mut result: Vec<MessageWithAuthor> = rows.into_iter().rev().map(Into::into).collect();
-    attach_dm_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_dm_message_details(&state, &mut result, claims.sub).await?;
     hydrate_dm_attachments(&state, &mut result).await?;
     Ok(Json(result))
 }
@@ -912,8 +979,7 @@ async fn send_dm_message(
             ));
         }
         let mut message: MessageWithAuthor = row.into();
-        attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub)
-            .await?;
+        attach_dm_message_details(&state, std::slice::from_mut(&mut message), claims.sub).await?;
         message.attachments = state
             .attachment_service
             .hydrate_attachments_for_output(
@@ -943,11 +1009,16 @@ async fn send_dm_message(
     .await?;
 
     let id = Uuid::new_v4();
+    // The answered message must be in this conversation; one that is gone leaves a reply to a
+    // deleted message.
     let inserted_row = sqlx::query_as::<_, DmMessageRow>(
         r#"INSERT INTO dm_messages (
-               id, channel_id, user_id, content, attachments, client_request_id, created_at
+               id, channel_id, user_id, content, attachments, client_request_id, created_at,
+               is_reply, reply_to_message_id, link_previews_hidden
            )
-           VALUES ($1, $2, $3, $4, $5, $6, NOW())
+           VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7::uuid IS NOT NULL,
+                   (SELECT id FROM dm_messages WHERE id = $7 AND channel_id = $2 FOR KEY SHARE),
+                   $8)
            ON CONFLICT (channel_id, user_id, client_request_id)
                WHERE client_request_id IS NOT NULL
            DO NOTHING
@@ -962,6 +1033,8 @@ async fn send_dm_message(
     .bind(&content)
     .bind(&normalized_attachments)
     .bind(&client_request_id)
+    .bind(body.reply_to_message_id)
+    .bind(body.link_previews == Some(false))
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -984,7 +1057,7 @@ async fn send_dm_message(
     };
 
     let mut message: MessageWithAuthor = row.into();
-    attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+    attach_dm_message_details(&state, std::slice::from_mut(&mut message), claims.sub).await?;
     message.attachments = state
         .attachment_service
         .hydrate_attachments_for_output(&state.db, &state.jwt_secret, message.attachments.clone())
@@ -1001,6 +1074,7 @@ async fn send_dm_message(
         if let Err(e) = push_dm_event_to_members(&state, channel_id, &event).await {
             tracing::warn!("Failed to push DM event to members: {}", e);
         }
+        prepare_link_previews(&state, message.id, claims.sub, &content);
         notify_offline_dm_members(&state, channel_id, claims.sub, &message.author.username).await;
     }
     Ok(Json(message))
@@ -1402,8 +1476,8 @@ async fn search_dm_messages(
     enforce_rate_limit(
         &state.redis,
         format!("dm:search:{}:{}", claims.sub, channel_id),
-        DM_SEARCH_RATE_LIMIT_MAX,
-        DM_SEARCH_RATE_LIMIT_WINDOW,
+        super::messages::SEARCH_RATE_LIMIT_PER_MINUTE,
+        Duration::from_secs(60),
         "Search rate limit exceeded. Please slow down.",
     )
     .await?;
@@ -1449,7 +1523,7 @@ async fn search_dm_messages(
         .await?;
 
     let mut result: Vec<MessageWithAuthor> = rows.into_iter().rev().map(Into::into).collect();
-    attach_dm_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_dm_message_details(&state, &mut result, claims.sub).await?;
     hydrate_dm_attachments(&state, &mut result).await?;
     Ok(Json(result))
 }
@@ -1475,7 +1549,7 @@ async fn list_dm_pins(
     .await?;
 
     let mut result: Vec<MessageWithAuthor> = rows.into_iter().map(Into::into).collect();
-    attach_dm_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_dm_message_details(&state, &mut result, claims.sub).await?;
     hydrate_dm_attachments(&state, &mut result).await?;
     Ok(Json(result))
 }
@@ -1533,7 +1607,7 @@ async fn pin_dm_message(
         }
     }
 
-    sqlx::query(
+    let inserted = sqlx::query(
         r#"INSERT INTO dm_channel_pins (dm_channel_id, dm_message_id, pinned_by_id)
            VALUES ($1, $2, $3)
            ON CONFLICT (dm_channel_id, dm_message_id) DO NOTHING"#,
@@ -1544,6 +1618,19 @@ async fn pin_dm_message(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+
+    if inserted.rows_affected() > 0 {
+        push_dm_event_to_members(
+            &state,
+            channel_id,
+            &WsEvent::MessagePinUpdated {
+                channel_id,
+                message_id: body.message_id,
+                pinned: true,
+            },
+        )
+        .await?;
+    }
 
     let row = sqlx::query_as::<_, DmMessageRow>(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
@@ -1558,7 +1645,7 @@ async fn pin_dm_message(
     .ok_or_else(|| AppError::NotFound("Message not found".into()))?;
 
     let mut message: MessageWithAuthor = row.into();
-    attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+    attach_dm_message_details(&state, std::slice::from_mut(&mut message), claims.sub).await?;
     message.attachments = state
         .attachment_service
         .hydrate_attachments_for_output(&state.db, &state.jwt_secret, message.attachments.clone())
@@ -1584,6 +1671,17 @@ async fn unpin_dm_message(
         return Err(AppError::NotFound("Pinned message not found".into()));
     }
 
+    push_dm_event_to_members(
+        &state,
+        channel_id,
+        &WsEvent::MessagePinUpdated {
+            channel_id,
+            message_id,
+            pinned: false,
+        },
+    )
+    .await?;
+
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
@@ -1599,14 +1697,13 @@ async fn edit_dm_message(
         ));
     }
 
-    let owner = sqlx::query_as::<_, (Uuid, Uuid)>(
-        "SELECT user_id, channel_id FROM dm_messages WHERE id = $1",
+    let (owner_id, channel_id, previous_content) = sqlx::query_as::<_, (Uuid, Uuid, String)>(
+        "SELECT user_id, channel_id, content FROM dm_messages WHERE id = $1",
     )
     .bind(message_id)
     .fetch_optional(&state.db)
     .await?
     .ok_or(AppError::NotFound("DM message not found".into()))?;
-    let (owner_id, channel_id) = owner;
     check_dm_access(&state, channel_id, claims.sub).await?;
     if owner_id != claims.sub {
         return Err(AppError::Forbidden(
@@ -1615,22 +1712,27 @@ async fn edit_dm_message(
     }
     ensure_can_reach_dm_peer(&state, channel_id, claims.sub).await?;
 
+    let content = body.content.trim();
+    // The cards belong to the links; an edit of the text around them keeps them.
+    let links_changed = previewable_links(&previous_content) != previewable_links(content);
     let row = sqlx::query_as::<_, DmMessageRow>(
         r#"UPDATE dm_messages
-           SET content = $1, edited_at = NOW()
+           SET content = $1, edited_at = NOW(),
+               link_previews = CASE WHEN $3 THEN NULL ELSE link_previews END
            WHERE id = $2
            RETURNING id, channel_id, content, attachments, edited_at, created_at,
                      user_id,
                      (SELECT username FROM users WHERE id = user_id) as username,
                      (SELECT public_avatar_url(u.id, u.avatar_version, u.avatar_url) FROM users u WHERE u.id = user_id) as avatar_url"#,
     )
-    .bind(body.content.trim())
+    .bind(content)
     .bind(message_id)
+    .bind(links_changed)
     .fetch_one(&state.db)
     .await?;
 
     let mut message: MessageWithAuthor = row.into();
-    attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+    attach_dm_message_details(&state, std::slice::from_mut(&mut message), claims.sub).await?;
     message.attachments = state
         .attachment_service
         .hydrate_attachments_for_output(&state.db, &state.jwt_secret, message.attachments.clone())
@@ -1643,6 +1745,9 @@ async fn edit_dm_message(
     // The author's other sessions need the edit too.
     if let Err(e) = push_dm_event_to_members(&state, channel_id, &event).await {
         tracing::warn!("Failed to push DM edit event to members: {}", e);
+    }
+    if links_changed {
+        prepare_link_previews(&state, message_id, claims.sub, content);
     }
     Ok(Json(message))
 }
@@ -1686,6 +1791,67 @@ async fn delete_dm_message(
 
     Ok(Json(
         serde_json::json!({ "message": "DM message deleted", "id": message_id }),
+    ))
+}
+
+/// Reads the pages the message links to in the background and shows their cards to all members.
+fn prepare_link_previews(state: &Arc<AppState>, message_id: Uuid, author_id: Uuid, content: &str) {
+    let (state, content) = (state.clone(), content.to_string());
+    tokio::spawn(async move {
+        let source = MessageSource::DirectMessage;
+        let shown = match store_link_previews(&state, source, message_id, author_id, &content).await
+        {
+            Ok(true) => publish_dm_message(&state, message_id, author_id)
+                .await
+                .map(|_| ()),
+            Ok(false) => Ok(()),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = shown {
+            tracing::warn!("Adding link previews to a direct message failed: {error}");
+        }
+    });
+}
+
+/// Sends the message as it is now to every member of the conversation.
+async fn publish_dm_message(
+    state: &Arc<AppState>,
+    message_id: Uuid,
+    viewer_id: Uuid,
+) -> Result<MessageWithAuthor, AppError> {
+    let mut message = load_dm_message_with_author(&state.db, message_id).await?;
+    attach_dm_message_details(state, std::slice::from_mut(&mut message), viewer_id).await?;
+    hydrate_dm_attachments(state, std::slice::from_mut(&mut message)).await?;
+    let event = WsEvent::MessageUpdated {
+        channel_id: message.channel_id,
+        message: message.clone(),
+        viewer_id,
+    };
+    push_dm_event_to_members(state, message.channel_id, &event).await?;
+    Ok(message)
+}
+
+/// DELETE /api/dm/messages/item/:message_id/link-previews — the author takes the cards off.
+async fn remove_dm_link_previews(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path(message_id): Path<Uuid>,
+) -> Result<Json<MessageWithAuthor>, AppError> {
+    let (channel_id, author_id): (Uuid, Uuid) =
+        sqlx::query_as("SELECT channel_id, user_id FROM dm_messages WHERE id = $1")
+            .bind(message_id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(AppError::NotFound("DM message not found".into()))?;
+    check_dm_access(&state, channel_id, claims.sub).await?;
+    if claims.sub != author_id {
+        return Err(AppError::Forbidden(
+            "Only the author can remove link previews".into(),
+        ));
+    }
+    hide_link_previews(&state.db, MessageSource::DirectMessage, message_id).await?;
+    Ok(Json(
+        publish_dm_message(&state, message_id, claims.sub).await?,
     ))
 }
 
@@ -1774,7 +1940,7 @@ async fn add_dm_reaction(
     tx.commit().await?;
 
     let mut message = load_dm_message_with_author(&state.db, message_id).await?;
-    attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+    attach_dm_message_details(&state, std::slice::from_mut(&mut message), claims.sub).await?;
     message.attachments = state
         .attachment_service
         .hydrate_attachments_for_output(&state.db, &state.jwt_secret, message.attachments.clone())
@@ -1817,7 +1983,7 @@ async fn remove_dm_reaction(
     .await?;
 
     let mut message = load_dm_message_with_author(&state.db, message_id).await?;
-    attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+    attach_dm_message_details(&state, std::slice::from_mut(&mut message), claims.sub).await?;
     message.attachments = state
         .attachment_service
         .hydrate_attachments_for_output(&state.db, &state.jwt_secret, message.attachments.clone())

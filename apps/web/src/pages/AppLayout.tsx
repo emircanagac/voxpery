@@ -8,11 +8,13 @@ import { useAuthStore } from '../stores/auth'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import { useSocketStore } from '../stores/socket'
-import { attachmentApi, resolveServerIconUrl, serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type ServerRole, type ServerRule, type AuditLogEntry, type ServerBanEntry, type ServerReportEntry, type ServerTimeoutEntry, type RaidEventEntry, type ServerOnboardingGuide, type UpdateServerOnboardingGuideRequest, type WsEvent } from '../api'
+import { listInviteRules } from '../api/inviteRules'
+import { resolveServerIconUrl, serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type ServerRole, type ServerRule, type AuditLogEntry, type ServerBanEntry, type ServerReportEntry, type ServerTimeoutEntry, type RaidEventEntry, type ServerOnboardingGuide, type UpdateServerOnboardingGuideRequest, type WsEvent } from '../api'
 import ServerSidebar from '../components/ServerSidebar'
 import ChannelSidebar from '../components/ChannelSidebar'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { useChannelSubscriptions } from '../hooks/useChannelSubscriptions'
+import { useMessageSearch } from '../hooks/useMessageSearch'
 import ChatArea from '../components/ChatArea'
 import MemberSidebar from '../components/MemberSidebar'
 import { type SafetySettingsTab } from '../components/ServerSettingsSafety'
@@ -22,17 +24,9 @@ import { shouldShowServerWelcomeGuide } from '../serverWelcomeGuideVisibility'
 import { useToastStore } from '../stores/toast'
 import { activeTimeoutUntil, formatTimeoutUntil } from '../timeouts'
 import { X } from 'lucide-react'
-import { MAX_CHAT_ATTACHMENT_BYTES, getMaxChatAttachmentMb } from '../attachments'
-import {
-    applyUploadedDraftAttachments,
-    createUploadingDraftAttachments,
-    getUploadedDraftAttachments,
-    hasPendingDraftAttachments,
-    markDraftAttachmentsFailed,
-    setDraftAttachmentUploading,
-    type DraftAttachmentItem,
-} from '../draftAttachments'
-import { enqueueMessageSend, mergeLatestPageWithHistory, mergeRemoteWithRetryableLocals, reconcileConfirmedMessage, withoutFailedDuplicates } from '../messageResilience'
+import { getUploadedDraftAttachments, hasPendingDraftAttachments } from '../draftAttachments'
+import { useAttachmentDrafts } from '../hooks/useAttachmentDrafts'
+import { enqueueMessageSend, isUnsentMessageId, mergeLatestPageWithHistory, mergeRemoteWithRetryableLocals, reconcileConfirmedMessage, savedMessageOver, unsentMessageId, withoutFailedDuplicates } from '../messageResilience'
 import { withAuthorsFrom } from '../messageAuthors'
 import {
     clearMessageDraftIfUnchanged,
@@ -44,7 +38,7 @@ import { isChannelKeptUnread, keepChannelUnread, loadNotificationState, releaseC
 import { adjacentId, sidebarTextChannelIds } from '../channelNavigation'
 import { isEditableShortcutTarget } from '../globalMuteShortcut'
 import { getMemberPanelOpen, setMemberPanelOpen } from '../memberPanelPreference'
-import { createReplyContentSnippet } from '../replyPreview'
+import { replyTo, withoutMessage, type ReplyTarget } from '../messageReplies'
 import { countMessageCharacters, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { createSecureId } from '../secureId'
 import { ROUTES } from '../routes'
@@ -54,6 +48,7 @@ import type { UiMessage, ServerSettingsLocalTab, ServerSettingsOpenTab } from '.
 import { isSafetySettingsTab, normalizeServerSettingsTab, MESSAGE_PAGE_SIZE, REPORT_REASONS, PERM_VIEW_SERVER, PERM_MANAGE_SERVER, PERM_MANAGE_ROLES, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_VIEW_AUDIT_LOG, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_CONNECT_VOICE, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
 import ServerSettingsModal from './ServerSettingsModal'
 import { notificationApi } from '../api/notifications'
+import { MAX_PROFILE_IMAGE_BYTES, MAX_PROFILE_IMAGE_MB } from '../profileImageLimits'
 import { useConversationUrl } from './useConversationUrl'
 import { serverSettingsUpdate } from './serverSettingsDraft'
 import ServerCreationDialogs from './ServerCreationDialogs'
@@ -72,7 +67,7 @@ export interface AppLayoutProps {
 const UNREAD_RELOAD_AFTER_HIDDEN_MS = 15_000
 
 export default function AppLayout({ skipServerSidebar = false, isViewActive, serverDialogTriggerRef: externalServerDialogTriggerRef }: AppLayoutProps) {
-    const MAX_IMAGE_BYTES = 2 * 1024 * 1024
+
     const { token, user } = useAuthStore()
     const navigate = useNavigate()
     const {
@@ -145,15 +140,19 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     const [messages, setMessages] = useState<UiMessage[]>([])
     const [messageInput, setMessageInput] = useState('')
-    const [replyingTo, setReplyingTo] = useState<{ id: string; username: string; contentSnippet: string } | null>(null)
+    const messageInputRef = useRef(messageInput)
+    useEffect(() => { messageInputRef.current = messageInput }, [messageInput])
+    const [replyingTo, setReplyingTo] = useState<ReplyTarget | null>(null)
     const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
     const [editingContent, setEditingContent] = useState('')
     const [editingReplyQuotePart, setEditingReplyQuotePart] = useState<string | null>(null)
-    const [draftAttachments, setDraftAttachments] = useState<DraftAttachmentItem[]>([])
     const [emptyInviteCopied, setEmptyInviteCopied] = useState(false)
     const [newServerName, setNewServerName] = useState('')
     const [newServerDescription, setNewServerDescription] = useState('')
     const [inviteCode, setInviteCode] = useState('')
+    // The rules found for an invite pasted into the join dialog; they must be accepted before joining.
+    const [joinRules, setJoinRules] = useState<{ code: string; rules: ServerRule[]; accepted: boolean } | null>(null)
+    const [isJoiningServer, setIsJoiningServer] = useState(false)
     const [createServerError, setCreateServerError] = useState<string | null>(null)
     const [isCreatingServer, setIsCreatingServer] = useState(false)
     const [joinServerError, setJoinServerError] = useState<string | null>(null)
@@ -175,7 +174,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     useEffect(() => {
         setMessageInput(readMessageDraft(user?.id, 'channel', activeChannelId))
-        setDraftAttachments([])
     }, [activeChannelId, user?.id])
 
     const handleMessageInputChange = useCallback((value: string) => {
@@ -230,11 +228,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [olderMessagesReady, setOlderMessagesReady] = useState(false)
     const [channelUnreadDividerCount, setChannelUnreadDividerCount] = useState(0)
     const [channelSearch, setChannelSearch] = useState('')
-    const [channelSearchResults, setChannelSearchResults] = useState<MessageWithAuthor[] | null>(null)
     const [channelPins, setChannelPins] = useState<MessageWithAuthor[]>([])
     const [pinnedJumpTargetId, setPinnedJumpTargetId] = useState<string | null>(null)
     const [pinnedJumpLoadingId, setPinnedJumpLoadingId] = useState<string | null>(null)
     const [historicalChannelId, setHistoricalChannelId] = useState<string | null>(null)
+    const [newSinceHistoricalCount, setNewSinceHistoricalCount] = useState(0)
     const [returningToLatest, setReturningToLatest] = useState(false)
     const [showMobileMemberSheet, setShowMobileMemberSheet] = useState(false)
     const [serverBootstrapLoadingId, setServerBootstrapLoadingId] = useState<string | null>(null)
@@ -244,6 +242,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         [members, user?.id],
     )
     const pushToast = useToastStore((s) => s.pushToast)
+    const attachmentDrafts = useAttachmentDrafts(user?.id, activeChannelId, token)
     const { connect, send, subscribe, isConnected, onReconnect } = useSocketStore()
     const [showUnsavedServerSettingsConfirm, setShowUnsavedServerSettingsConfirm] = useState(false)
     const [serverRoles, setServerRoles] = useState<ServerRole[]>([])
@@ -487,7 +486,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 event.preventDefault()
                 setShowMobileMemberSheet(false)
             } else if (event.key === 'Tab') {
-                const controls = Array.from(document.querySelectorAll<HTMLElement>('.mobile-member-sheet button:not(:disabled), .mobile-member-sheet [href]'))
+                const controls = Array.from(document.querySelectorAll<HTMLElement>('.mobile-member-sheet :is(button:not(:disabled), [href], input, [tabindex="0"])'))
                     .filter((control) => control.getClientRects().length > 0)
                 if (controls.length === 0) return
                 const first = controls[0]
@@ -660,7 +659,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const requestId = ++channelMessagesRequestRef.current
         let cancelled = false
         setChannelSearch('')
-        setChannelSearchResults(null)
         setPinnedJumpTargetId(null)
         setPinnedJumpLoadingId(null)
         setHistoricalChannelId(null)
@@ -670,10 +668,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setMessages(cached ?? [])
         messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE).then((rows) => {
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
-            const merged = mergeLatestPageWithHistory(ui, withAuthorsFrom(cached ?? [], ui))
             if (cancelled || requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) {
                 return
             }
+            // Read now, not before the request: a message sent meanwhile is in there.
+            const merged = mergeLatestPageWithHistory(ui, withAuthorsFrom(messagesByChannelRef.current[channelId] ?? [], ui))
             messagesByChannelRef.current[channelId] = merged
             setMessages(merged)
             markStartup('firstMessages')
@@ -697,9 +696,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (!isLoggedIn) return
         const requestId = ++channelMessagesRequestRef.current
         try {
-            const cached = messagesByChannelRef.current[channelId] ?? []
             const rows = await messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE)
             if (requestId !== channelMessagesRequestRef.current) return
+            const cached = messagesByChannelRef.current[channelId] ?? []
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
             const merged = mergeLatestPageWithHistory(ui, withAuthorsFrom(cached, ui))
             messagesByChannelRef.current[channelId] = merged
@@ -719,30 +718,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
     }, [isLoggedIn, token])
 
-    useEffect(() => {
-        if (!activeChannelId || !isLoggedIn) return
-        const channelId = activeChannelId
-        let cancelled = false
-        const q = channelSearch.trim()
-        if (!q) {
-            setChannelSearchResults(null)
-            return
-        }
-        setChannelSearchResults(null)
-        const id = window.setTimeout(() => {
-            messageApi.search(channelId, q, token)
-                .then((rows) => {
-                    if (!cancelled && activeChannelIdRef.current === channelId) setChannelSearchResults(rows)
-                })
-                .catch(() => {
-                    if (!cancelled && activeChannelIdRef.current === channelId) setChannelSearchResults([])
-                })
-        }, 220)
-        return () => {
-            cancelled = true
-            window.clearTimeout(id)
-        }
-    }, [activeChannelId, channelSearch, token, isLoggedIn])
+    const channelSearchState = useMessageSearch(
+        isLoggedIn ? activeChannelId : null,
+        channelSearch,
+        (channelId, q) => messageApi.search(channelId, q, token),
+    )
 
     useEffect(() => {
         if (!activeChannelId || !isLoggedIn) return
@@ -859,7 +839,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const requestId = ++channelMessagesRequestRef.current
         setPinnedJumpLoadingId(messageId)
         try {
-            const rows = await messageApi.around(channelId, messageId, token, MESSAGE_PAGE_SIZE)
+            const rows = await messageApi.around(channelId, messageId, token, MESSAGE_PAGE_SIZE * 2)
             if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return
             if (!rows.some((message) => message.id === messageId)) {
                 throw new Error('Message not found in this channel')
@@ -870,6 +850,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setHasMoreOlder(true)
             setOlderMessagesReady(true)
             setHistoricalChannelId(channelId)
+            setNewSinceHistoricalCount(0)
             historicalChannelIdRef.current = channelId
             setPinnedJumpTargetId(messageId)
         } catch (error) {
@@ -888,13 +869,13 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [activeChannelId, isLoggedIn, messages, pinnedJumpLoadingId, pushToast, refreshChannelPins, token])
 
     const handleReturnToLatest = useCallback(async () => {
-        if (!activeChannelId || !isLoggedIn || returningToLatest) return
+        if (!activeChannelId || !isLoggedIn || returningToLatest) return false
         const channelId = activeChannelId
         const requestId = ++channelMessagesRequestRef.current
         setReturningToLatest(true)
         try {
             const rows = await messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE)
-            if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return
+            if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return false
             const ui = rows.map((message) => ({ ...message, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
             const merged = mergeRemoteWithRetryableLocals(ui, messagesByChannelRef.current[channelId] ?? [])
             messagesByChannelRef.current[channelId] = merged
@@ -902,15 +883,20 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setHasMoreOlder(rows.length >= MESSAGE_PAGE_SIZE)
             setHistoricalChannelId(null)
             historicalChannelIdRef.current = null
-            setPinnedJumpTargetId(merged.at(-1)?.id ?? null)
+            return true
         } catch {
             if (requestId === channelMessagesRequestRef.current && activeChannelIdRef.current === channelId) {
                 pushToast({ level: 'error', title: t('Could not load latest messages'), message: t('Try again.') })
             }
+            return false
         } finally {
             setReturningToLatest(false)
         }
     }, [activeChannelId, isLoggedIn, pushToast, returningToLatest, token])
+
+    const showLatestMessages = async () => {
+        if (await handleReturnToLatest()) setPinnedJumpTargetId(messagesByChannelRef.current[activeChannelIdRef.current ?? '']?.at(-1)?.id ?? null)
+    }
 
     const handlePinnedJumpVisible = useCallback(() => setPinnedJumpTargetId(null), [])
 
@@ -1091,6 +1077,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             activeServerIdRef,
             channelServerMapRef,
             messagesByChannelRef,
+            historicalChannelIdRef,
+            onMessageBelowHistory: () => setNewSinceHistoricalCount((count) => count + 1),
             tokenRef,
             user,
             send,
@@ -1119,7 +1107,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (!canSendMessages) return
         if (!activeChannelId || !isLoggedIn) return
         const channelId = activeChannelId
-        if (hasPendingDraftAttachments(draftAttachments)) {
+        if (hasPendingDraftAttachments(attachmentDrafts.attachments)) {
             pushToast({
                 level: 'error',
                 title: t('Attachment still pending'),
@@ -1127,29 +1115,33 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
             return
         }
-        const attachments = getUploadedDraftAttachments(draftAttachments)
+        const attachments = getUploadedDraftAttachments(attachmentDrafts.attachments)
         const isForcedContent = typeof forceContent === 'string'
         const inputValue = isForcedContent ? forceContent : messageInput
         if ((!inputValue.trim() && attachments.length === 0)) return
         const bodyText = inputValue.trim()
-        const content = replyingTo
-            ? `> @${replyingTo.username}: ${replyingTo.contentSnippet}\n\n${bodyText}`
-            : bodyText
-        if (countMessageCharacters(content) > MESSAGE_MAX_CHARACTERS) {
-            pushToast({ level: 'error', title: t('Message too long'), message: t('Messages can contain up to 4000 characters, including the reply quote.') })
+        const answered = replyingTo
+        if (countMessageCharacters(bodyText) > MESSAGE_MAX_CHARACTERS) {
+            pushToast({ level: 'error', title: t('Message too long'), message: t('Messages can contain up to 4000 characters.') })
             return
         }
-        const sendFingerprint = `${channelId}\n${content}\n${JSON.stringify(attachments)}`
+        const sendFingerprint = `${channelId}\n${answered?.id ?? ''}\n${bodyText}\n${JSON.stringify(attachments)}`
         if (pendingMessageFingerprintsRef.current.has(sendFingerprint)) return
         pendingMessageFingerprintsRef.current.add(sendFingerprint)
+        // An older page is on screen: the message belongs below the latest ones, so load those first.
+        if (historicalChannelIdRef.current === channelId && !(await handleReturnToLatest())) {
+            pendingMessageFingerprintsRef.current.delete(sendFingerprint)
+            return
+        }
         setReplyingTo(null)
         const clientId = createSecureId()
-        const optimisticId = `local-${clientId}`
+        const optimisticId = unsentMessageId(clientId)
         const optimistic: UiMessage = {
             id: optimisticId,
             channel_id: channelId,
-            content,
+            content: bodyText,
             attachments,
+            reply_to: answered,
             created_at: new Date().toISOString(),
             edited_at: null,
             author: {
@@ -1161,16 +1153,16 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             clientId,
             clientStatus: 'sending',
         }
-        if (!isForcedContent) setMessageInput('')
-        setDraftAttachments([])
+        if (!isForcedContent) setMessageInput((current) => (current === inputValue ? '' : current))
+        attachmentDrafts.clear(channelId)
         setMessages((prev) => {
-            const next = [...withoutFailedDuplicates(prev, content, attachments), optimistic]
+            const next = [...withoutFailedDuplicates(prev, bodyText, attachments), optimistic]
             messagesByChannelRef.current[channelId] = next
             return next
         })
         try {
             // Sends of one channel go out in the order they were written; see createSendQueue.
-            const msg = await enqueueMessageSend(`channel:${channelId}`, () => messageApi.send(channelId, content, attachments, token, clientId))
+            const msg = await enqueueMessageSend(`channel:${channelId}`, () => messageApi.send(channelId, bodyText, attachments, token, clientId, answered?.id))
             const applySentMessage = (current: UiMessage[]) => {
                 return reconcileConfirmedMessage(current, clientId, msg)
             }
@@ -1203,8 +1195,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             } else {
                 messagesByChannelRef.current[channelId] = applyFailedMessage(messagesByChannelRef.current[channelId] ?? [])
             }
-            if (!isForcedContent && activeChannelIdRef.current === channelId) {
-                setMessageInput((current) => current || inputValue)
+            if (!isForcedContent && activeChannelIdRef.current === channelId && !messageInputRef.current) {
+                setMessageInput(inputValue)
+                if (answered) setReplyingTo((current) => current ?? { ...answered, restored: true })
             }
         } finally {
             pendingMessageFingerprintsRef.current.delete(sendFingerprint)
@@ -1231,6 +1224,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 target.attachments ?? [],
                 token,
                 clientId,
+                target.reply_to?.id,
             ))
             const applyRetriedMessage = (current: UiMessage[]) => reconcileConfirmedMessage(current, clientId, msg)
             if (activeChannelIdRef.current === channelId) {
@@ -1244,6 +1238,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             }
             if (target.clientDraft && activeChannelIdRef.current === channelId) {
                 setMessageInput((current) => (current === target.clientDraft ? '' : current))
+                setReplyingTo((current) => (current?.restored ? null : current))
                 clearMessageDraftIfUnchanged(user?.id, 'channel', channelId, target.clientDraft)
             }
         } catch (err) {
@@ -1262,6 +1257,24 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             } else {
                 messagesByChannelRef.current[channelId] = applyFailedRetry(messagesByChannelRef.current[channelId] ?? [])
             }
+        }
+    }
+
+    const handleRemoveLinkPreviews = async (messageId: string) => {
+        if (!activeChannelId || !isLoggedIn) return
+        try {
+            const updated = await messageApi.removeLinkPreviews(messageId, token)
+            setMessages((prev) => {
+                const next = prev.map((m) => (m.id === updated.id ? updated : m))
+                messagesByChannelRef.current[activeChannelId] = next
+                return next
+            })
+        } catch (err) {
+            pushToast({
+                level: 'error',
+                title: t('Could not remove link previews'),
+                message: err instanceof Error ? err.message : t('Please try again.'),
+            })
         }
     }
 
@@ -1289,22 +1302,28 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
     }
 
+    /** Drops a message that was never stored. Its text leaves the message box too, unless it was changed there. */
+    const discardUnsentMessage = (messageId: string) => {
+        if (!activeChannelId) return
+        const channelId = activeChannelId
+        const draft = messages.find((message) => message.id === messageId)?.clientDraft
+        setMessages((prev) => {
+            const next = prev.filter((message) => message.id !== messageId)
+            messagesByChannelRef.current[channelId] = next
+            return next
+        })
+        if (!draft) return
+        setMessageInput((current) => (current === draft ? '' : current))
+        setReplyingTo((current) => (current?.restored ? null : current))
+        clearMessageDraftIfUnchanged(user?.id, 'channel', channelId, draft)
+    }
+
     const handleDeleteMessage = async (messageId: string) => {
         if (!activeChannelId || !isLoggedIn) return
-        const isLocalOptimistic = messageId.startsWith('local-')
-        if (isLocalOptimistic) {
-            setMessages((prev) => {
-                const next = prev.filter((m) => m.id !== messageId)
-                messagesByChannelRef.current[activeChannelId] = next
-                return next
-            })
-            setDeleteMessageConfirmId(null)
-            return
-        }
         try {
             await messageApi.delete(messageId, token)
             setMessages((prev) => {
-                const next = prev.filter((m) => m.id !== messageId)
+                const next = withoutMessage(prev, messageId)
                 messagesByChannelRef.current[activeChannelId] = next
                 return next
             })
@@ -1319,11 +1338,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
     }
 
-    const handleReplyToMessage = useCallback((msg: { id: string; author?: { username?: string }; content: string }) => {
-        const username = msg.author?.username ?? t('User')
-        const snippet = createReplyContentSnippet(msg.content)
-        setReplyingTo({ id: msg.id, username, contentSnippet: snippet })
-    }, [])
+    const handleReplyToMessage = useCallback((msg: UiMessage) => setReplyingTo(replyTo(msg)), [])
 
     const handleSaveEdit = useCallback(async () => {
         if (!editingMessageId || !isLoggedIn) return
@@ -1336,8 +1351,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
         try {
             const updated = await messageApi.edit(editingMessageId, contentToSend, token)
-            setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)))
-            if (activeChannelId) messagesByChannelRef.current[activeChannelId] = (messagesByChannelRef.current[activeChannelId] ?? []).map((m) => (m.id === updated.id ? updated : m))
+            const withEdit = (list: UiMessage[]) => list.map((m) => (m.id === updated.id ? savedMessageOver<UiMessage>(m, updated) : m))
+            setMessages(withEdit)
+            if (activeChannelId) messagesByChannelRef.current[activeChannelId] = withEdit(messagesByChannelRef.current[activeChannelId] ?? [])
             setEditingMessageId(null)
             setEditingContent('')
             setEditingReplyQuotePart(null)
@@ -1355,63 +1371,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setEditingContent('')
         setEditingReplyQuotePart(null)
     }, [])
-
-    const handleAttachmentPick = async (files: FileList | null) => {
-        if (!files) return
-        const incoming = Array.from(files)
-        const remainingSlots = Math.max(0, 4 - draftAttachments.length)
-        if (remainingSlots === 0) {
-            pushToast({
-                level: 'error',
-                title: t('Upload blocked'),
-                message: t('Maximum 4 attachments per message.'),
-            })
-            return
-        }
-        const list = incoming.slice(0, remainingSlots)
-        if (incoming.length > remainingSlots) {
-            pushToast({
-                level: 'error',
-                title: t('Upload blocked'),
-                message: t('Maximum 4 attachments per message.'),
-            })
-        }
-        const allowed: File[] = []
-        const oversized: string[] = []
-        for (const f of list) {
-            if (f.size > MAX_CHAT_ATTACHMENT_BYTES) {
-                oversized.push(f.name)
-                continue
-            }
-            allowed.push(f)
-        }
-        if (oversized.length > 0) {
-            const maxMb = getMaxChatAttachmentMb()
-            pushToast({
-                level: 'error',
-                title: t('Upload blocked'),
-                message: t('Maximum {{maxMb}} MB per file. Too large: {{join}}', { maxMb, join: oversized.join(', ') }),
-            })
-        }
-        if (allowed.length === 0) return
-
-        const pending = createUploadingDraftAttachments(allowed)
-        const pendingIds = pending.map((attachment) => attachment.localId)
-        setDraftAttachments((prev) => [...prev, ...pending].slice(0, 4))
-
-        try {
-            const uploaded = await attachmentApi.uploadFiles(allowed, token)
-            setDraftAttachments((prev) => applyUploadedDraftAttachments(prev, pendingIds, uploaded))
-        } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : t('Could not upload attachment(s).')
-            setDraftAttachments((prev) => markDraftAttachmentsFailed(prev, pendingIds, t('Upload failed')))
-            pushToast({
-                level: 'error',
-                title: t('Upload failed'),
-                message: errorMessage,
-            })
-        }
-    }
 
     const handleCreateServer = async (e: FormEvent) => {
         e.preventDefault()
@@ -1432,6 +1391,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const allServers = await serverApi.list(token)
             setServers(allServers)
             setActiveServer(server.id)
+            if (!isViewActive) navigate(ROUTES.servers)
             setNewServerName('')
             setNewServerDescription('')
             createServerRequestIdRef.current = null
@@ -1449,17 +1409,28 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         e.preventDefault()
         setJoinServerError(null)
         const parsedInviteCode = parseInviteInput(inviteCode)
-        if (!parsedInviteCode || !isLoggedIn) return
+        if (!parsedInviteCode || !isLoggedIn || isJoiningServer) return
+        setIsJoiningServer(true)
         try {
+            if (joinRules?.code !== parsedInviteCode) {
+                const rules = await listInviteRules(parsedInviteCode, token)
+                if (rules.length > 0 && !servers.some((server) => server.id === rules[0].server_id)) {
+                    setJoinRules({ code: parsedInviteCode, rules, accepted: false })
+                    return
+                }
+            } else if (!joinRules.accepted) return
             const server = await serverApi.join(parsedInviteCode, token)
             const allServers = await serverApi.list(token)
             setServers(allServers)
             setActiveServer(server.id)
+            if (!isViewActive) navigate(ROUTES.servers)
             setInviteCode('')
             setShowJoinServer(false)
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : t('Failed to join server.')
             setJoinServerError(message)
+        } finally {
+            setIsJoiningServer(false)
         }
     }
 
@@ -1476,6 +1447,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setJoinServerError(null)
         setShowJoinServer(true)
     }
+
+    if (!showJoinServer && joinRules) setJoinRules(null)
 
     useEffect(() => {
         if (!showCreateServer && !showJoinServer) return
@@ -2124,25 +2097,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
     }
 
-    const handleRetryDraftAttachment = useCallback(async (localId: string) => {
-        const target = draftAttachments.find((attachment) => attachment.localId === localId)
-        if (!target?.file) return
-        setDraftAttachments((prev) => setDraftAttachmentUploading(prev, localId))
-        try {
-            const [uploaded] = await attachmentApi.uploadFiles([target.file], token)
-            if (!uploaded) throw new Error('Could not upload attachment.')
-            setDraftAttachments((prev) => applyUploadedDraftAttachments(prev, [localId], [uploaded]))
-        } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : t('Could not upload attachment(s).')
-            setDraftAttachments((prev) => markDraftAttachmentsFailed(prev, [localId], t('Upload failed')))
-            pushToast({
-                level: 'error',
-                title: t('Upload failed'),
-                message: errorMessage,
-            })
-        }
-    }, [draftAttachments, token, pushToast])
-
     const handleServerSettingsProfileRender = useCallback(
         (
             id: string,
@@ -2337,12 +2291,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
             return
         }
-        if (file.size > MAX_IMAGE_BYTES) {
-            const maxMb = Math.round(MAX_IMAGE_BYTES / (1024 * 1024))
+        if (file.size > MAX_PROFILE_IMAGE_BYTES) {
             pushToast({
                 level: 'error',
                 title: t('Image too large'),
-                message: t('Server icon must be {{maxMb}} MB or smaller.', { maxMb }),
+                message: t('Server icon must be {{maxMb}} MB or smaller.', { maxMb: MAX_PROFILE_IMAGE_MB }),
             })
             return
         }
@@ -3024,19 +2977,22 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             )}
             <ChatArea
                 activeChannel={activeChannel}
-                loading={serverRouteLoading || (!activeServerId && serversLoading) || (!olderMessagesReady && displayedChannelMessages.length === 0)}
+                loading={serverRouteLoading || (!activeServerId && serversLoading) || (!!activeChannelId && !olderMessagesReady && displayedChannelMessages.length === 0)}
                 messages={displayedChannelMessages}
                 unreadDividerCount={channelUnreadDividerCount}
-                draftAttachments={draftAttachments}
+                draftAttachments={attachmentDrafts.attachments}
                 messageInput={messageInput}
                 topContent={welcomeGuideNode}
-                onPickAttachments={handleAttachmentPick}
-                onRemoveAttachment={(index) => setDraftAttachments((prev) => prev.filter((_, i) => i !== index))}
-                onRetryAttachment={handleRetryDraftAttachment}
+                onPickAttachments={attachmentDrafts.add}
+                onRemoveAttachment={attachmentDrafts.remove}
+                onRetryAttachment={attachmentDrafts.retry}
                 onMessageInputChange={handleMessageInputChange}
                 onSendMessage={handleSendMessage}
                 onRetryMessage={handleRetryMessage}
-                onDeleteMessage={(messageId) => setDeleteMessageConfirmId(messageId)}
+                onDeleteMessage={(messageId) => {
+                    if (isUnsentMessageId(messageId)) discardUnsentMessage(messageId)
+                    else setDeleteMessageConfirmId(messageId)
+                }}
                 onReportMessage={openMessageReport}
                 onMarkUnread={handleMarkUnread}
                 unreadDividerResetKey={unreadDividerResetKey}
@@ -3069,18 +3025,22 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onSearchChange={setChannelSearch}
                 pinnedMessages={channelPins}
                 onGoToPinnedMessage={handleJumpToPinnedMessage}
-                searchResults={channelSearch.trim() ? channelSearchResults : null}
+                searchResults={channelSearchState.results}
+                searchError={channelSearchState.error}
+                onRetrySearch={channelSearchState.retry}
                 searchScopeLabel={activeChannel ? `#${activeChannel.name}` : t('this channel')}
                 onGoToSearchResult={(messageId) => { void handleJumpToPinnedMessage(messageId, 'search') }}
                 searchJumpingMessageId={pinnedJumpLoadingId}
                 pinnedJumpLoadingId={pinnedJumpLoadingId}
-                onReturnToLatest={historicalChannelId === activeChannelId ? handleReturnToLatest : undefined}
+                onReturnToLatest={historicalChannelId === activeChannelId ? () => { void showLatestMessages() } : undefined}
+                newSinceHistoricalCount={newSinceHistoricalCount}
                 returningToLatest={returningToLatest}
                 jumpToMessageId={pinnedJumpTargetId}
                 onJumpToMessageHandled={handlePinnedJumpVisible}
                 onPinMessage={canManagePins ? handlePinChannelMessage : undefined}
                 onUnpinMessage={canManagePins ? handleUnpinChannelMessage : undefined}
                 onToggleReaction={canSendMessages ? handleToggleChannelReaction : undefined}
+                onRemoveLinkPreviews={handleRemoveLinkPreviews}
                 canSendMessages={canSendMessages}
                 composerBlockedMessage={composerBlockedMessage}
                 showMemberSheetButton={!!activeServerId}
@@ -3093,7 +3053,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         ? t('You are the first member here. Share the invite link or send the first message to get the server moving.')
                         : t('This channel is quiet for now. Send the first message to get things moving.')
                     : undefined}
-                emptyStateActions={activeServer && isSoloServer ? [
+                emptyStateActions={!activeServerId && servers.length === 0 ? [
+                    { label: t('Create a server'), onClick: () => openCreateModal() },
+                    { label: t('Join with an invite'), onClick: () => openJoinModal(), variant: 'secondary' },
+                ] : activeServer && isSoloServer ? [
                     {
                         label: emptyInviteCopied ? t('Copied') : t('Copy invite'),
                         onClick: copyActiveServerInvite,
@@ -3127,7 +3090,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         <header className="mobile-member-sheet-header">
                             <div className="mobile-member-sheet-copy">
                                 <h3>{t('Members')}</h3>
-                                <p>{members.length} {members.length === 1 ? 'member' : 'members'}</p>
+                                <p>{members.length === 1 ? t('{{count}} member', { count: members.length }) : t('{{count}} members', { count: members.length })}</p>
                             </div>
                             <button
                                 type="button"
@@ -3174,7 +3137,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       handleRenameChannel={handleRenameChannel}
                       inviteCode={inviteCode}
                       isCreatingServer={isCreatingServer}
+                      isJoiningServer={isJoiningServer}
                       isMobileViewport={isMobileViewport}
+                      joinRules={joinRules}
                       joinServerError={joinServerError}
                       newServerDescription={newServerDescription}
                       newServerName={newServerName}
@@ -3191,6 +3156,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       setCreateChannelType={setCreateChannelType}
                       setCreateServerError={setCreateServerError}
                       setInviteCode={setInviteCode}
+                      setJoinRules={setJoinRules}
                       setJoinServerError={setJoinServerError}
                       setNewServerDescription={setNewServerDescription}
                       setNewServerName={setNewServerName}

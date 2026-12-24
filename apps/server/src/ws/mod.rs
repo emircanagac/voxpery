@@ -11,7 +11,10 @@ use uuid::Uuid;
 use crate::models::{MessageWithAuthor, StatusMessage};
 
 pub use audience::BroadcastEvent;
-pub use bus::{publish_cluster_update, publish_event, publish_user_event, SessionQueue};
+pub(crate) use bus::publish_deleted_channel_event;
+pub use bus::{
+    publish_cluster_update, publish_event, publish_user_event, recheck_user_sessions, SessionQueue,
+};
 pub(crate) use voice_commands::{
     sync_voice_moderation_after_out_of_voice_change, voice_channel_in_server,
 };
@@ -51,6 +54,12 @@ pub enum WsEvent {
         /// The user who made the change; `message.reactions[].reacted` is computed for them, so
         /// other recipients keep their own `reacted` flags.
         viewer_id: Uuid,
+    },
+    /// A message was pinned in a channel or conversation, or its pin was removed.
+    MessagePinUpdated {
+        channel_id: Uuid,
+        message_id: Uuid,
+        pinned: bool,
     },
     /// A user started/stopped typing.
     Typing {
@@ -134,6 +143,8 @@ pub enum WsEvent {
     /// Sent only to the connection whose voice session another tab or device of the same
     /// account took over; that connection leaves voice without ending the session.
     VoiceSessionMoved { channel_id: Uuid },
+    /// A moderator ended the current user's voice session.
+    VoiceMemberDisconnected { channel_id: Uuid },
     /// A moderator requested that the current user join another voice channel.
     VoiceMemberMoveRequested {
         request_id: Uuid,

@@ -50,9 +50,9 @@ Slow clients: events addressed to one connection wait in a queue of at most 256 
 
 Missed events: a connection that falls behind the shared event stream, or whose queue overflows, cannot know what it lost. The server closes it with code `1013`, and the client reconnects and reloads messages, servers, members, friends and voice state, so it never keeps showing stale data.
 
-Session checks: the server re-checks the session of every open connection every 30 seconds and before handling a frame. A session that ended (sign-out, expiry, deleted account, outdated legal acknowledgement) closes the connection with `4001`, and the client stops reconnecting. When the check itself cannot be answered because Redis or the database is unreachable, the connection stays open; after three unanswered checks in a row, or when a frame arrives meanwhile, it is closed without `4001` (`1013` from the periodic check) and the client reconnects as after any dropped connection. An upgrade attempted during such an outage gets `503`.
+Session checks: the server re-checks the session of every open connection every 30 seconds, before handling a frame, and two seconds after a sign-out, a changed or reset password, or a newly linked Google account ended sessions of the user. A session that ended (sign-out, expiry, deleted account, outdated legal acknowledgement) closes the connection with `4001`. The client then asks the API whether its session is still good: if it is not, the user is taken to sign-in; if it is (this device got a new session), it reconnects. When the check itself cannot be answered because Redis or the database is unreachable, the connection stays open; after three unanswered checks in a row, or when a frame arrives meanwhile, it is closed without `4001` (`1013` from the periodic check) and the client reconnects as after any dropped connection. An upgrade attempted during such an outage gets `503`.
 
-Reconnecting: while signed in the client never stops retrying a dropped connection. The first retry waits a random 0-3 seconds, so clients do not all return in the same instant after a server restart (a client in a voice channel that is online retries at once instead, inside the server's 10-second voice reconnect grace); later retries back off exponentially with 25% jitter up to 30 seconds and continue at that pace. Only close code `4001` (session ended) stops it. A connection that stays down for more than 3 seconds shows a non-blocking "Connection lost. Reconnecting…" banner with a "Try now" button, and on return the client reloads its state as after any reconnect.
+Reconnecting: while signed in the client never stops retrying a dropped connection. The first retry waits a random 0-3 seconds, so clients do not all return in the same instant after a server restart (a client in a voice channel that is online retries at once instead, inside the server's 10-second voice reconnect grace); later retries back off exponentially with 25% jitter up to 30 seconds and continue at that pace. Only close code `4001` stops it, when the session has really ended. A connection that stays down for more than 3 seconds shows a non-blocking "Connection lost. Reconnecting…" banner with a "Try now" button, and on return the client reloads its state as after any reconnect.
 
 Server restart: a server that is stopping closes every connection with code `1012` and answers new handshakes with HTTP 503. Clients treat it like any other drop: they reconnect and reload their state. Voice is left as it is during the shutdown (no `VoiceStateUpdate` departure is sent); a client that was in a call sends `JoinVoice` again after reconnecting.
 
@@ -186,7 +186,10 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
 - `MessageDeleted`
   - For server channels, delivered to sessions subscribed to the channel. For DMs and group DMs, delivered to every member's sessions, including the author's other sessions.
   - Payloads: `MessageUpdated` carries `channel_id`, the full `message` and `viewer_id`; `MessageDeleted` carries `channel_id` and `message_id`.
-  - `MessageUpdated` is sent for edits and reaction changes. Each reaction's `reacted` flag is computed for `viewer_id`, the user who made the change, and every recipient gets the same payload: that user's sessions take the flags as sent, while other clients keep their own `reacted` flags and use only the counts.
+  - No separate event tells about replies: a client updates the `reply_to` of loaded replies from the `MessageUpdated` or `MessageDeleted` of the message they answer.
+  - `MessageUpdated` is sent for edits, reaction changes, and when the cards of linked pages (`link_previews`) are added or removed; a message without that field has no cards. Each reaction's `reacted` flag is computed for `viewer_id`, the user who made the change, and every recipient gets the same payload: that user's sessions take the flags as sent, while other clients keep their own `reacted` flags and use only the counts.
+- `MessagePinUpdated` (`channel_id`, `message_id`, `pinned`)
+  - Delivered like the message events above when a message is pinned or its pin is removed. Clients that show the pinned list update it.
 - `Typing`
 
 ### Presence/User
@@ -195,7 +198,7 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - Sent when a user connects or disconnects, and when a connected user changes status. A status change made while the user has no open connection is only saved; it is announced when they connect.
   - Carries the user's current `status_message` (`{ text, expires_at }`), or `null` without one and whenever `status` is `offline`. No event is sent when a message ends; clients hide it at `expires_at`.
 - `UserUpdated`
-  - Sent when a user changes their name, avatar, banner or status message. `status` is the presence others see, as in `PresenceUpdate`: `offline` for an invisible user, and then `status_message` is `null`. A user's own clients reload their profile for their real status.
+  - Sent when a user changes their name, avatar, banner, about text or status message. `status` is the presence others see, as in `PresenceUpdate`: `offline` for an invisible user, and then `status_message` is `null`. A user's own clients reload their profile for their real status.
 
 ### Friends
 
@@ -231,6 +234,7 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - `channel_id: null` means user left voice.
   - `previous_channel_id` (optional) is the channel the user left when leaving or switching channels.
   - Voice events are delivered per recipient: `VoiceStateUpdate`, `VoiceControlUpdate` and `ScreenShareViewerUpdate` only reach members who can currently view the voice channel involved. When a user moves from a channel the recipient can view into one they cannot, the recipient receives a leave event (`channel_id: null`, `previous_channel_id` set) instead of the new channel.
+  - When a voice channel or its server is deleted, the leave events go to the members who could view the channel before the deletion.
   - `channel_active_since_ms` is the backend epoch millisecond timestamp for when the channel became non-empty. It is `null` on leave events.
   - A member receives their own voice state and control updates after leaving voice even without an active channel subscription; server membership is still checked before delivery.
 - `VoiceControlUpdate`
@@ -252,6 +256,8 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
 - `VoiceMemberMoveResult`
   - Targeted to the moderator after destination LiveKit verification, failure, or timeout.
   - Includes `request_id`, `target_user_id`, `channel_id`, `success`, and a user-facing `message`.
+- `VoiceMemberDisconnected` (`channel_id`)
+  - Targeted to the member a moderator removed from voice with `DisconnectVoiceMember`, just before their session ends. A client in that call tells the user why it ended.
 - `VoiceSessionMoved`
   - Targeted event sent only to the connection whose voice session another tab or device of the same account took over with its own `JoinVoice`.
   - Includes the `channel_id` that connection was in. The client leaves LiveKit locally without sending `LeaveVoice`, since the account is still in voice on the other device. If the new session is in another channel, the server also removes the old LiveKit participant from the previous room after 1.5 seconds.

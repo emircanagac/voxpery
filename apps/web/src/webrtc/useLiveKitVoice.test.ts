@@ -253,10 +253,9 @@ describe('media reliability', () => {
     const activeTrack = { readyState: 'ended' } as MediaStreamTrack
     const staleTrack = { readyState: 'ended' } as MediaStreamTrack
 
-    expect(shouldRecoverMicrophoneTrack(activeTrack, activeTrack, 'voice-1', false)).toBe(true)
-    expect(shouldRecoverMicrophoneTrack(staleTrack, activeTrack, 'voice-1', false)).toBe(false)
-    expect(shouldRecoverMicrophoneTrack(activeTrack, activeTrack, null, false)).toBe(false)
-    expect(shouldRecoverMicrophoneTrack(activeTrack, activeTrack, 'voice-1', true)).toBe(false)
+    expect(shouldRecoverMicrophoneTrack(activeTrack, activeTrack, 'voice-1')).toBe(true)
+    expect(shouldRecoverMicrophoneTrack(staleTrack, activeTrack, 'voice-1')).toBe(false)
+    expect(shouldRecoverMicrophoneTrack(activeTrack, activeTrack, null)).toBe(false)
   })
 })
 

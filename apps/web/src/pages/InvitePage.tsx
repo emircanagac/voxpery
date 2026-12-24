@@ -12,11 +12,9 @@ import { useAppStore } from '../stores/app'
 import { useFeatureStore } from '../stores/features'
 import type { Server, ServerInvitePreview } from '../types'
 import { useDocumentTitle } from './publicPageMetadata'
+import InviteRules from '../components/InviteRules'
+import ServerLetters from '../components/ServerLetters'
 import { isServerConnectionError } from '../connectionError'
-
-function getServerInitial(name: string) {
-    return name.charAt(0).toUpperCase()
-}
 
 function memberCountLabel(count: number) {
     return count === 1 ? t('{{count}} member', { count }) : t('{{count}} members', { count })
@@ -190,7 +188,7 @@ export default function InvitePage() {
                                 {preview.icon_url ? (
                                     <img src={resolveServerIconUrl(preview.icon_url, preview.icon_grant) ?? ''} alt={preview.name} className="invite-preview-icon-image" />
                                 ) : (
-                                    getServerInitial(preview.name)
+                                    <ServerLetters id={preview.id} name={preview.name} />
                                 )}
                             </div>
                             <div className="invite-preview-copy">
@@ -207,28 +205,7 @@ export default function InvitePage() {
                         {signedOut || alreadyMember ? null : rulesLoading ? (
                             <div className="invite-rules-loading">{t('Loading rules...')}</div>
                         ) : rules.length > 0 ? (
-                            <div className="invite-rules-section">
-                                <div className="invite-rules-header">
-                                    <span className="invite-rules-eyebrow">{t('Server Rules')}</span>
-                                    <span className="invite-rules-count">{rules.length} {rules.length === 1 ? 'rule' : 'rules'}</span>
-                                </div>
-                                <ol className="invite-rules-list">
-                                    {rules.map((rule, index) => (
-                                        <li key={rule.id} className="invite-rule-item">
-                                            <span className="invite-rule-number">{index + 1}</span>
-                                            <span className="invite-rule-text">{rule.rule_text}</span>
-                                        </li>
-                                    ))}
-                                </ol>
-                                <label className="invite-rules-accept">
-                                    <input
-                                        type="checkbox"
-                                        checked={acceptedRules}
-                                        onChange={(e) => setAcceptedRules(e.target.checked)}
-                                    />
-                                    <span>{t('I have read and agree to the server rules')}</span>
-                                </label>
-                            </div>
+                            <InviteRules rules={rules} accepted={acceptedRules} onAcceptedChange={setAcceptedRules} />
                         ) : null}
 
                         {joinError && (

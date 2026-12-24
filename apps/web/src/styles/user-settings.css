@@ -243,10 +243,14 @@
 
 .delete-account-servers,
 .delete-account-servers-note {
-  margin: 0 0 10px;
+  margin: 10px 16px 0;
   font-size: 13px;
   line-height: 1.45;
   color: var(--text-secondary);
+}
+
+.delete-account-servers .delete-account-servers-note {
+  margin: 0;
 }
 
 .delete-account-servers ul {
@@ -512,6 +516,26 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.quick-switcher-item-picture {
+  border: 0;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+.quick-switcher-item-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.quick-switcher-item .home-member-avatar {
+  --avatar-status-size: 11px;
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+  box-shadow: none;
 }
 
 .quick-switcher-item-copy {
@@ -861,15 +885,14 @@
 /* ── dB tick marks ── */
 .sensitivity-bar-ticks {
   position: relative;
-  height: 8px;
+  height: 14px;
   margin-top: 0;
 }
 
 .sensitivity-bar-tick {
   position: absolute;
-  font-size: 8px;
-  color: var(--text-muted);
-  opacity: 0.55;
+  font-size: 11px;
+  color: var(--text-secondary);
   transform: translateX(-50%);
   white-space: nowrap;
   pointer-events: none;

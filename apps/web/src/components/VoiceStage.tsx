@@ -178,6 +178,10 @@ interface VoiceStageProps {
   showVoiceStage: boolean
   stageColumns: number
   stageDensity: "dense" | "crowded" | "standard"
+  /** The grid is laid out from the measured stage (stageGridStyle). */
+  stageFitted: boolean
+  /** The tiles are high enough for a status line under the name. */
+  stageStatusShown: boolean
   stageStyle: CSSProperties | undefined
   state: UseLiveKitVoiceState
   stripHiddenCount: number
@@ -238,6 +242,8 @@ export default function VoiceStage({
   showVoiceStage,
   stageColumns,
   stageDensity,
+  stageFitted,
+  stageStatusShown,
   stageStyle,
   state,
   stripHiddenCount,
@@ -254,8 +260,9 @@ export default function VoiceStage({
       {showVoiceStage && (
         <div
           ref={setStageElement}
-          className={`screen-share-stage${hasTheaterFocus ? ' screen-share-stage--theater' : ''}${showTheaterStrip ? ' screen-share-stage--strip' : ''}`}
+          className={`screen-share-stage${hasTheaterFocus ? ' screen-share-stage--theater' : ''}${showTheaterStrip ? ' screen-share-stage--strip' : ''}${stageFitted ? ' screen-share-stage--fitted' : ''}`}
           data-stage-density={stageDensity}
+          data-stage-status={stageStatusShown ? undefined : 'hidden'}
           data-stage-columns={stageColumns}
           data-participant-count={channelParticipants.length + (localParticipantMissing ? 1 : 0)}
           data-media-tile-count={totalStageTiles - avatarParticipants.length - localFallbackTileCount}
@@ -312,7 +319,7 @@ export default function VoiceStage({
               {showTheaterStrip && theaterStreamKey !== 'local-camera' && (
                 <button type="button" className="screen-share-strip-focus" aria-label={t('Focus your camera')} onClick={() => toggleTheaterStream('local-camera')} />
               )}
-              <div className="screen-share-info-overlay">{mediaOwnerAvatar(null, true)}<span className="screen-share-info-text">{t('Camera · You')}</span></div>
+              <div className="screen-share-info-overlay">{mediaOwnerAvatar(null, true)}<span className="screen-share-info-text">{user?.username ?? t('You')}</span></div>
               <div className="screen-share-controls-bar">
                 <div className="screen-share-controls-left" />
                 <div className="screen-share-controls-right">
@@ -504,7 +511,7 @@ export default function VoiceStage({
                 {showTheaterStrip && theaterStreamKey !== theaterKey && (
                   <button type="button" className="screen-share-strip-focus" aria-label={kind === 'screen' ? t("Focus {{owner}}'s screen share", { owner }) : t("Focus {{owner}}'s camera", { owner })} onClick={() => toggleTheaterStream(theaterKey)} />
                 )}
-                <div className="screen-share-info-overlay">{mediaOwnerAvatar(peerId, true)}<span className="screen-share-info-text">{label} · {owner}</span></div>
+                <div className="screen-share-info-overlay">{mediaOwnerAvatar(peerId, true)}<span className="screen-share-info-text">{kind === 'camera' ? owner : `${label} · ${owner}`}</span></div>
                 {kind === 'screen' && <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(peerId)} members={members} />}
                 <div className="screen-share-controls-bar">
                   <div className="screen-share-controls-left">

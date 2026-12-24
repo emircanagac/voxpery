@@ -2,11 +2,12 @@ import { t } from '../i18n'
 import StatusMessageText from '../components/StatusMessageText'
 import type { NavigateFunction } from 'react-router'
 import type { Message, Server, User } from '../api'
+import type { ReplyTarget } from '../messageReplies'
 import { presenceLabel, type SocialContextMenu } from './homeSocialModel'
 import type { SocialView } from '../socialView'
 import type { MemberProfileMember } from '../components/MemberProfileDialog'
 import type { FriendsFilter } from '../friendsList'
-import type { DraftAttachmentItem } from '../draftAttachments'
+import type { AttachmentDrafts } from '../hooks/useAttachmentDrafts'
 import type { DmChannel, Friend, FriendRequest } from '../api/contracts'
 import type { CachedDmMessage } from '../dmMessageCache'
 import type { Dispatch, FormEvent, MouseEvent as ReactMouseEvent, RefObject, SetStateAction } from 'react'
@@ -28,7 +29,7 @@ interface HomeSocialContentProps {
   cancelOutgoingRequest: (requestId: string) => Promise<void>
   displayedDmMessages: CachedDmMessage[]
   dmConversationReady: boolean
-  dmDraftAttachments: DraftAttachmentItem[]
+  dmAttachmentDrafts: AttachmentDrafts
   dmHasMoreOlder: boolean
   dmInput: string
   dmLoadingOlder: boolean
@@ -37,6 +38,8 @@ interface HomeSocialContentProps {
   dmSearchJump: { channelId: string; messageId: string; } | null
   dmSearchJumpLoadingId: string | null
   dmSearchResults: Message[] | null
+  dmSearchError: string | null
+  retryDmSearch: () => void
   dmUnreadDividerCount: number
   editingDmContent: string
   editingDmMessageId: string | null
@@ -45,14 +48,13 @@ interface HomeSocialContentProps {
   friendsSearch: string
   friendsSearchRef: RefObject<HTMLInputElement | null>
   goToDmSearchResult: (messageId: string) => Promise<void>
-  handleDmAttachmentPick: (files: FileList | null) => Promise<void>
   handleDmInputChange: (value: string) => void
   handleDmNotificationAnchorVisible: () => void
   handlePinDmMessage: (messageId: string) => Promise<void>
-  handleRetryDmAttachment: (localId: string) => Promise<void>
   handleRetryDmMessage: (clientId: string) => Promise<void>
   handleSendDm: (_e?: FormEvent, forceContent?: string) => Promise<void>
   handleToggleDmReaction: (messageId: string, emoji: string, reacted: boolean) => Promise<void>
+  handleRemoveDmLinkPreviews: (messageId: string) => Promise<void>
   handleUnpinDmMessage: (messageId: string) => Promise<void>
   incomingRequests: FriendRequest[]
   isMessagesView: boolean
@@ -68,14 +70,13 @@ interface HomeSocialContentProps {
   openingDmPeerId: string | null
   pendingRequestIds: ReadonlySet<string>
   rejectRequest: (requestId: string) => Promise<void>
-  replyingToDm: { id: string; username: string; contentSnippet: string; } | null
+  replyingToDm: ReplyTarget | null
   requestQuery: string
   saveDmEdit: () => Promise<void>
   sendFriendRequest: () => Promise<void>
   sendingFriendRequest: boolean
   setAddFriendUsername: Dispatch<SetStateAction<string>>
-  setDeleteDmConfirmMessageId: Dispatch<SetStateAction<string | null>>
-  setDmDraftAttachments: Dispatch<SetStateAction<DraftAttachmentItem[]>>
+  onDeleteDmMessage: (messageId: string) => void
   setDmSearch: Dispatch<SetStateAction<string>>
   setDmSearchJump: Dispatch<SetStateAction<{ channelId: string; messageId: string; } | null>>
   setEditingDmContent: Dispatch<SetStateAction<string>>
@@ -84,7 +85,7 @@ interface HomeSocialContentProps {
   setFriendsSearch: Dispatch<SetStateAction<string>>
   setGroupDmDialog: Dispatch<SetStateAction<{ kind: "settings" | "add"; channelId: string; } | null>>
   setProfileCard: Dispatch<SetStateAction<MemberProfileMember | null>>
-  setReplyingToDm: Dispatch<SetStateAction<{ id: string; username: string; contentSnippet: string; } | null>>
+  setReplyingToDm: Dispatch<SetStateAction<ReplyTarget | null>>
   setView: Dispatch<SetStateAction<SocialView>>
   showSocialBootstrapLoading: boolean
   socialContentRef: RefObject<HTMLDivElement | null>
@@ -106,7 +107,7 @@ export default function HomeSocialContent({
   cancelOutgoingRequest,
   displayedDmMessages,
   dmConversationReady,
-  dmDraftAttachments,
+  dmAttachmentDrafts,
   dmHasMoreOlder,
   dmInput,
   dmLoadingOlder,
@@ -115,6 +116,8 @@ export default function HomeSocialContent({
   dmSearchJump,
   dmSearchJumpLoadingId,
   dmSearchResults,
+  dmSearchError,
+  retryDmSearch,
   dmUnreadDividerCount,
   editingDmContent,
   editingDmMessageId,
@@ -123,14 +126,13 @@ export default function HomeSocialContent({
   friendsSearch,
   friendsSearchRef,
   goToDmSearchResult,
-  handleDmAttachmentPick,
   handleDmInputChange,
   handleDmNotificationAnchorVisible,
   handlePinDmMessage,
-  handleRetryDmAttachment,
   handleRetryDmMessage,
   handleSendDm,
   handleToggleDmReaction,
+  handleRemoveDmLinkPreviews,
   handleUnpinDmMessage,
   incomingRequests,
   isMessagesView,
@@ -152,8 +154,7 @@ export default function HomeSocialContent({
   sendFriendRequest,
   sendingFriendRequest,
   setAddFriendUsername,
-  setDeleteDmConfirmMessageId,
-  setDmDraftAttachments,
+  onDeleteDmMessage,
   setDmSearch,
   setDmSearchJump,
   setEditingDmContent,
@@ -491,15 +492,12 @@ export default function HomeSocialContent({
               dmConversationReady,
               isNotificationHistoryPending,
               dmUnreadDividerCount,
-              dmDraftAttachments,
+              dmAttachmentDrafts,
               dmInput,
-              handleDmAttachmentPick,
-              setDmDraftAttachments,
-              handleRetryDmAttachment,
               handleDmInputChange,
               handleSendDm,
               handleRetryDmMessage,
-              setDeleteDmConfirmMessageId,
+              onDeleteDmMessage,
               editingDmMessageId,
               editingDmContent,
               setEditingDmMessageId,
@@ -514,12 +512,15 @@ export default function HomeSocialContent({
               handlePinDmMessage,
               handleUnpinDmMessage,
               handleToggleDmReaction,
+              handleRemoveDmLinkPreviews,
               setGroupDmDialog,
               notificationJumpMessageId,
               dmSearchJump,
               handleDmNotificationAnchorVisible,
               setDmSearchJump,
               dmSearchResults,
+              dmSearchError,
+              retryDmSearch,
               goToDmSearchResult,
               dmSearchJumpLoadingId,
               navigate,

@@ -17,6 +17,13 @@ describe('describeSendError', () => {
     expect(result.message).not.toContain('T19:30')
   })
 
+  it('names the AutoMod rule and does not offer a retry, which would be blocked again', () => {
+    expect(describeSendError('FORBIDDEN:Message blocked by AutoMod rule: No links')).toEqual({
+      message: 'Blocked by the server rule "No links". Change the text and send it again.',
+      retryable: false,
+    })
+  })
+
   it('drops error code prefixes from other server messages', () => {
     expect(describeSendError('FORBIDDEN:Slow mode is on')).toEqual({ message: 'Slow mode is on', retryable: true })
   })

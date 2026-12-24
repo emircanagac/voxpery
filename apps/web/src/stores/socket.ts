@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import { authApi } from '../api/auth'
+import { isAuthError } from '../api/client'
 import type { WsEvent } from '../api/contracts'
 import { createWebSocket } from '../api/websocket'
 import { reportObservabilityEvent } from '../observability'
@@ -64,6 +66,25 @@ interface SocketState {
     subscribe: (listener: WsListener) => () => void
     /** Register a callback invoked each time the WS reconnects (after a prior disconnect). */
     onReconnect: (listener: ReconnectListener) => () => void
+}
+
+/**
+ * The server closed the connection because its session ended, for example after the password was
+ * changed on another device. A request finds out whether this device is really signed out: its
+ * 401 leads to sign-in like any other. A device that got a new session meanwhile reconnects.
+ */
+function confirmSessionEnded(connectionId: number, get: () => SocketState, attempt = 1) {
+    const isCurrent = () => get().connectionId === connectionId && !get().socket
+    authApi.getMe(get().token)
+        .then(() => {
+            if (isCurrent()) get().connect(get().token)
+        })
+        .catch((error: unknown) => {
+            if (isAuthError(error) || !isCurrent()) return
+            setTimeout(() => {
+                if (isCurrent()) confirmSessionEnded(connectionId, get, attempt + 1)
+            }, websocketReconnectDelayMs(attempt))
+        })
 }
 
 export const useSocketStore = create<SocketState>((set, get) => ({
@@ -137,6 +158,7 @@ export const useSocketStore = create<SocketState>((set, get) => ({
                     reconnectTimer: null,
                     disconnectedSince: null,
                 })
+                confirmSessionEnded(connectionId, get)
                 return
             }
 

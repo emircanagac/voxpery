@@ -6,6 +6,7 @@ import { type Channel, type ServerRole, type ServerRule, type AuditLogEntry, typ
 import ModalSurface from '../components/ModalSurface'
 import { SERVER_NAME_MAX } from './appLayoutModel'
 import ProfileAvatarEditor from '../components/ProfileAvatarEditor'
+import ServerLetters from '../components/ServerLetters'
 import ServerSettingsAuditLog from '../components/ServerSettingsAuditLog'
 import ServerSettingsCommunity from '../components/ServerSettingsCommunity'
 import ServerSettingsSafety, { type SafetySettingsTab } from '../components/ServerSettingsSafety'
@@ -233,14 +234,14 @@ export default function ServerSettingsModal({
                     className={`modal-overlay${isMobileViewport ? ' modal-overlay--compact' : ''}`}
                     onClick={handleCloseServerSettings}
                 >
-                    <ModalSurface returnFocusRef={serverSettingsReturnFocusRef} name={canViewReports ? 'Server Settings' : 'Server information'} className="modal modal-server-settings" onClick={(e) => e.stopPropagation()}>
+                    <ModalSurface returnFocusRef={serverSettingsReturnFocusRef} name={canViewReports ? t('Server Settings') : t('Server information')} className="modal modal-server-settings" onClick={(e) => e.stopPropagation()}>
                         <div className="server-settings-header">
                             <div className="server-settings-header__left">
                                 {effectiveServerIconSrc ? (
                                     <img src={effectiveServerIconSrc} alt="" className="server-settings-header__icon" />
                                 ) : (
                                     <div className="server-settings-header__icon server-settings-header__icon--placeholder">
-                                        {settingsServer.name.charAt(0).toUpperCase()}
+                                        <ServerLetters id={settingsServer.id} name={settingsServer.name} />
                                     </div>
                                 )}
                                 <div className="server-settings-header__text">
@@ -405,7 +406,7 @@ export default function ServerSettingsModal({
                                                                 />
                                                             ) : (
                                                                 <div className="server-settings-icon-placeholder">
-                                                                    {settingsServer.name.charAt(0).toUpperCase()}
+                                                                    <ServerLetters id={settingsServer.id} name={settingsServer.name} />
                                                                 </div>
                                                             )}
                                                         </div>
@@ -658,7 +659,7 @@ export default function ServerSettingsModal({
                                                     <div className="server-roles-toolbar">
                                                         <div className="server-roles-toolbar__copy">
                                                             <span className="server-roles-toolbar__eyebrow">{t('Roles')}</span>
-                                                            <strong className="server-roles-toolbar__title">{serverRoles.length} {serverRoles.length === 1 ? 'role' : 'roles'}</strong>
+                                                            <strong className="server-roles-toolbar__title">{serverRoles.length === 1 ? t('{{count}} role', { count: serverRoles.length }) : t('{{count}} roles', { count: serverRoles.length })}</strong>
                                                             <span className="server-roles-toolbar__hint">
                                                                 {t('Create, reorder, and fine-tune access without leaving the editor.')}
                                                             </span>

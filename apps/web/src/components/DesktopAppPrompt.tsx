@@ -8,8 +8,8 @@ import { isTauri } from '../secureStorage'
 import { VOXPERY_RELEASES_URL } from './userSettingsShared'
 
 /**
- * Offers the desktop app to people who use Voxpery in a computer's browser, where the desktop app
- * shows its update button. Hidden on phones, in the desktop app and in an installed web app.
+ * Offers the desktop app to people who use Voxpery in a computer's browser, in the corner where the
+ * desktop app shows its update. Hidden on phones, in the desktop app and in an installed web app.
  */
 export default function DesktopAppPrompt() {
   const isCompact = useCompactLayout()
@@ -34,22 +34,18 @@ export default function DesktopAppPrompt() {
   }
 
   return (
-    <div className="shell-update-dock shell-app-prompt">
-      {/* A new tab: a download in this one fires `beforeunload`, which leaves the voice channel. */}
-      <a
-        className="shell-update-btn shell-update-btn--dock"
-        href={downloadUrl}
-        target="_blank"
-        rel="noreferrer"
-        title={t('Download Voxpery for {{platform}}', { platform: DESKTOP_PLATFORM_LABELS[platform] })}
-        onPointerEnter={loadDownloadUrl}
-        onFocus={loadDownloadUrl}
-      >
-        <span className="shell-update-dock-copy">
-          <span className="shell-update-dock-title">{t('Get the desktop app')}</span>
-        </span>
-        <ArrowDownToLine size={14} aria-hidden />
-      </a>
-    </div>
+    // A new tab: a download in this one fires `beforeunload`, which leaves the voice channel.
+    <a
+      className="support-dock-action"
+      href={downloadUrl}
+      target="_blank"
+      rel="noreferrer"
+      title={t('Download Voxpery for {{platform}}', { platform: DESKTOP_PLATFORM_LABELS[platform] })}
+      onPointerEnter={loadDownloadUrl}
+      onFocus={loadDownloadUrl}
+    >
+      <ArrowDownToLine size={16} aria-hidden="true" />
+      <span>{t('Download desktop app')}</span>
+    </a>
   )
 }

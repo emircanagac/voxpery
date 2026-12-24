@@ -43,6 +43,14 @@
   box-sizing: border-box;
 }
 
+/* Browsers give form controls their own font; the app uses one everywhere. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 html,
 body,
 #root {

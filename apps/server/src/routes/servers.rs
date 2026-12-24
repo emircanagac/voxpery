@@ -744,13 +744,16 @@ async fn delete_server(
             .fetch_all(&state.db)
             .await?;
 
+    let voice_scope = voice_revoke::DeletedVoiceScope::load(&state, server_id).await?;
+
     // Single DELETE — ON DELETE CASCADE handles channels, members, and messages
     sqlx::query("DELETE FROM servers WHERE id = $1")
         .bind(server_id)
         .execute(&state.db)
         .await?;
 
-    voice_revoke::close_voice_rooms(&state, &voice_channel_ids, "server deleted").await;
+    voice_revoke::close_voice_rooms(&state, &voice_scope, &voice_channel_ids, "server deleted")
+        .await;
     // Every former member drops the server, as after leaving it.
     for user_id in member_ids {
         crate::ws::publish_user_event(

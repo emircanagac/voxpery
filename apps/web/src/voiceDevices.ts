@@ -2,7 +2,7 @@ import { t } from './i18n'
 import { rememberMicrophoneCaptureTiming } from './webrtc/voiceJoinTiming'
 
 export const VOICE_SETTINGS_CHANGED_EVENT = 'voxpery-voice-settings-changed'
-export const VOICE_DEVICE_PREFERENCES_CHANGED_EVENT = 'voxpery-voice-device-preferences-changed'
+
 export const VOICE_INPUT_DEVICE_KEY = 'voxpery-settings-input-device-id'
 export const VOICE_OUTPUT_DEVICE_KEY = 'voxpery-settings-output-device-id'
 // The system default device, whatever the OS calls it (Windows, macOS, Linux and browsers alike).
@@ -28,16 +28,6 @@ function readStoredDeviceId(key: string): string {
   }
 }
 
-function clearStoredDeviceId(key: string): void {
-  try {
-    localStorage.removeItem(key)
-  } catch {
-    // The current capture/playback fallback still succeeds for this session.
-  }
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event(VOICE_DEVICE_PREFERENCES_CHANGED_EVENT))
-  }
-}
 
 function isUnavailableDeviceError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
@@ -79,8 +69,13 @@ export function getStoredVoiceOutputDeviceId(): string {
   return readStoredDeviceId(VOICE_OUTPUT_DEVICE_KEY)
 }
 
-export function buildPreferredMicrophoneConstraints(): MediaTrackConstraints {
-  const deviceId = getStoredVoiceInputDeviceId()
+/** Whether the capture runs on a stand-in because the chosen microphone was not connected. */
+export function isTrackFromAnotherDevice(track: MediaStreamTrack | null, preferredDeviceId: string): boolean {
+  const deviceId = track?.getSettings?.().deviceId
+  return !!preferredDeviceId && !!deviceId && deviceId !== preferredDeviceId
+}
+
+export function buildPreferredMicrophoneConstraints(deviceId = getStoredVoiceInputDeviceId()): MediaTrackConstraints {
   const noiseSuppressionEnabled = isStoredNoiseSuppressionEnabled()
   return {
     ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
@@ -116,10 +111,10 @@ async function capturePreferredMicrophoneStream(
     if (!isUnavailableDeviceError(error)) throw error
 
     if (preferredDeviceId) {
-      clearStoredDeviceId(VOICE_INPUT_DEVICE_KEY)
+      // The choice stays stored: the device may only be unplugged for now.
       try {
         return await captureMicrophone({
-          ...buildPreferredMicrophoneConstraints(),
+          ...buildPreferredMicrophoneConstraints(''),
           ...overrides,
         })
       } catch (fallbackError) {
@@ -255,12 +250,29 @@ type OutputDeviceAssignment = {
 
 const outputDeviceAssignments = new WeakMap<HTMLAudioElement, OutputDeviceAssignment>()
 
+let missingOutputDeviceId = ''
+
+/** An element keeps the sink of an unplugged speaker, so its absence has to be looked up. */
+export async function refreshPreferredOutputDevice(): Promise<void> {
+  const preferredSinkId = getStoredVoiceOutputDeviceId()
+  if (!preferredSinkId || !navigator.mediaDevices?.enumerateDevices) return
+  try {
+    const outputs = (await navigator.mediaDevices.enumerateDevices())
+      .filter((device) => device.kind === 'audiooutput' && device.deviceId)
+    const missing = outputs.length > 0 && !outputs.some((device) => device.deviceId === preferredSinkId)
+    missingOutputDeviceId = missing ? preferredSinkId : ''
+  } catch {
+    missingOutputDeviceId = ''
+  }
+}
+
 export async function applyPreferredAudioOutputDevice(element: HTMLAudioElement): Promise<boolean> {
   if (!supportsAudioOutputSelection()) return false
   const sinkElement = element as SinkSelectableAudioElement
   if (typeof sinkElement.setSinkId !== 'function') return false
 
-  const preferredSinkId = getStoredVoiceOutputDeviceId() || 'default'
+  const storedSinkId = getStoredVoiceOutputDeviceId()
+  const preferredSinkId = storedSinkId && storedSinkId !== missingOutputDeviceId ? storedSinkId : 'default'
 
   const currentAssignment = outputDeviceAssignments.get(element)
   if (currentAssignment?.targetId === preferredSinkId) return currentAssignment.promise
@@ -273,9 +285,8 @@ export async function applyPreferredAudioOutputDevice(element: HTMLAudioElement)
       return true
     } catch (error) {
       if (preferredSinkId !== 'default' && isUnavailableDeviceError(error)) {
-        clearStoredDeviceId(VOICE_OUTPUT_DEVICE_KEY)
         try {
-          await sinkElement.setSinkId('default')
+          if (sinkElement.sinkId !== 'default') await sinkElement.setSinkId('default')
           return true
         } catch {
           // ignore fallback failures

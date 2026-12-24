@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <!-- Not "Voxpery is sharing…": the desktop app finds the browser's own bar by its title. -->
+    <title>Voxpery</title>
+  </head>
+  <body>
+    <!-- The Windows desktop app shows this page in a small window while the user shares (src/shareBar.ts). -->
+    <div class="share-bar" data-tauri-drag-region>
+      <img src="/voxpery-logo.svg" alt="" width="26" height="26" draggable="false" />
+      <span class="share-bar-text"></span>
+      <button type="button" class="share-bar-stop"></button>
+      <button type="button" class="share-bar-hide"></button>
+    </div>
+    <script type="module" src="/src/shareBar.ts"></script>
+  </body>
+</html>

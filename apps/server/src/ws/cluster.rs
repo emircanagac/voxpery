@@ -48,6 +48,10 @@ pub enum ClusterUpdate {
     ConnectionsClosed {
         user_id: Uuid,
     },
+    /// Sign-ins of the user were ended; their connections check their session.
+    SessionsEnded {
+        user_id: Uuid,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
@@ -263,6 +267,9 @@ pub fn apply_update(state: &AppState, origin: Uuid, update: ClusterUpdate) {
                     },
                 );
             }
+        }
+        ClusterUpdate::SessionsEnded { user_id } => {
+            super::bus::recheck_local_sessions(state, user_id);
         }
         ClusterUpdate::ParticipantSid {
             user_id,

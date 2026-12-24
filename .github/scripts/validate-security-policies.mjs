@@ -105,9 +105,26 @@ function validateTauri(path, { production }) {
   }
   // Without an explicit list Tauri enables every file in capabilities/, so releases name it.
   const capabilities = config?.app?.security?.capabilities
-  if (production && JSON.stringify(capabilities) !== JSON.stringify(['default'])) {
-    failures.push(`${path} must enable only the "default" capability`)
+  if (production && JSON.stringify(capabilities) !== JSON.stringify(['default', 'share-bar'])) {
+    failures.push(`${path} must enable only the "default" and "share-bar" capabilities`)
   }
+}
+
+// The bar shown while sharing a screen has its own window and may do nothing but its two buttons,
+// showing itself and being dragged.
+function validateShareBarCapability(path) {
+  const { windows, permissions } = JSON.parse(readFileSync(path, 'utf8'))
+  if (JSON.stringify(windows) !== JSON.stringify(['share-bar-*'])) {
+    failures.push(`${path} must cover only the share bar's windows`)
+  }
+  const allowed = new Set([
+    'core:window:allow-start-dragging',
+    'allow-desktop-share-bar-ready',
+    'allow-desktop-share-bar-stop',
+    'allow-desktop-close-share-bar',
+  ])
+  const extra = permissions.filter((permission) => !allowed.has(permission))
+  if (extra.length > 0) failures.push(`${path} grants more than the share bar needs: ${JSON.stringify(extra)}`)
 }
 
 // Capability files ship in every build; development access belongs in tauri.dev.conf.json.
@@ -134,6 +151,7 @@ validateNginx('apps/web/nginx.development.conf', { production: false })
 validateTauri('apps/desktop/src-tauri/tauri.conf.json', { production: true })
 validateTauri('apps/desktop/src-tauri/tauri.dev.conf.json', { production: false })
 validateTauriCapabilityFiles('apps/desktop/src-tauri/capabilities')
+validateShareBarCapability('apps/desktop/src-tauri/capabilities/share-bar.json')
 
 // A tag can be moved to other code; a full commit SHA cannot. Workflows hold deploy and
 // signing secrets, so every remote action is pinned to a commit (Dependabot keeps it current).

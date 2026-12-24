@@ -74,16 +74,17 @@
   }
 }
 
+/* As high as the user bar beside it, so that the two top borders read as one line. */
 .server-sidebar-actions {
   width: 100%;
+  height: 80px;
   flex: 0 0 auto;
+  box-sizing: border-box;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 8px 0 2px;
-  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--bg-secondary) 78%, transparent) 38%, var(--bg-secondary) 100%);
-  border-top: 1px solid rgba(var(--ui-contrast-rgb), 0.05);
+  justify-content: center;
+  background: var(--bg-secondary);
+  border-top: var(--border-subtle);
 }
 
 .server-icon {
@@ -183,6 +184,7 @@
 }
 
 .server-icon-wrapper {
+  --server-icon-size: 48px;
   position: relative;
   flex: 0 0 auto;
   width: 100%;
@@ -200,21 +202,18 @@
   pointer-events: none;
 }
 
+/* Messages are marked at the top right of the icon, voice at the bottom right. */
 .server-unread-dot {
   position: absolute;
-  left: 6px;
-  top: 50%;
-  width: 8px;
-  height: 8px;
+  top: -2px;
+  right: calc(50% - var(--server-icon-size) / 2 - 5px);
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid var(--bg-secondary);
   border-radius: 999px;
   background: rgba(var(--ui-contrast-rgb), 0.96);
-  box-shadow: 0 0 0 2px rgba(17, 24, 39, 0.55);
-  transform: translateY(-50%);
   pointer-events: none;
-}
-
-.server-icon-wrapper.has-unread .server-icon.active + .server-unread-dot {
-  opacity: 0.8;
 }
 
 .server-icon-wrapper.drag-over-before::before {
@@ -249,30 +248,6 @@
   transform: translateZ(0);
 }
 
-.server-voice-indicator {
-  position: absolute;
-  bottom: 5px;
-  right: 5px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--voice-online, #22c55e);
-  border: 1.5px solid var(--bg-surface);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  z-index: 10;
-  color: white;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
-}
-
-.server-voice-indicator svg {
-  width: 8px;
-  height: 8px;
-  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.35));
-}
-
 .server-icon:hover {
   background: var(--accent-primary);
   color: white;
@@ -303,9 +278,7 @@
 
 /* Keep the whole Servers column as a continuous drop surface while dragging.
    This avoids browser "not-allowed" cursor flicker over non-drop UI parts. */
-.server-sidebar.is-dragging .server-add,
-.server-sidebar.is-dragging .server-separator,
-.server-sidebar.is-dragging .server-action-label {
+.server-sidebar.is-dragging .server-add {
   pointer-events: none;
 }
 
@@ -316,23 +289,54 @@
   border-radius: inherit;
 }
 
+.server-letters {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.server-icon .server-letters {
+  font-size: 17px;
+  transition: filter var(--transition-fast);
+}
+
+/* Lifts the letters clear of the voice badge. */
+.server-icon.has-active-voice .server-letters {
+  padding-bottom: 9px;
+  box-sizing: border-box;
+}
+
+.server-icon:hover .server-letters {
+  filter: brightness(1.12);
+}
 
 .server-unread-badge {
   position: absolute;
-  right: -3px;
-  bottom: -3px;
-  min-width: 18px;
-  height: 18px;
+  top: -4px;
+  right: -5px;
+  min-width: 20px;
+  height: 20px;
+  box-sizing: border-box;
   border-radius: 999px;
   background: var(--badge-danger-bg);
   color: #fff;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 5px;
+  padding: 0 4px;
   border: 2px solid var(--bg-secondary);
+}
+
+.server-icon-wrapper > .server-unread-badge {
+  right: calc(50% - var(--server-icon-size) / 2 - 5px);
 }
 
 .server-icon.has-active-voice {
@@ -341,46 +345,34 @@
     0 0 18px rgba(62, 207, 142, 0.12);
 }
 
+/* A filled badge with fixed colors, readable on any server picture and in every theme. */
 .server-voice-indicator {
   position: absolute;
-  right: -4px;
-  bottom: -4px;
-  min-width: 24px;
-  height: 18px;
-  padding: 0 5px 0 4px;
+  right: -5px;
+  bottom: -5px;
+  height: 21px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 2px solid var(--bg-secondary);
   border-radius: 999px;
-  background: var(--bg-elevated);
-  color: var(--text-positive);
+  background: #3ecf8e;
+  color: #06281a;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  border: 2px solid var(--bg-secondary);
-  box-shadow:
-    0 0 0 1px rgba(17, 24, 39, 0.2),
-    0 8px 18px rgba(6, 10, 20, 0.24);
   pointer-events: none;
   z-index: 12;
 }
 
-.server-voice-indicator-count {
-  font-size: 9px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: 0.01em;
-}
-
 .server-voice-indicator svg {
   flex: 0 0 auto;
-  color: #41d890;
 }
 
-.server-separator {
-  width: 32px;
-  height: 2px;
-  background: rgba(var(--ui-contrast-rgb), 0.08);
-  border-radius: 1px;
-  margin: 2px 0;
+.server-voice-indicator-count {
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .server-add {
@@ -436,17 +428,82 @@
   background: rgba(240, 71, 71, 0.15);
 }
 
-.server-add:hover {
+.server-add:hover,
+.server-add.is-open {
+  color: var(--accent-primary);
+  box-shadow: none;
   border-color: var(--accent-primary);
   background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
 }
 
-.server-action-label {
-  margin-top: -6px;
-  margin-bottom: 2px;
-  color: var(--text-muted);
-  font-size: 10px;
+.server-add.is-open {
+  border-style: solid;
+}
+
+.server-add-menu {
+  position: fixed;
+  z-index: 10000;
+  width: 240px;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.14);
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-high);
+}
+
+.server-add-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.server-add-menu-item:hover,
+.server-add-menu-item:focus-visible {
+  background: rgba(var(--ui-contrast-rgb), 0.07);
+}
+
+.server-add-menu-item:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
+.server-add-menu-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--accent-soft-hover);
+  color: var(--accent-foreground);
+}
+
+.server-add-menu-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.server-add-menu-text strong {
+  font-size: 14px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.3px;
+  color: var(--text-primary);
 }

@@ -241,7 +241,16 @@ let query = format!("SELECT * FROM users WHERE username = '{}'", username); // S
 - The proxy fetches only for requests carrying a server-signed, short-lived grant (HMAC-SHA256 with the server signing secret): a signed-in user's grant from the session snapshot, or a grant bound to one image URL for public invite previews. A user grant names its sign-in (user, token version and the token's `jti`) and lives at most 4 hours; logout marks that sign-in revoked in Redis, and a password change or account deletion invalidates it through the token version. It is not an open image fetcher, and its rate limit is keyed by the client address resolved through `TRUSTED_PROXY_CIDRS`.
 - The proxy accepts only `https://` image URLs, rejects localhost/private/reserved hosts, resolves DNS before fetch, pins the outbound request to the validated public IP addresses to prevent DNS rebinding, disables redirects, and rate-limits proxy requests.
 - Responses must be `image/jpeg`, `image/png`, `image/gif`, or `image/webp`, are capped at 3 MB, and are returned with cache headers plus `X-Content-Type-Options: nosniff`.
-- Uploaded profile photos and server icons are `data:` URLs checked with the same rule the image route serves them by: base64 PNG, JPEG, GIF or WebP only, with the type taken from the file signature (a mislabeled image is stored under its real type), anything else rejected, SVG never accepted, and the stored URL capped at 1 MB.
+- Uploaded profile photos and server icons are `data:` URLs checked with the same rule the image route serves them by: base64 PNG, JPEG, GIF or WebP only, with the type taken from the file signature (a mislabeled image is stored under its real type), anything else rejected, SVG never accepted, and the image file capped at 5 MB.
+
+### Link Previews
+
+- The server reads the pages that messages link to; readers never contact them. Card pictures load through the remote image proxy above.
+- Only `https://` links on the default port and without a user name or password are read. Private, local and reserved hosts are rejected, and the request is pinned to the validated public IP addresses. Up to 3 redirects are followed, each checked in the same way.
+- A page gets 5 seconds and at most 1 MB is read, up to the end of its `<head>`. Scripts are never run and nothing else is requested. The request carries no user data.
+- Limits: 3 links per message, 30 page reads per user and 60 per site in a minute, and 8 reads at a time for the whole server. A page is read again after 24 hours (10 minutes when it failed); this cache does not say who linked to it.
+- Titles and descriptions are untrusted text: length-limited, stored as plain text and rendered as text. A click on a card shows the external link warning with the full address.
+- `LINK_PREVIEWS_ENABLED=false` turns all of it off.
 
 ### API Data Minimization
 

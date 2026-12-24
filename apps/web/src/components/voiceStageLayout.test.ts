@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_PICTURE_TIMEOUT_MS, fitStageGrid, stageGridStyle, streamFrameAspect, streamPictureMissing, stripVisibleCount, voiceStageStatus, voiceStageTileSizes } from './voiceStageLayout'
+import { FIRST_PICTURE_TIMEOUT_MS, fitStageGrid, stageGridStyle, stageLastRowStart, streamFrameAspect, streamPictureMissing, stripVisibleCount, voiceStageStatus, voiceStageTileSizes } from './voiceStageLayout'
 
 describe('fitStageGrid', () => {
   it('keeps two tiles at 16:9 instead of stretching them to the stage height', () => {
@@ -49,7 +49,7 @@ describe('stageGridStyle', () => {
 
   it('keeps desktop rows at the fitted tile height', () => {
     expect(stageGridStyle(fit, false)).toEqual({
-      gridTemplateColumns: 'repeat(2, 320px)',
+      gridTemplateColumns: 'repeat(2, calc(160px - var(--stage-gap) / 2) calc(160px - var(--stage-gap) / 2))',
       gridAutoRows: '180px',
       justifyContent: 'center',
       alignContent: 'safe center',
@@ -58,10 +58,24 @@ describe('stageGridStyle', () => {
 
   it('lets a phone row grow past the tile height for content that needs it', () => {
     expect(stageGridStyle(fit, true)).toMatchObject({
-      gridTemplateColumns: 'repeat(2, 320px)',
+      gridTemplateColumns: 'repeat(2, calc(160px - var(--stage-gap) / 2) calc(160px - var(--stage-gap) / 2))',
       gridAutoRows: 'fit-content(180px)',
       '--stage-row-min': '180px',
     })
+  })
+})
+
+describe('stageLastRowStart', () => {
+  it('centers the tiles left over in the last row', () => {
+    // Two tracks per tile: one tile under three starts on the third of six tracks.
+    expect(stageLastRowStart(10, 3)).toEqual({ index: 9, track: 3 })
+    expect(stageLastRowStart(5, 3)).toEqual({ index: 3, track: 2 })
+    expect(stageLastRowStart(3, 2)).toEqual({ index: 2, track: 2 })
+  })
+
+  it('leaves full rows alone', () => {
+    expect(stageLastRowStart(1, 1)).toBeNull()
+    expect(stageLastRowStart(6, 3)).toBeNull()
   })
 })
 
@@ -101,12 +115,17 @@ describe('streamPictureMissing', () => {
 })
 
 describe('voiceStageTileSizes', () => {
-  it('grows the avatar with the tile: 30% of the short side, between 56 and 128 px', () => {
+  it('grows the avatar with the tile: 55% of the short side, up to 128 px', () => {
+    expect(voiceStageTileSizes(231, 130)).toEqual({ avatar: 70, name: 14.8, status: true })
     // Four people on a 1366 px desktop stage get tiles of about 600 x 338.
-    expect(voiceStageTileSizes(600, 338).avatar).toBe(101)
-    expect(voiceStageTileSizes(640, 374)).toEqual({ avatar: 112, name: 17.1 })
-    expect(voiceStageTileSizes(1600, 900)).toEqual({ avatar: 128, name: 18 })
-    expect(voiceStageTileSizes(180, 101)).toEqual({ avatar: 56, name: 14 })
+    expect(voiceStageTileSizes(600, 338)).toEqual({ avatar: 128, name: 18, status: true })
+    expect(voiceStageTileSizes(1600, 900)).toEqual({ avatar: 128, name: 18, status: true })
+  })
+
+  it('keeps the avatar, name and status line inside low tiles', () => {
+    expect(voiceStageTileSizes(200, 112)).toEqual({ avatar: 52, name: 14, status: true })
+    expect(voiceStageTileSizes(180, 101)).toEqual({ avatar: 56, name: 14, status: false })
+    expect(voiceStageTileSizes(140, 78)).toEqual({ avatar: 42, name: 14, status: false })
   })
 })
 
