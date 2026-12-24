@@ -512,7 +512,7 @@ export default function ChannelSidebar({
                                 <div key={ch.id}>
                                     <div
                                         data-item-id={ch.id}
-                                        className={`channel-item ${isActive ? 'active' : ''} ${canManageChannels ? 'is-draggable' : ''} ${isVoiceLocked ? 'channel-item--disabled' : ''} ${isChannelMuted ? 'is-muted' : ''} ${dragOverChannel?.id === ch.id ? `drop-${dragOverChannel.position}` : ''}`}
+                                        className={`channel-item ${isActive ? 'active' : ''} ${canManageChannels ? 'is-draggable' : ''} ${isVoiceLocked ? 'channel-item--disabled' : ''} ${isChannelMuted ? 'is-muted' : ''} ${voiceMembers.length > 0 || (ch.channel_type === 'text' && (unreadByChannel[ch.id] ?? 0) > 0) ? 'has-activity' : ''} ${dragOverChannel?.id === ch.id ? `drop-${dragOverChannel.position}` : ''}`}
                                         role="button"
                                         tabIndex={0}
                                         aria-label={ch.channel_type === 'voice' ? t('Voice channel {{name}}', { name: ch.name }) : t('Text channel {{name}}', { name: ch.name })}
