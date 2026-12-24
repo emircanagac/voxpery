@@ -143,6 +143,8 @@ pub enum WsEvent {
         source_channel_id: Uuid,
         channel_id: Uuid,
         server_id: Uuid,
+    /// A moderator ended the current user's voice session.
+    VoiceMemberDisconnected { channel_id: Uuid },
         actor_id: Uuid,
     },
     /// Final result of a moderator-requested voice move, delivered to the actor.

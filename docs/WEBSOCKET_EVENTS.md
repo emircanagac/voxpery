@@ -255,6 +255,8 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - Includes `request_id`, `target_user_id`, `channel_id`, `success`, and a user-facing `message`.
 - `VoiceSessionMoved`
   - Targeted event sent only to the connection whose voice session another tab or device of the same account took over with its own `JoinVoice`.
+- `VoiceMemberDisconnected` (`channel_id`)
+  - Targeted to the member a moderator removed from voice with `DisconnectVoiceMember`, just before their session ends. A client in that call tells the user why it ended.
   - Includes the `channel_id` that connection was in. The client leaves LiveKit locally without sending `LeaveVoice`, since the account is still in voice on the other device. If the new session is in another channel, the server also removes the old LiveKit participant from the previous room after 1.5 seconds.
 - `ScreenShareViewerUpdate`
   - Reports an opt-in viewer's current watch state for one active screen-share publisher.

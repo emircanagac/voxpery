@@ -658,6 +658,7 @@ async fn handle_socket(
                         WsEvent::VoiceMemberMoveRequested { .. }
                         | WsEvent::VoiceMemberMoveResult { .. }
                         | WsEvent::VoiceSessionMoved { .. } => false,
+                        | WsEvent::VoiceMemberDisconnected { .. }
                         WsEvent::Pong { .. } => false,
                     };
 

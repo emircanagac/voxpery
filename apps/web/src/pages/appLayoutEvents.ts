@@ -441,6 +441,16 @@ export function handleAppLayoutEvent(event: WsEvent, {
                         // A member looking at the voice channel they were moved out of follows the
                         // move; one reading a text channel stays where they are.
                         onMoved: ({ sourceChannelId: from, destinationChannelId: to }) => {
+            case 'VoiceMemberDisconnected': {
+                // Every session of the account hears this; only the one in that call shows it.
+                if (event.data.channel_id !== useAppStore.getState().joinedVoiceChannelId) break
+                pushToast({
+                    level: 'info',
+                    title: t('Removed from voice'),
+                    message: t('A moderator disconnected you from the voice channel.'),
+                })
+                break
+            }
                             const destination = useAppStore.getState().channels.find((channel) => channel.id === to)
                             if (activeChannelIdRef.current === from && destination) {
                                 useAppStore.getState().setActiveChannel(to)

@@ -745,6 +745,15 @@ pub(super) async fn disconnect_voice_member(
         return;
     }
 
+    // Before the session ends, so the member's client still knows which call this is about.
+    super::publish_user_event(
+        state,
+        target_user_id,
+        WsEvent::VoiceMemberDisconnected {
+            channel_id: target_channel_id,
+        },
+    )
+    .await;
     if let Err(e) = voice_revoke::revoke_active_voice_session(
         state,
         target_user_id,

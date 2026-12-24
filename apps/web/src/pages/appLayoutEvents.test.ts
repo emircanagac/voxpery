@@ -33,6 +33,22 @@ function voiceControl(serverMuted: boolean, serverDeafened = false) {
     } as Parameters<typeof handleAppLayoutEvent>[0]
 }
 
+describe('handleAppLayoutEvent VoiceMemberDisconnected', () => {
+    afterEach(() => useAppStore.setState(initialState, true))
+
+    it('tells only the session that was in that call', () => {
+        const event = { type: 'VoiceMemberDisconnected', data: { channel_id: 'voice-1' } } as Parameters<typeof handleAppLayoutEvent>[0]
+        const idle = context('server-1')
+        handleAppLayoutEvent(event, idle)
+        expect(idle.pushToast).not.toHaveBeenCalled()
+
+        useAppStore.setState({ joinedVoiceChannelId: 'voice-1' })
+        const inCall = context('server-1')
+        handleAppLayoutEvent(event, inCall)
+        expect(inCall.pushToast).toHaveBeenCalledOnce()
+    })
+})
+
 describe('handleAppLayoutEvent VoiceControlUpdate', () => {
     afterEach(() => useAppStore.setState(initialState, true))
 

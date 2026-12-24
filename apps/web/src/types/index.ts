@@ -128,6 +128,7 @@ export interface WsEventDataMap {
         camera_on: boolean;
     };
     /** Sent only to the connection whose voice session another tab or device took over. */
+    VoiceMemberDisconnected: { channel_id: string };
     VoiceSessionMoved: {
         channel_id: string;
     };
