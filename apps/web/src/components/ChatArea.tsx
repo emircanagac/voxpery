@@ -23,6 +23,7 @@ import { countMessageCharacters, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTE
 import { AttachmentLink } from './MessageAttachments'
 import { getAttachmentIdentity } from './chatAttachmentCache'
 import type { UiMessage } from './chatMessageLayout'
+import AutoGrowTextarea from './AutoGrowTextarea'
 import MessageReplyQuote from './MessageReplyQuote'
 import type { ReplyTarget } from '../messageReplies'
 import { captureVisibleMessageAnchor, estimateMessageRowHeight, extractEmbeddedMediaMarkdown, getEmojiOnlyCount, isMessageGroupedAt, parseReplyContent } from './chatMessageLayout'
@@ -2178,7 +2179,7 @@ export default function ChatArea({
     }
 
     return (
-        <div className={`chat-area${replyingTo ? ' chat-area-replying' : ''}${showSearchPanel ? ' chat-area--search-panel' : ''}`} ref={chatAreaRef}>
+        <div className={`chat-area${showSearchPanel ? ' chat-area--search-panel' : ''}`} ref={chatAreaRef}>
             <ChatHeader
               activeChannel={activeChannel}
               applySearchFilter={applySearchFilter}
@@ -2410,10 +2411,9 @@ export default function ChatArea({
                                                 )}
                                             {editingMessageId === msg.id ? (
                                                 <div className="dm-edit-row">
-                                                    <textarea
+                                                    <AutoGrowTextarea
                                                         className="home-search"
                                                         aria-label={t('Edit message')}
-                                                        rows={3}
                                                         autoFocus
                                                         value={editingContent}
                                                         onChange={(e) => onEditingContentChange?.(truncateMessage(e.target.value, MESSAGE_MAX_CHARACTERS))}

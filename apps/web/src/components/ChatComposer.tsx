@@ -1,11 +1,12 @@
 import { t } from '../i18n'
-import type { KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import type { DraftAttachmentItem } from '../draftAttachments'
 import type { Channel } from '../types'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
 import { Send, Paperclip, X, Smile, ArrowDown, LoaderCircle } from 'lucide-react'
 import { hasPendingDraftAttachments } from '../draftAttachments'
+import AutoGrowTextarea from './AutoGrowTextarea'
 import EmojiPicker from './EmojiPicker'
 import DraftAttachmentCard from './DraftAttachmentCard'
 import { setLastExpressionMode } from '../expressionPreferences'
@@ -127,9 +128,28 @@ export default function ChatComposer({
   userReadingHistoryRef,
   userScrollIntentUntilRef,
 }: ChatComposerProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  // On compact layouts the composer lies over the chat, which leaves room for its current height.
+  useEffect(() => {
+      const container = containerRef.current
+      const chatArea = container?.closest<HTMLElement>('.chat-area')
+      if (!container || !chatArea || typeof ResizeObserver === 'undefined') return
+      let frame = 0
+      const observer = new ResizeObserver(() => {
+          cancelAnimationFrame(frame)
+          frame = requestAnimationFrame(() => chatArea.style.setProperty('--composer-height', `${container.offsetHeight}px`))
+      })
+      observer.observe(container)
+      return () => {
+          observer.disconnect()
+          cancelAnimationFrame(frame)
+      }
+  }, [])
+
   return (
     <>
-      <div className="message-input-container">
+      <div className="message-input-container" ref={containerRef}>
           {(showJumpToLatest || onReturnToLatest) && (
               <button
                   type="button"
@@ -274,7 +294,7 @@ export default function ChatComposer({
                   </div>,
                   document.body
               )}
-              <textarea
+              <AutoGrowTextarea
                   ref={textareaRef}
                   className="message-input"
                   aria-label={isDm ? (isGroupDm ? t('Message {{name}}', { name: activeChannel.name }) : t('Message @{{name}}', { name: activeChannel.name })) : t('Message #{{name}}', { name: activeChannel.name })}
@@ -301,7 +321,6 @@ export default function ChatComposer({
                   placeholder={canSendMessages
                       ? (useCompactMobileTimestamp ? t('Message') : (isDm ? (isGroupDm ? t('Message {{name}}', { name: activeChannel.name }) : t('Message @{{name}}', { name: activeChannel.name })) : t('Message #{{name}}', { name: activeChannel.name })))
                       : (composerBlockedMessage ?? (useCompactMobileTimestamp ? t('Read only') : t('You don\'t have permission to send messages in #{{name}}', { name: activeChannel.name })))}
-                  rows={1}
               />
               {/* The counter appears for the last 200 characters only; at 0 it turns red. */}
               {canSendMessages && remainingCharacters <= MESSAGE_COUNTER_THRESHOLD && (

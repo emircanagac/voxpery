@@ -1584,7 +1584,7 @@ button.message-reply-quote .message-reply-quote-text {
   background: var(--bg-input);
   border-radius: var(--border-radius-md);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
   padding: 0 10px 0 14px;
   border: 1px solid rgba(var(--ui-contrast-rgb), 0.18);
@@ -1605,9 +1605,27 @@ button.message-reply-quote .message-reply-quote-text {
   color: var(--text-primary);
   font-family: var(--font-primary);
   font-size: 14px;
-  padding: 12px 0;
+  line-height: 20px;
+  padding: 11px 0 10px;
   resize: none;
   min-width: 0;
+  /* About 14 lines; longer text scrolls inside. */
+  max-height: min(300px, 45dvh);
+}
+
+/* The buttons stay on the last line while the text grows upwards. */
+.message-input-wrapper .dm-attach-btn,
+.message-input-wrapper .chat-emoji-btn {
+  margin-bottom: 7px;
+}
+
+.message-input-wrapper .message-input-actions {
+  margin-bottom: 5px;
+}
+
+.message-input-wrapper .message-character-count,
+.message-input-wrapper .message-truncation-note {
+  line-height: 41px;
 }
 
 .message-input::placeholder {

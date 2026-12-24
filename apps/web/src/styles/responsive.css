@@ -954,11 +954,8 @@ textarea {
   }
 
   .chat-area {
-    padding-bottom: calc(50px + var(--composer-mobile-bottom-gap) + var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
-  }
-
-  .chat-area.chat-area-replying {
-    padding-bottom: calc(88px + var(--composer-mobile-bottom-gap) + var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
+    /* `--composer-height` follows the message box, its reply bar and its attachments. */
+    padding-bottom: calc(var(--composer-height, 46px) + 4px + var(--composer-mobile-bottom-gap) + var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
   }
 
   .message-input-container {
@@ -1024,15 +1021,27 @@ textarea {
     width: 44px;
     height: 44px;
     flex: 0 0 44px;
+    margin-bottom: 0;
     padding: 0;
   }
 
   .message-input {
-    padding: 10px 0;
+    max-height: min(300px, 33dvh);
+    padding: 12px 0;
   }
 
-  .message-input-actions {
+  .dm-edit-row .home-search {
+    max-height: min(300px, 33dvh);
+  }
+
+  .message-input-wrapper .message-input-actions {
     gap: 1px;
+    margin-bottom: 0;
+  }
+
+  .message-input-wrapper .message-character-count,
+  .message-input-wrapper .message-truncation-note {
+    line-height: 44px;
   }
 
   .auth-page {

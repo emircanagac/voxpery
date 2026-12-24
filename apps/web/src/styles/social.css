@@ -1694,11 +1694,8 @@
   max-width: 100%;
   box-sizing: border-box;
   padding: 8px;
-  height: auto;
-  min-height: 76px;
-  max-height: 200px;
-  resize: vertical;
-  overflow: auto;
+  max-height: min(300px, 45dvh);
+  resize: none;
   color: var(--text-primary);
   background: var(--bg-tertiary);
   font-family: inherit;
