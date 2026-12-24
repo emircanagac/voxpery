@@ -26,16 +26,20 @@ For releases that touch voice, WebRTC, LiveKit, service workers, build output, o
 
 ## Release Candidate Info
 
-### v0.9.1 preparation (not release sign-off)
+### v1.0.0 preparation (not release sign-off)
 
-Version metadata is prepared for `0.9.1`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
+Version metadata is prepared for `1.0.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
 
 Record real desktop smoke results, two-user voice/screen-share and moderation/reconnect checks, real-device mobile results, required CI/security/build results, and any platform limitations before publishing. Confirm that the glib 0.18 advisory (#242) still stays out of every shipped build (see `docs/DESKTOP_RELEASE_HARDENING.md`, Upstream issues tracked).
 
-For the final tag build, verify Docker images `voxpery/voxpery-server:v0.9.1` and `voxpery/voxpery-web:v0.9.1`, the embedded web badge/build tag, desktop version `0.9.1`, the `Voxpery_0.9.1_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+For the final tag build, verify Docker images `voxpery/voxpery-server:v1.0.0` and `voxpery/voxpery-web:v1.0.0`, the embedded web badge/build tag, desktop version `1.0.0`, the `Voxpery_1.0.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
 
 ### v1.0.0 checks
 
+This release adds database migrations `070_turkish_message_search.sql`, `071_message_replies.sql` and `072_link_previews.sql`. Take a fresh database backup before the deploy. Link previews are on by default and need no new setting; `LINK_PREVIEWS_ENABLED=false` turns them off.
+
+- [ ] voxpery.com `/version.json` reports `v1.0.0` after the deploy, the header badge shows `v1.0.0`, and the server starts without migration errors. Signed-in users stay signed in.
+- [ ] The web and server images start on a new machine with a domain, following the README ("Public server with HTTPS"), and the first account can sign up without CAPTCHA keys.
 - [ ] Desktop (Windows, installed release build): sharing the entire screen shows one bar, "Voxpery is sharing your screen", in the middle above the taskbar, and no "tauri.localhost" bar. Stop sharing ends the share and Hide only hides the bar. Stopping from the call, leaving the channel and closing the shared window also close it. Another account watching in full screen does not see the bar. A full-screen game keeps the keyboard and does not minimize when the bar appears. Check at 100% and 150% display scale, with a second display, and on Windows 10 if available.
 - [ ] Desktop (Windows and macOS, installed release builds): with an update available, the app downloads it in the background; "Restart to update" installs it, and so does quitting from the tray.
 - [ ] iPhone on iOS 27 or later (Safari): the screen share button shows in a call and another account sees the shared screen.

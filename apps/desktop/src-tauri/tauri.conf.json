@@ -1,6 +1,6 @@
 {
   "productName": "Voxpery",
-  "version": "0.9.1",
+  "version": "1.0.0",
   "identifier": "com.voxpery",
   "build": {
     "frontendDist": "../../web/dist",
