@@ -82,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Servers: the voice count no longer covers the mention count on a server icon, and the unread dot sits at the top right instead of on the picture.
 - Voice: the leave button leaves the call even while you look at another voice channel; it moved you to that channel instead.
 - Starting a reply in one direct message and opening another no longer carries the reply over.
+- Members who came online while you were opening a server no longer stay listed as offline.
 
 ## [0.9.1] - 2026-12-23
 

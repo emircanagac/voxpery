@@ -1,9 +1,8 @@
 import type { MemberInfo } from './api'
+import { rememberProfileFields, type ProfileFields } from './memberProfiles'
 import type { StatusMessage } from './types'
 import { useAppStore } from './stores/app'
 
-/** The public profile fields that lists keep a copy of. */
-export type ProfileFields = Partial<Pick<MemberInfo, 'username' | 'avatar_url' | 'banner_url' | 'about_me' | 'status' | 'status_message'>>
 
 type AppState = ReturnType<typeof useAppStore.getState>
 
@@ -39,6 +38,7 @@ const defined = <T extends object>(fields: T) =>
 export function applyProfileFields(userId: string, fields: ProfileFields): void {
   const store = useAppStore.getState()
   const member = defined(fields)
+  rememberProfileFields(userId, member)
   const members = patchList(store.members ?? [], (entry) => entry.user_id === userId, member)
   if (members !== store.members) store.setMembers(members)
 

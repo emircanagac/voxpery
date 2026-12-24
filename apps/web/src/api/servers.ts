@@ -1,4 +1,5 @@
 import { apiFetch } from './client'
+import { withCurrentMembers } from '../memberProfiles'
 import type { AuditLogPage, AuditLogQuery, AuthToken, AutoModRule, AutoModTriggerType, Channel, MemberInfo, RaidEventEntry, Server, ServerBanEntry, ServerDetail, ServerInvitePreview, ServerOnboardingGuide, ServerReportEntry, ServerRole, ServerRule, ServerTimeoutEntry, ServerVoiceRestrictionEntry, UpdateServerOnboardingGuideRequest } from './contracts'
 
 export const serverApi = {
@@ -8,8 +9,9 @@ export const serverApi = {
     list: (token: AuthToken) =>
         apiFetch<Server[]>('/api/servers', { token }),
 
+    // Keeps presence and profile changes that arrive while the member list loads.
     get: (serverId: string, token: AuthToken) =>
-        apiFetch<ServerDetail>(`/api/servers/${serverId}`, { token }),
+        withCurrentMembers(() => apiFetch<ServerDetail>(`/api/servers/${serverId}`, { token })),
 
     create: (
         name: string,
