@@ -12,7 +12,7 @@ import ActiveCallBar from '../components/ActiveCallBar'
 import VoiceJoinCards from '../components/VoiceJoinCards'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import QuickSwitcher, { type QuickSwitcherItem } from '../components/QuickSwitcher'
-import { channelSwitcherItem } from '../components/quickSwitcherItems'
+import { channelSwitcherItem, peopleSwitcherItems, serverSwitcherItem } from '../components/quickSwitcherItems'
 import DesktopAppPrompt from '../components/DesktopAppPrompt'
 import KeyboardShortcutsDialog from '../components/KeyboardShortcutsDialog'
 import UserBar from '../components/UserBar'
@@ -79,6 +79,7 @@ export default function AppShell() {
     setDmChannelIds,
     setDmChannels,
     setDmUnreadFromChannels,
+    friends,
     setFriends,
     setSocialDataReady,
     activeDmChannelId,
@@ -101,6 +102,7 @@ export default function AppShell() {
       setDmChannelIds: s.setDmChannelIds,
       setDmChannels: s.setDmChannels,
       setDmUnreadFromChannels: s.setDmUnreadFromChannels,
+      friends: s.friends,
       setFriends: s.setFriends,
       setSocialDataReady: s.setSocialDataReady,
       activeDmChannelId: s.activeDmChannelId,
@@ -610,13 +612,6 @@ export default function AppShell() {
   }, [titlePlace, unreadTotal])
   useEffect(() => () => { document.title = 'Voxpery' }, [])
   const quickSwitcherItems = useMemo<QuickSwitcherItem[]>(() => {
-    const serverItems: QuickSwitcherItem[] = servers.map((server) => ({
-      id: `server:${server.id}`,
-      kind: 'server',
-      label: server.name,
-      subtitle: t('Jump to server'),
-      searchText: `${server.name} ${server.invite_code ?? ''}`,
-    }))
 
     const channelItems: QuickSwitcherItem[] = Object.values(channelsByServerId)
       .flatMap((serverChannels) => serverChannels)
@@ -625,16 +620,8 @@ export default function AppShell() {
         servers.find((server) => server.id === channel.server_id)?.name ?? t('Server'),
       ))
 
-    const dmItems: QuickSwitcherItem[] = dmChannels.map((channel) => ({
-      id: `dm:${channel.id}`,
-      kind: 'dm',
-      label: channel.peer_username,
-      subtitle: t('Direct message'),
-      searchText: `${channel.peer_username} direct message dm`,
-    }))
-
-    return [...dmItems, ...serverItems, ...channelItems]
-  }, [channelsByServerId, dmChannels, servers])
+    return [...peopleSwitcherItems(dmChannels, friends), ...servers.map(serverSwitcherItem), ...channelItems]
+  }, [channelsByServerId, dmChannels, friends, servers])
 
   const handleQuickSwitchSelect = (item: QuickSwitcherItem) => {
     setShowQuickSwitcher(false)
@@ -645,6 +632,11 @@ export default function AppShell() {
       setActiveDmChannelId(dmChannelId)
       clearDmUnread(dmChannelId)
       navigate(ROUTES.dm)
+      return
+    }
+
+    if (item.kind === 'friend') {
+      navigate(ROUTES.dm, { state: { openDmUserId: item.id.replace('friend:', '') } })
       return
     }
 
@@ -712,7 +704,7 @@ export default function AppShell() {
             type="button"
             className="shell-quick-switch-btn"
             onClick={() => setShowQuickSwitcher(true)}
-            title={t('Search servers, channels, and direct messages')}
+            title={t('Search people, servers and channels')}
           >
             <Search size={14} />
             <span className="shell-quick-switch-label">{t('Quick Search')}</span>

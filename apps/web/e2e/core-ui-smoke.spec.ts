@@ -903,7 +903,9 @@ test.describe('mocked core UI smoke', () => {
     const server = buildCoreServer()
     const channels = buildCoreChannels(server.id)
     const state = createMockCoreState({
-      friends: buildFriends(4),
+      friends: buildFriends(4).map((friend) => friend.username === 'Friend 03'
+        ? { ...friend, id: '3f1c2d4e-0000-4000-8000-000000000003' }
+        : friend),
       servers: [server],
       channelsByServerId: { [server.id]: channels },
       membersByServerId: { [server.id]: buildCoreMembers() },
@@ -925,26 +927,39 @@ test.describe('mocked core UI smoke', () => {
     await page.setViewportSize({ width: 1366, height: 768 })
 
     await page.goto('/servers')
-    await page.getByTitle('Search servers, channels, and direct messages').click()
-    await page.getByPlaceholder('Search servers, channels, and direct messages').fill('announcements')
+    await page.getByTitle('Search people, servers and channels').click()
+    await page.getByPlaceholder('Search people, servers and channels').fill('announcements')
     await page.getByRole('dialog', { name: 'Quick switcher' }).getByRole('button', { name: /announcements/ }).click()
 
     await expect(page).toHaveURL(/\/servers/)
     await expect(page.locator('.chat-header .channel-title')).toHaveText('announcements')
 
     // Voice channels are listed too; picking one opens the channel without joining it.
-    await page.getByTitle('Search servers, channels, and direct messages').click()
-    await page.getByPlaceholder('Search servers, channels, and direct messages').fill('lounge')
+    await page.getByTitle('Search people, servers and channels').click()
+    await page.getByPlaceholder('Search people, servers and channels').fill('lounge')
     await page.getByRole('dialog', { name: 'Quick switcher' }).getByRole('button', { name: /Voice Lounge.*Voice/ }).click()
     await expect(page.getByRole('button', { name: 'Join voice', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Leave voice channel' })).toHaveCount(0)
 
-    await page.getByTitle('Search servers, channels, and direct messages').click()
-    await page.getByPlaceholder('Search servers, channels, and direct messages').fill('Friend 01')
+    await page.getByTitle('Search people, servers and channels').click()
+    await page.getByPlaceholder('Search people, servers and channels').fill('Friend 01')
     await page.getByRole('dialog', { name: 'Quick switcher' }).getByRole('button', { name: /Friend 01/ }).click()
 
     await expect(page).toHaveURL(/\/social\/dm/)
     await expect(page.getByPlaceholder('Message @Friend 01')).toBeVisible()
+
+    // A friend without a conversation is found too, and picking them starts one.
+    const search = page.getByPlaceholder('Search people, servers and channels')
+    await page.getByTitle('Search people, servers and channels').click()
+    await search.fill('Friend 03')
+    await expect(page.locator('.quick-switcher-item')).toHaveCount(1)
+    await expect(page.locator('.quick-switcher-item')).toContainText('no open chat')
+    await search.press('Enter')
+    await expect(page.getByPlaceholder('Message @Friend 03')).toBeVisible()
+    await page.getByTitle('Search people, servers and channels').click()
+    await search.fill('Friend 03')
+    await expect(page.locator('.quick-switcher-item')).toHaveCount(1)
+    await expect(page.locator('.quick-switcher-item')).toContainText('DM')
   })
 
   test('keeps message actions wired for edit, reaction, pin, search, and delete', { tag: '@core' }, async ({ page }) => {

@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A reply can use all 4000 characters; the quote no longer counts.
 - Pinned messages look like the messages in the chat: photo, name, date, text and pictures, without boxes inside boxes.
 - The message box grows with your text, up to about 14 lines (a third of the screen on phones), and so does the box for editing a message.
+- The @ list shows each person's photo and status, on taller rows that are easier to tap.
+- Quick Search shows the photos and status of people and the pictures of servers, and also finds friends you have no open chat with; picking one opens the chat.
 
 ### Fixed
 - Self-hosting: the prebuilt web image starts when `WEB_API_URL` is set, as in the "Public server with HTTPS" setup. The container could not rewrite its own nginx settings and kept restarting.

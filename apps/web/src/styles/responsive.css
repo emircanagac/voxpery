@@ -1006,7 +1006,11 @@ textarea {
     left: 0;
     right: 0;
     bottom: calc(100% + 6px);
-    max-height: min(196px, 34vh);
+    max-height: min(264px, 34vh);
+  }
+
+  .mention-suggest-item {
+    min-height: 44px;
   }
 
   .message-input-wrapper {

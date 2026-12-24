@@ -12,6 +12,7 @@ import DraftAttachmentCard from './DraftAttachmentCard'
 import { setLastExpressionMode } from '../expressionPreferences'
 import { MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { replySummary, type ReplyTarget } from '../messageReplies'
+import PersonAvatar from './PersonAvatar'
 
 export type MentionUser = {
     user_id: string
@@ -22,12 +23,6 @@ export type MentionUser = {
 
 export type MessagePickerMode = 'emoji' | 'gif'
 
-function mentionStatusTone(status?: string | null): 'online' | 'dnd' | 'offline' {
-  const normalized = (status ?? 'offline').toLowerCase()
-  if (normalized === 'online') return 'online'
-  if (normalized === 'dnd') return 'dnd'
-  return 'offline'
-}
 
 interface ChatComposerProps {
   activeChannel: Channel
@@ -129,6 +124,12 @@ export default function ChatComposer({
   userScrollIntentUntilRef,
 }: ChatComposerProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const mentionMenuRef = useRef<HTMLDivElement>(null)
+
+  // Choosing with the arrow keys can leave the part of the list in view.
+  useEffect(() => {
+      mentionMenuRef.current?.children[mentionActiveIndex]?.scrollIntoView({ block: 'nearest' })
+  }, [mentionActiveIndex])
 
   // On compact layouts the composer lies over the chat, which leaves room for its current height.
   useEffect(() => {
@@ -197,7 +198,7 @@ export default function ChatComposer({
               </div>
           )}
           {mentionOpen && mentionSuggestions.length > 0 && (
-              <div id="mention-suggestions" className="mention-suggest-menu" role="listbox" aria-label={t('Mention suggestions')}>
+              <div ref={mentionMenuRef} id="mention-suggestions" className="mention-suggest-menu" role="listbox" aria-label={t('Mention suggestions')}>
                   {mentionSuggestions.map((member, index) => (
                       <button
                           key={`${member.user_id}-${member.username}`}
@@ -213,10 +214,7 @@ export default function ChatComposer({
                           }}
                       >
                           {member.user_id !== '__all__' && (
-                              <span
-                                  className={`mention-suggest-status mention-suggest-status--${mentionStatusTone(member.status)}`}
-                                  aria-hidden="true"
-                              />
+                              <PersonAvatar username={member.username} avatarUrl={member.avatar_url} status={member.status} playOnHoverOf=".mention-suggest-item" />
                           )}
                           <span className="mention-suggest-name">@{member.username}</span>
                           {member.user_id === '__all__' && (

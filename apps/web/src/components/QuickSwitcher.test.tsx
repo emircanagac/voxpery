@@ -5,7 +5,7 @@ import QuickSwitcher, { type QuickSwitcherItem } from './QuickSwitcher'
 const items: QuickSwitcherItem[] = [
   { id: 'channel', kind: 'channel', label: 'general', searchText: 'general Guild' },
   { id: 'server', kind: 'server', label: 'Guild', searchText: 'Guild' },
-  { id: 'dm', kind: 'dm', label: 'Friend', searchText: 'Friend' },
+  { id: 'dm', kind: 'dm', label: 'Friend', searchText: 'Friend', person: { avatarUrl: null, status: 'online' } },
 ]
 
 describe('QuickSwitcher groups', () => {
@@ -13,10 +13,10 @@ describe('QuickSwitcher groups', () => {
     HTMLElement.prototype.scrollIntoView = vi.fn()
   })
 
-  it('groups direct messages, servers and channels in the displayed keyboard order', () => {
+  it('groups people, servers and channels in the displayed keyboard order', () => {
     const onSelect = vi.fn()
     render(<QuickSwitcher items={items} onClose={vi.fn()} onSelect={onSelect} />)
-    expect(screen.getAllByRole('heading').map(el => el.textContent)).toEqual(['Direct messages', 'Servers', 'Channels'])
+    expect(screen.getAllByRole('heading').map(el => el.textContent)).toEqual(['People', 'Servers', 'Channels'])
     const input = screen.getByRole('textbox')
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -49,7 +49,32 @@ describe('QuickSwitcher groups', () => {
     render(<QuickSwitcher items={[...dms, ...items.slice(0, 2)]} onClose={vi.fn()} onSelect={vi.fn()} />)
     expect(screen.getByRole('region', { name: 'Servers' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Channels' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Direct messages' }).querySelectorAll('button')).toHaveLength(6)
+    expect(screen.getByRole('region', { name: 'People' }).querySelectorAll('button')).toHaveLength(6)
+  })
+
+  it('does not let many matches in one group push the others out', () => {
+    const many = Array.from({ length: 20 }, (_, index) => ({ ...items[2], id: `dm-${index}`, label: `Gu ${index}`, searchText: `Gu ${index}` }))
+    render(<QuickSwitcher items={[...many, ...items.slice(0, 2)]} onClose={vi.fn()} onSelect={vi.fn()} />)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'gu' } })
+    expect(screen.getByRole('region', { name: 'Servers' })).toHaveTextContent('Guild')
+    expect(screen.getByRole('region', { name: 'Channels' })).toHaveTextContent('general')
+    expect(screen.getByRole('region', { name: 'People' }).querySelectorAll('button')).toHaveLength(16)
+  })
+
+  it('shows photos, or first letters, with the status of people and the picture of a server', () => {
+    const { baseElement } = render(<QuickSwitcher onClose={vi.fn()} onSelect={vi.fn()} items={[
+      { ...items[2], person: { avatarUrl: 'data:image/png;base64,AA', status: 'dnd' } },
+      { id: 'friend', kind: 'friend', label: 'katre', searchText: 'katre', person: { avatarUrl: null, status: 'invisible' } },
+      { id: 'group', kind: 'dm', label: 'Raid team', searchText: 'Raid team' },
+      { ...items[1], server: { id: 's1', name: 'Kalabalık Oyuncular', icon_url: undefined } },
+    ]} />)
+    const rows = [...baseElement.querySelectorAll('.quick-switcher-item')]
+    expect(rows[0].querySelector('.avatar-status-dnd img')).toHaveAttribute('src', 'data:image/png;base64,AA')
+    expect(rows[1].querySelector('.avatar-status-offline')).toHaveTextContent('K')
+    expect(rows[1]).toHaveTextContent('Friend')
+    expect(rows[2].querySelector('[class*="avatar-status"]')).toBeNull()
+    expect(rows[2]).toHaveTextContent('Group')
+    expect(rows[3].querySelector('.server-letters')).toHaveTextContent('KO')
   })
 
   it('hides empty groups, resets selection after filtering and reports no matches', () => {
@@ -82,7 +107,7 @@ describe('QuickSwitcher groups', () => {
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowDown' })
     expect(scroll).toHaveBeenCalledOnce()
     expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' })
-    fireEvent.mouseEnter(screen.getByRole('region', { name: 'Direct messages' }).querySelector('button')!)
+    fireEvent.mouseEnter(screen.getByRole('region', { name: 'People' }).querySelector('button')!)
     expect(scroll).toHaveBeenCalledOnce()
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'general' } })
     expect(scroll).toHaveBeenCalledTimes(2)

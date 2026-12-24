@@ -1513,7 +1513,7 @@ button.message-reply-quote .message-reply-quote-text {
   left: 16px;
   right: 16px;
   bottom: calc(100% + 8px);
-  max-height: min(224px, 42vh);
+  max-height: min(302px, 42vh);
   background: var(--bg-surface);
   border: var(--border-subtle);
   border-radius: var(--border-radius-md);
@@ -1538,11 +1538,12 @@ button.message-reply-quote .message-reply-quote-text {
   background: transparent;
   color: var(--text-primary);
   text-align: left;
+  min-height: 38px;
   padding: 8px 12px;
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .mention-suggest-item:hover,
@@ -1551,27 +1552,19 @@ button.message-reply-quote .message-reply-quote-text {
 }
 
 .mention-suggest-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
 }
 
-.mention-suggest-status {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  flex-shrink: 0;
-  box-shadow: 0 0 0 2px rgba(11, 18, 35, 0.42);
-}
-
-.mention-suggest-status--online {
-  background: var(--status-online);
-}
-
-.mention-suggest-status--dnd {
-  background: var(--status-dnd);
-}
-
-.mention-suggest-status--offline {
-  background: rgba(148, 163, 184, 0.7);
+.mention-suggest-item .home-member-avatar {
+  --avatar-status-size: 10px;
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+  box-shadow: none;
 }
 
 .mention-suggest-hint {

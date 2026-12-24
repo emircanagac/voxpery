@@ -234,8 +234,8 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 12px;
-  height: 12px;
+  width: var(--avatar-status-size, 12px);
+  height: var(--avatar-status-size, 12px);
   border-radius: 50%;
   background: var(--status-online, #22c55e);
   border: 2px solid var(--avatar-ring, var(--bg-surface));
@@ -247,8 +247,8 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 12px;
-  height: 12px;
+  width: var(--avatar-status-size, 12px);
+  height: var(--avatar-status-size, 12px);
   border-radius: 50%;
   background: var(--status-dnd, #ef4444);
   border: 2px solid var(--avatar-ring, var(--bg-surface));
@@ -262,8 +262,8 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 12px;
-  height: 12px;
+  width: var(--avatar-status-size, 12px);
+  height: var(--avatar-status-size, 12px);
   border-radius: 50%;
   background: var(--status-offline, #64748b);
   border: 2px solid var(--avatar-ring, var(--bg-surface));

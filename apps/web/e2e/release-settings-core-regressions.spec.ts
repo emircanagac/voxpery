@@ -250,10 +250,13 @@ test.describe('mocked release and settings regressions', () => {
     const trigger = page.getByRole('button', { name: /Quick Search/ })
     await trigger.click()
     const dialog = page.getByRole('dialog', { name: 'Quick switcher' })
-    await expect(dialog.getByRole('heading')).toHaveText(['Direct messages', 'Servers', 'Channels'])
+    await expect(dialog.getByRole('heading')).toHaveText(['People', 'Servers', 'Channels'])
     const input = dialog.getByRole('textbox')
     await expect(input).toBeFocused()
-    await input.press('ArrowDown')
+    // The conversation comes before the friends without one, and nobody is listed twice.
+    await expect(dialog.locator('.quick-switcher-item').first()).toContainText('Friend 01')
+    await expect(dialog.locator('.quick-switcher-item', { hasText: 'Friend 01' })).toHaveCount(1)
+    for (let step = 0; step < 6; step += 1) await input.press('ArrowDown')
     await expect(dialog.locator('.quick-switcher-item.active')).toContainText(server.name)
     await input.fill('not-a-match')
     await expect(dialog.getByText(/No matches/)).toBeVisible()
@@ -299,7 +302,7 @@ test.describe('mocked release and settings regressions', () => {
       }
     }
     expect(checkedClippedRow).toBe(true)
-    const input = page.getByRole('textbox', { name: 'Search servers, channels, and direct messages' })
+    const input = page.getByRole('textbox', { name: 'Search people, servers and channels' })
     await input.fill('')
     await input.hover()
     for (let n = 0; n < 18; n++) await input.press('ArrowUp')
