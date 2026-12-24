@@ -82,6 +82,7 @@
 .friends-empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 200px; padding: 32px 12px; color: var(--text-secondary); text-align: center; }
 .friends-empty-state h3 { margin: 0; font-size: 15px; line-height: 22px; color: var(--text-primary); }
 .social-content--friends .home-onboarding-card { border: 0; border-radius: 0; box-shadow: none; background: transparent; padding: 32px 12px; min-height: 200px; }
+.social-content--friends { --avatar-ring: var(--bg-chat); }
 .social-content--friends .home-onboarding-btn { border-radius: 4px; background: var(--btn-primary-bg); border-color: var(--btn-primary-border); color: var(--btn-primary-text); transition: none; }
 .social-content--friends .home-onboarding-btn--secondary { background: var(--btn-secondary-bg); border-color: var(--btn-secondary-border); color: var(--text-primary); }
 .social-content--friends .home-list-skeleton-row { animation: none; background: var(--accent-soft); }

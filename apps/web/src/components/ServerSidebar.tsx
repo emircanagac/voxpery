@@ -383,6 +383,7 @@ export default function ServerSidebar({
                 {unreadCount > 0 && (
                     <span
                         className="server-unread-dot"
+                        role="img"
                         aria-label={(unreadCount === 1 ? t('{{count}} unread message', { count: unreadCount }) : t('{{count}} unread messages', { count: unreadCount }))}
                         title={unreadCount === 1 ? t('1 unread message') : t('{{unreadCount}} unread messages', { unreadCount })}
                     />
@@ -390,6 +391,7 @@ export default function ServerSidebar({
                 {mentionCount > 0 && (
                     <span
                         className="server-unread-badge server-mention-badge"
+                        role="img"
                         aria-label={(mentionCount === 1 ? t('{{count}} mention', { count: mentionCount }) : t('{{count}} mentions', { count: mentionCount }))}
                         title={mentionCount === 1 ? t('1 mention') : t('{{mentionCount}} mentions', { mentionCount })}
                     >

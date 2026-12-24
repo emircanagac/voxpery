@@ -54,7 +54,7 @@ textarea {
   white-space: nowrap;
 }
 
-.theme-mode-control button:hover:not([aria-pressed='true']) {
+.theme-mode-control button:hover:not([aria-pressed='true'], [aria-checked='true']) {
   background: rgba(var(--ui-contrast-rgb), 0.06);
   color: var(--text-primary);
 }
@@ -64,7 +64,7 @@ textarea {
   outline-offset: 1px;
 }
 
-.theme-mode-control button[aria-pressed='true'] {
+.theme-mode-control button:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
 }

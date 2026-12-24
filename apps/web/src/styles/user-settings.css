@@ -865,15 +865,14 @@
 /* ── dB tick marks ── */
 .sensitivity-bar-ticks {
   position: relative;
-  height: 8px;
+  height: 14px;
   margin-top: 0;
 }
 
 .sensitivity-bar-tick {
   position: absolute;
-  font-size: 8px;
-  color: var(--text-muted);
-  opacity: 0.55;
+  font-size: 11px;
+  color: var(--text-secondary);
   transform: translateX(-50%);
   white-space: nowrap;
   pointer-events: none;
