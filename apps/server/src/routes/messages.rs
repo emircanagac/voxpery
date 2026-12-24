@@ -462,8 +462,9 @@ async fn get_messages(
 /// `useMessageSearch.ts`.
 pub(super) const SEARCH_RATE_LIMIT_PER_MINUTE: usize = 30;
 
-/// Adds only the conditions a search uses: a plain `ILIKE` can use the trigram index (migration
-/// 063), while a branch on an empty parameter would not.
+/// Adds only the conditions a search uses: `ILIKE` on exactly this expression can use the trigram
+/// index (migration 070), while a branch on an empty parameter would not. The expression makes the
+/// Turkish I/ı and İ/i match each other in both directions.
 pub(super) fn push_message_search_filters(
     builder: &mut QueryBuilder<Postgres>,
     pattern: Option<String>,
@@ -471,8 +472,8 @@ pub(super) fn push_message_search_filters(
     has_attachment: bool,
 ) {
     if let Some(pattern) = pattern {
-        builder.push(" AND m.content ILIKE ");
-        builder.push_bind(pattern);
+        builder.push(" AND translate(m.content, 'İIı', 'iii') ILIKE ");
+        builder.push_bind(pattern.replace(['İ', 'I', 'ı'], "i"));
         builder.push(r" ESCAPE '\'");
     }
     if let Some(author_pattern) = author_pattern {

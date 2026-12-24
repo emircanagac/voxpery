@@ -33,7 +33,11 @@ export function parseMessageSearchInput(input: string): MessageSearchFilters {
     }
 }
 
-export function buildMessageSearchQuery(input: string, limit = 100): string {
+/** Results listed for one search. */
+export const SEARCH_RESULT_LIMIT = 100
+
+/** Asks for one more result than is listed, which tells whether there are more. */
+export function buildMessageSearchQuery(input: string, limit = SEARCH_RESULT_LIMIT + 1): string {
     const filters = parseMessageSearchInput(input)
     const params = new URLSearchParams()
     params.set('q', filters.text)

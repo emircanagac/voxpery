@@ -11,7 +11,7 @@ export const messageApi = {
             { token }
         )),
 
-    search: (channelId: string, q: string, token: AuthToken, limit = 100) =>
+    search: (channelId: string, q: string, token: AuthToken, limit?: number) =>
         withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
             `/api/messages/${channelId}/search?${buildMessageSearchQuery(q, limit)}`,
             { token },

@@ -19,6 +19,17 @@ describe('MessageSearchPanel', () => {
     expect(screen.queryByText(/> @alice/)).not.toBeInTheDocument()
   })
 
+  it('lists the newest match first and says when there are more than it lists', () => {
+    const matches = (count: number) => Array.from({ length: count }, (_, index) => ({ ...reply, id: `m${index}`, content: `match ${index}` })) as MessageWithAuthor[]
+    const panel = (count: number) => <MessageSearchPanel query="match" results={matches(count)} scopeLabel="#general" onGoToMessage={vi.fn()} onClose={vi.fn()} />
+    const { rerender } = render(panel(101))
+    expect(screen.getByText('100+ results')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(100)
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('match 100')
+    rerender(panel(100))
+    expect(screen.getByText('100 results')).toBeInTheDocument()
+  })
+
   it('says that a search failed instead of that nothing was found', () => {
     const onRetry = vi.fn()
     render(<MessageSearchPanel query="good" results={null} error="Search rate limit exceeded. Please slow down." onRetry={onRetry} scopeLabel="#general" onGoToMessage={vi.fn()} onClose={vi.fn()} />)

@@ -1043,7 +1043,14 @@ async fn message_search_combines_only_the_filters_a_request_uses() {
     let (auth, _, _) = register_named_user(&mut app, "searcher").await;
     let (_, channel_id, _) =
         create_server_with_default_text_channel(&mut app, &state, &auth, "Search").await;
-    for content in ["alpha plan", "beta plan", "100% sure", "100 percent"] {
+    for content in [
+        "alpha plan",
+        "beta plan",
+        "100% sure",
+        "100 percent",
+        "Işık açık",
+        "İzmir yolu",
+    ] {
         let (status, body) = api_json(
             &mut app,
             "POST",
@@ -1087,6 +1094,17 @@ async fn message_search_combines_only_the_filters_a_request_uses() {
         ["100% sure"],
         "% is literal"
     );
+    // Dotted and dotless I match each other, whichever way round they are written.
+    for query in ["%C4%B1%C5%9F%C4%B1k", "I%C5%9EIK", "i%C5%9Fik"] {
+        assert_eq!(search(format!("q={query}")).await, ["Işık açık"], "{query}");
+    }
+    for query in ["izmir", "IZMIR", "%C4%B0ZM%C4%B0R"] {
+        assert_eq!(
+            search(format!("q={query}")).await,
+            ["İzmir yolu"],
+            "{query}"
+        );
+    }
     assert_eq!(search("has_attachment=true".into()).await, ["file"]);
     assert_eq!(
         search(format!("from={username}&q=beta")).await,

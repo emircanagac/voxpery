@@ -186,7 +186,7 @@ Uniqueness (case-insensitive):
 
 ### Message search
 
-- `idx_messages_content_trgm` and `idx_dm_messages_content_trgm` (migration `063`) are `pg_trgm` GIN indexes for substring search. Terms shorter than three characters cannot use them and fall back to the channel index.
+- `idx_messages_search_trgm` and `idx_dm_messages_search_trgm` (migration `070`) are `pg_trgm` GIN indexes for substring search on `translate(content, 'İIı', 'iii')`, so the Turkish I/ı and İ/i match each other; a query must compare that same expression to use them. Terms shorter than three characters cannot use them and fall back to the channel index.
 
 ### `dm_friendship_ends`
 

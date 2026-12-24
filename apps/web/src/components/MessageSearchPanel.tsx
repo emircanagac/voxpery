@@ -3,6 +3,7 @@ import { ChevronRight, LoaderCircle, X } from 'lucide-react'
 import type { MessageWithAuthor } from '../api'
 import { parseReplyContent } from './chatMessageLayout'
 import { formatDateTime } from '../dateFormat'
+import { SEARCH_RESULT_LIMIT } from '../searchFilters'
 import { messagePreviewText } from '../replyPreview'
 
 function formatResultDate(value: string) {
@@ -32,12 +33,15 @@ export default function MessageSearchPanel({
     onClose: () => void
 }) {
     const count = results?.length ?? 0
+    const hasMore = count > SEARCH_RESULT_LIMIT
+    // The server sends the newest matches, oldest first.
+    const newestFirst = results ? [...results].reverse().slice(0, SEARCH_RESULT_LIMIT) : []
     return (
         <aside className="chat-search-panel" aria-label={t('Search results')}>
             <div className="chat-search-panel-head">
                 <div className="chat-search-panel-summary">
                     <span className="chat-search-panel-title">
-                        {error ? t('Search failed') : results === null ? t('Searching…') : (count === 1 ? t('{{count}} result', { count }) : t('{{count}} results', { count }))}
+                        {error ? t('Search failed') : results === null ? t('Searching…') : hasMore ? t('{{count}} results', { count: `${SEARCH_RESULT_LIMIT}+` }) : (count === 1 ? t('{{count}} result', { count }) : t('{{count}} results', { count }))}
                     </span>
                     <span className="chat-search-panel-scope">
                         {t('“{{query}}” in {{scope}}', { query: query.trim(), scope: scopeLabel })}
@@ -60,7 +64,7 @@ export default function MessageSearchPanel({
                 <div className="chat-search-panel-empty" role="status">{t('No messages found')}</div>
             ) : (
                 <ul className="chat-search-panel-list">
-                    {results.map((message) => (
+                    {newestFirst.map((message) => (
                         <li key={message.id} className="chat-search-panel-item">
                             <div className="chat-search-panel-item-head">
                                 <span className="chat-search-panel-item-author">{message.author?.username ?? t('Unknown')}</span>

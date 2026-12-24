@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Kicking a member without writing a reason works; it failed with "Invalid request".
 - A mistyped current password, when changing your password or email or deleting your account, shows an error in the dialog instead of signing you out.
 - Message search no longer says "No messages found" when it was only slowed down: typing sends one search instead of one per letter, and a search that fails says so and offers "Try again", in channels and direct messages.
+- Message search lists the newest match first, says "100+ results" when there are more, and finds Turkish words whichever way I/ı and İ/i are written ("ışık" finds "Işık").
 
 ## [0.9.1] - 2026-12-23
 
