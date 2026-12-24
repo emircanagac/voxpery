@@ -2004,6 +2004,20 @@ export default function ChatArea({
                     <div className="core-landing">
                         <h2>{t('Welcome to Voxpery')}</h2>
                         <p>{t('Simple communication focused on what matters most.')}</p>
+                        {!!emptyStateActions?.length && (
+                            <div className="core-landing-actions">
+                                {emptyStateActions.map((action) => (
+                                    <button
+                                        key={action.label}
+                                        type="button"
+                                        className={`home-onboarding-btn ${action.variant === 'secondary' ? 'home-onboarding-btn--secondary' : ''}`}
+                                        onClick={action.onClick}
+                                    >
+                                        {action.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                         <div className="core-pillars">
                             <div className="core-pillar">
                                 <div className="core-pillar-title">{t('Messaging')}</div>

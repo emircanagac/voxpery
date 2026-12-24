@@ -282,6 +282,12 @@
   max-width: 620px;
 }
 
+.core-landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .core-pillars {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

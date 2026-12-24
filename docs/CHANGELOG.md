@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0] - Unreleased
 
+### Added
+- The welcome screen has buttons to create a server or join one with an invite.
+
 ### Fixed
 - Self-hosting: the prebuilt web image starts when `WEB_API_URL` is set, as in the "Public server with HTTPS" setup. The container could not rewrite its own nginx settings and kept restarting.
 - Self-hosting: the bundled HTTPS proxy starts on a new server. Another service could take its fixed address first ("Address already in use"). When you update an existing setup, `docker compose ... up -d` replaces the proxy network; if it reports an address conflict, run `docker compose ... down` once and start again.
@@ -17,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A mistyped current password, when changing your password or email or deleting your account, shows an error in the dialog instead of signing you out.
 - Message search no longer says "No messages found" when it was only slowed down: typing sends one search instead of one per letter, and a search that fails says so and offers "Try again", in channels and direct messages.
 - Message search lists the newest match first, says "100+ results" when there are more, and finds Turkish words whichever way I/ı and İ/i are written ("ışık" finds "Işık").
+- New accounts and accounts without a server see the welcome screen instead of an endless loading screen.
 
 ## [0.9.1] - 2026-12-23
 

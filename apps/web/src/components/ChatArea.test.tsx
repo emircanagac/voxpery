@@ -1248,6 +1248,14 @@ describe('ChatArea regressions', () => {
     expect(cancel).toHaveBeenCalledOnce()
   })
 
+  it('offers the first steps when there is no channel to open', () => {
+    const create = vi.fn()
+    renderChatArea({ activeChannel: undefined, emptyStateActions: [{ label: 'Create a server', onClick: create }] })
+    expect(screen.getByRole('heading', { name: 'Welcome to Voxpery' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Create a server' }))
+    expect(create).toHaveBeenCalledOnce()
+  })
+
   it('opens an author profile and closes it with Escape', () => {
     renderChatArea()
     fireEvent.click(screen.getByRole('button', { name: 'View profile for admin' }))

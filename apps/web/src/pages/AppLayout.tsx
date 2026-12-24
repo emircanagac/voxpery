@@ -3004,7 +3004,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             )}
             <ChatArea
                 activeChannel={activeChannel}
-                loading={serverRouteLoading || (!activeServerId && serversLoading) || (!olderMessagesReady && displayedChannelMessages.length === 0)}
+                loading={serverRouteLoading || (!activeServerId && serversLoading) || (!!activeChannelId && !olderMessagesReady && displayedChannelMessages.length === 0)}
                 messages={displayedChannelMessages}
                 unreadDividerCount={channelUnreadDividerCount}
                 draftAttachments={draftAttachments}
@@ -3075,7 +3075,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         ? t('You are the first member here. Share the invite link or send the first message to get the server moving.')
                         : t('This channel is quiet for now. Send the first message to get things moving.')
                     : undefined}
-                emptyStateActions={activeServer && isSoloServer ? [
+                emptyStateActions={!activeServerId && servers.length === 0 ? [
+                    { label: t('Create a server'), onClick: () => openCreateModal() },
+                    { label: t('Join with an invite'), onClick: () => openJoinModal(), variant: 'secondary' },
+                ] : activeServer && isSoloServer ? [
                     {
                         label: emptyInviteCopied ? t('Copied') : t('Copy invite'),
                         onClick: copyActiveServerInvite,
