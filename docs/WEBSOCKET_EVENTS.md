@@ -187,6 +187,8 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - For server channels, delivered to sessions subscribed to the channel. For DMs and group DMs, delivered to every member's sessions, including the author's other sessions.
   - Payloads: `MessageUpdated` carries `channel_id`, the full `message` and `viewer_id`; `MessageDeleted` carries `channel_id` and `message_id`.
   - `MessageUpdated` is sent for edits and reaction changes. Each reaction's `reacted` flag is computed for `viewer_id`, the user who made the change, and every recipient gets the same payload: that user's sessions take the flags as sent, while other clients keep their own `reacted` flags and use only the counts.
+- `MessagePinUpdated` (`channel_id`, `message_id`, `pinned`)
+  - Delivered like the message events above when a message is pinned or its pin is removed. Clients that show the pinned list update it.
 - `Typing`
 
 ### Presence/User
@@ -231,9 +233,9 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - `channel_id: null` means user left voice.
   - `previous_channel_id` (optional) is the channel the user left when leaving or switching channels.
   - Voice events are delivered per recipient: `VoiceStateUpdate`, `VoiceControlUpdate` and `ScreenShareViewerUpdate` only reach members who can currently view the voice channel involved. When a user moves from a channel the recipient can view into one they cannot, the recipient receives a leave event (`channel_id: null`, `previous_channel_id` set) instead of the new channel.
+  - When a voice channel or its server is deleted, the leave events go to the members who could view the channel before the deletion.
   - `channel_active_since_ms` is the backend epoch millisecond timestamp for when the channel became non-empty. It is `null` on leave events.
   - A member receives their own voice state and control updates after leaving voice even without an active channel subscription; server membership is still checked before delivery.
-  - When a voice channel or its server is deleted, the leave events go to the members who could view the channel before the deletion.
 - `VoiceControlUpdate`
   - `channel_id` names the voice channel the update concerns, so recipients are filtered by it even after the member has left.
   - `screen_sharing` and `camera_on` stay `false` while server moderation stops the member from publishing.
@@ -253,10 +255,10 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
 - `VoiceMemberMoveResult`
   - Targeted to the moderator after destination LiveKit verification, failure, or timeout.
   - Includes `request_id`, `target_user_id`, `channel_id`, `success`, and a user-facing `message`.
-- `VoiceSessionMoved`
-  - Targeted event sent only to the connection whose voice session another tab or device of the same account took over with its own `JoinVoice`.
 - `VoiceMemberDisconnected` (`channel_id`)
   - Targeted to the member a moderator removed from voice with `DisconnectVoiceMember`, just before their session ends. A client in that call tells the user why it ended.
+- `VoiceSessionMoved`
+  - Targeted event sent only to the connection whose voice session another tab or device of the same account took over with its own `JoinVoice`.
   - Includes the `channel_id` that connection was in. The client leaves LiveKit locally without sending `LeaveVoice`, since the account is still in voice on the other device. If the new session is in another channel, the server also removes the old LiveKit participant from the previous room after 1.5 seconds.
 - `ScreenShareViewerUpdate`
   - Reports an opt-in viewer's current watch state for one active screen-share publisher.

@@ -681,6 +681,18 @@ async fn pin_channel_message(
     }
     tx.commit().await?;
 
+    if inserted.rows_affected() > 0 {
+        crate::ws::publish_event(
+            &state,
+            WsEvent::MessagePinUpdated {
+                channel_id,
+                message_id: body.message_id,
+                pinned: true,
+            },
+        )
+        .await;
+    }
+
     let row = sqlx::query_as::<_, MessageRow>(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
                   u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
@@ -763,6 +775,16 @@ async fn unpin_channel_message(
         Some(serde_json::json!({ "channel_id": channel_id })),
     )
     .await?;
+
+    crate::ws::publish_event(
+        &state,
+        WsEvent::MessagePinUpdated {
+            channel_id,
+            message_id,
+            pinned: false,
+        },
+    )
+    .await;
 
     Ok(Json(serde_json::json!({ "ok": true })))
 }

@@ -39,6 +39,7 @@ import {
 } from '../draftAttachments'
 import { applyIncomingMessage, enqueueMessageSend, mergeLatestPageWithHistory, reconcileConfirmedMessage, withoutFailedDuplicates } from '../messageResilience'
 import { rememberProfileUpdate, withAuthorsFrom, withUpdatedAuthor, type AuthorProfileUpdate } from '../messageAuthors'
+import { withPinUpdate } from '../messagePins'
 import {
   clearMessageDraftIfUnchanged,
   readMessageDraft,
@@ -800,6 +801,17 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     })
     return () => unsub()
   }, [cachedDmMessages, rememberDmMessages, setDmSearchResults, subscribe, user?.id])
+
+  useEffect(() => {
+    const unsub = subscribe((event) => {
+      if (event?.type !== 'MessagePinUpdated' || event.data.channel_id !== activeDmChannelIdRef.current) return
+      const { channel_id: channelId, message_id: messageId, pinned } = event.data
+      const message = cachedDmMessages(channelId)?.find((m) => m.id === messageId)
+      if (pinned && !message) refreshDmPins()
+      else setDmPins((prev) => withPinUpdate(prev, event.data, message))
+    })
+    return () => unsub()
+  }, [cachedDmMessages, refreshDmPins, subscribe])
 
   // A participant's new name or avatar applies to their messages in every conversation.
   useEffect(() => {

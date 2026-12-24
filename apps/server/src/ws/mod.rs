@@ -55,6 +55,12 @@ pub enum WsEvent {
         /// other recipients keep their own `reacted` flags.
         viewer_id: Uuid,
     },
+    /// A message was pinned in a channel or conversation, or its pin was removed.
+    MessagePinUpdated {
+        channel_id: Uuid,
+        message_id: Uuid,
+        pinned: bool,
+    },
     /// A user started/stopped typing.
     Typing {
         channel_id: Uuid,
@@ -137,14 +143,14 @@ pub enum WsEvent {
     /// Sent only to the connection whose voice session another tab or device of the same
     /// account took over; that connection leaves voice without ending the session.
     VoiceSessionMoved { channel_id: Uuid },
+    /// A moderator ended the current user's voice session.
+    VoiceMemberDisconnected { channel_id: Uuid },
     /// A moderator requested that the current user join another voice channel.
     VoiceMemberMoveRequested {
         request_id: Uuid,
         source_channel_id: Uuid,
         channel_id: Uuid,
         server_id: Uuid,
-    /// A moderator ended the current user's voice session.
-    VoiceMemberDisconnected { channel_id: Uuid },
         actor_id: Uuid,
     },
     /// Final result of a moderator-requested voice move, delivered to the actor.

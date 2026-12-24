@@ -851,6 +851,27 @@ async fn dm_edits_and_deletions_reach_every_member_session() {
         assert_eq!(event["data"]["message"]["reactions"][0]["reacted"], true);
     }
 
+    for (method, path, body, pinned) in [
+        ("POST", "", Some(json!({ "message_id": message_id })), true),
+        ("DELETE", message_id.as_str(), None, false),
+    ] {
+        let uri = format!("/api/dm/channels/{channel_id}/pins/{path}");
+        let (status, body) = api_json(
+            &mut app,
+            method,
+            uri.trim_end_matches('/'),
+            &author_auth,
+            body,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        for ws in [&mut peer_ws, &mut author_other_ws] {
+            let event = receive_ws_event(ws, "MessagePinUpdated").await;
+            assert_eq!(event["data"]["message_id"], message_id.as_str());
+            assert_eq!(event["data"]["pinned"], pinned);
+        }
+    }
+
     let (status, _) = api_json(
         &mut app,
         "DELETE",

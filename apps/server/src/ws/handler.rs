@@ -590,6 +590,7 @@ async fn handle_socket(
                         WsEvent::NewMessage { channel_id, .. }
                         | WsEvent::Typing { channel_id, .. }
                         | WsEvent::MessageDeleted { channel_id, .. }
+                        | WsEvent::MessagePinUpdated { channel_id, .. }
                         | WsEvent::MessageUpdated { channel_id, .. } => {
                             can_receive_subscribed_channel_event(
                                 &send_state.db,
@@ -657,8 +658,8 @@ async fn handle_socket(
                         }
                         WsEvent::VoiceMemberMoveRequested { .. }
                         | WsEvent::VoiceMemberMoveResult { .. }
-                        | WsEvent::VoiceSessionMoved { .. } => false,
                         | WsEvent::VoiceMemberDisconnected { .. }
+                        | WsEvent::VoiceSessionMoved { .. } => false,
                         WsEvent::Pong { .. } => false,
                     };
 

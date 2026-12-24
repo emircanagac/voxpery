@@ -1531,7 +1531,7 @@ async fn pin_dm_message(
         }
     }
 
-    sqlx::query(
+    let inserted = sqlx::query(
         r#"INSERT INTO dm_channel_pins (dm_channel_id, dm_message_id, pinned_by_id)
            VALUES ($1, $2, $3)
            ON CONFLICT (dm_channel_id, dm_message_id) DO NOTHING"#,
@@ -1542,6 +1542,19 @@ async fn pin_dm_message(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+
+    if inserted.rows_affected() > 0 {
+        push_dm_event_to_members(
+            &state,
+            channel_id,
+            &WsEvent::MessagePinUpdated {
+                channel_id,
+                message_id: body.message_id,
+                pinned: true,
+            },
+        )
+        .await?;
+    }
 
     let row = sqlx::query_as::<_, DmMessageRow>(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
@@ -1581,6 +1594,17 @@ async fn unpin_dm_message(
     if deleted.rows_affected() == 0 {
         return Err(AppError::NotFound("Pinned message not found".into()));
     }
+
+    push_dm_event_to_members(
+        &state,
+        channel_id,
+        &WsEvent::MessagePinUpdated {
+            channel_id,
+            message_id,
+            pinned: false,
+        },
+    )
+    .await?;
 
     Ok(Json(serde_json::json!({ "ok": true })))
 }

@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
-import { serverApi, channelApi, type Channel, type MessageWithAuthor, type WsEvent } from '../api'
+import { serverApi, channelApi, messageApi, type Channel, type MessageWithAuthor, type WsEvent } from '../api'
 import { useToastStore } from '../stores/toast'
 import { scheduleChannelRead } from '../notificationSync'
 import { rememberProfileUpdate, withRoleColors, withUpdatedAuthor } from '../messageAuthors'
@@ -203,6 +203,24 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 if (cached) {
                     messagesByChannelRef.current[channelId] = cached.filter((m) => m.id !== messageId)
                 }
+                if (channelId === activeChannelIdRef.current) {
+                    setChannelPins((prev) => prev.filter((m) => m.id !== messageId))
+                }
+                break
+            }
+            case 'MessagePinUpdated': {
+                const d = event.data
+                if (!d.channel_id || d.channel_id !== activeChannelIdRef.current) break
+                const message = messagesByChannelRef.current[d.channel_id]?.find((m) => m.id === d.message_id)
+                if (d.pinned && !message) {
+                    messageApi.listPins(d.channel_id, tokenRef.current)
+                        .then((pins) => {
+                            if (activeChannelIdRef.current === d.channel_id) setChannelPins(pins)
+                        })
+                        .catch(() => {})
+                    break
+                }
+                setChannelPins((prev) => withPinUpdate(prev, d, message))
                 break
             }
             case 'MessageUpdated': {
@@ -423,6 +441,16 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 }
                 break
             }
+            case 'VoiceMemberDisconnected': {
+                // Every session of the account hears this; only the one in that call shows it.
+                if (event.data.channel_id !== useAppStore.getState().joinedVoiceChannelId) break
+                pushToast({
+                    level: 'info',
+                    title: t('Removed from voice'),
+                    message: t('A moderator disconnected you from the voice channel.'),
+                })
+                break
+            }
             case 'VoiceMemberMoveRequested': {
                 const d = event.data
                 const requestId = d.request_id
@@ -450,16 +478,6 @@ export function handleAppLayoutEvent(event: WsEvent, {
                         // A member looking at the voice channel they were moved out of follows the
                         // move; one reading a text channel stays where they are.
                         onMoved: ({ sourceChannelId: from, destinationChannelId: to }) => {
-            case 'VoiceMemberDisconnected': {
-                // Every session of the account hears this; only the one in that call shows it.
-                if (event.data.channel_id !== useAppStore.getState().joinedVoiceChannelId) break
-                pushToast({
-                    level: 'info',
-                    title: t('Removed from voice'),
-                    message: t('A moderator disconnected you from the voice channel.'),
-                })
-                break
-            }
                             const destination = useAppStore.getState().channels.find((channel) => channel.id === to)
                             if (activeChannelIdRef.current === from && destination) {
                                 useAppStore.getState().setActiveChannel(to)

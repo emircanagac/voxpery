@@ -32,11 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Starter tasks in the welcome guide no longer look like buttons.
 - The note about your servers in the account deletion window lines up with the rest.
 - Readability and screen readers: larger sensitivity scale numbers, unread dots are read out, and the ring around status dots matches the theme.
+- - Pinned messages update right away for everyone who has the channel or direct message open.
 - - Changing your password signs your other devices out within seconds and says so; they used to freeze without a word.
-
 - - Deleting a voice channel with people in it corrects the "in voice" count for everyone.
 - - Names on messages take a new role color right away, as in the member list.
 - - When a moderator disconnects you from voice, a notice says so.
+
 ## [0.9.1] - 2026-12-23
 
 ### Security

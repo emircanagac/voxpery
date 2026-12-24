@@ -98,6 +98,7 @@ export interface WsEventDataMap {
     MessageDeleted: { channel_id: string; message_id: string };
     /** `message.reactions[].reacted` is computed for `viewer_id`, the user who made the change. */
     MessageUpdated: { channel_id: string; message: Message; viewer_id: string };
+    MessagePinUpdated: { channel_id: string; message_id: string; pinned: boolean };
     Typing: { channel_id: string; user_id: string; username: string; is_typing: boolean };
     PresenceUpdate: { user_id: string; status: string; status_message: StatusMessage | null };
     FriendUpdate: { user_id: string };
@@ -127,8 +128,8 @@ export interface WsEventDataMap {
         screen_sharing: boolean;
         camera_on: boolean;
     };
-    /** Sent only to the connection whose voice session another tab or device took over. */
     VoiceMemberDisconnected: { channel_id: string };
+    /** Sent only to the connection whose voice session another tab or device took over. */
     VoiceSessionMoved: {
         channel_id: string;
     };
