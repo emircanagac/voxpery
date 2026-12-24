@@ -2498,11 +2498,7 @@ async fn changing_email_needs_the_password_and_waits_for_confirmation() {
         Some(json!({ "email": next_email, "current_password": "not-the-password" })),
     )
     .await;
-    assert_eq!(
-        status,
-        StatusCode::FORBIDDEN,
-        "a wrong password is refused"
-    );
+    assert_eq!(status, StatusCode::FORBIDDEN, "a wrong password is refused");
 
     // With the password the request goes through to delivery (no SMTP in tests), but the
     // account keeps its address until the new one is confirmed.

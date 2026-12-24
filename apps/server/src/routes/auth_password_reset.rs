@@ -210,6 +210,7 @@ pub(super) async fn reset_password(
     .await?;
     revoke_pending_account_tokens(&mut tx, row.user_id).await?;
     tx.commit().await?;
+    crate::ws::recheck_user_sessions(&state, row.user_id);
 
     Ok(Json(
         serde_json::json!({ "message": "Password has been successfully reset. You can now log in." }),

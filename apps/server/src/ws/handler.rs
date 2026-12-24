@@ -466,6 +466,7 @@ async fn handle_socket(
     let send_state = state.clone();
     let send_claims = claims.clone();
     let send_token = token.clone();
+    let send_session = session.clone();
 
     // Do not overwrite persisted status on connect (online/dnd/offline).
     let visible_status = visible_presence_from_preference(&account.status);
@@ -498,7 +499,12 @@ async fn handle_socket(
 
         loop {
             tokio::select! {
-                _ = auth_refresh_interval.tick() => {
+                _ = async {
+                    tokio::select! {
+                        _ = auth_refresh_interval.tick() => {}
+                        _ = send_session.session_check_requested() => {}
+                    }
+                } => {
                     match check_ws_session(&send_state, &send_token, &send_claims).await {
                         WsSessionCheck::Valid => unknown_session_checks = 0,
                         WsSessionCheck::Invalid => {

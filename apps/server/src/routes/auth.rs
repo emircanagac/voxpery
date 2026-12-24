@@ -903,6 +903,8 @@ async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> impl 
                 )
                     .into_response();
             }
+            // Other tabs of this browser share the session that just ended.
+            crate::ws::recheck_user_sessions(&state, data.claims.sub);
         }
     }
 

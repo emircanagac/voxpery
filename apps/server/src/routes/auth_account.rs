@@ -119,6 +119,7 @@ pub(super) async fn set_password(
     }
     revoke_pending_account_tokens(&mut tx, claims.sub).await?;
     tx.commit().await?;
+    crate::ws::recheck_user_sessions(&state, claims.sub);
 
     let updated = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1")
         .bind(claims.sub)
@@ -813,6 +814,7 @@ pub(super) async fn change_password(
     .await?;
     revoke_pending_account_tokens(&mut tx, claims.sub).await?;
     tx.commit().await?;
+    crate::ws::recheck_user_sessions(&state, claims.sub);
 
     // Invalidate the current token if it can be extracted
     if let Some(token) = crate::middleware::auth::token_from_request(&headers, &state.cookie_name) {

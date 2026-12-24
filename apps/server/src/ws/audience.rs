@@ -21,7 +21,7 @@ enum Audience {
     /// Everyone allowed to see the event.
     Users(HashSet<Uuid>),
     /// A voice event: members of the server, whose channel permissions also decide.
-    Server(Box<ServerPermissionSnapshot>),
+    Server(Arc<ServerPermissionSnapshot>),
     /// The event needs no lookup, or the lookup failed and delivery fails closed.
     Nobody,
 }
@@ -81,6 +81,16 @@ impl BroadcastEvent {
         }))
     }
 
+    /// A voice event about a channel that no longer exists: who could see the channel was read
+    /// before it was deleted.
+    pub fn for_deleted_channel(event: WsEvent, server: Arc<ServerPermissionSnapshot>) -> Self {
+        Self(Arc::new(SharedEvent {
+            event,
+            audience: OnceCell::new_with(Some(Audience::Server(server))),
+            json: OnceLock::new(),
+        }))
+    }
+
     pub fn event(&self) -> &WsEvent {
         &self.0.event
     }
@@ -125,7 +135,7 @@ impl BroadcastEvent {
             | WsEvent::ScreenShareViewerUpdate {
                 server_id: Some(server_id),
                 ..
-            } => Audience::Server(Box::new(
+            } => Audience::Server(Arc::new(
                 ServerPermissionSnapshot::load(db, *server_id, None).await?,
             )),
             _ => Audience::Nobody,

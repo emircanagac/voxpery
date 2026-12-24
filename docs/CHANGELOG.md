@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Starter tasks in the welcome guide no longer look like buttons.
 - The note about your servers in the account deletion window lines up with the rest.
 - Readability and screen readers: larger sensitivity scale numbers, unread dots are read out, and the ring around status dots matches the theme.
+- - Changing your password signs your other devices out within seconds and says so; they used to freeze without a word.
 
 ## [0.9.1] - 2026-12-23
 
