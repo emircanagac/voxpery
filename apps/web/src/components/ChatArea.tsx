@@ -426,9 +426,10 @@ export default function ChatArea({
     const mentionSuggestions = useMemo(() => {
         if (!mentionOpen) return []
         const query = mentionQuery.trim().toLowerCase()
-        const filtered = query.length === 0
-            ? mentionCandidates
-            : mentionCandidates.filter((member) => member.username.toLowerCase().includes(query))
+        const matches = mentionCandidates.filter((member) => member.username.toLowerCase().includes(query))
+        // Names that begin with the typed letters come before names that only contain them.
+        const beginsWithQuery = (member: MentionUser) => member.username.toLowerCase().startsWith(query)
+        const filtered = [...matches.filter(beginsWithQuery), ...matches.filter((member) => !beginsWithQuery(member))]
         // @all notifies a server channel; a direct message only has its two participants.
         const showAll = !isDm && (query.length === 0 || 'all'.startsWith(query))
         const withAll = showAll ? [MENTION_ALL, ...filtered] : filtered

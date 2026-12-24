@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - - Deleting a voice channel with people in it corrects the "in voice" count for everyone.
 - - Names on messages take a new role color right away, as in the member list.
 - - When a moderator disconnects you from voice, a notice says so.
+- - "@" suggestions list names that begin with the typed letters first.
 
 ## [0.9.1] - 2026-12-23
 
