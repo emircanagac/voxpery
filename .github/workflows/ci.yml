@@ -12,6 +12,10 @@ permissions:
   contents: read
   pull-requests: read
 
+# GitHub keeps 10 GB of caches per repository and deletes the least recently used ones. Only main
+# saves the big Rust and CEF caches: a copy from a pull request or a tag serves nobody else and
+# would push out the ones that main saved for everyone.
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -183,6 +187,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/server -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check
         working-directory: apps/server
@@ -380,6 +385,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/server -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build server
         working-directory: apps/server
@@ -419,6 +425,9 @@ jobs:
     runs-on: ubuntu-24.04
     # Packaging downloads CEF (~1 GB) on a cache miss.
     timeout-minutes: 60
+    env:
+      # Nothing here reads debug info, and it is a large part of the build output and its cache.
+      CARGO_PROFILE_DEV_DEBUG: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -478,6 +487,21 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Without CEF_PATH every cargo command that builds CEF downloads its own copy (~2 GB) into
+      # the target folder, and those copies end up in the Rust cache. This is the folder the
+      # Tauri CLI uses too. Same CEF cache key as release-desktop.yml, so a cache main saves
+      # also serves the tag build.
+      - name: Use one CEF folder
+        run: echo "CEF_PATH=$HOME/.cache/tauri-cef" >> "$GITHUB_ENV"
+
+      - name: Restore CEF distribution
+        id: cef-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/tauri-cef
+          key: tauri-cef-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
 
       # Tauri embeds frontendDist at compile time; a placeholder keeps this job independent of the web build.
       - name: Prepare placeholder frontend
@@ -489,32 +513,36 @@ jobs:
         working-directory: apps/desktop/src-tauri
         run: cargo check --locked
 
+      - name: Save CEF distribution
+        if: github.ref == 'refs/heads/main' && steps.cef-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/tauri-cef
+          key: tauri-cef-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+
       - name: Clippy
         working-directory: apps/desktop/src-tauri
         run: cargo clippy --locked -- -D warnings
 
       - name: Test
         working-directory: apps/desktop/src-tauri
-        run: cargo test --locked
+        # The tests load libcef.so; cargo only adds folders inside target to the search path.
+        run: |
+          libcef="$(ls "$CEF_PATH"/*/*/libcef.so)"
+          LD_LIBRARY_PATH="$(dirname "$libcef")" cargo test --locked
 
       # Package the Linux .deb and .rpm the way the release does, so a CEF or bundler change that
       # breaks packaging fails here instead of in the release run (v0.5.1 shipped without Linux
-      # packages because CEF 154 dropped files the bundler copies). Same CEF cache key as
-      # release-desktop.yml, so a cache main saves also serves the tag build.
-      - name: Cache CEF distribution
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/tauri-cef
-          key: tauri-cef-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
-
+      # packages because CEF 154 dropped files the bundler copies).
       - name: Package Linux .deb and .rpm
         working-directory: apps/desktop
         env:
           TAURI_LINUX_AYATANA_APPINDICATOR: '1'
         # Debug profile reuses the test build; updater signatures need the release key, so skip them.
+        # The default .rpm compression (zstd 19) takes 5 minutes; these packages are only checked.
         run: >-
           npx --yes @tauri-apps/cli@3.0.0-alpha.7 build --ci --debug --no-sign --bundles deb,rpm
-          --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          --config '{"bundle":{"createUpdaterArtifacts":false,"linux":{"rpm":{"compression":{"type":"zstd","level":1}}}}}'
 
       - name: Check the packaged CEF files
         working-directory: apps/desktop/src-tauri/target/debug/bundle
