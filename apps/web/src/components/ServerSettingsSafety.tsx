@@ -10,6 +10,7 @@ import type { AuthToken, RaidEventEntry, ServerBanEntry, ServerReportEntry, Serv
 import { raidEventLabel, raidEventSummary } from '../moderationEventText'
 import { formatDateTime } from '../dateFormat'
 import { messagePreviewText } from '../replyPreview'
+import { useAuthStore } from '../stores/auth'
 
 export type SafetySettingsTab = 'reports' | 'automod' | 'bans'
 
@@ -81,6 +82,7 @@ export default function ServerSettingsSafety({
     onDeleteReportedMessage,
     onTimeoutReportedMember,
 }: ServerSettingsSafetyProps) {
+    const currentUserId = useAuthStore((state) => state.user?.id)
     const [reportAction, setReportAction] = useState<ReportAction | null>(null)
     const [reportActionBusy, setReportActionBusy] = useState(false)
     const runReportAction = async () => {
@@ -219,7 +221,7 @@ export default function ServerSettingsSafety({
                                                     {t('Delete message')}
                                                 </button>
                                             )}
-                                            {onTimeoutReportedMember && (
+                                            {onTimeoutReportedMember && entry.reported_user_id !== currentUserId && (
                                                 <button
                                                     type="button"
                                                     className="btn btn-danger-outline btn-sm"

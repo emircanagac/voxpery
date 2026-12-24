@@ -324,7 +324,7 @@ export default function CategoryPermissionsModal({
                                                     onClick={() => setSelectedRoleId(role.id)}
                                                 >
                                                     <span className="channel-settings-role-main">
-                                                        <span className="channel-settings-role-dot" style={{ backgroundColor: role.color || 'var(--text-normal)' }} />
+                                                        <span className="channel-settings-role-dot" style={{ backgroundColor: role.color || 'var(--text-secondary)' }} />
                                                         {role.name}
                                                     </span>
                                                     {!isEveryoneRole(role) && (

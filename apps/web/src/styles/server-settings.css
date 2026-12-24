@@ -286,7 +286,7 @@
 
 .server-settings-nav__item {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   width: 100%;
   text-align: left;
@@ -545,6 +545,7 @@
 }
 
 .channel-settings-role-main {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1379,6 +1380,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
+  gap: 8px;
   min-width: fit-content;
 }
 
@@ -2991,8 +2993,6 @@
   cursor: pointer;
 }
 
-.server-welcome-guide__channel:hover {
-  background: rgba(var(--ui-contrast-rgb), 0.1);
 /* A starter task is only read, so it must not look like a button or a box to tick. */
 .server-welcome-guide__task {
   padding: 7px 0;
@@ -3006,6 +3006,8 @@
   content: '•';
 }
 
+.server-welcome-guide__channel:hover {
+  background: rgba(var(--ui-contrast-rgb), 0.1);
   border-color: var(--accent-border-strong);
 }
 
