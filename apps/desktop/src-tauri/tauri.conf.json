@@ -44,7 +44,7 @@
         "form-action": "'self'",
         "frame-ancestors": "'none'"
       },
-      "capabilities": ["default"]
+      "capabilities": ["default", "share-bar"]
     }
   },
   "bundle": {

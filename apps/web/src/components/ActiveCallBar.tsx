@@ -10,6 +10,7 @@ import { useLiveKitVoice } from '../webrtc/useLiveKitVoice'
 import { MicrophoneBlockedError } from '../webrtc/microphoneBlocked'
 import { SCREEN_SHARE_CAPTURE_READY_EVENT } from '../webrtc/hooks/useLocalMedia'
 import { shouldUseLightweightMobileVoicePipeline } from '../webrtc/hooks/useAudioEngine'
+import { useWindowsShareBar } from '../hooks/useWindowsShareBar'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
@@ -1436,11 +1437,16 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     state.localStream,
   ])
 
+  const stopSharing = () => {
+    stopScreenShare()
+    playVoiceCue('screen-stop')
+  }
+  useWindowsShareBar(state.screenStream?.getVideoTracks()[0], stopSharing)
+
   const handleScreenShare = async () => {
     if (!state.joinedChannelId) return
     if (state.isScreenSharing) {
-      stopScreenShare()
-      playVoiceCue('screen-stop')
+      stopSharing()
       return
     }
     // The quality is picked first, then the system's screen and window picker opens.

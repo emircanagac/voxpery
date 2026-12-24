@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Quick Search shows the photos and status of people and the pictures of servers, and also finds friends you have no open chat with; picking one opens the chat.
 - Windows and macOS app: updates download by themselves in the background, never starting during a voice call. Click "Restart to update" to install one at once; otherwise it is installed when you quit.
 - The desktop app download (or its update) and Support Voxpery now sit together in the bottom right corner. The Community, GitHub and About links are gone from the friends page; About stays in Settings, and Community on the empty friends page.
+- Desktop (Windows): sharing your screen shows a Voxpery bar with Stop sharing and Hide instead of "tauri.localhost is sharing your screen". Viewers do not see it.
 
 ### Fixed
 - Self-hosting: the prebuilt web image starts when `WEB_API_URL` is set, as in the "Public server with HTTPS" setup. The container could not rewrite its own nginx settings and kept restarting.

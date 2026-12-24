@@ -34,6 +34,12 @@ Record real desktop smoke results, two-user voice/screen-share and moderation/re
 
 For the final tag build, verify Docker images `voxpery/voxpery-server:v0.9.1` and `voxpery/voxpery-web:v0.9.1`, the embedded web badge/build tag, desktop version `0.9.1`, the `Voxpery_0.9.1_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
 
+### v1.0.0 checks
+
+- [ ] Desktop (Windows, installed release build): sharing the entire screen shows one bar, "Voxpery is sharing your screen", in the middle above the taskbar, and no "tauri.localhost" bar. Stop sharing ends the share and Hide only hides the bar. Stopping from the call, leaving the channel and closing the shared window also close it. Another account watching in full screen does not see the bar. A full-screen game keeps the keyboard and does not minimize when the bar appears. Check at 100% and 150% display scale, with a second display, and on Windows 10 if available.
+- [ ] Desktop (Windows and macOS, installed release builds): with an update available, the app downloads it in the background; "Restart to update" installs it, and so does quitting from the tray.
+- [ ] iPhone on iOS 27 or later (Safari): the screen share button shows in a call and another account sees the shared screen.
+
 ### v0.9.1 checks
 
 This release adds database migration `069_profile_banner_and_status.sql`. Take a fresh database backup before the deploy, and copy every new setting from `.env.example` into the production `.env`.

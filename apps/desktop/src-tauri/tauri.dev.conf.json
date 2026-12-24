@@ -18,6 +18,7 @@
       },
       "capabilities": [
         "default",
+        "share-bar",
         {
           "identifier": "dev-local-api",
           "description": "Development only: lets the dev frontend reach the local backend.",

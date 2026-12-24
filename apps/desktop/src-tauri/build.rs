@@ -26,6 +26,10 @@ fn main() {
                 "desktop_set_input_bindings",
                 "desktop_ready_to_quit",
                 "desktop_install_update_on_quit",
+                "desktop_show_share_bar",
+                "desktop_close_share_bar",
+                "desktop_share_bar_ready",
+                "desktop_share_bar_stop",
             ])),
     )
     .expect("failed to run tauri-build");

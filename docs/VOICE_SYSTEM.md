@@ -292,6 +292,12 @@ Speaker
 
 The share button first opens a small dialog that asks only for the stream quality (Auto, 1080p 60, 1080p 30, 720p 60; the last choice is selected, Auto at first), then the system's screen and window picker (`src/components/ActiveCallBar.tsx`, `src/webrtc/screenShareQuality.ts`); screens, windows and games are not told apart. The sharer's own stream tile has the same choices in a quality menu: a choice there applies to the running share without restarting it (`applyConstraints` on the capture track for the size and frame rate, `RTCRtpSender.setParameters` for the full layer's bitrate and frame rate caps and the 360p layer's scale, which dynacast leaves alone since it only switches layers on and off) and is remembered on this device (`voxpery-screen-share-quality`). The old dialog's setting (`voxpery-settings-screen-share-quality`: Presentation, Video, Gaming) is ignored and deleted. Every quality keeps the frame rate first (`maintain-framerate`): when the CPU or the upload cannot keep up, the resolution drops.
 
+### The bar shown while sharing (Windows desktop app)
+
+WebView2 shows its own "tauri.localhost is sharing your screen" bar and has no setting for it. The desktop app shows a Voxpery bar instead, in the middle above the main display's taskbar: what is shared, Stop sharing and Hide (`src/hooks/useWindowsShareBar.ts`, `share-bar.html`, `apps/desktop/src-tauri/src/share_bar.rs`). It is a small window that stays above others, never takes the keyboard from a game, and is left out of captures, so viewers do not see it (Windows 10 version 2004 and later). The app hides WebView2's bar only after its own is on screen; it finds that window by its process, its "always on top" style, its height and the page's host in its title. If it is not found within 10 seconds, both bars stay and either one ends the share.
+
+Browsers and the macOS and Linux apps keep the bar or indicator of their own system.
+
 ### Screen-share audio by system
 
 Whether a share can carry sound is up to the engine's own capture; Voxpery adds no native audio capture of its own.

@@ -125,6 +125,7 @@ export default defineConfig(({ mode }) => {
           main: 'index.html',
           landing: 'landing.html',
           compare: 'compare.html',
+          'share-bar': 'share-bar.html',
           worklet: 'src/webrtc/rnnoise-worklet-processor.ts',
         },
         output: {

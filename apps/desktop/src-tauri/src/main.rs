@@ -15,6 +15,8 @@ mod linux_focus;
 mod notifications;
 mod secure_storage;
 #[cfg(target_os = "windows")]
+mod share_bar;
+#[cfg(target_os = "windows")]
 mod webview_visibility;
 
 /// Engine flags of the Windows webview. Setting any replaces wry's own list, so the first two repeat
@@ -486,8 +488,20 @@ fn main() {
             notifications::desktop_show_notification,
             input_hook::desktop_set_input_bindings,
             app_exit::desktop_ready_to_quit,
-            app_exit::desktop_install_update_on_quit
+            app_exit::desktop_install_update_on_quit,
+            #[cfg(target_os = "windows")]
+            share_bar::desktop_show_share_bar,
+            #[cfg(target_os = "windows")]
+            share_bar::desktop_close_share_bar,
+            #[cfg(target_os = "windows")]
+            share_bar::desktop_share_bar_ready,
+            #[cfg(target_os = "windows")]
+            share_bar::desktop_share_bar_stop
         ]);
+    #[cfg(target_os = "windows")]
+    {
+        builder = builder.manage(share_bar::ShareBarState::default());
+    }
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
@@ -533,6 +547,8 @@ fn main() {
             .plugin(
                 tauri_plugin_window_state::Builder::default()
                     .with_state_flags(window_state_flags())
+                    // Not the screen share bar, which places itself.
+                    .with_filter(|label| label == "main")
                     .build(),
             )
             .setup(|app| {
@@ -695,6 +711,9 @@ fn main() {
                         }
                         // WebView2 does not notice a minimized window on its own (see
                         // webview_visibility.rs); minimizing and restoring arrive as resizes.
+                        // The app ends with its last window.
+                        #[cfg(target_os = "windows")]
+                        WindowEvent::Destroyed => share_bar::close(&app_handle),
                         #[cfg(target_os = "windows")]
                         WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
                             webview_visibility::sync_with_window(&main_win_clone);
@@ -882,6 +901,14 @@ mod ipc_access_tests {
                     "{cmd} must be refused for {frame}"
                 );
             }
+        }
+
+        // The screen share bar has a window of its own and may not use the main window's commands.
+        let share_bar = tauri::WebviewWindowBuilder::new(&app, "share-bar-1", Default::default())
+            .build()
+            .unwrap();
+        for cmd in ["desktop_custom_server", "desktop_set_custom_server"] {
+            assert!(get_ipc_response(&share_bar, request(cmd, "tauri://localhost/")).is_err());
         }
     }
 }
