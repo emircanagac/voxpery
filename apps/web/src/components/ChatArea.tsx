@@ -2214,24 +2214,26 @@ export default function ChatArea({
                     </div>
                 )}
                 {loading ? (
-                    <div className="chat-loading-state" aria-hidden="true">
+                    <div key="loading" className="chat-loading-state" aria-hidden="true">
                         <div className="chat-loading-bubble" />
                         <div className="chat-loading-bubble short" />
                         <div className="chat-loading-bubble" />
                     </div>
                 ) : messages.length === 0 && isSearching ? (
-                    <div className="welcome-screen" role="status">
+                    <div key="no-results" className="welcome-screen" role="status">
                         <Search size={32} aria-hidden />
                         <h2>{t('No messages found')}</h2>
                         <p>{t('Try another search or remove a filter.')}</p>
                     </div>
                 ) : messages.length === 0 ? (
-                    <div className="welcome-screen">
+                    <div key="welcome" className="welcome-screen">
                         <div className="welcome-icon">
                             {isDm ? (isGroupDm ? <Users size={36} aria-hidden="true" /> : <AtSign size={36} aria-hidden="true" />) : <Hash size={36} />}
                         </div>
                         <h2>{emptyStateTitle ?? t('Welcome to #{{name}}!', { name: activeChannel.name })}</h2>
                         <p>{emptyStateDescription ?? activeChannel.description?.trim() ?? t('This is the beginning of the channel. Start the conversation!')}</p>
+                {/* The keys matter: the virtualizer writes the list height into its own element, which
+                    React must not reuse for the other states. */}
                         {emptyStateActions && emptyStateActions.length > 0 && (
                             <div className="welcome-screen-actions">
                                 {emptyStateActions.map((action) => (
@@ -2270,6 +2272,7 @@ export default function ChatArea({
                             }
                             const msg = messages[virtualRow.index]
                             const showDayDivider = isNewMessageDay(virtualRow.index)
+                        key="messages"
                             const showUnreadDivider = firstUnreadIndex >= 0 && virtualRow.index === firstUnreadIndex
                             const isGrouped = isGroupedMessage(virtualRow.index)
                             const messageInlineActions = !msg.clientId ? (
