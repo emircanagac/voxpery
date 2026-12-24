@@ -98,9 +98,13 @@ const SESSION_CHECK_DELAY: Duration = Duration::from_secs(2);
 /// Makes every connection of the user check its session after sign-ins were ended (a changed
 /// password, for example), instead of waiting for the periodic check.
 pub fn recheck_user_sessions(state: &Arc<AppState>, user_id: Uuid) {
-    let state = state.clone();
+    // The wait alone does not keep the state of a server that is going away.
+    let state = Arc::downgrade(state);
     tokio::spawn(async move {
         tokio::time::sleep(SESSION_CHECK_DELAY).await;
+        let Some(state) = state.upgrade() else {
+            return;
+        };
         recheck_local_sessions(&state, user_id);
         publish_cluster_update(&state, ClusterUpdate::SessionsEnded { user_id }).await;
     });
