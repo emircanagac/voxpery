@@ -394,10 +394,15 @@ docker compose up -d --no-build --remove-orphans
 ```
 
 The bundled production deploy workflow supports automatic stable-release deploys
-and manual deploy channels. Publishing a non-prerelease GitHub Release with a
-`vX.Y.Z` tag starts CI validation and publishes both immutable Docker images.
-After both image jobs succeed, CI verifies that the tag belongs to the published
-Release and calls the production deploy workflow. The deploy verifies that both
+and manual deploy channels. Pushing a `vX.Y.Z` tag starts CI validation and
+publishes both immutable Docker images. A check that passed on exactly the same
+files in the last 7 days, for example on the pull request, is not run again;
+every other check runs. The images build beside the checks and get their tags
+only after all checks passed. CI then waits up to an hour for the non-prerelease
+GitHub Release of that tag to be published, so the draft can stay open until the
+desktop installers are attached, and calls the production deploy workflow. When
+the hour is over, publish the release and re-run the failed job.
+The deploy verifies that both
 the backend and frontend image tags exist before changing the server, then runs
 health, deployed-version, and cache-policy smoke checks.
 

@@ -45,6 +45,8 @@ concurrency:
 jobs:
   prepare:
     name: Resolve Deploy Target
+    # A release run may have skipped checks before this workflow; they must not skip the deploy.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

@@ -19,7 +19,14 @@ const ci = read('.github/workflows/ci.yml')
 const deploy = read('.github/workflows/deploy.yml')
 const releaseSmoke = read('apps/web/scripts/release-deploy-smoke.mjs')
 
-requireText('CI', ci, 'needs: docker_publish')
+// The images build beside the checks, so the job that publishes their tags must wait for all of them.
+const manifestJob = /\n {2}docker_manifest:\n[\s\S]*?\n {4}steps:/.exec(ci)?.[0] ?? ''
+for (const job of ['docker_publish', 'backend', 'frontend', 'frontend_firefox', 'core_flows', 'desktop']) {
+  requireText('CI docker_manifest', manifestJob, `      - ${job}\n`)
+}
+requireText('CI docker_manifest', manifestJob, "needs.docker_publish.result == 'success'")
+requireText('CI docker_manifest', manifestJob, "!contains(needs.*.result, 'failure')")
+requireText('CI docker_manifest', manifestJob, "!contains(needs.*.result, 'cancelled')")
 // Release images are published for linux/amd64 and linux/arm64, and production deploys only
 // once both architectures are merged under the release tag.
 requireText('CI', ci, 'runs-on: ubuntu-24.04-arm')
