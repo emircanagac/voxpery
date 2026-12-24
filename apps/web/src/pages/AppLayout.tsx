@@ -483,7 +483,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 event.preventDefault()
                 setShowMobileMemberSheet(false)
             } else if (event.key === 'Tab') {
-                const controls = Array.from(document.querySelectorAll<HTMLElement>('.mobile-member-sheet button:not(:disabled), .mobile-member-sheet [href]'))
+                const controls = Array.from(document.querySelectorAll<HTMLElement>('.mobile-member-sheet :is(button:not(:disabled), [href], input, [tabindex="0"])'))
                     .filter((control) => control.getClientRects().length > 0)
                 if (controls.length === 0) return
                 const first = controls[0]

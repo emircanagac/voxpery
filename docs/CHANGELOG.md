@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Servers: a single "+" below the server list creates a server or joins one with an invite.
 - Voice: while you are not in a call, the bottom of the window shows the voice channels where people are talking, friends first, and joins one with a click, with your microphone on or off. When nobody is in voice it offers the channel you used last.
 - Friends: "Join" beside a friend in Friend Activity joins their voice channel without leaving the page.
+- Servers with more than 25 members have a search box above the member list. It also finds offline members and ignores accents and Turkish letters.
 
 ### Changed
 - Servers: servers without a picture show two letters on their own color, so similar names are easy to tell apart.
@@ -22,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voice channel: photos and names grow with their tiles, and people left over in the last row stand in the middle.
 - Voice channel: only the ring around the photo lights up while someone speaks, not the whole tile. Camera tiles keep their lit edge.
 - Voice channel: camera tiles always show whose camera it is.
+- The member list uses flat rows under quiet headings, like the channel list.
 
 ### Fixed
 - Self-hosting: the prebuilt web image starts when `WEB_API_URL` is set, as in the "Public server with HTTPS" setup. The container could not rewrite its own nginx settings and kept restarting.

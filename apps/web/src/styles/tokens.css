@@ -105,7 +105,6 @@
   /* Badge background matches the panel it sits in (overridden per panel) */
   --status-badge-bg: var(--bg-chat);
   /* Text-safe variants of status and accent fills. */
-  --status-online-text: var(--status-online);
   --accent-gradient-text: #fff;
   --badge-danger-bg: var(--btn-danger-bg);
 
@@ -261,7 +260,6 @@
   --text-warning: #8a5300;
   --text-danger: #b4233a;
   --status-offline: #77808f;
-  --status-online-text: color-mix(in srgb, var(--text-positive) 82%, #000);
   --border-subtle: 1px solid rgba(31, 35, 43, 0.12);
   --shadow-low: 0 1px 3px rgba(25, 32, 45, 0.12);
   --shadow-medium: 0 5px 16px rgba(25, 32, 45, 0.14);
@@ -322,7 +320,6 @@
   --text-warning: var(--user-theme-text-warning);
   --text-danger: var(--user-theme-text-danger);
   --status-offline: #64748b;
-  --status-online-text: color-mix(in srgb, var(--status-online) 65%, var(--text-primary));
   --border-subtle: 1px solid rgba(255, 255, 255, 0.08);
   --shadow-low: 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-medium: 0 4px 12px rgba(0, 0, 0, 0.4);
@@ -349,7 +346,6 @@
   --text-warning: var(--user-theme-text-warning);
   --text-danger: var(--user-theme-text-danger);
   --status-offline: #77808f;
-  --status-online-text: color-mix(in srgb, var(--text-positive) 82%, #000);
   --border-subtle: 1px solid rgba(31, 35, 43, 0.12);
   --shadow-low: 0 1px 3px rgba(25, 32, 45, 0.12);
   --shadow-medium: 0 5px 16px rgba(25, 32, 45, 0.14);

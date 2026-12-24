@@ -88,7 +88,8 @@ This release has no database migration. Take a fresh database backup before the 
 - [ ] A copied message link opens in a new tab with the message highlighted; Back and Forward move between channels; an address of a server you are not in says so and opens your last channel.
 - [ ] The message menu: Copy text, Copy message link, Pin, Mark unread (the channel turns unread from that message for this account on every device), Report and Delete.
 - [ ] Keyboard shortcuts in the desktop app: Alt+Up/Down, Alt+Shift+Up/Down, Shift+Esc and Ctrl+/ (Shift+Esc opens the Chrome task manager in Chrome, so check it in the desktop app and Firefox).
-- [ ] The member list groups online members by role in role order; members without a role stay under "ONLINE" and everyone offline under "OFFLINE".
+- [ ] The member list groups online members by role in role order; members without a role stay under "ONLINE" and everyone offline under "OFFLINE". In a server with more than 25 members, the search box above it finds an offline member, says when nobody matches, and Escape clears it (desktop and phone).
+- [ ] A direct message shows the other person on the right; switching conversations switches the person, a group shows Friend Activity, and a note written there appears on that person's profile card. In Settings > Profile, the banner and photo can each be changed and removed with the buttons on and beside them.
 - [ ] The emoji picker finds emoji by Turkish words (for example "kalp", "gülmek") and shows every category tab without a scrollbar.
 
 ### v0.7.0 checks

@@ -126,6 +126,60 @@ describe('MemberSidebar profile interaction', () => {
   })
 })
 
+describe('MemberSidebar search', () => {
+  const second = { ...server, id: 'server-2', name: 'Second' }
+  const people = (count: number) => Array.from({ length: count }, (_, index) => ({
+    user_id: `member-${index}`, username: index === 0 ? 'Işıl' : `member${index}`, avatar_url: null, role: 'member',
+    status: index % 2 ? 'online' : 'offline', role_color: null,
+  }))
+  const renderWith = (count: number) => {
+    useAuthStore.setState({ token: 'token', user: localUser, loggingOut: false })
+    useAppStore.setState({
+      servers: [server, second], activeServerId: server.id, activeChannelId: voiceChannel.id, channels: [voiceChannel], friends: [], members: people(count),
+    })
+    render(
+      <MemoryRouter>
+        <MemberSidebar canKickMembers={false} canBanMembers={false} canTimeoutMembers={false} />
+      </MemoryRouter>,
+    )
+  }
+  const headings = () => screen.queryAllByRole('region').map((group) => group.getAttribute('aria-label'))
+
+  it('is offered only where the list is long', () => {
+    renderWith(25)
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+    act(() => useAppStore.setState({ members: people(26) }))
+    expect(screen.getByRole('searchbox', { name: 'Search members' })).toBeVisible()
+  })
+
+  it('narrows the groups while typing and clears with Escape or another server', () => {
+    renderWith(30)
+    expect(headings()).toEqual(['ONLINE — 15', 'OFFLINE — 15'])
+    const box = screen.getByRole('searchbox')
+    fireEvent.change(box, { target: { value: 'ISIL' } })
+    expect(headings()).toEqual(['OFFLINE — 1'])
+    expect(screen.getByText('Işıl')).toBeVisible()
+    fireEvent.change(box, { target: { value: 'nobody' } })
+    expect(headings()).toEqual([])
+    expect(screen.getByRole('status')).toHaveTextContent('No members found.')
+
+    const outerEscape = vi.fn()
+    document.addEventListener('keydown', outerEscape)
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box).toHaveValue('')
+    expect(headings()).toHaveLength(2)
+    expect(outerEscape).not.toHaveBeenCalled()
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(outerEscape).toHaveBeenCalledOnce()
+    document.removeEventListener('keydown', outerEscape)
+
+    fireEvent.change(box, { target: { value: 'member1' } })
+    act(() => useAppStore.setState({ activeServerId: second.id, members: people(30) }))
+    expect(screen.getByRole('searchbox')).toHaveValue('')
+    expect(headings()).toHaveLength(2)
+  })
+})
+
 describe('MemberSidebar moderation actions', () => {
   it('offers kicking only members the server would let this user kick', () => {
     const member = (user_id: string, username: string, highest_role_position: number) => ({

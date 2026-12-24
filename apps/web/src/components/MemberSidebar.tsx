@@ -19,10 +19,14 @@ import useViewportMenu from '../useViewportMenu'
 import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 import ModalSurface from './ModalSurface'
 import { groupMembersForSidebar, withLiveMemberState } from './memberSidebarModel'
-import { Clock } from 'lucide-react'
+import { Clock, Search, X } from 'lucide-react'
+import { foldSearchText } from '../textSearch'
 import { useStatusMessageText } from '../statusMessage'
 import { activeTimeoutUntil, timeoutLabel, useTimeoutExpiryRerender } from '../timeouts'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
+
+/** Smaller servers show everyone at a glance; the search box appears above this. */
+const SEARCH_MIN_MEMBERS = 25
 
 interface MemberItemProps {
     member: MemberProfileMember & {
@@ -218,6 +222,10 @@ export default function MemberSidebar({
     )
     const [channelMembersById, setChannelMembersById] = useState<Record<string, MemberItemProps['member'][]>>({})
     const [channelScopeRefreshVersion, setChannelScopeRefreshVersion] = useState(0)
+    // Kept with its server, so another server starts with an empty box.
+    const [search, setSearch] = useState<{ serverId: string | null; text: string }>({ serverId: null, text: '' })
+    const searchText = search.serverId === activeServerId ? search.text : ''
+    const searchInputRef = useRef<HTMLInputElement>(null)
     const [contextMenu, setContextMenu] = useState<{
         member: MemberItemProps['member']
         isServerOwner: boolean
@@ -664,14 +672,60 @@ export default function MemberSidebar({
         activeChannel && activeChannel.channel_type === 'text' && activeChannelId
             ? withLiveMemberState(channelMembersById[activeChannelId] ?? members, members)
             : members
-    const memberGroups = groupMembersForSidebar(membersForSidebar, activeServer.owner_id)
+    const searchable = membersForSidebar.length > SEARCH_MIN_MEMBERS
+    const searchTerm = searchable ? foldSearchText(searchText.trim()) : ''
+    const memberGroups = groupMembersForSidebar(
+        searchTerm ? membersForSidebar.filter((member) => foldSearchText(member.username).includes(searchTerm)) : membersForSidebar,
+        activeServer.owner_id,
+    )
     const friendUsernames = new Set(friends.map((f) => f.username.toLowerCase()))
 
     return (
         <div className={`member-sidebar ${variant === 'sheet' ? 'member-sidebar--sheet' : ''}${collapsed ? ' member-sidebar--collapsed' : ''}`}>
+            {searchable && (
+                <div className="member-search" role="search">
+                    <div className="member-search__field">
+                        <Search size={15} aria-hidden="true" />
+                        <input
+                            ref={searchInputRef}
+                            type="search"
+                            value={searchText}
+                            maxLength={32}
+                            autoComplete="off"
+                            placeholder={t('Search members')}
+                            aria-label={t('Search members')}
+                            onChange={(event) => setSearch({ serverId: activeServerId, text: event.target.value })}
+                            onKeyDown={(event) => {
+                                if (event.key !== 'Escape' || !searchText) return
+                                // The first Escape clears the box; the next one closes the phone sheet.
+                                event.preventDefault()
+                                event.stopPropagation()
+                                setSearch({ serverId: activeServerId, text: '' })
+                            }}
+                        />
+                        {searchText && (
+                            <button
+                                type="button"
+                                className="member-search__clear"
+                                aria-label={t('Clear search')}
+                                title={t('Clear search')}
+                                onClick={() => {
+                                    setSearch({ serverId: activeServerId, text: '' })
+                                    searchInputRef.current?.focus()
+                                }}
+                            >
+                                <X size={14} aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
+            {searchTerm && memberGroups.length === 0 && (
+                <p className="member-search__empty" role="status">{t('No members found.')}</p>
+            )}
             {memberGroups.map((group) => (
                 <section key={group.key} className="member-group" aria-label={`${group.label} — ${group.members.length}`}>
-                    <div className={`member-category member-category-${group.key === 'offline' ? 'offline' : 'online'}`}>
+                    <div className="member-category">
                         {group.label} — {group.members.length}
                     </div>
                     {group.members.map((member) => (

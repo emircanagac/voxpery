@@ -682,48 +682,15 @@ textarea {
 
   .member-sidebar--sheet {
     padding: 10px 10px 12px;
-    gap: 4px;
   }
 
-  .member-sidebar--sheet .member-category {
-    align-self: flex-start;
-    margin: 6px 4px 4px;
-    padding: 4px 8px;
-    border-radius: 999px;
-    background: rgba(var(--ui-contrast-rgb), 0.05);
-    letter-spacing: 0.06em;
+  /* 16 px keeps iOS from zooming into the field. */
+  .member-sidebar--sheet .member-search__field {
+    height: 40px;
   }
 
-  .member-sidebar--sheet .member-category-online {
-    background: rgba(67, 181, 129, 0.14);
-    color: var(--status-online);
-  }
-
-  .member-sidebar--sheet .member-category-offline {
-    background: rgba(var(--ui-contrast-rgb), 0.04);
-    color: var(--text-muted);
-    opacity: 1;
-  }
-
-  .member-sidebar--sheet .member-item {
-    padding: 8px 10px;
-    border-radius: 12px;
-    background: rgba(var(--ui-contrast-rgb), 0.035);
-    border: 1px solid rgba(var(--ui-contrast-rgb), 0.05);
-    gap: 10px;
-    cursor: pointer;
-    pointer-events: auto;
-  }
-
-  .member-sidebar--sheet .member-item:hover {
-    background: rgba(var(--ui-contrast-rgb), 0.055);
-    border-color: rgba(var(--ui-contrast-rgb), 0.08);
-  }
-
-  .member-sidebar--sheet .member-avatar {
-    width: 34px;
-    height: 34px;
-    font-size: 12px;
+  .member-sidebar--sheet .member-search__field input {
+    font-size: 16px;
   }
 
   .shell-update-dock {

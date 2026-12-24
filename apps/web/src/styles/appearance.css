@@ -244,30 +244,6 @@
   color: var(--text-secondary);
 }
 
-/* Member surfaces must remain readable in light and generated themes. */
-.member-sidebar:not(.member-sidebar--sheet) .member-category,
-.member-sidebar:not(.member-sidebar--sheet) .member-category-offline,
-.member-sidebar--sheet .member-category,
-.member-sidebar--sheet .member-category-offline {
-  background: rgba(var(--ui-contrast-rgb), 0.045);
-}
-
-.member-sidebar:not(.member-sidebar--sheet) .member-item,
-.member-sidebar--sheet .member-item {
-  border-color: rgba(var(--ui-contrast-rgb), 0.05);
-  background: rgba(var(--ui-contrast-rgb), 0.03);
-  box-shadow: inset 0 1px rgba(var(--ui-contrast-rgb), 0.02);
-}
-
-.member-sidebar:not(.member-sidebar--sheet) .member-item:hover,
-.member-sidebar--sheet .member-item:hover {
-  border-color: rgba(var(--ui-contrast-rgb), 0.09);
-  background: rgba(var(--ui-contrast-rgb), 0.065);
-}
-
-.member-sidebar:not(.member-sidebar--sheet) .member-name {
-  color: var(--text-primary);
-}
 
 .mobile-member-sheet {
   border-color: rgba(var(--ui-contrast-rgb), 0.1);

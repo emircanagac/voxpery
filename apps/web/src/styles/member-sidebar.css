@@ -43,6 +43,7 @@
   color: var(--text);
 }
 
+/* Flat rows under quiet headings, like the channel list. */
 .member-category {
   padding: 8px 8px 4px;
   font-size: 11px;
@@ -52,31 +53,93 @@
   color: var(--text-muted);
 }
 
-.member-sidebar:not(.member-sidebar--sheet) .member-category {
-  align-self: flex-start;
-  margin: 4px 4px 6px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: rgba(var(--ui-contrast-rgb), 0.045);
-  letter-spacing: 0.06em;
+.member-group:first-child .member-category {
+  padding-top: 4px;
 }
 
-.member-category-online {
-  color: var(--status-online-text);
+/* Stays above the rows while the list scrolls under it. */
+.member-search {
+  position: sticky;
+  /* A scroll box's own padding stays above a stuck element; this takes it back. */
+  top: -14px;
+  z-index: 1;
+  flex-shrink: 0;
+  margin: -14px -10px 0;
+  padding: 12px 10px 6px;
+  background: var(--member-search-surface);
+  --member-search-surface: var(--bg-surface);
 }
 
-.member-sidebar:not(.member-sidebar--sheet) .member-category-online {
-  background: rgba(67, 181, 129, 0.14);
+.member-sidebar--sheet .member-search {
+  top: -10px;
+  margin: -10px -10px 0;
+  --member-search-surface: color-mix(in srgb, var(--bg-popover) 96%, var(--accent-primary) 4%);
 }
 
-.member-category-offline {
+.member-search__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 4px 0 10px;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.16);
+  border-radius: 8px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+}
+
+.member-search__field:focus-within {
+  border-color: var(--accent-primary);
+  outline: 1px solid var(--accent-primary);
+}
+
+.member-search__field > svg {
+  flex-shrink: 0;
+}
+
+.member-search__field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.member-search__field input::placeholder {
   color: var(--text-muted);
-  opacity: 0.85;
 }
 
-.member-sidebar:not(.member-sidebar--sheet) .member-category-offline {
-  background: rgba(var(--ui-contrast-rgb), 0.035);
-  opacity: 1;
+.member-search__field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.member-search__clear {
+  display: grid;
+  flex: 0 0 28px;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.member-search__clear:hover {
+  background: rgba(var(--ui-contrast-rgb), 0.08);
+  color: var(--text-primary);
+}
+
+.member-search__empty {
+  margin: 12px 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .member-item {
@@ -89,31 +152,23 @@
   transition: background var(--transition-fast);
 }
 
-.member-sidebar:not(.member-sidebar--sheet) .member-item {
-  margin: 0 2px 6px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  background: rgba(var(--ui-contrast-rgb), 0.03);
-  box-shadow: inset 0 1px 0 rgba(var(--ui-contrast-rgb), 0.02);
-}
 
 .member-item.is-contextable {
   cursor: context-menu;
 }
 
 .member-item:hover {
-  background: rgba(var(--ui-contrast-rgb), 0.04);
+  background: rgba(var(--ui-contrast-rgb), 0.06);
 }
 
-.member-sidebar:not(.member-sidebar--sheet) .member-item:hover {
-  background: rgba(var(--ui-contrast-rgb), 0.055);
-  border-color: rgba(var(--ui-contrast-rgb), 0.075);
+.member-item:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
 }
 
 .member-avatar {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: var(--avatar-border-radius);
   background: var(--accent-gradient);
   display: flex;
@@ -127,11 +182,6 @@
   overflow: visible;
 }
 
-.member-sidebar:not(.member-sidebar--sheet) .member-avatar {
-  width: 34px;
-  height: 34px;
-  font-size: 12px;
-}
 
 .member-avatar .member-avatar-image {
   width: 100%;
@@ -144,15 +194,11 @@
   flex: 1;
   min-width: 0;
   font-size: 14px;
-  color: var(--text-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.member-sidebar:not(.member-sidebar--sheet) .member-name {
-  font-weight: 600;
-  color: var(--text-primary);
 }
 
 .member-item .home-member-action {

@@ -1483,7 +1483,7 @@ test.describe('mocked release and settings regressions', () => {
     await expect(page.locator('html')).toHaveAttribute('data-custom-theme', 'true')
     const custom = await readSettledSemanticThemeSnapshot(page)
 
-    expect(light.memberSurface).not.toBe(dark.memberSurface)
+    expect(light.memberText).not.toBe(dark.memberText)
     expect(light.voiceSurface).not.toBe(dark.voiceSurface)
     expect(light.callbarSurface).not.toBe(dark.callbarSurface)
     expect(light.previewSurface).not.toBe(dark.previewSurface)
@@ -1785,7 +1785,7 @@ async function readSemanticThemeSnapshot(page: Page) {
       voiceSub: style('#appearance-contract-fixture .voice-stage-sub').color,
       callbarText: style('#appearance-contract-fixture .active-call-title-btn').color,
       previewText: style('#appearance-contract-fixture .chat-image-preview-title').color,
-      memberSurface: style('#appearance-contract-fixture .member-item').background,
+
       voiceSurface: style('#appearance-contract-fixture .voice-stage-tile').background,
       callbarSurface: style('#appearance-contract-fixture .active-call-bar').background,
       previewSurface: style('#appearance-contract-fixture .chat-image-preview-modal').background,
