@@ -288,20 +288,21 @@ async fn main() {
 
     let app = build_app(state.clone(), config.cors_origins);
 
-    let host = if config.server_host == "0.0.0.0" {
-        "[::]"
-    } else {
-        &config.server_host
-    };
-    let addr = format!("{}:{}", host, config.server_port);
-    let listener = match tokio::net::TcpListener::bind(&addr).await {
+    let listener = match bind_listener(&config.server_host, config.server_port).await {
         Ok(listener) => listener,
         Err(e) => {
-            tracing::error!("Failed to bind server listener on {}: {}", addr, e);
+            tracing::error!(
+                "Failed to bind server listener on {}:{}: {}",
+                config.server_host,
+                config.server_port,
+                e
+            );
             return;
         }
     };
-    tracing::info!("🚀 Voxpery server running on {}", addr);
+    if let Ok(addr) = listener.local_addr() {
+        tracing::info!("🚀 Voxpery server running on {}", addr);
+    }
 
     // On a stop signal the listener closes, open WebSockets are told to reconnect (close code
     // 1012) and requests already running get a bounded time to finish.
@@ -341,6 +342,21 @@ async fn main() {
         );
     }
     tracing::info!("Shutdown complete");
+}
+
+/// Binds the API port. `0.0.0.0` means every address, IPv6 included; a host without IPv6 cannot
+/// open that socket, so it listens on IPv4 alone.
+async fn bind_listener(host: &str, port: u16) -> std::io::Result<tokio::net::TcpListener> {
+    if host != "0.0.0.0" {
+        return tokio::net::TcpListener::bind(format!("{host}:{port}")).await;
+    }
+    match tokio::net::TcpListener::bind((std::net::Ipv6Addr::UNSPECIFIED, port)).await {
+        Err(e) if e.kind() != std::io::ErrorKind::AddrInUse => {
+            tracing::warn!("IPv6 is not available ({}); listening on IPv4 only", e);
+            tokio::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, port)).await
+        }
+        result => result,
+    }
 }
 
 /// Resolves on Ctrl+C or, on Unix, SIGTERM (what `docker stop` sends).
