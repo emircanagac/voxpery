@@ -19,7 +19,14 @@ const ci = read('.github/workflows/ci.yml')
 const deploy = read('.github/workflows/deploy.yml')
 const releaseSmoke = read('apps/web/scripts/release-deploy-smoke.mjs')
 
-requireText('CI', ci, 'needs: docker_publish')
+// The images build beside the checks, so the job that publishes their tags must wait for all of them.
+const manifestJob = /\n {2}docker_manifest:\n[\s\S]*?\n {4}steps:/.exec(ci)?.[0] ?? ''
+for (const job of ['docker_publish', 'backend', 'frontend', 'frontend_firefox', 'core_flows', 'desktop']) {
+  requireText('CI docker_manifest', manifestJob, `      - ${job}\n`)
+}
+requireText('CI docker_manifest', manifestJob, "needs.docker_publish.result == 'success'")
+requireText('CI docker_manifest', manifestJob, "!contains(needs.*.result, 'failure')")
+requireText('CI docker_manifest', manifestJob, "!contains(needs.*.result, 'cancelled')")
 // Release images are published for linux/amd64 and linux/arm64, and production deploys only
 // once both architectures are merged under the release tag.
 requireText('CI', ci, 'runs-on: ubuntu-24.04-arm')
@@ -50,6 +57,11 @@ requireText('production deploy', deploy, './scripts/ops/stack_healthcheck.sh')
 requireText('production deploy', deploy, 'three consecutive health checks')
 requireText('production deploy', deploy, 'cd /opt/voxpery || exit 1')
 requireText('production deploy', deploy, './scripts/ops/prune_release_images.sh "${IMAGE_TAG}"')
+// The new server migrates the database when it starts, so the deploy must have a backup by then.
+const backupAt = deploy.indexOf('if ! BACKUP_LABEL="pre_deploy_${IMAGE_TAG}" ./scripts/ops/db_backup.sh')
+if (backupAt < 0 || backupAt > deploy.indexOf('docker compose --profile security up -d')) {
+  failures.push('production deploy must back up the database, and stop when that fails, before it starts the new version')
+}
 // The production host also runs other applications: a deploy may only delete Voxpery images.
 if (/docker (image|system) prune/.test(deploy)) failures.push('production deploy must not prune images of other applications')
 if (deploy.indexOf('prune_release_images.sh') < deploy.indexOf('three consecutive health checks')) {

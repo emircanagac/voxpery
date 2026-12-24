@@ -45,6 +45,8 @@ concurrency:
 jobs:
   prepare:
     name: Resolve Deploy Target
+    # A release run may have skipped checks before this workflow; they must not skip the deploy.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -333,6 +335,14 @@ jobs:
             export VOXPERY_SERVER_IMAGE="voxpery/voxpery-server:${IMAGE_TAG}"
             export VOXPERY_WEB_IMAGE="voxpery/voxpery-web:${IMAGE_TAG}"
             docker compose --profile security pull server web clamav
+
+            # The new server migrates the database when it starts, so back it up first. Without
+            # a backup the deploy stops here and the running version stays as it is.
+            if ! BACKUP_LABEL="pre_deploy_${IMAGE_TAG}" ./scripts/ops/db_backup.sh </dev/null; then
+              echo "Refusing deploy: the database backup failed, so the running version was not changed."
+              exit 1
+            fi
+
             docker compose --profile security up -d --no-build --remove-orphans
 
             stable_health_passes=0

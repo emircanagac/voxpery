@@ -69,10 +69,15 @@ jobs:
   changes:
     name: Checks / Detect Changes
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
     outputs:
       backend: ${{ steps.detect.outputs.backend }}
       frontend: ${{ steps.detect.outputs.frontend }}
+      frontend_firefox: ${{ steps.detect.outputs.frontend_firefox }}
+      core_flows: ${{ steps.detect.outputs.core_flows }}
       desktop: ${{ steps.detect.outputs.desktop }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,8 +85,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Documentation-only changes skip the build checks. Tags, manual runs and
-      # unknown bases run everything; see .github/scripts/ci-changes.mjs.
+      # Documentation-only changes skip the build checks. A release tag skips the checks that
+      # already passed on exactly the same files. Manual runs and unknown bases run everything;
+      # see .github/scripts/ci-changes.mjs.
       - name: Detect affected checks
         id: detect
         env:
@@ -89,7 +95,25 @@ jobs:
           GIT_REF: ${{ github.ref }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/ci-changes.mjs
+
+      # The name says which files this run tests, so a release tag can find its results.
+      # After the retention time the release runs the checks again.
+      - name: Record the tested files
+        continue-on-error: true
+        env:
+          TREE: ${{ steps.detect.outputs.tree }}
+        run: echo "$TREE" > "$RUNNER_TEMP/ci-tree.txt"
+
+      - name: Upload the tested files record
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-tree-${{ steps.detect.outputs.tree }}
+          path: ${{ runner.temp }}/ci-tree.txt
+          overwrite: true
+          retention-days: 7
 
   backend:
     name: Checks / Backend
@@ -237,11 +261,11 @@ jobs:
 
       - name: Basic feature UI smoke
         working-directory: apps/web
-        run: npm run test:e2e:ui-smoke
+        run: npm run test:e2e:ui-smoke -- --workers=2
 
       - name: Mobile web smoke
         working-directory: apps/web
-        run: npm run test:e2e:mobile-smoke
+        run: npm run test:e2e:mobile-smoke -- --workers=2
 
       - name: Upload Playwright report
         if: failure()
@@ -267,7 +291,7 @@ jobs:
     needs: changes
     if: >-
       !cancelled()
-      && (needs.changes.result != 'success' || needs.changes.outputs.frontend == 'true')
+      && (needs.changes.result != 'success' || needs.changes.outputs.frontend_firefox == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -294,7 +318,7 @@ jobs:
 
       - name: Basic feature UI smoke (Firefox)
         working-directory: apps/web
-        run: npm run test:e2e:ui-smoke:firefox
+        run: npm run test:e2e:ui-smoke:firefox -- --workers=2
 
       - name: Upload Playwright report
         if: failure()
@@ -311,7 +335,7 @@ jobs:
     needs: changes
     if: >-
       !cancelled()
-      && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true')
+      && (needs.changes.result != 'success' || needs.changes.outputs.core_flows == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -509,15 +533,12 @@ jobs:
     # GitHub appends the matrix values, e.g. "Publish / Docker (backend, arm64)"; a static name stays readable when skipped.
     # Each architecture builds natively on its own runner and pushes only by digest; docker_manifest
     # then publishes the multi-architecture tags, so no per-architecture tags pile up on Docker Hub.
+    # The images build beside the checks; without a tag nobody can pull them by name, and
+    # docker_manifest gives them one only after every check passed.
     name: Publish / Docker
     needs:
       - security
       - release_metadata
-      - backend
-      - frontend
-      - frontend_firefox
-      - core_flows
-      - desktop
     if: >-
       github.event_name == 'workflow_dispatch'
       || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
@@ -621,10 +642,20 @@ jobs:
   docker_manifest:
     # Publishes the release tags as one multi-architecture image (linux/amd64 and linux/arm64).
     name: Publish / Docker manifest
-    needs: docker_publish
+    needs:
+      - docker_publish
+      - backend
+      - frontend
+      - frontend_firefox
+      - core_flows
+      - desktop
+    # A check is skipped only when it already passed on the same files. GitHub skips every job
+    # after a skipped one by default, so this job and the ones below name the results they need.
     if: >-
-      github.event_name == 'workflow_dispatch'
-      || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+      !cancelled()
+      && needs.docker_publish.result == 'success'
+      && !contains(needs.*.result, 'failure')
+      && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -680,9 +711,7 @@ jobs:
     # `security` profile) has no arm64 image and is not part of it.
     name: Publish / arm64 stack smoke
     needs: docker_manifest
-    if: >-
-      github.event_name == 'workflow_dispatch'
-      || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    if: ${{ !cancelled() && needs.docker_manifest.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
@@ -728,9 +757,13 @@ jobs:
   release_deploy_gate:
     name: Release / Production Deploy Gate
     needs: docker_manifest
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      !cancelled()
+      && needs.docker_manifest.result == 'success'
+      && github.event_name == 'push'
+      && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 70
     steps:
       - name: Verify published stable GitHub Release
         shell: bash
@@ -741,18 +774,20 @@ jobs:
           set -euo pipefail
           release_json=""
 
-          for attempt in 1 2 3 4 5 6; do
+          # A draft is not visible here, so this waits until the maintainer publishes it.
+          for attempt in $(seq 1 180); do
             if release_json="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" 2>/dev/null)"; then
               break
             fi
-            if [ "${attempt}" -lt 6 ]; then
-              echo "Published release ${RELEASE_TAG} is not visible yet; retrying in 10 seconds."
-              sleep 10
+            release_json=""
+            if [ "${attempt}" -lt 180 ]; then
+              echo "Waiting for release ${RELEASE_TAG} to be published; checking again in 20 seconds."
+              sleep 20
             fi
           done
 
           if [ -z "${release_json}" ]; then
-            echo "Refusing automatic deploy: ${RELEASE_TAG} is not a published GitHub Release."
+            echo "Refusing automatic deploy: ${RELEASE_TAG} was not published within an hour. Publish it, then re-run this job."
             exit 1
           fi
 
@@ -774,7 +809,7 @@ jobs:
   deploy_release:
     name: Release / Production Deploy
     needs: release_deploy_gate
-    if: needs.release_deploy_gate.result == 'success'
+    if: ${{ !cancelled() && needs.release_deploy_gate.result == 'success' }}
     uses: ./.github/workflows/deploy.yml
     with:
       release_channel: custom
