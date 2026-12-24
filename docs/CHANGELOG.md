@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Self-hosting: the bundled HTTPS proxy starts on a new server. Another service could take its fixed address first ("Address already in use"). When you update an existing setup, `docker compose ... up -d` replaces the proxy network; if it reports an address conflict, run `docker compose ... down` once and start again.
 - Self-hosting: without your own Turnstile key the sign-up page no longer asks for a CAPTCHA that belongs to voxpery.com, so the first account can be created. The same goes for the GIPHY key.
 - Self-hosting: the server starts on a machine without IPv6.
+- Self-hosting: the health check and the nightly backup no longer fail now and then with "Could not resolve compose service" while everything runs.
 
 ## [0.9.1] - 2026-12-23
 
