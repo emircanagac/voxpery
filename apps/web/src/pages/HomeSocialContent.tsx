@@ -6,7 +6,7 @@ import { presenceLabel, type SocialContextMenu } from './homeSocialModel'
 import type { SocialView } from '../socialView'
 import type { MemberProfileMember } from '../components/MemberProfileDialog'
 import type { FriendsFilter } from '../friendsList'
-import type { DraftAttachmentItem } from '../draftAttachments'
+import type { AttachmentDrafts } from '../hooks/useAttachmentDrafts'
 import type { DmChannel, Friend, FriendRequest } from '../api/contracts'
 import type { CachedDmMessage } from '../dmMessageCache'
 import type { Dispatch, FormEvent, MouseEvent as ReactMouseEvent, RefObject, SetStateAction } from 'react'
@@ -28,7 +28,7 @@ interface HomeSocialContentProps {
   cancelOutgoingRequest: (requestId: string) => Promise<void>
   displayedDmMessages: CachedDmMessage[]
   dmConversationReady: boolean
-  dmDraftAttachments: DraftAttachmentItem[]
+  dmAttachmentDrafts: AttachmentDrafts
   dmHasMoreOlder: boolean
   dmInput: string
   dmLoadingOlder: boolean
@@ -47,11 +47,9 @@ interface HomeSocialContentProps {
   friendsSearch: string
   friendsSearchRef: RefObject<HTMLInputElement | null>
   goToDmSearchResult: (messageId: string) => Promise<void>
-  handleDmAttachmentPick: (files: FileList | null) => Promise<void>
   handleDmInputChange: (value: string) => void
   handleDmNotificationAnchorVisible: () => void
   handlePinDmMessage: (messageId: string) => Promise<void>
-  handleRetryDmAttachment: (localId: string) => Promise<void>
   handleRetryDmMessage: (clientId: string) => Promise<void>
   handleSendDm: (_e?: FormEvent, forceContent?: string) => Promise<void>
   handleToggleDmReaction: (messageId: string, emoji: string, reacted: boolean) => Promise<void>
@@ -76,8 +74,7 @@ interface HomeSocialContentProps {
   sendFriendRequest: () => Promise<void>
   sendingFriendRequest: boolean
   setAddFriendUsername: Dispatch<SetStateAction<string>>
-  setDeleteDmConfirmMessageId: Dispatch<SetStateAction<string | null>>
-  setDmDraftAttachments: Dispatch<SetStateAction<DraftAttachmentItem[]>>
+  onDeleteDmMessage: (messageId: string) => void
   setDmSearch: Dispatch<SetStateAction<string>>
   setDmSearchJump: Dispatch<SetStateAction<{ channelId: string; messageId: string; } | null>>
   setEditingDmContent: Dispatch<SetStateAction<string>>
@@ -108,7 +105,7 @@ export default function HomeSocialContent({
   cancelOutgoingRequest,
   displayedDmMessages,
   dmConversationReady,
-  dmDraftAttachments,
+  dmAttachmentDrafts,
   dmHasMoreOlder,
   dmInput,
   dmLoadingOlder,
@@ -127,11 +124,9 @@ export default function HomeSocialContent({
   friendsSearch,
   friendsSearchRef,
   goToDmSearchResult,
-  handleDmAttachmentPick,
   handleDmInputChange,
   handleDmNotificationAnchorVisible,
   handlePinDmMessage,
-  handleRetryDmAttachment,
   handleRetryDmMessage,
   handleSendDm,
   handleToggleDmReaction,
@@ -156,8 +151,7 @@ export default function HomeSocialContent({
   sendFriendRequest,
   sendingFriendRequest,
   setAddFriendUsername,
-  setDeleteDmConfirmMessageId,
-  setDmDraftAttachments,
+  onDeleteDmMessage,
   setDmSearch,
   setDmSearchJump,
   setEditingDmContent,
@@ -495,11 +489,8 @@ export default function HomeSocialContent({
               dmConversationReady,
               isNotificationHistoryPending,
               dmUnreadDividerCount,
-              dmDraftAttachments,
+              dmAttachmentDrafts,
               dmInput,
-              handleDmAttachmentPick,
-              setDmDraftAttachments,
-              handleRetryDmAttachment,
               handleDmInputChange,
               handleSendDm,
               handleRetryDmMessage,

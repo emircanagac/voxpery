@@ -12,7 +12,7 @@ import { createReplyContentSnippet } from '../replyPreview'
 import { setPersistedSocialView, type SocialView } from '../socialView'
 import type { FriendsFilter } from '../friendsList'
 import type { CachedDmMessage } from '../dmMessageCache'
-import type { DraftAttachmentItem } from '../draftAttachments'
+import type { AttachmentDrafts } from '../hooks/useAttachmentDrafts'
 
 /** Everything DmConversation reads or changes; the state itself stays in its parent. */
 export type DmConversationProps = {
@@ -32,11 +32,8 @@ export type DmConversationProps = {
   dmConversationReady: boolean
   isNotificationHistoryPending: boolean
   dmUnreadDividerCount: number
-  dmDraftAttachments: DraftAttachmentItem[]
+  dmAttachmentDrafts: AttachmentDrafts
   dmInput: string
-  handleDmAttachmentPick: (files: FileList | null) => Promise<void>
-  setDmDraftAttachments: Dispatch<SetStateAction<DraftAttachmentItem[]>>
-  handleRetryDmAttachment: (localId: string) => Promise<void>
   handleDmInputChange: (value: string) => void
   handleSendDm: (_e?: FormEvent<Element> | undefined, forceContent?: string | undefined) => Promise<void>
   handleRetryDmMessage: (clientId: string) => Promise<void>
@@ -87,11 +84,8 @@ export default function DmConversation(props: DmConversationProps) {
     dmConversationReady,
     isNotificationHistoryPending,
     dmUnreadDividerCount,
-    dmDraftAttachments,
+    dmAttachmentDrafts,
     dmInput,
-    handleDmAttachmentPick,
-    setDmDraftAttachments,
-    handleRetryDmAttachment,
     handleDmInputChange,
     handleSendDm,
     handleRetryDmMessage,
@@ -199,11 +193,11 @@ export default function DmConversation(props: DmConversationProps) {
       loading={(!dmConversationReady || isNotificationHistoryPending)
         && (displayedDmMessages.length === 0 || isNotificationHistoryPending)}
       unreadDividerCount={dmUnreadDividerCount}
-      draftAttachments={dmDraftAttachments}
+      draftAttachments={dmAttachmentDrafts.attachments}
       messageInput={dmInput}
-      onPickAttachments={handleDmAttachmentPick}
-      onRemoveAttachment={(index) => setDmDraftAttachments((prev) => prev.filter((_, i) => i !== index))}
-      onRetryAttachment={handleRetryDmAttachment}
+      onPickAttachments={dmAttachmentDrafts.add}
+      onRemoveAttachment={dmAttachmentDrafts.remove}
+      onRetryAttachment={dmAttachmentDrafts.retry}
       onMessageInputChange={handleDmInputChange}
       onSendMessage={handleSendDm}
       onRetryMessage={handleRetryDmMessage}

@@ -9,7 +9,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import { useSocketStore } from '../stores/socket'
 import { listInviteRules } from '../api/inviteRules'
-import { attachmentApi, resolveServerIconUrl, serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type ServerRole, type ServerRule, type AuditLogEntry, type ServerBanEntry, type ServerReportEntry, type ServerTimeoutEntry, type RaidEventEntry, type ServerOnboardingGuide, type UpdateServerOnboardingGuideRequest, type WsEvent } from '../api'
+import { resolveServerIconUrl, serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type ServerRole, type ServerRule, type AuditLogEntry, type ServerBanEntry, type ServerReportEntry, type ServerTimeoutEntry, type RaidEventEntry, type ServerOnboardingGuide, type UpdateServerOnboardingGuideRequest, type WsEvent } from '../api'
 import ServerSidebar from '../components/ServerSidebar'
 import ChannelSidebar from '../components/ChannelSidebar'
 import { useDialogFocus } from '../hooks/useDialogFocus'
@@ -24,17 +24,9 @@ import { shouldShowServerWelcomeGuide } from '../serverWelcomeGuideVisibility'
 import { useToastStore } from '../stores/toast'
 import { activeTimeoutUntil, formatTimeoutUntil } from '../timeouts'
 import { X } from 'lucide-react'
-import { MAX_CHAT_ATTACHMENT_BYTES, getMaxChatAttachmentMb } from '../attachments'
-import {
-    applyUploadedDraftAttachments,
-    createUploadingDraftAttachments,
-    getUploadedDraftAttachments,
-    hasPendingDraftAttachments,
-    markDraftAttachmentsFailed,
-    setDraftAttachmentUploading,
-    type DraftAttachmentItem,
-} from '../draftAttachments'
-import { enqueueMessageSend, mergeLatestPageWithHistory, mergeRemoteWithRetryableLocals, reconcileConfirmedMessage, withoutFailedDuplicates } from '../messageResilience'
+import { getUploadedDraftAttachments, hasPendingDraftAttachments } from '../draftAttachments'
+import { useAttachmentDrafts } from '../hooks/useAttachmentDrafts'
+import { enqueueMessageSend, isUnsentMessageId, mergeLatestPageWithHistory, mergeRemoteWithRetryableLocals, reconcileConfirmedMessage, unsentMessageId, withoutFailedDuplicates } from '../messageResilience'
 import { withAuthorsFrom } from '../messageAuthors'
 import {
     clearMessageDraftIfUnchanged,
@@ -151,7 +143,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
     const [editingContent, setEditingContent] = useState('')
     const [editingReplyQuotePart, setEditingReplyQuotePart] = useState<string | null>(null)
-    const [draftAttachments, setDraftAttachments] = useState<DraftAttachmentItem[]>([])
     const [emptyInviteCopied, setEmptyInviteCopied] = useState(false)
     const [newServerName, setNewServerName] = useState('')
     const [newServerDescription, setNewServerDescription] = useState('')
@@ -180,7 +171,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     useEffect(() => {
         setMessageInput(readMessageDraft(user?.id, 'channel', activeChannelId))
-        setDraftAttachments([])
     }, [activeChannelId, user?.id])
 
     const handleMessageInputChange = useCallback((value: string) => {
@@ -249,6 +239,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     )
     const pushToast = useToastStore((s) => s.pushToast)
     const { connect, send, subscribe, isConnected, onReconnect } = useSocketStore()
+    const attachmentDrafts = useAttachmentDrafts(user?.id, activeChannelId, token)
     const [showUnsavedServerSettingsConfirm, setShowUnsavedServerSettingsConfirm] = useState(false)
     const [serverRoles, setServerRoles] = useState<ServerRole[]>([])
     const [visibleRoleCount, setVisibleRoleCount] = useState(40)
@@ -1103,7 +1094,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (!canSendMessages) return
         if (!activeChannelId || !isLoggedIn) return
         const channelId = activeChannelId
-        if (hasPendingDraftAttachments(draftAttachments)) {
+        if (hasPendingDraftAttachments(attachmentDrafts.attachments)) {
             pushToast({
                 level: 'error',
                 title: t('Attachment still pending'),
@@ -1111,7 +1102,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
             return
         }
-        const attachments = getUploadedDraftAttachments(draftAttachments)
+        const attachments = getUploadedDraftAttachments(attachmentDrafts.attachments)
         const isForcedContent = typeof forceContent === 'string'
         const inputValue = isForcedContent ? forceContent : messageInput
         if ((!inputValue.trim() && attachments.length === 0)) return
@@ -1145,8 +1136,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             clientId,
             clientStatus: 'sending',
         }
-        if (!isForcedContent) setMessageInput('')
-        setDraftAttachments([])
+        if (!isForcedContent) setMessageInput((current) => (current === inputValue ? '' : current))
+        attachmentDrafts.clear(channelId)
         setMessages((prev) => {
             const next = [...withoutFailedDuplicates(prev, content, attachments), optimistic]
             messagesByChannelRef.current[channelId] = next
@@ -1339,63 +1330,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setEditingContent('')
         setEditingReplyQuotePart(null)
     }, [])
-
-    const handleAttachmentPick = async (files: FileList | null) => {
-        if (!files) return
-        const incoming = Array.from(files)
-        const remainingSlots = Math.max(0, 4 - draftAttachments.length)
-        if (remainingSlots === 0) {
-            pushToast({
-                level: 'error',
-                title: t('Upload blocked'),
-                message: t('Maximum 4 attachments per message.'),
-            })
-            return
-        }
-        const list = incoming.slice(0, remainingSlots)
-        if (incoming.length > remainingSlots) {
-            pushToast({
-                level: 'error',
-                title: t('Upload blocked'),
-                message: t('Maximum 4 attachments per message.'),
-            })
-        }
-        const allowed: File[] = []
-        const oversized: string[] = []
-        for (const f of list) {
-            if (f.size > MAX_CHAT_ATTACHMENT_BYTES) {
-                oversized.push(f.name)
-                continue
-            }
-            allowed.push(f)
-        }
-        if (oversized.length > 0) {
-            const maxMb = getMaxChatAttachmentMb()
-            pushToast({
-                level: 'error',
-                title: t('Upload blocked'),
-                message: t('Maximum {{maxMb}} MB per file. Too large: {{join}}', { maxMb, join: oversized.join(', ') }),
-            })
-        }
-        if (allowed.length === 0) return
-
-        const pending = createUploadingDraftAttachments(allowed)
-        const pendingIds = pending.map((attachment) => attachment.localId)
-        setDraftAttachments((prev) => [...prev, ...pending].slice(0, 4))
-
-        try {
-            const uploaded = await attachmentApi.uploadFiles(allowed, token)
-            setDraftAttachments((prev) => applyUploadedDraftAttachments(prev, pendingIds, uploaded))
-        } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : t('Could not upload attachment(s).')
-            setDraftAttachments((prev) => markDraftAttachmentsFailed(prev, pendingIds, t('Upload failed')))
-            pushToast({
-                level: 'error',
-                title: t('Upload failed'),
-                message: errorMessage,
-            })
-        }
-    }
 
     const handleCreateServer = async (e: FormEvent) => {
         e.preventDefault()
@@ -2121,25 +2055,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
         }
     }
-
-    const handleRetryDraftAttachment = useCallback(async (localId: string) => {
-        const target = draftAttachments.find((attachment) => attachment.localId === localId)
-        if (!target?.file) return
-        setDraftAttachments((prev) => setDraftAttachmentUploading(prev, localId))
-        try {
-            const [uploaded] = await attachmentApi.uploadFiles([target.file], token)
-            if (!uploaded) throw new Error('Could not upload attachment.')
-            setDraftAttachments((prev) => applyUploadedDraftAttachments(prev, [localId], [uploaded]))
-        } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : t('Could not upload attachment(s).')
-            setDraftAttachments((prev) => markDraftAttachmentsFailed(prev, [localId], t('Upload failed')))
-            pushToast({
-                level: 'error',
-                title: t('Upload failed'),
-                message: errorMessage,
-            })
-        }
-    }, [draftAttachments, token, pushToast])
 
     const handleServerSettingsProfileRender = useCallback(
         (
@@ -3025,12 +2940,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 loading={serverRouteLoading || (!activeServerId && serversLoading) || (!!activeChannelId && !olderMessagesReady && displayedChannelMessages.length === 0)}
                 messages={displayedChannelMessages}
                 unreadDividerCount={channelUnreadDividerCount}
-                draftAttachments={draftAttachments}
+                draftAttachments={attachmentDrafts.attachments}
                 messageInput={messageInput}
                 topContent={welcomeGuideNode}
-                onPickAttachments={handleAttachmentPick}
-                onRemoveAttachment={(index) => setDraftAttachments((prev) => prev.filter((_, i) => i !== index))}
-                onRetryAttachment={handleRetryDraftAttachment}
+                onPickAttachments={attachmentDrafts.add}
+                onRemoveAttachment={attachmentDrafts.remove}
+                onRetryAttachment={attachmentDrafts.retry}
                 onMessageInputChange={handleMessageInputChange}
                 onSendMessage={handleSendMessage}
                 onRetryMessage={handleRetryMessage}

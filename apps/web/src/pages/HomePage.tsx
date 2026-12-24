@@ -6,7 +6,6 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import { Clock3, MessageCircle, Pin, Plus, Users, X } from 'lucide-react'
 import {
-  attachmentApi,
   dmApi,
   friendApi,
   serverApi,
@@ -27,17 +26,9 @@ import { useMessageSearch } from '../hooks/useMessageSearch'
 import { useAppStore } from '../stores/app'
 import { useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
-import { MAX_CHAT_ATTACHMENT_BYTES, getMaxChatAttachmentMb } from '../attachments'
-import {
-  applyUploadedDraftAttachments,
-  createUploadingDraftAttachments,
-  getUploadedDraftAttachments,
-  hasPendingDraftAttachments,
-  markDraftAttachmentsFailed,
-  setDraftAttachmentUploading,
-  type DraftAttachmentItem,
-} from '../draftAttachments'
-import { applyIncomingMessage, enqueueMessageSend, mergeLatestPageWithHistory, reconcileConfirmedMessage, withoutFailedDuplicates } from '../messageResilience'
+import { getUploadedDraftAttachments, hasPendingDraftAttachments } from '../draftAttachments'
+import { useAttachmentDrafts } from '../hooks/useAttachmentDrafts'
+import { applyIncomingMessage, enqueueMessageSend, isUnsentMessageId, mergeLatestPageWithHistory, reconcileConfirmedMessage, unsentMessageId, withoutFailedDuplicates } from '../messageResilience'
 import { rememberProfileUpdate, withAuthorsFrom, withUpdatedAuthor, type AuthorProfileUpdate } from '../messageAuthors'
 import { withPinUpdate } from '../messagePins'
 import {
@@ -335,7 +326,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const [deleteDmConfirmMessageId, setDeleteDmConfirmMessageId] = useState<string | null>(null)
   useComposerFocusAfterClose(!!deleteDmConfirmMessageId)
   const [replyingToDm, setReplyingToDm] = useState<{ id: string; username: string; contentSnippet: string } | null>(null)
-  const [dmDraftAttachments, setDmDraftAttachments] = useState<DraftAttachmentItem[]>([])
+  const dmAttachmentDrafts = useAttachmentDrafts(userId, activeDmChannelId, token)
   const dmMessagesByChannelRef = useRef<Record<string, UiDmMessage[]>>({})
   const activeDmChannelIdRef = useRef(activeDmChannelId)
   const pendingDmMessageFingerprintsRef = useRef(new Set<string>())
@@ -347,7 +338,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
 
   useEffect(() => {
     setDmInput(readMessageDraft(userId, 'dm', activeDmChannelId))
-    setDmDraftAttachments([])
   }, [activeDmChannelId, userId])
 
   const handleDmInputChange = useCallback((value: string) => {
@@ -998,84 +988,10 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     }
   }, [activeDmChannelId, navigate, pushToast, setActiveDmChannelId, setDmChannelIds, setStoreDmChannels, token])
 
-  const handleDmAttachmentPick = async (files: FileList | null) => {
-    if (!files) return
-    const incoming = Array.from(files)
-    const remainingSlots = Math.max(0, 4 - dmDraftAttachments.length)
-    if (remainingSlots === 0) {
-      pushToast({
-        level: 'error',
-        title: t('Upload blocked'),
-        message: t('Maximum 4 attachments per message.'),
-      })
-      return
-    }
-    const list = incoming.slice(0, remainingSlots)
-    if (incoming.length > remainingSlots) {
-      pushToast({
-        level: 'error',
-        title: t('Upload blocked'),
-        message: t('Maximum 4 attachments per message.'),
-      })
-    }
-    const allowed: File[] = []
-    const oversized: string[] = []
-    for (const f of list) {
-      if (f.size > MAX_CHAT_ATTACHMENT_BYTES) {
-        oversized.push(f.name)
-        continue
-      }
-      allowed.push(f)
-    }
-    if (oversized.length > 0) {
-      const maxMb = getMaxChatAttachmentMb()
-      pushToast({
-        level: 'error',
-        title: t('Upload blocked'),
-        message: t('Maximum {{maxMb}} MB per file. Too large: {{join}}', { maxMb, join: oversized.join(', ') }),
-      })
-    }
-    if (allowed.length === 0) return
-    const pending = createUploadingDraftAttachments(allowed)
-    const pendingIds = pending.map((attachment) => attachment.localId)
-    setDmDraftAttachments((prev) => [...prev, ...pending].slice(0, 4))
-    try {
-      const uploaded = await attachmentApi.uploadFiles(allowed, token)
-      setDmDraftAttachments((prev) => applyUploadedDraftAttachments(prev, pendingIds, uploaded))
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : t('Could not upload attachment(s).')
-      setDmDraftAttachments((prev) => markDraftAttachmentsFailed(prev, pendingIds, t('Upload failed')))
-      pushToast({
-        level: 'error',
-        title: t('Upload failed'),
-        message: errorMessage,
-      })
-    }
-  }
-
-  const handleRetryDmAttachment = useCallback(async (localId: string) => {
-    const target = dmDraftAttachments.find((attachment) => attachment.localId === localId)
-    if (!target?.file) return
-    setDmDraftAttachments((prev) => setDraftAttachmentUploading(prev, localId))
-    try {
-      const [uploaded] = await attachmentApi.uploadFiles([target.file], token)
-      if (!uploaded) throw new Error('Could not upload attachment.')
-      setDmDraftAttachments((prev) => applyUploadedDraftAttachments(prev, [localId], [uploaded]))
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : t('Could not upload attachment(s).')
-      setDmDraftAttachments((prev) => markDraftAttachmentsFailed(prev, [localId], t('Upload failed')))
-      pushToast({
-        level: 'error',
-        title: t('Upload failed'),
-        message: errorMessage,
-      })
-    }
-  }, [dmDraftAttachments, token, pushToast])
-
   const handleSendDm = async (_e?: FormEvent, forceContent?: string) => {
     if (!user || !activeDmChannelId) return
     const channelId = activeDmChannelId
-    if (hasPendingDraftAttachments(dmDraftAttachments)) {
+    if (hasPendingDraftAttachments(dmAttachmentDrafts.attachments)) {
       pushToast({
         level: 'error',
         title: t('Attachment still pending'),
@@ -1086,7 +1002,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     const isForcedContent = typeof forceContent === 'string'
     const inputValue = isForcedContent ? forceContent : dmInput
     const bodyText = inputValue.trim()
-    const attachmentsToSend = getUploadedDraftAttachments(dmDraftAttachments)
+    const attachmentsToSend = getUploadedDraftAttachments(dmAttachmentDrafts.attachments)
     if (!bodyText && attachmentsToSend.length === 0) return
     const content = replyingToDm
       ? `> @${replyingToDm.username}: ${replyingToDm.contentSnippet}\n\n${bodyText}`
@@ -1100,7 +1016,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     pendingDmMessageFingerprintsRef.current.add(sendFingerprint)
     setReplyingToDm(null)
     if (!isForcedContent) setDmInput('')
-    setDmDraftAttachments([])
+    dmAttachmentDrafts.clear(channelId)
     const clientId = createSecureId()
     const optimisticId = `local-${clientId}`
     const optimistic: UiDmMessage = {
@@ -1504,7 +1420,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           cancelOutgoingRequest={cancelOutgoingRequest}
           displayedDmMessages={displayedDmMessages}
           dmConversationReady={dmConversationReady}
-          dmDraftAttachments={dmDraftAttachments}
+          dmAttachmentDrafts={dmAttachmentDrafts}
           dmHasMoreOlder={dmHasMoreOlder}
           dmInput={dmInput}
           dmLoadingOlder={dmLoadingOlder}
@@ -1523,11 +1439,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           friendsSearch={friendsSearch}
           friendsSearchRef={friendsSearchRef}
           goToDmSearchResult={goToDmSearchResult}
-          handleDmAttachmentPick={handleDmAttachmentPick}
           handleDmInputChange={handleDmInputChange}
           handleDmNotificationAnchorVisible={handleDmNotificationAnchorVisible}
           handlePinDmMessage={handlePinDmMessage}
-          handleRetryDmAttachment={handleRetryDmAttachment}
           handleRetryDmMessage={handleRetryDmMessage}
           handleSendDm={handleSendDm}
           handleToggleDmReaction={handleToggleDmReaction}
@@ -1552,8 +1466,10 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           sendFriendRequest={sendFriendRequest}
           sendingFriendRequest={sendingFriendRequest}
           setAddFriendUsername={setAddFriendUsername}
-          setDeleteDmConfirmMessageId={setDeleteDmConfirmMessageId}
-          setDmDraftAttachments={setDmDraftAttachments}
+          onDeleteDmMessage={(messageId) => {
+            if (isUnsentMessageId(messageId)) discardUnsentDm(messageId)
+            else setDeleteDmConfirmMessageId(messageId)
+          }}
           setDmSearch={setDmSearch}
           setDmSearchJump={setDmSearchJump}
           setEditingDmContent={setEditingDmContent}
