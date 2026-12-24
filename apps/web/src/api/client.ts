@@ -203,9 +203,8 @@ async function apiFetchWithin<T>(path: string, options: FetchOptions, signal: Ab
     noteStartupRequest(path)
     const sessionEpoch = authSessionEpoch
 
-    const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-    }
+    // An empty body announced as JSON is refused by the server.
+    const headers: Record<string, string> = body ? { 'Content-Type': 'application/json' } : {}
 
     if (token) {
         headers['Authorization'] = `Bearer ${token}`

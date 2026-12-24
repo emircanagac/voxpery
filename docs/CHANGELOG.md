@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Self-hosting: without your own Turnstile key the sign-up page no longer asks for a CAPTCHA that belongs to voxpery.com, so the first account can be created. The same goes for the GIPHY key.
 - Self-hosting: the server starts on a machine without IPv6.
 - Self-hosting: the health check and the nightly backup no longer fail now and then with "Could not resolve compose service" while everything runs.
+- Kicking a member without writing a reason works; it failed with "Invalid request".
 
 ## [0.9.1] - 2026-12-23
 
