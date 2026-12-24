@@ -1034,13 +1034,47 @@
 .message-reply-quote {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
+  width: fit-content;
+  max-width: 100%;
   padding: 6px 10px 6px 8px;
   margin-bottom: 6px;
+  border: 0;
   background: rgba(var(--ui-contrast-rgb), 0.04);
   border-left: 2px solid rgba(var(--ui-contrast-rgb), 0.12);
   border-radius: var(--border-radius-sm);
   font-size: 12px;
+}
+
+button.message-reply-quote {
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.message-reply-quote:hover {
+  background: rgba(var(--ui-contrast-rgb), 0.08);
+  border-left-color: var(--accent);
+}
+
+button.message-reply-quote[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+/* The start of the answered message, not all of it. */
+button.message-reply-quote .message-reply-quote-text {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.message-reply-quote.is-deleted .message-reply-quote-text {
+  color: var(--text-muted);
+  font-style: italic;
 }
 
 .message-reply-quote-label {

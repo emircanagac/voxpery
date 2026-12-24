@@ -139,6 +139,7 @@ Uniqueness (case-insensitive):
 ### `messages`
 
 - `id`, `channel_id`, `user_id`, `content`, `attachments`, `edited_at`, `created_at`, `client_request_id` (nullable; makes a retried send return the first message)
+- `is_reply`, `reply_to_message_id` (nullable, `ON DELETE SET NULL`; same channel): the answered message. `is_reply` with no `reply_to_message_id` is a reply to a deleted message. No text of the answered message is stored. Partial index `idx_messages_reply_to`; added in migration `071`, also for `dm_messages`.
 
 ### `message_reactions`
 
@@ -209,6 +210,7 @@ Uniqueness (case-insensitive):
 ### `dm_messages`
 
 - `id`, `channel_id`, `user_id`, `content`, `attachments`, `edited_at`, `created_at`, `client_request_id` (nullable; makes a retried send return the first message)
+- `is_reply`, `reply_to_message_id`: as in `messages` (index `idx_dm_messages_reply_to`)
 
 ### `dm_message_reactions`
 

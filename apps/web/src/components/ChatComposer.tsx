@@ -9,7 +9,8 @@ import { hasPendingDraftAttachments } from '../draftAttachments'
 import EmojiPicker from './EmojiPicker'
 import DraftAttachmentCard from './DraftAttachmentCard'
 import { setLastExpressionMode } from '../expressionPreferences'
-import { messageBodyLimit, MESSAGE_COUNTER_THRESHOLD } from '../messageLength'
+import { MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS } from '../messageLength'
+import { replySummary, type ReplyTarget } from '../messageReplies'
 
 export type MentionUser = {
     user_id: string
@@ -61,7 +62,7 @@ interface ChatComposerProps {
   onReturnToLatest: (() => void) | undefined
   preservingOlderMessagesRef: RefObject<boolean>
   remainingCharacters: number
-  replyingTo: { id: string; username: string; contentSnippet: string; } | null | undefined
+  replyingTo: ReplyTarget | null | undefined
   returningToLatest: boolean
   setEmojiOpen: Dispatch<SetStateAction<boolean>>
   setMessagePickerMode: Dispatch<SetStateAction<MessagePickerMode>>
@@ -168,8 +169,8 @@ export default function ChatComposer({
           )}
           {replyingTo && onCancelReply && (
               <div className="message-reply-bar">
-                  <span className="message-reply-bar-label">{t('Replying to @')}{replyingTo.username}</span>
-                  <span className="message-reply-bar-snippet">{replyingTo.contentSnippet}</span>
+                  <span className="message-reply-bar-label">{t('Replying to @')}{replyingTo.author?.username}</span>
+                  <span className="message-reply-bar-snippet">{replySummary(replyingTo)}</span>
                   <button type="button" className="message-reply-bar-cancel" onClick={onCancelReply} aria-label={t('Cancel reply')}>
                       <X size={14} />
                   </button>
@@ -281,7 +282,7 @@ export default function ChatComposer({
                   aria-controls={mentionOpen && mentionSuggestions.length > 0 ? 'mention-suggestions' : undefined}
                   aria-activedescendant={mentionOpen && mentionSuggestions.length > 0 ? `mention-option-${mentionActiveIndex}` : undefined}
                   value={messageInput}
-                  maxLength={messageBodyLimit(replyingTo) * 2}
+                  maxLength={MESSAGE_MAX_CHARACTERS * 2}
                   disabled={!canSendMessages}
                   onChange={(e) => handleInputChange(e.target.value, e.target.selectionStart)}
                   onKeyDown={handleKeyDown}
@@ -310,7 +311,7 @@ export default function ChatComposer({
               )}
               {canSendMessages && inputWasShortened && (
                   <span className="message-truncation-note" role="status">
-                      {t('Shortened to {{count}} characters', { count: messageBodyLimit(replyingTo) })}
+                      {t('Shortened to {{count}} characters', { count: MESSAGE_MAX_CHARACTERS })}
                   </span>
               )}
               <div className="message-input-actions" aria-label={t('Message actions')}>

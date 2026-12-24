@@ -8,7 +8,7 @@ import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useAppStore } from '../stores/app'
 import OnboardingCard from './OnboardingCard'
 import { ROUTES } from '../routes'
-import { createReplyContentSnippet } from '../replyPreview'
+import { replyTo, type ReplyTarget } from '../messageReplies'
 import { setPersistedSocialView, type SocialView } from '../socialView'
 import type { FriendsFilter } from '../friendsList'
 import type { CachedDmMessage } from '../dmMessageCache'
@@ -43,8 +43,8 @@ export type DmConversationProps = {
   setEditingDmMessageId: Dispatch<SetStateAction<string | null>>
   setEditingDmContent: Dispatch<SetStateAction<string>>
   saveDmEdit: () => Promise<void>
-  replyingToDm: { id: string; username: string; contentSnippet: string; } | null
-  setReplyingToDm: Dispatch<SetStateAction<{ id: string; username: string; contentSnippet: string; } | null>>
+  replyingToDm: ReplyTarget | null
+  setReplyingToDm: Dispatch<SetStateAction<ReplyTarget | null>>
   isMessagesView: boolean
   dmSearch: string
   setDmSearch: Dispatch<SetStateAction<string>>
@@ -220,11 +220,7 @@ export default function DmConversation(props: DmConversationProps) {
       mentionUsers={dmMentionUsers}
       replyingTo={replyingToDm}
       onCancelReply={() => setReplyingToDm(null)}
-      onReplyToMessage={(msg) => {
-        const username = msg.author?.username ?? t('User')
-        const snippet = createReplyContentSnippet(msg.content)
-        setReplyingToDm({ id: msg.id, username, contentSnippet: snippet })
-      }}
+      onReplyToMessage={(msg) => setReplyingToDm(replyTo(msg))}
       isViewActive={isMessagesView}
       searchQuery={dmSearch}
       onSearchChange={setDmSearch}

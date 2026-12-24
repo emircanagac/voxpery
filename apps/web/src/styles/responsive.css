@@ -999,6 +999,10 @@ textarea {
     padding: 3px;
   }
 
+  button.message-reply-quote .message-reply-quote-text {
+    -webkit-line-clamp: 2;
+  }
+
   .message-input-container > * {
     pointer-events: auto;
   }

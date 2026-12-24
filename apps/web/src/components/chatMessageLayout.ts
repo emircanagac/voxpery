@@ -46,6 +46,9 @@ export const MESSAGE_ROW_SIZE_METRICS: Record<MessageTextSize, { desktop: { grou
     large: { desktop: { group: 61, grouped: 28 }, mobile: { group: 49, grouped: 23 } },
 }
 
+/** The answered message above a reply: name, one line of text and its margins. */
+export const ESTIMATED_REPLY_QUOTE_PX = 56
+
 export const ESTIMATED_ATTACHMENT_ROW_PX = 36
 
 export const ESTIMATED_MEDIA_ROW_PX = 228
@@ -181,6 +184,9 @@ export function estimateMessageRowHeight(
     }
     if (firstUnreadIndex >= 0 && index === firstUnreadIndex) estimate += metrics.unreadDivider
     if (message.edited_at || message.clientStatus === 'failed') estimate += 8
+    if (message.reply_to || parseReplyContent(message.content ?? '')) {
+        estimate += ESTIMATED_REPLY_QUOTE_PX
+    }
     estimate += estimateTextExtraHeight(message.content ?? '', MESSAGE_LINE_HEIGHT_PX[textSize])
     estimate += estimateEmbeddedMediaHeight(message.content ?? '')
     estimate += estimateAttachmentHeight(message.attachments)

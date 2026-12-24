@@ -38,7 +38,7 @@ import { isChannelKeptUnread, keepChannelUnread, loadNotificationState, releaseC
 import { adjacentId, sidebarTextChannelIds } from '../channelNavigation'
 import { isEditableShortcutTarget } from '../globalMuteShortcut'
 import { getMemberPanelOpen, setMemberPanelOpen } from '../memberPanelPreference'
-import { createReplyContentSnippet } from '../replyPreview'
+import { replyTo, withoutMessage, type ReplyTarget } from '../messageReplies'
 import { countMessageCharacters, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { createSecureId } from '../secureId'
 import { ROUTES } from '../routes'
@@ -139,7 +139,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     const [messages, setMessages] = useState<UiMessage[]>([])
     const [messageInput, setMessageInput] = useState('')
-    const [replyingTo, setReplyingTo] = useState<{ id: string; username: string; contentSnippet: string } | null>(null)
+    const messageInputRef = useRef(messageInput)
+    useEffect(() => { messageInputRef.current = messageInput }, [messageInput])
+    const [replyingTo, setReplyingTo] = useState<ReplyTarget | null>(null)
     const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
     const [editingContent, setEditingContent] = useState('')
     const [editingReplyQuotePart, setEditingReplyQuotePart] = useState<string | null>(null)
@@ -1117,14 +1119,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const inputValue = isForcedContent ? forceContent : messageInput
         if ((!inputValue.trim() && attachments.length === 0)) return
         const bodyText = inputValue.trim()
-        const content = replyingTo
-            ? `> @${replyingTo.username}: ${replyingTo.contentSnippet}\n\n${bodyText}`
-            : bodyText
-        if (countMessageCharacters(content) > MESSAGE_MAX_CHARACTERS) {
-            pushToast({ level: 'error', title: t('Message too long'), message: t('Messages can contain up to 4000 characters, including the reply quote.') })
+        const answered = replyingTo
+        if (countMessageCharacters(bodyText) > MESSAGE_MAX_CHARACTERS) {
+            pushToast({ level: 'error', title: t('Message too long'), message: t('Messages can contain up to 4000 characters.') })
             return
         }
-        const sendFingerprint = `${channelId}\n${content}\n${JSON.stringify(attachments)}`
+        const sendFingerprint = `${channelId}\n${answered?.id ?? ''}\n${bodyText}\n${JSON.stringify(attachments)}`
         if (pendingMessageFingerprintsRef.current.has(sendFingerprint)) return
         pendingMessageFingerprintsRef.current.add(sendFingerprint)
         // An older page is on screen: the message belongs below the latest ones, so load those first.
@@ -1138,8 +1138,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const optimistic: UiMessage = {
             id: optimisticId,
             channel_id: channelId,
-            content,
+            content: bodyText,
             attachments,
+            reply_to: answered,
             created_at: new Date().toISOString(),
             edited_at: null,
             author: {
@@ -1154,13 +1155,13 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (!isForcedContent) setMessageInput((current) => (current === inputValue ? '' : current))
         attachmentDrafts.clear(channelId)
         setMessages((prev) => {
-            const next = [...withoutFailedDuplicates(prev, content, attachments), optimistic]
+            const next = [...withoutFailedDuplicates(prev, bodyText, attachments), optimistic]
             messagesByChannelRef.current[channelId] = next
             return next
         })
         try {
             // Sends of one channel go out in the order they were written; see createSendQueue.
-            const msg = await enqueueMessageSend(`channel:${channelId}`, () => messageApi.send(channelId, content, attachments, token, clientId))
+            const msg = await enqueueMessageSend(`channel:${channelId}`, () => messageApi.send(channelId, bodyText, attachments, token, clientId, answered?.id))
             const applySentMessage = (current: UiMessage[]) => {
                 return reconcileConfirmedMessage(current, clientId, msg)
             }
@@ -1193,8 +1194,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             } else {
                 messagesByChannelRef.current[channelId] = applyFailedMessage(messagesByChannelRef.current[channelId] ?? [])
             }
-            if (!isForcedContent && activeChannelIdRef.current === channelId) {
-                setMessageInput((current) => current || inputValue)
+            if (!isForcedContent && activeChannelIdRef.current === channelId && !messageInputRef.current) {
+                setMessageInput(inputValue)
+                if (answered) setReplyingTo((current) => current ?? { ...answered, restored: true })
             }
         } finally {
             pendingMessageFingerprintsRef.current.delete(sendFingerprint)
@@ -1221,6 +1223,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 target.attachments ?? [],
                 token,
                 clientId,
+                target.reply_to?.id,
             ))
             const applyRetriedMessage = (current: UiMessage[]) => reconcileConfirmedMessage(current, clientId, msg)
             if (activeChannelIdRef.current === channelId) {
@@ -1234,6 +1237,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             }
             if (target.clientDraft && activeChannelIdRef.current === channelId) {
                 setMessageInput((current) => (current === target.clientDraft ? '' : current))
+                setReplyingTo((current) => (current?.restored ? null : current))
                 clearMessageDraftIfUnchanged(user?.id, 'channel', channelId, target.clientDraft)
             }
         } catch (err) {
@@ -1291,6 +1295,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         })
         if (!draft) return
         setMessageInput((current) => (current === draft ? '' : current))
+        setReplyingTo((current) => (current?.restored ? null : current))
         clearMessageDraftIfUnchanged(user?.id, 'channel', channelId, draft)
     }
 
@@ -1299,7 +1304,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         try {
             await messageApi.delete(messageId, token)
             setMessages((prev) => {
-                const next = prev.filter((m) => m.id !== messageId)
+                const next = withoutMessage(prev, messageId)
                 messagesByChannelRef.current[activeChannelId] = next
                 return next
             })
@@ -1314,11 +1319,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         }
     }
 
-    const handleReplyToMessage = useCallback((msg: { id: string; author?: { username?: string }; content: string }) => {
-        const username = msg.author?.username ?? t('User')
-        const snippet = createReplyContentSnippet(msg.content)
-        setReplyingTo({ id: msg.id, username, contentSnippet: snippet })
-    }, [])
+    const handleReplyToMessage = useCallback((msg: UiMessage) => setReplyingTo(replyTo(msg)), [])
 
     const handleSaveEdit = useCallback(async () => {
         if (!editingMessageId || !isLoggedIn) return

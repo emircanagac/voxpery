@@ -67,7 +67,7 @@ import GroupDmSettingsDialog from '../components/GroupDmSettingsDialog'
 import ModalSurface from '../components/ModalSurface'
 import HomeContextMenu from './HomeContextMenu'
 import HomeSocialContent from './HomeSocialContent'
-import { applyMessageUpdate } from '../messageUpdates'
+import { withoutMessage, withUpdatedMessage, type ReplyTarget } from '../messageReplies'
 import { applyProfileFields } from '../knownProfiles'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
 
@@ -316,6 +316,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const [dmConversationReady, setDmConversationReady] = useState(false)
   const [dmConversationRefreshedChannelId, setDmConversationRefreshedChannelId] = useState<string | null>(null)
   const [dmInput, setDmInput] = useState('')
+  const dmInputRef = useRef(dmInput)
+  useEffect(() => { dmInputRef.current = dmInput }, [dmInput])
   const [dmSearch, setDmSearch] = useState('')
   const { results: dmSearchResults, error: dmSearchError, retry: retryDmSearch, setResults: setDmSearchResults } = useMessageSearch(
     user ? activeDmChannelId : null,
@@ -327,7 +329,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const [editingDmContent, setEditingDmContent] = useState('')
   const [deleteDmConfirmMessageId, setDeleteDmConfirmMessageId] = useState<string | null>(null)
   useComposerFocusAfterClose(!!deleteDmConfirmMessageId)
-  const [replyingToDm, setReplyingToDm] = useState<{ id: string; username: string; contentSnippet: string } | null>(null)
+  const [replyingToDm, setReplyingToDm] = useState<ReplyTarget | null>(null)
+  // A reply belongs to the conversation it was started in.
+  useEffect(() => { setReplyingToDm(null) }, [activeDmChannelId])
   const dmAttachmentDrafts = useAttachmentDrafts(userId, activeDmChannelId, token)
   const dmMessagesByChannelRef = useRef<Record<string, UiDmMessage[]>>({})
   const activeDmChannelIdRef = useRef(activeDmChannelId)
@@ -777,8 +781,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       const channelId = event.data?.channel_id
       if (!channelId || !(updated?.id || removedId)) return
       const apply = <T extends MessageWithAuthor>(messages: T[]): T[] => (updated
-        ? messages.map((m) => (m.id === updated.id ? applyMessageUpdate(m, updated, viewerId, user?.id) : m))
-        : messages.filter((m) => m.id !== removedId))
+        ? withUpdatedMessage(messages, updated, viewerId, user?.id)
+        : removedId ? withoutMessage(messages, removedId) : messages)
       if (channelId !== activeDmChannelIdRef.current) {
         const cached = cachedDmMessages(channelId)
         if (cached) rememberDmMessages(channelId, apply(cached))
@@ -1007,14 +1011,12 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     const bodyText = inputValue.trim()
     const attachmentsToSend = getUploadedDraftAttachments(dmAttachmentDrafts.attachments)
     if (!bodyText && attachmentsToSend.length === 0) return
-    const content = replyingToDm
-      ? `> @${replyingToDm.username}: ${replyingToDm.contentSnippet}\n\n${bodyText}`
-      : bodyText
-    if (countMessageCharacters(content) > MESSAGE_MAX_CHARACTERS) {
-      pushToast({ level: 'error', title: t('Message too long'), message: t('Messages can contain up to 4000 characters, including the reply quote.') })
+    const answered = replyingToDm
+    if (countMessageCharacters(bodyText) > MESSAGE_MAX_CHARACTERS) {
+      pushToast({ level: 'error', title: t('Message too long'), message: t('Messages can contain up to 4000 characters.') })
       return
     }
-    const sendFingerprint = `${channelId}\n${content}\n${JSON.stringify(attachmentsToSend)}`
+    const sendFingerprint = `${channelId}\n${answered?.id ?? ''}\n${bodyText}\n${JSON.stringify(attachmentsToSend)}`
     if (pendingDmMessageFingerprintsRef.current.has(sendFingerprint)) return
     pendingDmMessageFingerprintsRef.current.add(sendFingerprint)
     setReplyingToDm(null)
@@ -1025,8 +1027,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     const optimistic: UiDmMessage = {
       id: optimisticId,
       channel_id: channelId,
-      content,
+      content: bodyText,
       attachments: attachmentsToSend,
+      reply_to: answered,
       created_at: new Date().toISOString(),
       edited_at: null,
       author: {
@@ -1038,13 +1041,13 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       clientStatus: 'sending',
     }
     setDmMessages((prev) => {
-      const next = [...withoutFailedDuplicates(prev, content, attachmentsToSend), optimistic]
+      const next = [...withoutFailedDuplicates(prev, bodyText, attachmentsToSend), optimistic]
       rememberDmMessages(channelId, next)
       return next
     })
     try {
       // Sends of one conversation go out in the order they were written; see createSendQueue.
-      const msg = await enqueueMessageSend(`dm:${channelId}`, () => dmApi.sendMessage(channelId, content, attachmentsToSend, token, clientId))
+      const msg = await enqueueMessageSend(`dm:${channelId}`, () => dmApi.sendMessage(channelId, bodyText, attachmentsToSend, token, clientId, answered?.id))
       clearDmUnread(channelId)
       setStoreDmChannels(
         touchDmChannelActivity(useAppStore.getState().dmChannels, channelId, msg.created_at),
@@ -1080,8 +1083,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       } else {
         rememberDmMessages(channelId, applyFailedDm(dmMessagesByChannelRef.current[channelId] ?? []))
       }
-      if (!isForcedContent && activeDmChannelIdRef.current === channelId) {
-        setDmInput((current) => current || inputValue)
+      if (!isForcedContent && activeDmChannelIdRef.current === channelId && !dmInputRef.current) {
+        setDmInput(inputValue)
+        if (answered) setReplyingToDm((current) => current ?? { ...answered, restored: true })
       }
     } finally {
       pendingDmMessageFingerprintsRef.current.delete(sendFingerprint)
@@ -1108,6 +1112,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           target.attachments ?? [],
           token,
           clientId,
+          target.reply_to?.id,
         ))
         clearDmUnread(channelId)
         const applyRetriedDm = (current: UiDmMessage[]) => reconcileConfirmedMessage(current, clientId, msg)
@@ -1122,6 +1127,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         }
         if (target.clientDraft && activeDmChannelIdRef.current === channelId) {
           setDmInput((current) => (current === target.clientDraft ? '' : current))
+          setReplyingToDm((current) => (current?.restored ? null : current))
           clearMessageDraftIfUnchanged(userId, 'dm', channelId, target.clientDraft)
         }
       } catch (err) {
@@ -1256,6 +1262,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     })
     if (!draft) return
     setDmInput((current) => (current === draft ? '' : current))
+    setReplyingToDm((current) => (current?.restored ? null : current))
     clearMessageDraftIfUnchanged(userId, 'dm', channelId, draft)
   }
 
@@ -1265,12 +1272,12 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       try {
         await dmApi.deleteMessage(messageId, token)
         setDmMessages((prev) => {
-          const next = prev.filter((m) => m.id !== messageId)
+          const next = withoutMessage(prev, messageId)
           if (activeDmChannelId) rememberDmMessages(activeDmChannelId, next)
           return next
         })
         if (dmSearch.trim()) {
-          setDmSearchResults((prev) => (prev ? prev.filter((m) => m.id !== messageId) : null))
+          setDmSearchResults((prev) => (prev ? withoutMessage(prev, messageId) : null))
         }
         setDeleteDmConfirmMessageId(null)
       } catch {

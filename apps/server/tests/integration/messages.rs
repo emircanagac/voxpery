@@ -1707,3 +1707,159 @@ async fn mark_unread_moves_the_read_mark_back_to_the_chosen_message() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_reply_shows_the_answered_message_as_it_is_now_in_channels_and_dms() {
+    if test_db_url().is_none() {
+        eprintln!("SKIP: database is not configured");
+        return;
+    }
+    let (mut app, state) = setup_app().await;
+    let (author_auth, author_id, _) = register_named_user(&mut app, "replyauthor").await;
+    let (peer_auth, peer_id, _) = register_named_user(&mut app, "replypeer").await;
+    befriend(&state, author_id, peer_id).await;
+    let (_, text_channel, invite_code) =
+        create_server_with_default_text_channel(&mut app, &state, &author_auth, "Reply Server")
+            .await;
+    join_with_invite(&mut app, &peer_auth, &invite_code).await;
+    let (_, other_channel, _) =
+        create_server_with_default_text_channel(&mut app, &state, &author_auth, "Secret Server")
+            .await;
+    let (status, dm) = api_json(
+        &mut app,
+        "POST",
+        &format!("/api/dm/channels/{peer_id}"),
+        &author_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{dm}");
+    let author_name: String = sqlx::query_scalar("SELECT username FROM users WHERE id = $1")
+        .bind(author_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let (status, elsewhere) = api_json(
+        &mut app,
+        "POST",
+        &format!("/api/messages/{other_channel}"),
+        &author_auth,
+        Some(json!({ "content": "not for everyone" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{elsewhere}");
+
+    let conversations = [
+        ("/api/messages", text_channel.to_string()),
+        ("/api/dm/messages", dm["id"].as_str().unwrap().to_string()),
+    ];
+    for (base, channel) in conversations {
+        let list = format!("{base}/{channel}");
+        let (status, target) = api_json(
+            &mut app,
+            "POST",
+            &list,
+            &author_auth,
+            Some(json!({ "content": "> @someone: old quote\n\nthe question" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{target}");
+        assert!(target.get("reply_to").is_none(), "{target}");
+        let target_id = target["id"].as_str().unwrap().to_string();
+
+        let request_id = Uuid::new_v4().to_string();
+        let body = json!({
+            "content": "the answer",
+            "reply_to_message_id": target_id,
+            "client_request_id": request_id,
+        });
+        // The second request is a network retry and returns the same reply.
+        let mut reply_id = String::new();
+        for _ in 0..2 {
+            let (status, reply) =
+                api_json(&mut app, "POST", &list, &peer_auth, Some(body.clone())).await;
+            assert_eq!(status, StatusCode::OK, "{reply}");
+            assert_eq!(reply["content"], "the answer");
+            assert_eq!(
+                reply["reply_to"],
+                json!({
+                    "id": target_id,
+                    "author": { "user_id": author_id, "username": author_name },
+                    "preview": "the question",
+                    "has_attachments": false,
+                    "deleted": false,
+                })
+            );
+            reply_id = reply["id"].as_str().unwrap().to_string();
+        }
+
+        // The preview is read from the answered message, so an edit shows; an edit of the reply
+        // itself keeps what it answers.
+        let long_text = "x".repeat(200);
+        for (auth, id, text) in [
+            (&author_auth, &target_id, long_text.as_str()),
+            (&peer_auth, &reply_id, "a better answer"),
+        ] {
+            let (status, body) = api_json(
+                &mut app,
+                "PATCH",
+                &format!("{base}/item/{id}"),
+                auth,
+                Some(json!({ "content": text })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        let (_, page) = api_json(&mut app, "GET", &list, &peer_auth, None).await;
+        let reply = page
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message["id"] == reply_id.as_str())
+            .unwrap();
+        assert_eq!(reply["content"], "a better answer");
+        let preview = reply["reply_to"]["preview"].as_str().unwrap();
+        assert_eq!(preview.chars().count(), 120);
+        assert!(preview.ends_with('…'));
+
+        // A message of another channel is treated as gone and nothing of it is shown.
+        let (status, foreign) = api_json(
+            &mut app,
+            "POST",
+            &list,
+            &peer_auth,
+            Some(json!({ "content": "guess", "reply_to_message_id": elsewhere["id"] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{foreign}");
+        let gone = json!({
+            "id": null,
+            "author": null,
+            "preview": "",
+            "has_attachments": false,
+            "deleted": true,
+        });
+        assert_eq!(foreign["reply_to"], gone);
+
+        let (status, _) = api_json(
+            &mut app,
+            "DELETE",
+            &format!("{base}/item/{target_id}"),
+            &author_auth,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, reacted) = api_json(
+            &mut app,
+            "POST",
+            &format!("{base}/item/{reply_id}/reactions"),
+            &author_auth,
+            Some(json!({ "emoji": "👍" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{reacted}");
+        assert_eq!(reacted["content"], "a better answer");
+        assert_eq!(reacted["reply_to"], gone);
+    }
+}

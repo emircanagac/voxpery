@@ -2,6 +2,7 @@ import { t } from '../i18n'
 import StatusMessageText from '../components/StatusMessageText'
 import type { NavigateFunction } from 'react-router'
 import type { Message, Server, User } from '../api'
+import type { ReplyTarget } from '../messageReplies'
 import { presenceLabel, type SocialContextMenu } from './homeSocialModel'
 import type { SocialView } from '../socialView'
 import type { MemberProfileMember } from '../components/MemberProfileDialog'
@@ -68,7 +69,7 @@ interface HomeSocialContentProps {
   openingDmPeerId: string | null
   pendingRequestIds: ReadonlySet<string>
   rejectRequest: (requestId: string) => Promise<void>
-  replyingToDm: { id: string; username: string; contentSnippet: string; } | null
+  replyingToDm: ReplyTarget | null
   requestQuery: string
   saveDmEdit: () => Promise<void>
   sendFriendRequest: () => Promise<void>
@@ -83,7 +84,7 @@ interface HomeSocialContentProps {
   setFriendsSearch: Dispatch<SetStateAction<string>>
   setGroupDmDialog: Dispatch<SetStateAction<{ kind: "settings" | "add"; channelId: string; } | null>>
   setProfileCard: Dispatch<SetStateAction<MemberProfileMember | null>>
-  setReplyingToDm: Dispatch<SetStateAction<{ id: string; username: string; contentSnippet: string; } | null>>
+  setReplyingToDm: Dispatch<SetStateAction<ReplyTarget | null>>
   setView: Dispatch<SetStateAction<SocialView>>
   showSocialBootstrapLoading: boolean
   socialContentRef: RefObject<HTMLDivElement | null>

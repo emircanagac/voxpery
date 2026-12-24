@@ -336,7 +336,11 @@ are unchanged. Category names in URL path segments must be percent-encoded
 - `POST /api/messages/:channel_id` (requires `SEND_MESSAGES`)
   - Optional `client_request_id` makes network retries return the original message without a second database row or WebSocket broadcast. Reusing the ID with different content returns `409`.
 - `PATCH /api/messages/item/:message_id` (author only; requires `SEND_MESSAGES`, and shares the message rate limit and raid protection)
-- Server-channel and direct messages are limited to 4000 Unicode code points, including any reply quote prepended by the client. Send and edit requests exceeding this limit are rejected by the API.
+- Server-channel and direct messages are limited to 4000 Unicode code points. Send and edit requests exceeding this limit are rejected by the API.
+- Replies: `POST /api/messages/:channel_id` and `POST /api/dm/messages/:channel_id` accept an optional `reply_to_message_id`, a message of the same channel or conversation. A message that is a reply carries `reply_to: { id, author: { user_id, username }, preview, has_attachments, deleted }` wherever messages are returned; other messages have no `reply_to`.
+  - `preview` is the start of the answered message (at most 120 characters, GIF links named "GIF"), read from it each time, so edits and renames show. It keeps formatting marks; clients remove them.
+  - When the answered message is deleted, `id` and `author` are `null`, `preview` is empty and `deleted` is `true`. A `reply_to_message_id` that is unknown or belongs to another channel gives the same result instead of an error, and tells nothing about that message.
+  - Clients before 1.0.0 wrote the quote into the text (`> @name: quote`, an empty line, the answer). Those messages are not converted.
 - `DELETE /api/messages/item/:message_id` (author or `MANAGE_MESSAGES`)
 - Enabled AutoMod rules are evaluated before server-channel sends/edits are stored or broadcast. Keyword, link, invite, and mention-spam checks normalize invisible Unicode format/control characters before matching, and compare text case-insensitively with Turkish letters folded onto their base letter (`I`/`İ`/`ı`/`i` all match, as do `ş`/`s`, `ğ`/`g`, `ü`/`u`, `ö`/`o`, `ç`/`c` and `â`/`a`). The rule tester in Server Settings > Safety > AutoMod applies the same rules.
 - Active member timeouts block server-channel sends/edits and new reactions before persistence or broadcast.

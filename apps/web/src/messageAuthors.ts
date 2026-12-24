@@ -7,16 +7,25 @@ export type AuthorProfileUpdate = {
   avatar_url?: string | null
 }
 
-type AuthoredMessage = Pick<Message, 'author'>
+type AuthoredMessage = Pick<Message, 'author' | 'reply_to'>
+
+/** The message with the answered person's current name in its reply line. */
+function withReplyAuthorName<T extends AuthoredMessage>(message: T, userId: string, username: string | undefined): T {
+  const reply = message.reply_to
+  if (!username || reply?.author?.user_id !== userId || reply.author.username === username) return message
+  return { ...message, reply_to: { ...reply, author: { ...reply.author, username } } }
+}
 
 /**
- * Applies a user's new name and avatar to the author of their messages. Returns the same
- * array when nothing changes, so unchanged conversations do not re-render. Attachments and
- * other message content are left untouched.
+ * Applies a user's new name and avatar to the author of their messages, and their name to the
+ * replies to them. Returns the same array when nothing changes, so unchanged conversations do
+ * not re-render. Attachments and other message content are left untouched.
  */
 export function withUpdatedAuthor<T extends AuthoredMessage>(messages: T[], profile: AuthorProfileUpdate): T[] {
   let changed = false
-  const next = messages.map((message) => {
+  const next = messages.map((original) => {
+    const message = withReplyAuthorName(original, profile.id, profile.username)
+    if (message !== original) changed = true
     if (message.author?.user_id !== profile.id) return message
     const username = profile.username ?? message.author.username
     // A removed photo arrives as null; messages store a missing avatar as undefined.
@@ -88,7 +97,10 @@ export function withAuthorsFrom<T extends AuthoredMessage>(messages: T[], fresh:
   })
   if (authors.size === 0) return messages
   let changed = false
-  const next = messages.map((message) => {
+  const next = messages.map((original) => {
+    const answeredId = original.reply_to?.author?.user_id
+    const message = answeredId ? withReplyAuthorName(original, answeredId, authors.get(answeredId)?.username) : original
+    if (message !== original) changed = true
     const author = message.author?.user_id ? authors.get(message.author.user_id) : undefined
     if (!author || (author.username === message.author.username
       && author.avatar_url === message.author.avatar_url

@@ -29,10 +29,11 @@ export const messageApi = {
         attachments: unknown,
         token: AuthToken,
         clientRequestId?: string,
+        replyToMessageId?: string | null,
     ) =>
         apiFetch<MessageWithAuthor>(`/api/messages/${channelId}`, {
             method: 'POST',
-            body: { content, attachments, client_request_id: clientRequestId },
+            body: { content, attachments, client_request_id: clientRequestId, reply_to_message_id: replyToMessageId ?? undefined },
             token,
         }),
 

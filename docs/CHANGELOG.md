@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voice: while you are not in a call, the bottom of the window shows the voice channels where people are talking, friends first, and joins one with a click, with your microphone on or off. When nobody is in voice it offers the channel you used last.
 - Friends: "Join" beside a friend in Friend Activity joins their voice channel without leaving the page.
 - Servers with more than 25 members have a search box above the member list. It also finds offline members and ignores accents and Turkish letters.
+- Clicking the quoted message above a reply goes to that message, in channels and direct messages. The quote now follows the message: it shows edits and new names, and says "Deleted message" when the message is gone.
 
 ### Changed
 - Servers: servers without a picture show two letters on their own color, so similar names are easy to tell apart.
@@ -28,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The profile preview in Settings looks like the profile card: the banner runs from edge to edge with its buttons on it, and the photo buttons sit beside the photo.
 - Beside a direct message you now see the other person: banner, photo, status, about text, sign-up date and your private note. Friend Activity stays on the Friends page and beside group conversations.
 - The member list uses flat rows under quiet headings, like the channel list.
+- A reply can use all 4000 characters; the quote no longer counts.
 
 ### Fixed
 - Self-hosting: the prebuilt web image starts when `WEB_API_URL` is set, as in the "Public server with HTTPS" setup. The container could not rewrite its own nginx settings and kept restarting.
@@ -69,6 +71,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voice: on a computer, a microphone that drops out while Voxpery is in the background comes back within seconds; if it cannot, you get a notice.
 - Servers: the voice count no longer covers the mention count on a server icon, and the unread dot sits at the top right instead of on the picture.
 - Voice: the leave button leaves the call even while you look at another voice channel; it moved you to that channel instead.
+- Starting a reply in one direct message and opening another no longer carries the reply over.
 
 ## [0.9.1] - 2026-12-23
 

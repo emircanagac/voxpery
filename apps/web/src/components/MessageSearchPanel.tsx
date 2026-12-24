@@ -10,6 +10,11 @@ function formatResultDate(value: string) {
     return formatDateTime(value)
 }
 
+/** Who the message answers; clients before 1.0.0 wrote it into the text. */
+function replyAuthorName(message: MessageWithAuthor): string | undefined {
+    return message.reply_to?.author?.username ?? parseReplyContent(message.content)?.replyUsername
+}
+
 /** Search results shown beside the conversation (a full-height sheet on compact layouts). */
 export default function MessageSearchPanel({
     query,
@@ -73,8 +78,8 @@ export default function MessageSearchPanel({
                                 )}
                             </div>
                             <p className="chat-search-panel-item-content">
-                                {parseReplyContent(message.content) && (
-                                    <span className="chat-search-panel-item-reply">{t('Reply to @')}{parseReplyContent(message.content)?.replyUsername} </span>
+                                {replyAuthorName(message) && (
+                                    <span className="chat-search-panel-item-reply">{t('Reply to @')}{replyAuthorName(message)} </span>
                                 )}
                                 {messagePreviewText(message.content, 280)}
                                 {!message.content.trim() && (message.attachments?.length ?? 0) > 0 && (

@@ -7,7 +7,7 @@ import { useToastStore } from '../stores/toast'
 import { scheduleChannelRead } from '../notificationSync'
 import { rememberProfileUpdate, withRoleColors, withUpdatedAuthor } from '../messageAuthors'
 import { withPinUpdate } from '../messagePins'
-import { applyMessageUpdate } from '../messageUpdates'
+import { withoutMessage, withUpdatedMessage } from '../messageReplies'
 import { applyIncomingMessage } from '../messageResilience'
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
 import { getServerNotificationPreference, shouldNotifyForServerMessage, shouldTrackServerUnread } from '../notificationPreferences'
@@ -205,14 +205,14 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const messageId = d.message_id
                 if (!channelId || !messageId) break
                 if (channelId === activeChannelIdRef.current) {
-                    setMessages((prev) => prev.filter((m) => m.id !== messageId))
+                    setMessages((prev) => withoutMessage(prev, messageId))
                 }
                 const cached = messagesByChannelRef.current[channelId]
                 if (cached) {
-                    messagesByChannelRef.current[channelId] = cached.filter((m) => m.id !== messageId)
+                    messagesByChannelRef.current[channelId] = withoutMessage(cached, messageId)
                 }
                 if (channelId === activeChannelIdRef.current) {
-                    setChannelPins((prev) => prev.filter((m) => m.id !== messageId))
+                    setChannelPins((prev) => withoutMessage(prev, messageId))
                 }
                 break
             }
@@ -236,15 +236,13 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const channelId = d.channel_id
                 const message = d.message
                 if (!channelId || !message?.id) break
-                const update = (m: UiMessage) => (m.id === message.id
-                    ? applyMessageUpdate(m, message, d.viewer_id, user?.id)
-                    : m)
+                const update = (list: UiMessage[]) => withUpdatedMessage(list, message, d.viewer_id, user?.id)
                 if (channelId === activeChannelIdRef.current) {
-                    setMessages((prev) => prev.map(update))
+                    setMessages(update)
                 }
                 const cached = messagesByChannelRef.current[channelId]
                 if (cached) {
-                    messagesByChannelRef.current[channelId] = cached.map(update)
+                    messagesByChannelRef.current[channelId] = update(cached)
                 }
                 break
             }

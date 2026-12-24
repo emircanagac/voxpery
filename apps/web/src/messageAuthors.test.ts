@@ -22,6 +22,16 @@ describe('withUpdatedAuthor', () => {
     expect(next[1]).toBe(messages[1])
   })
 
+  it('updates the name in the replies to that user', () => {
+    const reply = (userId: string) => ({ id: 'm0', author: { user_id: userId, username: userId }, preview: 'hi', has_attachments: false, deleted: false })
+    const messages = [{ ...message('m1', 'bob'), reply_to: reply('alice') }, { ...message('m2', 'bob'), reply_to: reply('carol') }]
+    const next = withUpdatedAuthor(messages, { id: 'alice', username: 'alice2' })
+    expect(next[0].reply_to).toEqual({ ...reply('alice'), author: { user_id: 'alice', username: 'alice2' } })
+    expect(next[0].author.username).toBe('bob')
+    expect(next[1]).toBe(messages[1])
+    expect(withAuthorsFrom(messages, [{ ...message('m3', 'alice'), author: { user_id: 'alice', username: 'alice3' } }])[0].reply_to?.author?.username).toBe('alice3')
+  })
+
   it('clears the avatar when the photo is removed', () => {
     const [updated] = withUpdatedAuthor([message('m1', 'alice', '/a/old.png')], { id: 'alice', avatar_url: null })
     expect(updated.author.avatar_url).toBeUndefined()

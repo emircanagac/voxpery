@@ -1296,7 +1296,7 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
   const dmMessageItemMatch = pathname.match(/^\/api\/dm\/messages\/item\/([^/]+)$/)
   if (dmMessageItemMatch && method === 'DELETE') {
     for (const [channelId, messages] of Object.entries(state.dmMessagesByChannelId)) {
-      state.dmMessagesByChannelId[channelId] = messages.filter((message) => message.id !== dmMessageItemMatch[1])
+      state.dmMessagesByChannelId[channelId] = withoutMessage(messages, dmMessageItemMatch[1])
     }
     await json(route, { message: 'deleted', id: dmMessageItemMatch[1] })
     return
@@ -1304,8 +1304,9 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
 
   if (dmMessagesMatch && method === 'POST') {
     const channelId = dmMessagesMatch[1]
-    const body = parseJsonBody<{ content?: string; attachments?: unknown[] }>(request)
+    const body = parseJsonBody<{ content?: string; attachments?: unknown[]; reply_to_message_id?: string }>(request)
     const message = createDmMessage(state, channelId, body.content ?? '', body.attachments ?? [])
+    message.reply_to = replyToMessage(state.dmMessagesByChannelId[channelId], body.reply_to_message_id)
     state.dmMessagesByChannelId[channelId] = [
       ...(state.dmMessagesByChannelId[channelId] ?? []),
       message,
@@ -1409,7 +1410,7 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
   if (messageItemMatch && method === 'DELETE') {
     const messageId = messageItemMatch[1]
     for (const [channelId, messages] of Object.entries(state.messagesByChannelId)) {
-      state.messagesByChannelId[channelId] = messages.filter((message) => message.id !== messageId)
+      state.messagesByChannelId[channelId] = withoutMessage(messages, messageId)
       state.pinnedMessageIdsByChannelId[channelId] = (state.pinnedMessageIdsByChannelId[channelId] ?? [])
         .filter((id) => id !== messageId)
     }
@@ -1443,11 +1444,12 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
 
   if (serverMessagesMatch && method === 'POST') {
     const channelId = serverMessagesMatch[1]
-    const body = parseJsonBody<{ content?: string; attachments?: unknown[] }>(request)
+    const body = parseJsonBody<{ content?: string; attachments?: unknown[]; reply_to_message_id?: string }>(request)
     if (state.serverMessageSendDelayMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, state.serverMessageSendDelayMs))
     }
     const message = createServerMessage(state, channelId, body.content ?? '', body.attachments ?? [])
+    message.reply_to = replyToMessage(state.messagesByChannelId[channelId], body.reply_to_message_id)
     state.messagesByChannelId[channelId] = [
       ...(state.messagesByChannelId[channelId] ?? []),
       message,
@@ -1487,6 +1489,27 @@ function createDmMessage(
       avatar_url: state.user.avatar_url,
       role_color: null,
     },
+  }
+}
+
+const DELETED_REPLY = { id: null, author: null, preview: '', has_attachments: false, deleted: true }
+
+function withoutMessage(messages: MessageWithAuthor[], id: string): MessageWithAuthor[] {
+  return messages
+    .filter((message) => message.id !== id)
+    .map((message) => (message.reply_to?.id === id ? { ...message, reply_to: DELETED_REPLY } : message))
+}
+
+function replyToMessage(messages: MessageWithAuthor[] | undefined, id: string | undefined): MessageWithAuthor['reply_to'] {
+  if (!id) return undefined
+  const target = messages?.find((message) => message.id === id)
+  if (!target) return DELETED_REPLY
+  return {
+    id,
+    author: { user_id: target.author.user_id, username: target.author.username },
+    preview: target.content.slice(0, 120),
+    has_attachments: (target.attachments?.length ?? 0) > 0,
+    deleted: false,
   }
 }
 

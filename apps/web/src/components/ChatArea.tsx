@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { COMPACT_LAYOUT_MAX_WIDTH } from '../layout'
 import { AtSign, Hash, Volume2, X, Save, Search, ChevronLeft, Users, Star } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import type { Attachment } from '../types'
+import type { Attachment, MessageReply } from '../types'
 import type { GifOption } from '../emoji'
 import type { MessageWithAuthor, Channel } from '../api'
 import AvatarImage from './AvatarImage'
@@ -19,10 +19,12 @@ import MessageInlineActions from './MessageInlineActions'
 import { type MemberProfileMember } from './MemberProfileDialog'
 import MessageAuthorProfileDialog from './MessageAuthorProfileDialog'
 import { getFavoriteGifs, toggleFavoriteGif, getLastExpressionMode } from '../expressionPreferences'
-import { countMessageCharacters, messageBodyLimit, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
+import { countMessageCharacters, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
 import { AttachmentLink } from './MessageAttachments'
 import { getAttachmentIdentity } from './chatAttachmentCache'
 import type { UiMessage } from './chatMessageLayout'
+import MessageReplyQuote from './MessageReplyQuote'
+import type { ReplyTarget } from '../messageReplies'
 import { captureVisibleMessageAnchor, estimateMessageRowHeight, extractEmbeddedMediaMarkdown, getEmojiOnlyCount, isMessageGroupedAt, parseReplyContent } from './chatMessageLayout'
 import { ReactionButton } from './MessageReactionButton'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
@@ -105,8 +107,8 @@ interface ChatAreaProps {
     onMarkUnread?: (messageId: string) => Promise<void>
     /** Changes when the open channel is marked read (Shift+Esc): its unread divider goes away. */
     unreadDividerResetKey?: number
-    onReplyToMessage?: (msg: { id: string; author?: { username?: string }; content: string }) => void
-    replyingTo?: { id: string; username: string; contentSnippet: string } | null
+    onReplyToMessage?: (msg: UiMessage) => void
+    replyingTo?: ReplyTarget | null
     onCancelReply?: () => void
     editingMessageId?: string | null
     editingContent?: string
@@ -271,7 +273,7 @@ export default function ChatArea({
     const messagesScrollRef = useRef<HTMLDivElement>(null)
     const virtualListSpacerRef = useRef<HTMLDivElement | null>(null)
     const currentChatChannelId = activeChannel?.id ?? null
-    const remainingCharacters = messageBodyLimit(replyingTo) - countMessageCharacters(messageInput)
+    const remainingCharacters = MESSAGE_MAX_CHARACTERS - countMessageCharacters(messageInput)
     // Set when pasted or typed text was cut to the limit, so the user is told instead of losing it silently.
     const [inputWasShortened, setInputWasShortened] = useState(false)
     const currentChatChannelIdRef = useRef<string | null>(currentChatChannelId)
@@ -1248,7 +1250,8 @@ export default function ChatArea({
 
     /* When replying to a message, scroll so the replied-to message stays visible above the reply bar */
     useEffect(() => {
-        if (!replyingTo?.id || messages.length === 0) return
+        // A reply that came back with a failed send leaves the list where it is.
+        if (!replyingTo?.id || replyingTo.restored || messages.length === 0) return
         const index = messages.findIndex((m) => m.id === replyingTo.id)
         if (index < 0) return
         markUserReadingHistory()
@@ -1428,7 +1431,7 @@ export default function ChatArea({
         const after = messageInput.slice(cursor)
         const mentionText = `@${member.username} `
         const next = `${before}${mentionText}${after}`
-        onMessageInputChange(truncateMessage(next, messageBodyLimit(replyingTo)))
+        onMessageInputChange(truncateMessage(next, MESSAGE_MAX_CHARACTERS))
         closeMentionMenu()
         requestAnimationFrame(() => {
             textareaRef.current?.focus()
@@ -1438,7 +1441,7 @@ export default function ChatArea({
     }
 
     const handleInputChange = (value: string, cursor: number | null) => {
-        const bounded = truncateMessage(value, messageBodyLimit(replyingTo))
+        const bounded = truncateMessage(value, MESSAGE_MAX_CHARACTERS)
         setInputWasShortened(bounded.length < value.length)
         onMessageInputChange(bounded)
         typing.draftChanged(bounded)
@@ -1464,9 +1467,9 @@ export default function ChatArea({
     }, [draftAttachments.length, messageInput, onSendMessage, snapToBottom, typingSent])
 
     const canStartEditing = !!(onEditMessage && onSaveEdit && onCancelEdit)
-    const startEditing = (msg: { id: string; content: string }) => {
+    const startEditing = (msg: { id: string; content: string; reply_to?: MessageReply | null }) => {
         if (!onEditMessage) return
-        const parsed = parseReplyContent(msg.content)
+        const parsed = msg.reply_to ? null : parseReplyContent(msg.content)
         if (parsed) {
             const quotePart = msg.content.slice(0, msg.content.indexOf('\n\n'))
             onEditMessage({ id: msg.id, content: msg.content, contentToEdit: parsed.replyBody, replyQuotePart: quotePart })
@@ -1511,7 +1514,7 @@ export default function ChatArea({
         const start = inputEl?.selectionStart ?? messageInput.length
         const end = inputEl?.selectionEnd ?? start
         const next = `${messageInput.slice(0, start)}${emoji}${messageInput.slice(end)}`
-        onMessageInputChange(truncateMessage(next, messageBodyLimit(replyingTo)))
+        onMessageInputChange(truncateMessage(next, MESSAGE_MAX_CHARACTERS))
         setEmojiOpen(false)
         requestAnimationFrame(() => {
             const pos = start + emoji.length
@@ -1996,8 +1999,15 @@ export default function ChatArea({
         )
     }
 
-    const renderMessageContent = (content: string) => {
-        const parsed = parseReplyContent(content)
+    const goToMessage = (messageId: string) => {
+        if (onGoToSearchResult) onGoToSearchResult(messageId)
+        else scrollToMessageId(messageId)
+    }
+
+    const renderMessageContent = (message: UiMessage) => {
+        const { content, reply_to: reply } = message
+        // Clients before 1.0.0 wrote the quote into the text; it stays plain text.
+        const parsed = reply ? null : parseReplyContent(content)
         if (parsed) {
             return (
                 <div className="message-reply-block">
@@ -2010,9 +2020,16 @@ export default function ChatArea({
             )
         }
         const emojiOnlyCount = getEmojiOnlyCount(content)
-        return (
+        const text = (
             <div className={`message-text${emojiOnlyCount > 0 ? ` message-text--emoji-only message-text--emoji-count-${emojiOnlyCount}` : ''}`}>
                 {renderMessageWithMentions(content)}
+            </div>
+        )
+        if (!reply) return text
+        return (
+            <div className="message-reply-block">
+                <MessageReplyQuote reply={reply} isLoading={!!reply.id && searchJumpingMessageId === reply.id} onGoToMessage={goToMessage} />
+                {content.trim() ? text : null}
             </div>
         )
     }
@@ -2205,8 +2222,7 @@ export default function ChatArea({
                     onClose={closeSearch}
                     onGoToMessage={(messageId) => {
                         if (window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches) closeSearch()
-                        if (onGoToSearchResult) onGoToSearchResult(messageId)
-                        else scrollToMessageId(messageId)
+                        goToMessage(messageId)
                     }}
                 />
             )}
@@ -2426,7 +2442,7 @@ export default function ChatArea({
                                                     </div>
                                                 </div>
                                             ) : (
-                                                renderMessageContent(msg.content)
+                                                renderMessageContent(msg)
                                             )}
                                             {msg.clientStatus === 'failed' && msg.clientId && (() => {
                                                 const failure = describeSendError(msg.clientError)

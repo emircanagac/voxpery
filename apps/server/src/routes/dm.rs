@@ -20,6 +20,7 @@ use crate::{
         idempotency::normalize_client_request_id,
         message_content::exceeds_message_limit,
         rate_limit::{enforce_rate_limit, enforce_reaction_rate_limit},
+        replies::{attach_replies, ReplySource},
     },
     ws::WsEvent,
     AppState,
@@ -123,6 +124,7 @@ pub struct SendDmMessageRequest {
     pub content: Option<String>,
     pub attachments: Option<serde_json::Value>,
     pub client_request_id: Option<String>,
+    pub reply_to_message_id: Option<Uuid>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -201,6 +203,7 @@ impl From<DmMessageRow> for MessageWithAuthor {
                 role_color: None,
             },
             reactions: Vec::new(),
+            reply_to: None,
         }
     }
 }
@@ -229,7 +232,8 @@ fn normalize_reaction_emoji(raw: &str) -> Result<String, AppError> {
     Ok(emoji.to_string())
 }
 
-async fn attach_dm_message_reactions(
+/// Fills in what is stored beside the messages: their reactions and the messages they answer.
+async fn attach_dm_message_details(
     db: &sqlx::PgPool,
     messages: &mut [MessageWithAuthor],
     viewer_id: Uuid,
@@ -276,7 +280,7 @@ async fn attach_dm_message_reactions(
     for msg in messages.iter_mut() {
         msg.reactions = by_message.remove(&msg.id).unwrap_or_default();
     }
-    Ok(())
+    attach_replies(db, messages, ReplySource::DirectMessage).await
 }
 
 async fn hydrate_dm_attachments(
@@ -918,7 +922,7 @@ async fn get_dm_messages(
     };
 
     let mut result: Vec<MessageWithAuthor> = rows.into_iter().rev().map(Into::into).collect();
-    attach_dm_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_dm_message_details(&state.db, &mut result, claims.sub).await?;
     hydrate_dm_attachments(&state, &mut result).await?;
     Ok(Json(result))
 }
@@ -963,7 +967,7 @@ async fn send_dm_message(
             ));
         }
         let mut message: MessageWithAuthor = row.into();
-        attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub)
+        attach_dm_message_details(&state.db, std::slice::from_mut(&mut message), claims.sub)
             .await?;
         message.attachments = state
             .attachment_service
@@ -994,11 +998,15 @@ async fn send_dm_message(
     .await?;
 
     let id = Uuid::new_v4();
+    // The answered message must be in this conversation; one that is gone leaves a reply to a
+    // deleted message.
     let inserted_row = sqlx::query_as::<_, DmMessageRow>(
         r#"INSERT INTO dm_messages (
-               id, channel_id, user_id, content, attachments, client_request_id, created_at
+               id, channel_id, user_id, content, attachments, client_request_id, created_at,
+               is_reply, reply_to_message_id
            )
-           VALUES ($1, $2, $3, $4, $5, $6, NOW())
+           VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7::uuid IS NOT NULL,
+                   (SELECT id FROM dm_messages WHERE id = $7 AND channel_id = $2 FOR KEY SHARE))
            ON CONFLICT (channel_id, user_id, client_request_id)
                WHERE client_request_id IS NOT NULL
            DO NOTHING
@@ -1013,6 +1021,7 @@ async fn send_dm_message(
     .bind(&content)
     .bind(&normalized_attachments)
     .bind(&client_request_id)
+    .bind(body.reply_to_message_id)
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -1035,7 +1044,7 @@ async fn send_dm_message(
     };
 
     let mut message: MessageWithAuthor = row.into();
-    attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+    attach_dm_message_details(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
     message.attachments = state
         .attachment_service
         .hydrate_attachments_for_output(&state.db, &state.jwt_secret, message.attachments.clone())
@@ -1500,7 +1509,7 @@ async fn search_dm_messages(
         .await?;
 
     let mut result: Vec<MessageWithAuthor> = rows.into_iter().rev().map(Into::into).collect();
-    attach_dm_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_dm_message_details(&state.db, &mut result, claims.sub).await?;
     hydrate_dm_attachments(&state, &mut result).await?;
     Ok(Json(result))
 }
@@ -1526,7 +1535,7 @@ async fn list_dm_pins(
     .await?;
 
     let mut result: Vec<MessageWithAuthor> = rows.into_iter().map(Into::into).collect();
-    attach_dm_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_dm_message_details(&state.db, &mut result, claims.sub).await?;
     hydrate_dm_attachments(&state, &mut result).await?;
     Ok(Json(result))
 }
@@ -1622,7 +1631,7 @@ async fn pin_dm_message(
     .ok_or_else(|| AppError::NotFound("Message not found".into()))?;
 
     let mut message: MessageWithAuthor = row.into();
-    attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+    attach_dm_message_details(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
     message.attachments = state
         .attachment_service
         .hydrate_attachments_for_output(&state.db, &state.jwt_secret, message.attachments.clone())
@@ -1705,7 +1714,7 @@ async fn edit_dm_message(
     .await?;
 
     let mut message: MessageWithAuthor = row.into();
-    attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+    attach_dm_message_details(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
     message.attachments = state
         .attachment_service
         .hydrate_attachments_for_output(&state.db, &state.jwt_secret, message.attachments.clone())
@@ -1849,7 +1858,7 @@ async fn add_dm_reaction(
     tx.commit().await?;
 
     let mut message = load_dm_message_with_author(&state.db, message_id).await?;
-    attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+    attach_dm_message_details(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
     message.attachments = state
         .attachment_service
         .hydrate_attachments_for_output(&state.db, &state.jwt_secret, message.attachments.clone())
@@ -1892,7 +1901,7 @@ async fn remove_dm_reaction(
     .await?;
 
     let mut message = load_dm_message_with_author(&state.db, message_id).await?;
-    attach_dm_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+    attach_dm_message_details(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
     message.attachments = state
         .attachment_service
         .hydrate_attachments_for_output(&state.db, &state.jwt_secret, message.attachments.clone())

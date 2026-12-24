@@ -29,6 +29,25 @@ pub struct MessageWithAuthor {
     pub author: MessageAuthor,
     #[serde(default)]
     pub reactions: Vec<MessageReactionSummary>,
+    /// The message this one answers; absent when it is not a reply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<MessageReply>,
+}
+
+/// What a reply shows of the message it answers. A deleted message leaves only `deleted`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageReply {
+    pub id: Option<Uuid>,
+    pub author: Option<MessageReplyAuthor>,
+    pub preview: String,
+    pub has_attachments: bool,
+    pub deleted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageReplyAuthor {
+    pub user_id: Uuid,
+    pub username: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
@@ -44,6 +63,7 @@ pub struct SendMessageRequest {
     pub content: Option<String>,
     pub attachments: Option<serde_json::Value>,
     pub client_request_id: Option<String>,
+    pub reply_to_message_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]

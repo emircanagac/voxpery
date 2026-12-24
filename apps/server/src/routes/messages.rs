@@ -24,6 +24,7 @@ use crate::{
         moderation,
         permissions::{self, Permissions},
         rate_limit::{enforce_rate_limit, enforce_reaction_rate_limit},
+        replies::{attach_replies, ReplySource},
     },
     ws::WsEvent,
     AppState,
@@ -239,6 +240,7 @@ impl From<MessageRow> for MessageWithAuthor {
                 role_color: row.role_color,
             },
             reactions: Vec::new(),
+            reply_to: None,
         }
     }
 }
@@ -267,7 +269,8 @@ fn normalize_reaction_emoji(raw: &str) -> Result<String, AppError> {
     Ok(emoji.to_string())
 }
 
-async fn attach_message_reactions(
+/// Fills in what is stored beside the messages: their reactions and the messages they answer.
+async fn attach_message_details(
     db: &sqlx::PgPool,
     messages: &mut [MessageWithAuthor],
     viewer_id: Uuid,
@@ -314,7 +317,7 @@ async fn attach_message_reactions(
     for msg in messages.iter_mut() {
         msg.reactions = by_message.remove(&msg.id).unwrap_or_default();
     }
-    Ok(())
+    attach_replies(db, messages, ReplySource::Channel).await
 }
 
 async fn hydrate_message_attachments(
@@ -462,7 +465,7 @@ async fn get_messages(
         rows.into_iter().rev().collect()
     };
     let mut result: Vec<MessageWithAuthor> = ordered_rows.into_iter().map(Into::into).collect();
-    attach_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_message_details(&state.db, &mut result, claims.sub).await?;
     hydrate_message_attachments(&state, &mut result).await?;
 
     Ok(Json(result))
@@ -562,7 +565,7 @@ async fn search_messages(
         .await?;
 
     let mut result: Vec<MessageWithAuthor> = rows.into_iter().rev().map(Into::into).collect();
-    attach_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_message_details(&state.db, &mut result, claims.sub).await?;
     hydrate_message_attachments(&state, &mut result).await?;
     Ok(Json(result))
 }
@@ -601,7 +604,7 @@ async fn list_channel_pins(
     .await?;
 
     let mut result: Vec<MessageWithAuthor> = rows.into_iter().map(Into::into).collect();
-    attach_message_reactions(&state.db, &mut result, claims.sub).await?;
+    attach_message_details(&state.db, &mut result, claims.sub).await?;
     hydrate_message_attachments(&state, &mut result).await?;
     Ok(Json(result))
 }
@@ -727,7 +730,7 @@ async fn pin_channel_message(
     .ok_or_else(|| AppError::NotFound("Message not found".into()))?;
 
     let mut msg_with_author: MessageWithAuthor = row.into();
-    attach_message_reactions(
+    attach_message_details(
         &state.db,
         std::slice::from_mut(&mut msg_with_author),
         claims.sub,
@@ -850,7 +853,7 @@ async fn send_message(
             ));
         }
         let mut message: MessageWithAuthor = row.into();
-        attach_message_reactions(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
+        attach_message_details(&state.db, std::slice::from_mut(&mut message), claims.sub).await?;
         message.attachments = state
             .attachment_service
             .hydrate_attachments_for_output(
@@ -907,14 +910,16 @@ async fn send_message(
     )
     .await?;
 
-    // Insert and fetch with author in one round-trip using CTE
+    // Insert and fetch with author in one round-trip using CTE. The answered message must be in
+    // the same channel; one that is gone leaves a reply to a deleted message, so nothing is lost.
     let inserted_row = sqlx::query_as::<_, MessageRow>(
         r#"WITH new_msg AS (
                INSERT INTO messages (
                    id, channel_id, user_id, content, attachments, client_request_id, created_at,
-                   mention_everyone
+                   mention_everyone, is_reply, reply_to_message_id
                )
-               VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7)
+               VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7, $8::uuid IS NOT NULL,
+                       (SELECT id FROM messages WHERE id = $8 AND channel_id = $2 FOR KEY SHARE))
                ON CONFLICT (channel_id, user_id, client_request_id)
                    WHERE client_request_id IS NOT NULL
                DO NOTHING
@@ -943,6 +948,7 @@ async fn send_message(
     .bind(&normalized_attachments)
     .bind(&client_request_id)
     .bind(mention_everyone)
+    .bind(body.reply_to_message_id)
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(row) = inserted_row.as_ref() {
@@ -975,7 +981,7 @@ async fn send_message(
     };
 
     let mut msg_with_author: MessageWithAuthor = row.into();
-    attach_message_reactions(
+    attach_message_details(
         &state.db,
         std::slice::from_mut(&mut msg_with_author),
         claims.sub,
@@ -1258,7 +1264,7 @@ async fn edit_message(
     .await?;
 
     let mut msg_with_author: MessageWithAuthor = row.into();
-    attach_message_reactions(
+    attach_message_details(
         &state.db,
         std::slice::from_mut(&mut msg_with_author),
         claims.sub,
@@ -1392,7 +1398,7 @@ async fn add_message_reaction(
     tx.commit().await?;
 
     let mut msg_with_author = load_message_with_author(&state.db, message_id).await?;
-    attach_message_reactions(
+    attach_message_details(
         &state.db,
         std::slice::from_mut(&mut msg_with_author),
         claims.sub,
@@ -1455,7 +1461,7 @@ async fn remove_message_reaction(
     .await?;
 
     let mut msg_with_author = load_message_with_author(&state.db, message_id).await?;
-    attach_message_reactions(
+    attach_message_details(
         &state.db,
         std::slice::from_mut(&mut msg_with_author),
         claims.sub,

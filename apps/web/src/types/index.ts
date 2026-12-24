@@ -75,6 +75,18 @@ export interface Message {
         avatar_url?: string;
         role_color?: string | null;
     };
+    /** The message this one answers, as it is now; absent when it is not a reply. */
+    reply_to?: MessageReply | null;
+}
+
+/** What a reply shows of the message it answers. A deleted message has no id, author or preview. */
+export interface MessageReply {
+    id: string | null;
+    author: { user_id: string; username: string } | null;
+    /** Start of the text with its formatting marks, at most 120 characters. */
+    preview: string;
+    has_attachments: boolean;
+    deleted: boolean;
 }
 
 export interface MessageReaction {
