@@ -216,7 +216,9 @@ Before publishing a desktop release:
 7. Confirm Windows startup launch stays in the tray until the user opens Voxpery from the tray, and tray Show opens a maximized window.
 8. Confirm installer/update preparation closes tray/minimize state cleanly before install.
    - On Windows, start Voxpery from a login (`--autostart`), install an update from Settings, and confirm the new version opens in front. The updater relaunches with the old process's arguments; `desktop_prepare_for_update_install` writes an `update-relaunch` marker (valid 30 minutes) to the app config folder, and `main.rs` shows the window when it finds that marker. A later login without an update still starts in the tray.
-   - An update downloads first and shows its progress; only then does the app prepare to close and start the installer. A failed download leaves close-to-tray working.
+   - An update downloads first; only then does the app prepare to close and start the installer. A failed download leaves close-to-tray working.
+   - Windows and macOS download updates in the background (`useBackgroundDesktopUpdate.ts`: at start, hourly, after sleep, not during a voice call). The user restarts to install, or the update is installed on quit: the page asks `desktop_install_update_on_quit`, which agrees only while the app is quitting (not restarting), not while Windows shuts down and on macOS only where the user may replace the app, and gives the install 30 seconds. The installer then does not start the app. Quitting with Cmd+Q on macOS does not go through this; the update waits for the next chance.
+   - Linux does neither: the packages are over 100 MB and installing them can ask for the administrator password.
    - A signed-out desktop user sees the update on the sign-in page.
 9. On a clean macOS account, confirm microphone and screen-recording prompts identify Voxpery and the app remains listed in both Privacy & Security sections.
 10. Start screen share on macOS and confirm remote voice volume remains stable while the native picker opens, after a source is selected, and while Voxpery is unfocused.

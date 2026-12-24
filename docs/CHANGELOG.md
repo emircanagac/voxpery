@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The message box grows with your text, up to about 14 lines (a third of the screen on phones), and so does the box for editing a message.
 - The @ list shows each person's photo and status, on taller rows that are easier to tap.
 - Quick Search shows the photos and status of people and the pictures of servers, and also finds friends you have no open chat with; picking one opens the chat.
+- Windows and macOS app: updates download by themselves in the background, never starting during a voice call. Click "Restart to update" to install one at once; otherwise it is installed when you quit.
+- The desktop app download (or its update) and Support Voxpery now sit together in the bottom right corner. The Community, GitHub and About links are gone from the friends page; About stays in Settings, and Community on the empty friends page.
 
 ### Fixed
 - Self-hosting: the prebuilt web image starts when `WEB_API_URL` is set, as in the "Public server with HTTPS" setup. The container could not rewrite its own nginx settings and kept restarting.
@@ -101,7 +103,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The message menu (three dots) can be used with the keyboard alone: arrow keys move through it, and Escape or Tab closes it and returns to the message.
 - Phones: the report buttons in Server Settings and the message text size choices no longer run off a narrow screen.
 - Settings: Escape while choosing the push-to-talk key or resetting the invite link cancels only that, instead of closing the settings.
-- Browser: direct messages no longer show through and around the "Get the desktop app" link.
 - Light theme: the box shown while your own stream preview is off, and the "No picture" notice, are readable; they were dark text on black.
 - Keyboard: closing a dialog, or removing the row you are on in Server Settings, keeps the focus where you were instead of losing it. The direct message delete question can be closed with Escape, and Tab stays in it.
 - Keyboard and screen readers: "Back to Login", the microphone and speaker lists and the Safety tabs in Server Settings work with the keyboard alone, and the selected settings section, role, custom color errors, username hints and the result of email verification are announced.

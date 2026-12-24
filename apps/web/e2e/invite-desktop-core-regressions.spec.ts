@@ -9,10 +9,11 @@ import {
   installMockCoreApi,
 } from './mock-core-api'
 
-async function installMockTauriRuntime(page: Page) {
-  await page.addInitScript(() => {
+async function installMockTauriRuntime(page: Page, updateVersion: string | null = null) {
+  await page.addInitScript((updateVersion) => {
     const openedUrls: string[] = []
-    Object.assign(window, { __testOpenedUrls: openedUrls })
+    const updaterCalls: string[] = []
+    Object.assign(window, { __testOpenedUrls: openedUrls, __testUpdaterCalls: updaterCalls })
     const tauriInternals = {
       invoke: async (cmd: string, args?: { payload?: { prefixedKey?: string }; url?: string }) => {
         if (cmd === 'plugin:opener|open_url' && args?.url) {
@@ -20,7 +21,13 @@ async function installMockTauriRuntime(page: Page) {
           return null
         }
         if (cmd === 'plugin:app|version') return '0.2.0-desktop-test'
-        if (cmd === 'plugin:updater|check') return null
+        if (cmd.startsWith('plugin:updater|')) updaterCalls.push(cmd.slice('plugin:updater|'.length))
+        if (cmd === 'plugin:updater|check') {
+          return updateVersion && { rid: updaterCalls.length, currentVersion: '0.2.0', version: updateVersion, rawJson: {} }
+        }
+        if (cmd === 'plugin:updater|download') return 99
+        // The installer takes over from here.
+        if (cmd === 'plugin:updater|install') return new Promise(() => {})
         if (cmd === 'plugin:autostart|is_enabled') return true
         if (cmd === 'plugin:secure-storage|get_item' && args?.payload?.prefixedKey === 'voxpery-auth-token') {
           return 'mock-token'
@@ -43,10 +50,36 @@ async function installMockTauriRuntime(page: Page) {
       value: 'Win32',
       configurable: true,
     })
-  })
+  }, updateVersion)
 }
 
 test.describe('mocked invite and desktop runtime regressions', () => {
+  test('downloads an update in the background and installs it from the corner', { tag: '@core' }, async ({ page }) => {
+    await installMockTauriRuntime(page, '0.3.0')
+    await installMockCoreApi(page, createMockCoreState())
+    await page.goto('/social')
+
+    const corner = page.getByRole('contentinfo', { name: 'Voxpery support' })
+    const restart = corner.getByRole('button', { name: 'Restart to update' })
+    await expect(restart).toBeVisible()
+    await expect(corner.getByRole('link')).toHaveText(['Support Voxpery'])
+    const calls = () => page.evaluate(() => (window as Window & { __testUpdaterCalls?: string[] }).__testUpdaterCalls!)
+    expect((await calls()).filter((call) => call === 'download')).toHaveLength(1)
+    expect(await calls()).not.toContain('install')
+
+    await restart.click()
+    await expect(corner.getByRole('button', { name: 'Installing…' })).toBeDisabled()
+    expect((await calls()).slice(-1)).toEqual(['install'])
+  })
+
+  test('shows only the support link in the corner of an up-to-date desktop app', async ({ page }) => {
+    await installMockTauriRuntime(page)
+    await installMockCoreApi(page, createMockCoreState())
+    await page.goto('/social')
+    const corner = page.getByRole('contentinfo', { name: 'Voxpery support' })
+    await expect(corner.locator('.support-dock-action')).toHaveText(['Support Voxpery'])
+  })
+
   test('keeps the desktop root on login when signed out', { tag: '@core' }, async ({ page }) => {
     await installMockTauriRuntime(page)
     await installMockCoreApi(page, createMockCoreState({ authenticated: false }))

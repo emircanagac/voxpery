@@ -1,21 +1,13 @@
 /* Appearance contract: interactive and elevated UI follows the active theme. */
-.shell-quick-switch-btn,
-.shell-update-btn,
-.shell-update-btn--dock {
+.shell-quick-switch-btn {
   border-color: var(--btn-secondary-border);
   background: var(--btn-secondary-bg);
   color: var(--btn-secondary-text);
 }
 
-.shell-quick-switch-btn:hover,
-.shell-update-btn:hover:not(:disabled),
-.shell-update-btn--dock:hover:not(:disabled) {
+.shell-quick-switch-btn:hover {
   border-color: var(--btn-secondary-border-hover);
   background: var(--btn-secondary-bg-hover);
-  color: var(--text-primary);
-}
-
-.shell-update-dock-title {
   color: var(--text-primary);
 }
 

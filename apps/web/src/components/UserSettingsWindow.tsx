@@ -41,6 +41,7 @@ import type { VoiceDeviceOption } from '../voiceDevices'
 import { formatGlobalMuteShortcut } from '../globalMuteShortcut'
 import { formatPushToTalkKey } from '../globalPushToTalk'
 import type { DesktopInputListenerStatus } from '../desktopInputListener'
+import { useDesktopUpdateStore } from '../stores/desktopUpdate'
 import type { ToastItem } from '../stores/toast'
 import CustomServerPanel from './CustomServerPanel'
 import BrowserPushSetting from './BrowserPushSetting'
@@ -314,6 +315,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     completePhotoLeave,
     saveAndCompletePhotoLeave,
   } = props
+  const updateReady = useDesktopUpdateStore((state) => !!updateInfo?.available && state.readyVersion === updateInfo.version)
   const [drawingsOpen, setDrawingsOpen] = useState(false)
   const pickingRef = useRef<ProfileImageKind>('avatar')
   const pickImage = (kind: ProfileImageKind) => {
@@ -920,7 +922,9 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       {desktopAppVersion ? t('Installed version: {{desktopAppVersion}}. ', { desktopAppVersion }) : ''}
                       {updateChecked
                         ? updateInfo?.available
-                          ? t('Voxpery {{version}} is available to install.', { version: updateInfo.version })
+                          ? updateReady
+                            ? t('Restart to use Voxpery {{version}}, or it is installed when you quit.', { version: updateInfo.version })
+                            : t('Voxpery {{version}} is available to install.', { version: updateInfo.version })
                           : updatesManagedExternally
                             ? updateInfo?.available === false && updateInfo.managedBy === 'pacman'
                               ? t('This package updates with your system, for example with yay -Syu; your account and settings are kept.')
@@ -958,7 +962,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                         onClick={() => void installDesktopUpdate()}
                         disabled={updateChecking || updateInstalling}
                       >
-                        {updateInstalling ? updateInstallLabel : t('Install {{version}}', { version: updateInfo.version })}
+                        {updateInstalling ? updateInstallLabel : updateReady ? t('Restart to update') : t('Install {{version}}', { version: updateInfo.version })}
                       </button>
                     )}
                   </div>

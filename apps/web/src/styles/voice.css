@@ -44,14 +44,83 @@
   height: 80px;
   z-index: 131;
   display: flex;
-  align-items: center;
-  padding: 8px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 10px;
   box-sizing: border-box;
   background: var(--bg-surface);
   border-top: var(--border-subtle);
   border-left: var(--border-subtle);
 }
 
+.support-dock-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(var(--ui-contrast-rgb), 0.09);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.support-dock-action svg {
+  flex-shrink: 0;
+}
+
+.support-dock-action span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.support-dock-action:hover {
+  background: rgba(var(--ui-contrast-rgb), 0.15);
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.support-dock-action:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.support-dock-action--update,
+.support-dock-action--update:hover {
+  background: var(--accent-gradient);
+  color: var(--accent-gradient-text);
+}
+
+.support-dock-action--update:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.support-dock-action--update:disabled {
+  cursor: progress;
+}
+
+/* Under another button the support link steps back. */
+.support-dock-action + .support-dock-support {
+  min-height: 28px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.support-dock-action + .support-dock-support:hover {
+  color: var(--text-primary);
+}
 
 
 .callbar-overlay > * {

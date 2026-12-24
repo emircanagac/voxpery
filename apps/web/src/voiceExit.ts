@@ -41,14 +41,16 @@ export async function leaveVoiceBeforeExit(timeoutMs = LEAVE_TIMEOUT_MS): Promis
   await waitForSocketToSend(deadline)
 }
 
-/** Desktop app: answers the shell's quit or restart request once voice is left. */
-export function listenForDesktopQuit(): () => void {
+/** Desktop app: answers the shell's quit or restart request once voice is left and `lastStep` is done. */
+export function listenForDesktopQuit(lastStep?: () => Promise<void>): () => void {
   if (!isTauri()) return () => {}
   let stopped = false
   let unlisten: (() => void) | null = null
   void import('@tauri-apps/api/event')
     .then(({ listen }) => listen(DESKTOP_QUIT_REQUESTED_EVENT, () => {
       void leaveVoiceBeforeExit()
+        .catch(() => undefined)
+        .then(() => lastStep?.())
         .catch(() => undefined)
         .then(() => import('@tauri-apps/api/core'))
         .then(({ invoke }) => invoke('desktop_ready_to_quit'))

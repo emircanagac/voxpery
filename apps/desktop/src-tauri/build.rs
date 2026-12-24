@@ -25,6 +25,7 @@ fn main() {
                 "desktop_show_notification",
                 "desktop_set_input_bindings",
                 "desktop_ready_to_quit",
+                "desktop_install_update_on_quit",
             ])),
     )
     .expect("failed to run tauri-build");

@@ -1636,7 +1636,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       )}
 
       <SocialInfoPanel
-        onOpenCommunity={() => void openOfficialCommunity()}
         // Groups and deleted accounts have no one person to show.
         peerChannel={view === 'dm'
           ? dmChannels.find((channel) => channel.id === activeDmChannelId && !channel.is_group && channel.peer_id !== DELETED_PEER_ID)

@@ -27,7 +27,7 @@ async function setup(page: Page, count = 2, firstAvatar: string | null = null) {
   return { server, voice, friends }
 }
 
-test('keeps activity scroll separate from resources', async ({ page }) => {
+test('keeps activity scroll clear of the corner links', async ({ page }) => {
   const viewport = { width: 1100, height: 600 }
   await page.setViewportSize(viewport)
   await setup(page, 24)
@@ -38,7 +38,7 @@ test('keeps activity scroll separate from resources', async ({ page }) => {
   await expect(panel.getByRole('region', { name: 'Friends in voice' }).getByRole('button', { name: /^Open/ })).toHaveCount(24)
   await expect(panel.getByRole('img', { name: 'Screen sharing' })).toHaveCount(1)
   await expect(panel.getByText('Non-friend streamer')).toHaveCount(0)
-  const nav = panel.locator('.social-resource-nav')
+  const nav = page.locator('.support-dock')
   const before = (await nav.boundingBox())!
   const box = (await activity.boundingBox())!
   expect(box.y + box.height).toBeLessThanOrEqual(before.y)
@@ -46,7 +46,6 @@ test('keeps activity scroll separate from resources', async ({ page }) => {
   await page.mouse.wheel(0, 1500)
   await expect.poll(() => activity.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
   expect(await nav.boundingBox()).toEqual(before)
-  await expect(panel.getByRole('button', { name: 'Community' })).toBeInViewport()
   await expect(page.getByRole('link', { name: 'Support Voxpery' })).toBeInViewport()
   expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   expect(await activity.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)

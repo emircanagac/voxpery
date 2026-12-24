@@ -1514,16 +1514,7 @@ test.describe('mocked release and settings regressions', () => {
         await expect(page.locator('.member-sidebar')).toHaveCSS('width', '240px')
       }
       if (path === '/social') {
-        const resources = page.getByRole('navigation', { name: 'Voxpery resources' })
         await expect(page.locator('.home-side').getByRole('heading', { name: 'Friend Activity' })).toBeVisible()
-        await expect(resources.locator(':scope > *')).toHaveCount(3)
-        for (const action of await resources.locator(':scope > *').all()) {
-          await expect(action).toHaveCSS('border-top-width', '1px')
-          await expect(action).toHaveCSS('cursor', 'pointer')
-          await expect(action.locator('.social-resource-link-trailing')).toBeVisible()
-          await action.focus()
-          await expect(action).toHaveCSS('outline-style', 'solid')
-        }
       }
       await expect(page.locator('.feedback-card')).toHaveCount(0)
       await expect(page.getByRole('heading', { name: 'Share feedback on GitHub' })).toHaveCount(0)
@@ -1532,11 +1523,6 @@ test.describe('mocked release and settings regressions', () => {
       const support = page.getByRole('link', { name: 'Support Voxpery' })
       await expect(support).toHaveCount(1)
       await expect(support).toHaveAttribute('href', 'https://github.com/sponsors/emircanagac')
-      await expect(support).toHaveCSS('border-top-style', 'solid')
-      await expect(support).toHaveCSS('border-top-width', '1px')
-      await expect(support.locator('.social-resource-link-trailing')).toBeVisible()
-      const idleBackground = await support.evaluate((element) => getComputedStyle(element).backgroundColor)
-      expect(idleBackground).not.toBe('rgba(0, 0, 0, 0)')
       await support.focus()
       await expect(support).toBeFocused()
       await expect(support).toHaveCSS('outline-style', 'solid')
@@ -1720,26 +1706,21 @@ async function expectNoHorizontalOverflow(locator: import('@playwright/test').Lo
 
 async function expectCompactSupportDock(page: import('@playwright/test').Page) {
   const dock = page.locator('.support-dock')
-  const card = dock.locator('.project-support-link')
+  const rows = dock.locator('.support-dock-action')
   await expect(dock).toBeVisible()
-  await expect(card).toBeVisible()
+  await expect(rows).toHaveCount(2)
 
-  const boxes = await Promise.all([dock.boundingBox(), card.boundingBox()])
-  const [dockBox, cardBox] = boxes
-  expect(dockBox).not.toBeNull()
-  expect(cardBox).not.toBeNull()
-  if (!dockBox || !cardBox) return
-
+  const dockBox = (await dock.boundingBox())!
   expect(dockBox.width).toBe(240)
   expect(dockBox.height).toBe(80)
-  const insets = [
-    cardBox.x - dockBox.x,
-    dockBox.x + dockBox.width - cardBox.x - cardBox.width,
-    cardBox.y - dockBox.y,
-    dockBox.y + dockBox.height - cardBox.y - cardBox.height,
-  ]
-  expect(Math.min(...insets)).toBeGreaterThanOrEqual(7)
-  expect(Math.max(...insets) - Math.min(...insets)).toBeLessThanOrEqual(1)
+  for (const row of await rows.all()) {
+    const box = (await row.boundingBox())!
+    expect(box.x - dockBox.x).toBeGreaterThanOrEqual(8)
+    expect(dockBox.x + dockBox.width - box.x - box.width).toBeGreaterThanOrEqual(8)
+    expect(box.y - dockBox.y).toBeGreaterThanOrEqual(4)
+    expect(dockBox.y + dockBox.height - box.y - box.height).toBeGreaterThanOrEqual(4)
+    expect(box.height).toBeGreaterThanOrEqual(28)
+  }
 }
 
 async function readAppearanceThemeSnapshot(page: import('@playwright/test').Page) {

@@ -286,6 +286,19 @@ fn is_pacman_package_install() -> bool {
             .unwrap_or(false)
 }
 
+/// On Windows the updater ends the process itself, without the exit event that saves the window's
+/// size and position.
+#[cfg(target_os = "windows")]
+fn save_window_state(app: &tauri::AppHandle) {
+    use tauri_plugin_window_state::AppHandleExt;
+    let _ = app.save_window_state(window_state_flags());
+}
+
+fn window_state_flags() -> tauri_plugin_window_state::StateFlags {
+    use tauri_plugin_window_state::StateFlags;
+    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED
+}
+
 #[tauri::command]
 fn desktop_update_channel() -> &'static str {
     if is_flatpak_install() {
@@ -304,6 +317,8 @@ fn desktop_prepare_for_update_install(
 ) {
     state.allow_close_for_update.store(true, Ordering::Relaxed);
     write_update_relaunch_marker(&app);
+    #[cfg(target_os = "windows")]
+    save_window_state(&app);
 }
 
 #[tauri::command]
@@ -470,7 +485,8 @@ fn main() {
             custom_server::desktop_set_custom_server,
             notifications::desktop_show_notification,
             input_hook::desktop_set_input_bindings,
-            app_exit::desktop_ready_to_quit
+            app_exit::desktop_ready_to_quit,
+            app_exit::desktop_install_update_on_quit
         ]);
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -479,9 +495,6 @@ fn main() {
         use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
         use tauri::WindowEvent;
         use tauri::{Emitter, Manager};
-        use tauri_plugin_window_state::StateFlags;
-
-        let window_state_flags = StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED;
 
         builder = builder
             // Register single-instance handling before the other desktop plugins so an OAuth
@@ -519,7 +532,7 @@ fn main() {
             .plugin(tauri_plugin_deep_link::init())
             .plugin(
                 tauri_plugin_window_state::Builder::default()
-                    .with_state_flags(window_state_flags)
+                    .with_state_flags(window_state_flags())
                     .build(),
             )
             .setup(|app| {

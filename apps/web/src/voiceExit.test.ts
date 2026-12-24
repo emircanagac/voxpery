@@ -103,12 +103,14 @@ describe('leaving voice before the app exits', () => {
     tauri.invoke.mockImplementation(async (command: string) => {
       steps.push(command)
     })
-    const stop = listenForDesktopQuit()
+    const stop = listenForDesktopQuit(async () => {
+      steps.push('last step')
+    })
     cleanups.push(stop)
     await vi.waitFor(() => expect(tauri.handlers.has('voxpery://quit-requested')).toBe(true))
 
     tauri.handlers.get('voxpery://quit-requested')?.()
-    await vi.waitFor(() => expect(steps).toEqual(['leave', 'desktop_ready_to_quit']))
+    await vi.waitFor(() => expect(steps).toEqual(['leave', 'last step', 'desktop_ready_to_quit']))
   })
 
   it('listens for the desktop quit request only in the desktop app', () => {
