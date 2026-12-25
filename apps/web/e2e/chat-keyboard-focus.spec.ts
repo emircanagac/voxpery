@@ -55,6 +55,9 @@ test.describe('chat keyboard focus', () => {
     await ownRow.hover()
     await ownRow.getByRole('button', { name: 'Edit' }).click()
     const editor = ownRow.getByRole('textbox', { name: 'Edit message' })
+    // Typing goes on where the text ends.
+    await expect(editor).toBeFocused()
+    expect(await editor.evaluate((field: HTMLTextAreaElement) => field.selectionStart === field.value.length)).toBe(true)
     await editor.fill('My edited note')
     await editor.press('Enter')
     await expect(page.getByText('My edited note')).toBeVisible()

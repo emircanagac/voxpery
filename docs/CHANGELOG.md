@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A message that could not be sent stays in the conversation, to be sent again, after a jump to an old message.
 - The Owner label on a profile and the Failed label under a message can be read in light themes.
 - Enter confirms the change password and change username dialogs.
+- Editing a message puts the caret at the end of its text.
 
 ## [1.0.0] - 2026-12-24
 

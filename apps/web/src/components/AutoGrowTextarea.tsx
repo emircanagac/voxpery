@@ -33,6 +33,13 @@ export default function AutoGrowTextarea({ ref, value, ...props }: Props) {
         if (fieldRef.current) fitToText(fieldRef.current)
     }, [value])
 
+    // Focus on opening puts the caret at the start; writing goes on at the end of the text.
+    const { autoFocus } = props
+    useLayoutEffect(() => {
+        const field = fieldRef.current
+        if (autoFocus && field) field.setSelectionRange(field.value.length, field.value.length)
+    }, [autoFocus])
+
     useEffect(() => {
         const field = fieldRef.current
         if (!field || typeof ResizeObserver === 'undefined') return
