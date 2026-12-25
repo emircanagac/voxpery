@@ -217,6 +217,14 @@ jobs:
           TEST_S3_SECRET_KEY: voxperytestsecret
         run: cargo test --locked -- --test-threads=1
 
+      - name: Test the database restore
+        env:
+          DB_RESTORE_TEST: "1"
+          PGHOST: 127.0.0.1
+          PGUSER: voxpery_test
+          PGPASSWORD: postgres
+        run: node --test scripts/tests/db-restore.test.mjs
+
   frontend:
     name: Checks / Frontend
     needs: changes

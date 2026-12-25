@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A message deleted before you read it takes its unread and mention badge along.
 - Names and messages made only of characters that draw nothing are refused.
 - Several files picked together no longer fail because of their total size, and a file that is refused says why on its own card without holding back the others.
+- Self-hosting: `db_restore.sh` restores a backup from before an upgrade; it used to stop halfway and leave a damaged database. A backup that does not load no longer touches the live database.
 
 ## [1.0.0] - 2026-12-24
 

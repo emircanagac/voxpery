@@ -543,7 +543,9 @@ Restore (explicit confirmation required):
 RESTORE_CONFIRM=YES ./scripts/ops/db_restore.sh backups/postgres/<backup-file>.sql.gz
 ```
 
-A restore runs as `POSTGRES_USER` and then re-runs the `postgres-app-role` service so the
+The backup is loaded into a new database that then replaces the live one, with the server stopped
+for that moment. A backup from an older Voxpery version works too, and a broken backup leaves the
+live database unchanged. A restore runs as `POSTGRES_USER` and then re-runs the `postgres-app-role` service so the
 restored tables belong to the server's role again.
 
 Dry-run restore validation:
