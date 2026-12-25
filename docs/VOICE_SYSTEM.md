@@ -116,10 +116,10 @@ Platform references: [Chrome Page Lifecycle](https://developer.chrome.com/docs/w
 Raw mic track
     |
 getUserMedia({
-  noiseSuppression: <On/Off from settings>,
-  echoCancellation: true,
+  noiseSuppression: <phones only, On/Off from settings>,
+  echoCancellation: <On/Off from settings, On at first>,
   autoGainControl: !noiseSuppression
-})  <- Browser EC always on; browser NS is used as a light fallback layer
+})  <- on computers RNNoise is the only noise suppression; the browser's joins only if RNNoise fails to load
     |
 AudioContext.createMediaStreamSource
     |
@@ -151,6 +151,10 @@ Room.localParticipant.publishTrack
   - Removes keyboard clicks, fan noise, background hum while preserving voice clarity
   - While RNNoise is loading, the worklet briefly outputs silence instead of raw mic audio so startup cannot leak background noise before the denoiser is ready
   - Toggle: Live on/off in Voice Settings (no voice channel re-join required)
+  - It gets the sound without the browser's noise suppression. With both, RNNoise removed parts of the speech: in a simulated headset call 5% of the speech was cut by more than 12 dB with nobody else talking, and 10% to 30% while someone else talked
+  - While RNNoise hears speech, and 200 ms after, a fifth of the original sound (-14 dB) stays in its output, so a word it takes for noise dips instead of vanishing (`rnnoiseDryMix.ts`)
+  - `npm run test:voice` (`apps/web/voice-check/`) runs recorded speech, normal, quiet and with someone else talking, through the real chain (`micProcessingGraph.ts`) and fails when too much is cut. It runs in the preflight of a desktop release, not on pull requests
+- **Echo cancellation** is the browser's, on at first. Voice Settings can turn it off for headphone users whose voice is cut while others talk; a change during a call captures the microphone again
 - **Simple user-facing model**
   - Voice Settings intentionally exposes only `Off` / `On`
   - When `On`, Voxpery automatically changes cleanup strength based on the current **Input sensitivity** threshold
@@ -181,7 +185,7 @@ Room.localParticipant.publishTrack
   - `Balanced` is the recommended default. It keeps a `110 Hz .. 7.6 kHz` post-denoise band, uses gentle `2.6:1` compression, and keeps detected speech above a `0.90` residual-floor gain so everyday voices retain body and upper detail.
   - `Noisy room` remains stronger without collapsing into a telephone-like voice band. It keeps a `145 Hz .. 5.6 kHz` band, uses bounded `4.8:1` compression, and keeps detected speech above a `0.82` residual-floor gain.
   - Spectral isolation and attack/recovery smoothing are profile-aware: `Balanced` recovers speech faster and attenuates it less, while `Noisy room` applies stronger isolation only to noise-dominant frames such as keyboard and fan fixtures.
-  - Clean speech bypasses post-RNNoise floor and spectral attenuation in both presets. Quiet speech remains fully open in `Balanced`; `Noisy room` may apply bounded cleanup but must not mute or hard-gate it.
+  - Clean speech bypasses post-RNNoise floor and spectral attenuation in both presets. `Balanced` treats sound above -52 dB after RNNoise as speech, so quiet speakers are as loud as others; `Noisy room` may apply bounded cleanup but must not mute or hard-gate it.
 - **Microphone publish quality**
   - Firefox, Chromium, and desktop webviews use the same 48 kHz processing graph required by RNNoise. A zero-volume connection to the hardware destination keeps that graph rendering without playing the local microphone through the speakers.
   - **One AudioContext** (`apps/web/src/sharedAudioContext.ts`): the microphone chain, the local and remote speaking detectors, received-audio mixing on the web, voice cues and message notifications all run in the page's one AudioContext. Every running context keeps an output stream and audio rendering thread busy even while it plays silence, so the context runs only while something holds it: a call from the start of the join until it ends, a remote playback graph while it exists, a cue or notification for its length plus a short tail. 1.5 s after the last hold ends it is suspended, and a context resumed by code that does not hold it is suspended again. The opt-in screen-audio PCM diagnostics read the context without holding it, so they measure only while a call keeps it running and never wake it.

@@ -32,9 +32,9 @@ import { startRemoteSpeakingMonitor } from './audioLevelMonitor'
 import { createBackgroundMicrophoneSwitch } from './backgroundMicrophone'
 import {
   resumeVoiceAudioContext,
-  shouldUseLightweightMobileVoicePipeline,
   useAudioEngine,
 } from './hooks/useAudioEngine'
+import { shouldUseLightweightMobileVoicePipeline } from './mobileVoicePipeline'
 import { useLocalMedia, type ScreenShareCaptureResult } from './hooks/useLocalMedia'
 import { watchShareBandwidth } from './screenShareBandwidth'
 import { watchShareFrameDrops } from './screenShareFrameDrops'
@@ -45,7 +45,7 @@ import { useVoiceActivity } from './hooks/useVoiceActivity'
 import { useMicrophoneRecovery } from './hooks/useMicrophoneRecovery'
 import { useVoiceForegroundRecovery } from './hooks/useVoiceForegroundRecovery'
 import type { VoiceNetworkProbeProps } from './VoiceNetworkProbe'
-import { getStoredVoiceInputDeviceId, VOICE_SETTINGS_CHANGED_EVENT } from '../voiceDevices'
+import { getStoredVoiceInputDeviceId, isStoredEchoCancellationEnabled, VOICE_SETTINGS_CHANGED_EVENT } from '../voiceDevices'
 import {
   getStoredVoiceInputProfile,
   getStoredVoiceSuppressionTuning,
@@ -2542,6 +2542,7 @@ export function useLiveKitVoice() {
   const lastNsEnabledRef = useRef<boolean>(
     localStorage.getItem('voxpery-settings-noise-suppression') !== '0'
   )
+  const lastEchoCancellationRef = useRef(isStoredEchoCancellationEnabled())
   const lastVoiceInputProfileRef = useRef(getStoredVoiceInputProfile())
   const lastSuppressionTuningRef = useRef(
     getStoredVoiceSuppressionTuning(localStorage.getItem('voxpery-settings-noise-suppression') !== '0')
@@ -2551,6 +2552,15 @@ export function useLiveKitVoice() {
     const onSettingsChanged = () => {
       const nextInputDeviceId = getStoredVoiceInputDeviceId()
       if (nextInputDeviceId !== activeInputDeviceIdRef.current && joinedChannelIdRef.current) {
+        void switchMicrophoneDevice()
+        return
+      }
+
+      // Browsers fix the echo canceller when the capture starts, so a change needs a new one.
+      const echoCancellation = isStoredEchoCancellationEnabled()
+      const echoCancellationChanged = echoCancellation !== lastEchoCancellationRef.current
+      lastEchoCancellationRef.current = echoCancellation
+      if (echoCancellationChanged && joinedChannelIdRef.current) {
         void switchMicrophoneDevice()
         return
       }

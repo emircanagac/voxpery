@@ -68,6 +68,14 @@ jobs:
       - name: Test Linux launchers and local QA URL normalization
         run: node --test .github/scripts/validate-linux-launchers.test.mjs scripts/dev/local-qa-config.test.mjs
 
+      # Speech that the microphone's processing cuts is only heard in calls, so it is measured here.
+      - name: Check that the microphone keeps speech whole
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:voice
+
       - name: Verify smoke checklist confirmation (manual runs)
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.smoke_checklist_confirmed != 'yes'
         run: |

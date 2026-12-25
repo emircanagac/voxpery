@@ -31,11 +31,13 @@ declare function registerProcessor(
 
 // The polyfill MUST be imported before rnnoise-wasm so it executes first
 import './rnnoise-worklet-polyfill'
+import { DryMix } from './rnnoiseDryMix'
 import { Rnnoise, type DenoiseState } from '@shiguredo/rnnoise-wasm'
 
 /* ── constants ──────────────────────────────────────────────────── */
 
 const FRAME_SIZE = 480          // RNNoise expects exactly 480 samples
+const RNNOISE_DELAY_FRAMES = 2  // measured with @shiguredo/rnnoise-wasm
 const PCM_SCALE  = 32767.0      // RNNoise works with 16-bit PCM range
 const RING_BITS  = 14           // 2^14 = 16 384  (power-of-2 for bitmask)
 const RING_SIZE  = 1 << RING_BITS
@@ -54,6 +56,7 @@ class RnnoiseProcessor extends AudioWorkletProcessor {
   private readonly inRing  = new Float32Array(RING_SIZE)
   private readonly outRing = new Float32Array(RING_SIZE)
   private readonly frame   = new Float32Array(FRAME_SIZE)
+  private readonly dryMix = new DryMix()
   private inW = 0
   private inR = 0
   private outW = 0
@@ -154,10 +157,16 @@ class RnnoiseProcessor extends AudioWorkletProcessor {
         }
         this.inR = (this.inR + FRAME_SIZE) & RING_MASK
 
-        this.denoiseState.processFrame(this.frame)
+        // What went in two frames before the current one is what comes out now.
+        const originalFrom = this.inR - (1 + RNNOISE_DELAY_FRAMES) * FRAME_SIZE + RING_SIZE
+        const from = this.dryMix.gain
+        const to = this.dryMix.next(this.denoiseState.processFrame(this.frame))
 
         for (let j = 0; j < FRAME_SIZE; j++) {
-          this.outRing[(this.outW + j) & RING_MASK] = this.frame[j] / PCM_SCALE
+          const dryGain = from + ((to - from) * j) / FRAME_SIZE
+          const denoised = this.frame[j] / PCM_SCALE
+          const original = this.inRing[(originalFrom + j) & RING_MASK]
+          this.outRing[(this.outW + j) & RING_MASK] = denoised + dryGain * (original - denoised)
         }
         this.outW = (this.outW + FRAME_SIZE) & RING_MASK
       }

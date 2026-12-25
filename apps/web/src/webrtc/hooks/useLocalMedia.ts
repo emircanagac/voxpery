@@ -142,8 +142,6 @@ export function useLocalMedia() {
     }, [resolveScreenShareProfile])
 
     // Apply browser-level mic constraints.
-    // Keep browser noise suppression in sync with user setting as a safe fallback
-    // in case RNNoise cannot initialize on a specific client/runtime.
     const applyLocalMicSettings = useCallback(async (audioTrack: MediaStreamTrack | null) => {
         const noiseSuppressionEnabled = localStorage.getItem(NOISE_SUPPRESSION_KEY) !== '0'
         await applyMicTrackProcessingConstraints(audioTrack, noiseSuppressionEnabled)

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   applyPreferredAudioOutputDevice,
+  buildMicProcessingConstraints,
+  ECHO_CANCELLATION_KEY,
   enumerateVoiceDevices,
   getPreferredMicrophoneStream,
   refreshPreferredOutputDevice,
@@ -33,6 +35,19 @@ describe('voice device preferences', () => {
     } else {
       Reflect.deleteProperty(HTMLMediaElement.prototype, 'setSinkId')
     }
+  })
+
+  it('leaves noise to RNNoise on computers and to the browser on phones', () => {
+    expect(buildMicProcessingConstraints(true)).toEqual({ noiseSuppression: false, echoCancellation: true, autoGainControl: false })
+    expect(buildMicProcessingConstraints(false)).toEqual({ noiseSuppression: false, echoCancellation: true, autoGainControl: true })
+    expect(buildMicProcessingConstraints(true, { browserDenoiser: true })).toMatchObject({ noiseSuppression: true })
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 16) Mobile', maxTouchPoints: 5 })
+    expect(buildMicProcessingConstraints(true)).toMatchObject({ noiseSuppression: true })
+    expect(buildMicProcessingConstraints(false)).toMatchObject({ noiseSuppression: false })
+    vi.unstubAllGlobals()
+    localStorage.setItem(ECHO_CANCELLATION_KEY, '0')
+    expect(buildMicProcessingConstraints(true)).toMatchObject({ echoCancellation: false })
+    localStorage.removeItem(ECHO_CANCELLATION_KEY)
   })
 
   it('names the system default devices without an operating system', async () => {

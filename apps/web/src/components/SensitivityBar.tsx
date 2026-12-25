@@ -10,6 +10,7 @@ import {
 import {
     VOICE_SETTINGS_CHANGED_EVENT,
     applyPreferredAudioOutputDevice,
+    buildMicProcessingConstraints,
     getPreferredMicrophoneStream,
 } from '../voiceDevices'
 import { evaluateVoiceGateFrame } from '../webrtc/voiceGate'
@@ -43,7 +44,7 @@ function buildMicTestConstraints(): MediaTrackConstraints {
 
 function buildMicTestProcessingConstraints(noiseSuppressionEnabled: boolean): MediaTrackConstraints {
     return {
-        noiseSuppression: noiseSuppressionEnabled,
+        noiseSuppression: buildMicProcessingConstraints(noiseSuppressionEnabled).noiseSuppression,
         echoCancellation: false,
         autoGainControl: false,
     }

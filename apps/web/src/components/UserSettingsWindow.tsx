@@ -37,7 +37,7 @@ import {
   setServerNotificationPreference as persistServerNotificationPreference,
   type ServerNotificationPreference,
 } from '../notificationPreferences'
-import type { VoiceDeviceOption } from '../voiceDevices'
+import { ECHO_CANCELLATION_KEY, isStoredEchoCancellationEnabled, type VoiceDeviceOption } from '../voiceDevices'
 import { formatGlobalMuteShortcut } from '../globalMuteShortcut'
 import { formatPushToTalkKey } from '../globalPushToTalk'
 import type { DesktopInputListenerStatus } from '../desktopInputListener'
@@ -316,6 +316,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     saveAndCompletePhotoLeave,
   } = props
   const updateReady = useDesktopUpdateStore((state) => !!updateInfo?.available && state.readyVersion === updateInfo.version)
+  const [echoCancellationEnabled, setEchoCancellationEnabled] = useState(isStoredEchoCancellationEnabled)
   const [drawingsOpen, setDrawingsOpen] = useState(false)
   const pickingRef = useRef<ProfileImageKind>('avatar')
   const pickImage = (kind: ProfileImageKind) => {
@@ -825,6 +826,28 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                     }}
                   >
                     {noiseSuppressionEnabled ? t('On') : t('Off')}
+                  </button>
+                </div>
+                <div className="user-setting-row user-setting-row--span-two">
+                  <div>
+                    <div className="user-setting-title">{t('Echo cancellation')}</div>
+                    <div className="user-setting-desc">
+                      {t('Keeps others from hearing themselves through your speakers. With headphones, turn it off if your voice is cut while others talk.')}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`user-toggle ${echoCancellationEnabled ? 'active' : ''}`}
+                    aria-label={t('Echo cancellation')}
+                    aria-pressed={echoCancellationEnabled}
+                    onClick={() => {
+                      const next = !echoCancellationEnabled
+                      setEchoCancellationEnabled(next)
+                      localStorage.setItem(ECHO_CANCELLATION_KEY, next ? '1' : '0')
+                      window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
+                    }}
+                  >
+                    {echoCancellationEnabled ? t('On') : t('Off')}
                   </button>
                 </div>
                 <div className="user-setting-row user-setting-row--span-two">

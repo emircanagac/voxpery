@@ -24,9 +24,9 @@ const processorUrl =
  * Tracks whether addModule has already been called for a given
  * AudioContext so we do not re-register the processor needlessly.
  */
-const registeredContexts = new WeakSet<AudioContext>()
+const registeredContexts = new WeakSet<BaseAudioContext>()
 
-async function ensureWorkletRegistered(ctx: AudioContext): Promise<void> {
+async function ensureWorkletRegistered(ctx: BaseAudioContext): Promise<void> {
   if (registeredContexts.has(ctx)) return
   updateVoiceDiagnostics({ rnnoiseWorkletUrl: processorUrl })
   await ctx.audioWorklet.addModule(processorUrl)
@@ -73,7 +73,7 @@ export interface RnnoiseNode {
  * noise does not leak before RNNoise is ready.
  */
 export async function createRnnoiseNode(
-  ctx: AudioContext,
+  ctx: BaseAudioContext,
   enabled: boolean,
 ): Promise<RnnoiseNode> {
   await ensureWorkletRegistered(ctx)

@@ -23,6 +23,7 @@
     "test:e2e:ui-smoke:firefox": "playwright test --project=firefox --grep @core",
     "test:e2e:ui-regressions": "playwright test --project=chromium --grep-invert @core",
     "test:e2e:live": "playwright test -c playwright.live.config.ts",
+    "test:voice": "playwright test -c playwright.voice-check.config.ts",
     "test:e2e:mobile-smoke": "playwright test e2e/mobile-web-smoke.spec.ts --project=mobile-chromium",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",
