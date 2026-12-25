@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
+- Self-hosting: the optional ClamAV scanner no longer doubles its memory to about 2 GB while it updates its signatures once a day. Files uploaded meanwhile wait. The server now gives the scanner up to 90 seconds per file (`ATTACHMENTS_CLAMAV_TIMEOUT_MS`), which large archives need.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

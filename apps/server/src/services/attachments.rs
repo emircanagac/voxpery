@@ -816,16 +816,14 @@ impl AttachmentService {
             Ok(ScanResult::Infected(signature)) => {
                 // The signature names the scan engine's rule; only operators see it.
                 tracing::warn!("Attachment blocked by the malware scanner: {}", signature);
-                Err(AppError::Validation(
+                Err(AppError::AttachmentRefused(
                     "This file did not pass the security scan".into(),
                 ))
             }
             Err(err) => {
                 tracing::warn!("Attachment malware scan unavailable: {}", err);
                 if self.scanner.fail_closed {
-                    Err(AppError::Internal(
-                        "Attachment scan service unavailable; try again later".into(),
-                    ))
+                    Err(AppError::ServiceUnavailable)
                 } else {
                     Ok(())
                 }
@@ -1886,7 +1884,7 @@ mod tests {
             .expect_err("an infected file is refused");
         scanner.await.expect("fake scanner");
         match error {
-            AppError::Validation(message) => {
+            AppError::AttachmentRefused(message) => {
                 assert_eq!(message, "This file did not pass the security scan");
             }
             other => panic!("unexpected error: {other:?}"),

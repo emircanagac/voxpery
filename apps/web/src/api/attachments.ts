@@ -72,12 +72,14 @@ export async function resolveAttachmentUrl(
 
 /** The slowest upload that still finishes, about 0.5 Mbit/s. */
 const MIN_UPLOAD_BYTES_PER_MS = 64
+/** The server's malware scanner may take this long to answer (`ATTACHMENTS_CLAMAV_TIMEOUT_MS`). */
+const SCAN_WAIT_MS = 90_000
 
 export const attachmentApi = {
     uploadFile: async (file: File, token: AuthToken): Promise<UploadedAttachment> => {
         const form = new FormData()
         form.append('files', file, file.name)
-        const timeoutMs = API_TRANSFER_TIMEOUT_MS + file.size / MIN_UPLOAD_BYTES_PER_MS
+        const timeoutMs = API_TRANSFER_TIMEOUT_MS + SCAN_WAIT_MS + file.size / MIN_UPLOAD_BYTES_PER_MS
         const [uploaded] = await apiMultipartFetch<UploadedAttachment[]>('/api/attachments/upload', form, token, timeoutMs)
         if (!uploaded) throw new Error(t('Could not upload attachment(s).'))
         return uploaded

@@ -119,6 +119,9 @@ Reverse proxy note:
   `docker network inspect voxpery_default` and prefer its exact `/32` or `/128`
   address over trusting the entire bridge network.
 
+- Let the proxy pass uploads of `ATTACHMENTS_MAX_FILE_BYTES` (default 50 MB) plus 1 MB to the API.
+  nginx stops at 1 MB unless you set `client_max_body_size 51m;`. The bundled Caddy has no limit.
+
 LiveKit note:
 
 - Compose uses `use_external_ip: false` (deterministic mode).
@@ -239,6 +242,8 @@ ATTACHMENTS_CLAMAV_ENABLED=1 docker compose --profile security up -d
 ```
 
 Or set `ATTACHMENTS_CLAMAV_ENABLED=1` in `.env` and always deploy with `--profile security`.
+
+Compose sets `ConcurrentDatabaseReload no` and `IdleTimeout 5` for ClamAV, so the daily signature update does not double its memory from about 1 GB to 2 GB. A file uploaded during the update (about 15 seconds) waits, up to `ATTACHMENTS_CLAMAV_TIMEOUT_MS` (default `90000`). Do the same if you run your own `clamd`.
 
 The bundled GitHub Actions production deploy workflow expects your production `.env` to already contain the correct attachment scanning settings and deploys with `docker compose --profile security ...`.
 

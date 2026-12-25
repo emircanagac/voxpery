@@ -88,6 +88,12 @@ services:
     container_name: voxpery-clamav
     restart: unless-stopped
     profiles: ["security"]
+    environment:
+      # The daily signature update loads the new signatures after dropping the old ones. Keeping
+      # both needs about 2 GB for a moment instead of 1 GB; files uploaded meanwhile wait.
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+      # The update waits until ClamAV's idle threads end, 30 seconds unless set here.
+      CLAMD_CONF_IdleTimeout: "5"
     logging: *default-logging
     # It reads the files users upload: it can reach the server only, not the database or Redis.
     networks:

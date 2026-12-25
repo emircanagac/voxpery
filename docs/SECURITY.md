@@ -278,6 +278,7 @@ let query = format!("SELECT * FROM users WHERE username = '{}'", username); // S
 - **Malware scan**:
   - Optional ClamAV (`ATTACHMENTS_CLAMAV_ENABLED=1`)
   - `ATTACHMENTS_CLAMAV_FAIL_CLOSED=1` blocks uploads if scanner is unavailable
+  - An upload waits up to `ATTACHMENTS_CLAMAV_TIMEOUT_MS` (default 90 seconds) for the scanner: a large archive or a signature update takes a while
   - Docker Compose keeps ClamAV disabled by default; enable it explicitly with `--profile security`
 - **Storage backends**:
   - Local filesystem (`ATTACHMENTS_LOCAL_DIR` + `ATTACHMENTS_KEY_PREFIX`)
