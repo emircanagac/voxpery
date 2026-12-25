@@ -54,6 +54,11 @@ impl SessionQueue {
         }
     }
 
+    /// Asks the connection to check its session now.
+    pub fn request_session_check(&self) {
+        self.session_check.notify_one();
+    }
+
     /// Completes when the session of this connection may have ended and must be checked now.
     pub async fn session_check_requested(&self) {
         self.session_check.notified().await;
@@ -113,7 +118,7 @@ pub fn recheck_user_sessions(state: &Arc<AppState>, user_id: Uuid) {
 pub(super) fn recheck_local_sessions(state: &AppState, user_id: Uuid) {
     if let Some(sessions) = state.sessions.get(&user_id) {
         for session in sessions.iter() {
-            session.session_check.notify_one();
+            session.request_session_check();
         }
     }
 }

@@ -467,6 +467,7 @@ async fn handle_socket(
     let send_claims = claims.clone();
     let send_token = token.clone();
     let send_session = session.clone();
+    let recv_session = session.clone();
 
     // Do not overwrite persisted status on connect (online/dnd/offline).
     let visible_status = visible_presence_from_preference(&account.status);
@@ -748,12 +749,18 @@ async fn handle_socket(
                     break;
                 }
             };
-            // A frame is only handled for a session known to be valid. Ending the receive side
-            // closes the connection without 4001, so after an outage the client reconnects.
-            if check_ws_session(&recv_state, &recv_token, &recv_claims).await
-                != WsSessionCheck::Valid
-            {
-                break;
+            // A frame is only handled for a session known to be valid.
+            match check_ws_session(&recv_state, &recv_token, &recv_claims).await {
+                WsSessionCheck::Valid => {}
+                // The send side repeats the check and closes with 4001, so the client learns
+                // that its session ended. Ending the receive side here would drop the
+                // connection without a code, which looks like an outage.
+                WsSessionCheck::Invalid => {
+                    recv_session.request_session_check();
+                    continue;
+                }
+                // After an outage the client reconnects.
+                WsSessionCheck::Unknown => break,
             }
             match msg {
                 Message::Text(text) => {

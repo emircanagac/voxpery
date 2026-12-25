@@ -2294,6 +2294,9 @@ async fn changing_the_password_closes_the_other_devices_within_seconds() {
     let addr = spawn_ws_app(&state).await;
     let mut other_device = connect_ws(addr, &auth).await;
     ws_barrier(&mut other_device).await;
+    // A device in a call keeps sending frames; its next one meets the ended session first.
+    let mut busy_device = connect_ws(addr, &auth).await;
+    ws_barrier(&mut busy_device).await;
 
     let (status, body) = api_json(
         &mut app,
@@ -2304,6 +2307,22 @@ async fn changing_the_password_closes_the_other_devices_within_seconds() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    busy_device
+        .send(WsMessage::Text(
+            json!({ "type": "Ping", "data": null }).to_string().into(),
+        ))
+        .await
+        .unwrap();
+    let busy_close_code = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+        while let Some(Ok(message)) = busy_device.next().await {
+            if let WsMessage::Close(frame) = message {
+                return frame.map(|frame| u16::from(frame.code));
+            }
+        }
+        None
+    })
+    .await
+    .expect("a frame sent with an ended session closes the connection at once");
     let close_code = tokio::time::timeout(std::time::Duration::from_secs(6), async {
         while let Some(Ok(message)) = other_device.next().await {
             if let WsMessage::Close(frame) = message {
@@ -2315,6 +2334,7 @@ async fn changing_the_password_closes_the_other_devices_within_seconds() {
     .await
     .expect("the other device stays connected with an ended session");
     assert_eq!(close_code, Some(4001));
+    assert_eq!(busy_close_code, Some(4001));
 }
 
 #[tokio::test]

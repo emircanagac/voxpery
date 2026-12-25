@@ -408,6 +408,22 @@ describe('WebSocket Store', () => {
     expect(useSocketStore.getState().isConnected).toBe(true)
   })
 
+  it('checks the session once when a dropped connection is refused again', async () => {
+    getMe.mockRejectedValue(new Error('Network error'))
+    act(() => useSocketStore.getState().connect(null))
+    await vi.runAllTimersAsync()
+    act(() => MockWebSocket.instances[0].close(1006))
+    expect(getMe).not.toHaveBeenCalled()
+    for (let retry = 1; retry <= 3; retry++) {
+      while (MockWebSocket.instances.length <= retry) await vi.advanceTimersToNextTimerAsync()
+      const refused = MockWebSocket.instances[retry]
+      act(() => refused.close(1006))
+      refused.onopen = null
+    }
+    expect(getMe).toHaveBeenCalledTimes(1)
+    expect(useSocketStore.getState().shouldReconnect).toBe(true)
+  })
+
   it('stays disconnected when the person signs out while the session is being checked', async () => {
     useSocketStore.getState().connect('test-token')
     await vi.runAllTimersAsync()
