@@ -1544,7 +1544,7 @@ button.message-reply-quote .message-reply-quote-text {
 }
 
 .message-send-state.is-failed {
-  color: #ff7d8b;
+  color: var(--text-send-failed);
 }
 
 .message-retry-row {

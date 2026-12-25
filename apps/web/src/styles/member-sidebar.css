@@ -435,7 +435,7 @@
 .member-profile-badge.is-owner {
   border-color: rgba(245, 158, 11, 0.45);
   background: rgba(245, 158, 11, 0.14);
-  color: #ffd58a;
+  color: var(--text-owner);
 }
 
 .member-profile-section {

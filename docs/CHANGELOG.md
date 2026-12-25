@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - After a jump to an old message, scrolling down loads the messages after it until the latest one; before, the conversation stopped at the end of that part.
 - Search results and pins in direct messages open however old the message is; before, a jump gave up after about 1,000 messages.
 - A message that could not be sent stays in the conversation, to be sent again, after a jump to an old message.
+- The Owner label on a profile and the Failed label under a message can be read in light themes.
 
 ## [1.0.0] - 2026-12-24
 
