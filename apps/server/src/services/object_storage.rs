@@ -4,6 +4,7 @@
 //! Buckets stay private: files are only ever read by the server, which keeps enforcing signed
 //! links and viewer permissions.
 
+use axum::body::Bytes;
 use std::time::Duration;
 
 use hmac::{Hmac, KeyInit, Mac};
@@ -174,7 +175,7 @@ impl ObjectStore {
         &self,
         method: Method,
         path: String,
-        body: Option<Vec<u8>>,
+        body: Option<Bytes>,
         content_type: Option<&str>,
     ) -> Result<Response, AppError> {
         let is_read = method == Method::GET;
@@ -234,7 +235,7 @@ impl ObjectStore {
         Ok(format!("{}/{key}", self.path_prefix))
     }
 
-    pub async fn put(&self, key: &str, bytes: Vec<u8>, content_type: &str) -> Result<(), AppError> {
+    pub async fn put(&self, key: &str, bytes: Bytes, content_type: &str) -> Result<(), AppError> {
         let path = self.object_path(key)?;
         let response = self
             .send(Method::PUT, path, Some(bytes), Some(content_type))

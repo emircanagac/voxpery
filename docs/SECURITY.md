@@ -267,10 +267,12 @@ let query = format!("SELECT * FROM users WHERE username = '{}'", username); // S
 
 - **Upload endpoint**: `POST /api/attachments/upload` (`multipart/form-data`, auth required)
 - **Validation**:
-  - per-file size limit (`ATTACHMENTS_MAX_FILE_BYTES`, default 10 MB)
+  - per-file size limit (`ATTACHMENTS_MAX_FILE_BYTES`, default 50 MB); only the upload route takes requests over 10 MB
+  - an arriving file over 1 MB waits on disk, and at most 3 files are checked and stored at a time, so slow or parallel uploads do not fill the memory
   - per-request file count limit (`ATTACHMENTS_MAX_FILES_PER_REQUEST`)
   - declared MIME allowlist (`ATTACHMENTS_ALLOWED_MIME_PREFIXES`) followed by server-side magic-byte detection
   - declared/detected MIME mismatches, unidentified binary data, executable signatures/installers/scripts, and active HTML/XML/SVG content are rejected
+  - Office documents and text files such as CSS or JSON are accepted for download only: the text is stored and served as `text/plain`
   - generic `application/octet-stream` declarations are accepted only when the actual content resolves to a supported allowlisted type; the canonical detected MIME is persisted and served
   - JPEG and PNG uploads are decoded with dimension/allocation limits and re-encoded before scanning and storage to remove metadata and appended payloads
 - **Malware scan**:

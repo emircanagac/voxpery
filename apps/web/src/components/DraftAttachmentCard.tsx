@@ -20,7 +20,7 @@ function fileSize(size: number) {
 }
 
 export default function DraftAttachmentCard({ attachment, onRemove, onRetry }: Props) {
-  const { file, name, size, type, url, uploadStatus, uploadError } = attachment
+  const { file, name, size, type, url, uploadStatus, uploadError, refused } = attachment
   const token = useAuthStore(state => state.token)
   const canPreview = previewTypes.has(type.toLowerCase())
   const [preview, setPreview] = useState<string | null>(null)
@@ -62,7 +62,7 @@ export default function DraftAttachmentCard({ attachment, onRemove, onRetry }: P
           : <FileIcon size={36} aria-hidden="true" />}
       </div>
       <div className="dm-draft-attachment-controls">
-        {failed && onRetry && <button type="button" onClick={onRetry} aria-label={t('Retry upload of {{name}}', { name })} title={t('Retry upload')}><RotateCcw size={16} aria-hidden="true" /></button>}
+        {failed && onRetry && !refused && <button type="button" onClick={onRetry} aria-label={t('Retry upload of {{name}}', { name })} title={t('Retry upload')}><RotateCcw size={16} aria-hidden="true" /></button>}
         <button type="button" onClick={onRemove} aria-label={t('Remove attachment {{name}}', { name })} title={t('Remove attachment')}><X size={16} aria-hidden="true" /></button>
       </div>
       <div className="dm-draft-attachment-meta">
@@ -71,9 +71,9 @@ export default function DraftAttachmentCard({ attachment, onRemove, onRetry }: P
         <span className="dm-draft-attachment-state" role="status">
           {uploading ? <LoaderCircle size={14} className="dm-draft-attachment-spinner" aria-hidden="true" />
             : failed ? <CircleAlert size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
-          {uploading ? t('Uploading...') : failed ? t('Upload failed') : t('Ready to send')}
+          {uploading ? t('Uploading...') : failed ? (refused ? t('Cannot be sent') : t('Upload failed')) : t('Ready to send')}
         </span>
-        {failed && <span className="dm-draft-attachment-error">{uploadError && uploadError !== 'Upload failed' ? uploadError : t('Remove this file or retry the upload.')}</span>}
+        {failed && <span className="dm-draft-attachment-error" title={uploadError}>{uploadError && uploadError !== t('Upload failed') ? uploadError : t('Remove this file or retry the upload.')}</span>}
       </div>
       {uploading && <div className="dm-draft-attachment-progress" role="progressbar" aria-label={t('Uploading {{name}}', { name })}><span /></div>}
     </div>

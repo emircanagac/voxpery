@@ -23,11 +23,10 @@ test.describe('attachment and server-switch release regressions', () => {
         attempts += 1
         if (attempts === 1) {
           await uploadGate
-          await route.fulfill({ json: [
-            { id: 'photo-draft', name: 'photo.png', type: 'image/png', size: photo.length, url: '/draft-photo.png' },
-            { id: 'zip-draft', name: 'notes.zip', type: 'application/zip', size: archive.length, url: '/draft-notes.zip' },
-          ] })
+          await route.fulfill({ json: [{ id: 'photo-draft', name: 'photo.png', type: 'image/png', size: photo.length, url: '/draft-photo.png' }] })
         } else if (attempts === 2) {
+          await route.fulfill({ json: [{ id: 'zip-draft', name: 'notes.zip', type: 'application/zip', size: archive.length, url: '/draft-notes.zip' }] })
+        } else if (attempts === 3) {
           await route.fulfill({ status: 500, json: { error: 'Temporary upload failure' } })
         } else {
           await route.fulfill({ json: [{ id: 'zip-retry', name: 'notes.zip', type: 'application/zip', size: archive.length, url: '/draft-notes.zip' }] })

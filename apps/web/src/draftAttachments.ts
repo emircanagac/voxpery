@@ -11,6 +11,8 @@ export type DraftAttachmentItem = {
   file?: File
   uploadStatus: 'uploading' | 'uploaded' | 'failed'
   uploadError?: string
+  /** The server does not take this file; sending it again would change nothing. */
+  refused?: boolean
 }
 
 export function createUploadingDraftAttachments(files: File[]): DraftAttachmentItem[] {
@@ -25,18 +27,13 @@ export function createUploadingDraftAttachments(files: File[]): DraftAttachmentI
   }))
 }
 
-export function applyUploadedDraftAttachments(
+export function applyUploadedDraftAttachment(
   current: DraftAttachmentItem[],
-  localIds: string[],
-  uploaded: UploadedAttachment[],
+  localId: string,
+  uploadedItem: UploadedAttachment,
 ): DraftAttachmentItem[] {
-  const uploadsById = new Map(
-    localIds.map((localId, index) => [localId, uploaded[index]] as const),
-  )
-
   return current.map((item) => {
-    const uploadedItem = uploadsById.get(item.localId)
-    if (!uploadedItem) return item
+    if (item.localId !== localId) return item
     return {
       ...item,
       id: uploadedItem.id,
@@ -52,18 +49,19 @@ export function applyUploadedDraftAttachments(
   })
 }
 
-export function markDraftAttachmentsFailed(
+export function markDraftAttachmentFailed(
   current: DraftAttachmentItem[],
-  localIds: string[],
+  localId: string,
   error: string,
+  refused: boolean,
 ): DraftAttachmentItem[] {
-  const failedIds = new Set(localIds)
   return current.map((item) =>
-    failedIds.has(item.localId)
+    item.localId === localId
       ? {
           ...item,
           uploadStatus: 'failed',
           uploadError: error,
+          refused,
         }
       : item,
   )

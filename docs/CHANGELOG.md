@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.1.0] - Unreleased
 
+### Added
+- Files of up to 50 MB can be sent in chats (it was 10 MB).
+- Office documents (Word, Excel, PowerPoint, OpenDocument) and text files such as JSON, CSS and source code can be sent, to download.
+
+### Changed
+- Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
+
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".
 - After a jump to an old message, scrolling down loads the messages after it until the latest one; before, the conversation stopped at the end of that part.
@@ -17,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Editing a message puts the caret at the end of its text.
 - A message deleted before you read it takes its unread and mention badge along.
 - Names and messages made only of characters that draw nothing are refused.
+- Several files picked together no longer fail because of their total size, and a file that is refused says why on its own card without holding back the others.
 
 ## [1.0.0] - 2026-12-24
 

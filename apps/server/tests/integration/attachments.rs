@@ -182,6 +182,110 @@ async fn zip_attachment_download_preserves_bytes_and_filename() {
 }
 
 #[tokio::test]
+async fn documents_are_download_only_and_refused_files_say_why() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, _) = setup_app().await;
+    let uid = Uuid::new_v4().simple().to_string();
+    let (token, _) = register_user(
+        &mut app,
+        &format!("documents-{uid}@example.com"),
+        &format!("docs_{}", &uid[..10]),
+        test_credential("default"),
+    )
+    .await;
+    let auth = format!("Bearer {token}");
+    let docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    // The test service takes files of up to 5 MB.
+    let too_large = vec![b'a'; 5 * 1024 * 1024 + 1];
+    let far_too_large = vec![b'a'; 7 * 1024 * 1024];
+    for (name, content_type, content, stored_type) in [
+        (
+            "report.docx",
+            docx,
+            b"PK\x03\x04document".as_slice(),
+            Some(docx),
+        ),
+        (
+            "theme.css",
+            "text/css",
+            b"a { color: red }",
+            Some("text/plain"),
+        ),
+        (
+            "data.json",
+            "application/json",
+            b"{\"a\": 1}",
+            Some("text/plain"),
+        ),
+        ("page.html", "text/html", b"<p>hello</p>", None),
+        ("too-large.txt", "text/plain", &too_large, None),
+        ("far-too-large.txt", "text/plain", &far_too_large, None),
+    ] {
+        let boundary = format!("----voxperydocs{uid}");
+        let body = [
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{name}\"\r\nContent-Type: {content_type}\r\n\r\n").as_bytes(),
+            content,
+            format!("\r\n--{boundary}--\r\n").as_bytes(),
+        ]
+        .concat();
+        let upload = Request::builder()
+            .method("POST")
+            .uri("/api/attachments/upload")
+            .header("Authorization", &auth)
+            .header(
+                "content-type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))
+            .unwrap();
+        let (status, answer) = oneshot(&mut app, upload).await;
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        let Some(stored_type) = stored_type else {
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{name}: {answer}");
+            assert_eq!(answer["code"], "ATTACHMENT_REFUSED", "{name}: {answer}");
+            continue;
+        };
+        assert_eq!(status, StatusCode::OK, "{name}: {answer}");
+        assert_eq!(answer[0]["type"], stored_type);
+        let url = answer[0]["url"].as_str().unwrap();
+        let download = Request::builder()
+            .uri(url.strip_prefix("http://localhost:3001").unwrap())
+            .header("Authorization", &auth)
+            .body(Body::empty())
+            .unwrap();
+        let response = app.clone().oneshot(download).await.unwrap();
+        assert_eq!(
+            response.headers()["content-disposition"],
+            format!("attachment; filename=\"{name}\"")
+        );
+    }
+
+    // Every other address keeps the 10 MB limit.
+    let (status, _) = oneshot(
+        &mut app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/servers")
+            .header("Authorization", &auth)
+            .header("content-type", "application/json")
+            .body(Body::from(
+                [
+                    b"{\"name\":\"".as_slice(),
+                    &vec![b'a'; 10 * 1024 * 1024],
+                    b"\"}",
+                ]
+                .concat(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
 async fn attachment_upload_rejects_mime_spoofed_executable() {
     let Some(_) = test_db_url() else {
         eprintln!("SKIP: DATABASE_URL not set");

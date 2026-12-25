@@ -1,5 +1,6 @@
 import { getSecureToken, isTauri } from '../secureStorage'
-import { apiMultipartFetch, getApiBase } from './client'
+import { t } from '../i18n'
+import { API_TRANSFER_TIMEOUT_MS, apiMultipartFetch, getApiBase } from './client'
 import type { AuthToken, UploadedAttachment } from './contracts'
 
 function isLoopbackAttachmentUrl(url: string): boolean {
@@ -69,10 +70,16 @@ export async function resolveAttachmentUrl(
     return URL.createObjectURL(blob)
 }
 
+/** The slowest upload that still finishes, about 0.5 Mbit/s. */
+const MIN_UPLOAD_BYTES_PER_MS = 64
+
 export const attachmentApi = {
-    uploadFiles: (files: File[], token: AuthToken) => {
+    uploadFile: async (file: File, token: AuthToken): Promise<UploadedAttachment> => {
         const form = new FormData()
-        for (const file of files) form.append('files', file, file.name)
-        return apiMultipartFetch<UploadedAttachment[]>('/api/attachments/upload', form, token)
+        form.append('files', file, file.name)
+        const timeoutMs = API_TRANSFER_TIMEOUT_MS + file.size / MIN_UPLOAD_BYTES_PER_MS
+        const [uploaded] = await apiMultipartFetch<UploadedAttachment[]>('/api/attachments/upload', form, token, timeoutMs)
+        if (!uploaded) throw new Error(t('Could not upload attachment(s).'))
+        return uploaded
     },
 }

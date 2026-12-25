@@ -26,6 +26,10 @@ pub enum AppError {
     #[error("Validation error: {0}")]
     Validation(String),
 
+    /// The server does not take this file as it is; sending it again changes nothing.
+    #[error("Attachment refused: {0}")]
+    AttachmentRefused(String),
+
     #[error("Conflict: {0}")]
     Conflict(String),
 
@@ -69,6 +73,11 @@ impl IntoResponse for AppError {
             AppError::NotFound(msg) => (StatusCode::NOT_FOUND, msg.clone(), None),
             AppError::Forbidden(msg) => (StatusCode::FORBIDDEN, msg.clone(), None),
             AppError::Validation(msg) => (StatusCode::BAD_REQUEST, msg.clone(), None),
+            AppError::AttachmentRefused(msg) => (
+                StatusCode::BAD_REQUEST,
+                msg.clone(),
+                Some("ATTACHMENT_REFUSED"),
+            ),
             AppError::Conflict(msg) => (StatusCode::CONFLICT, msg.clone(), None),
             AppError::TooManyRequests(msg) => (StatusCode::TOO_MANY_REQUESTS, msg.clone(), None),
             AppError::FeatureDisabled(msg) => (
@@ -151,6 +160,10 @@ mod tests {
             (AppError::NotFound("x".into()), StatusCode::NOT_FOUND),
             (AppError::Forbidden("x".into()), StatusCode::FORBIDDEN),
             (AppError::Validation("x".into()), StatusCode::BAD_REQUEST),
+            (
+                AppError::AttachmentRefused("x".into()),
+                StatusCode::BAD_REQUEST,
+            ),
             (AppError::Conflict("x".into()), StatusCode::CONFLICT),
             (
                 AppError::TooManyRequests("x".into()),

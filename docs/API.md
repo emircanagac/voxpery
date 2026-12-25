@@ -294,8 +294,9 @@ are unchanged. Category names in URL path segments must be percent-encoded
 
 - `POST /api/attachments/upload` (auth required)
   - `multipart/form-data` with one or more `files` fields.
-  - Default per-file limit is 10 MB (`ATTACHMENTS_MAX_FILE_BYTES=10485760`).
-  - The client MIME value must be allowlisted, but it is not trusted as proof of content. The server checks magic bytes, rejects MIME mismatches, active markup, executable formats, and unidentified binary data, then stores the canonical detected MIME. Markdown (`text/markdown`, `text/x-markdown`) follows the `text/plain` allowlist entry and is stored and served as `text/plain`.
+  - Default per-file limit is 50 MB (`ATTACHMENTS_MAX_FILE_BYTES=52428800`). A request may be that large plus 1 MB for the form, so the apps send one file per request; every other route takes at most 10 MB. At most 60 upload requests per user per minute.
+  - A file the server does not take (type, content, size, malware scan) returns `400` with the code `ATTACHMENT_REFUSED`; sending it again changes nothing.
+  - The client MIME value must be allowlisted, but it is not trusted as proof of content. The server checks magic bytes, rejects MIME mismatches, active markup, executable formats, and unidentified binary data, then stores the canonical detected MIME. Text files under any `text/*` type or a known text type such as `application/json` (HTML, XML and scripts excepted) follow the `text/plain` allowlist entry and are stored and served as `text/plain`. Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`, `.doc`, `.xls`, `.ppt`) follow the `application/zip` entry.
   - Generic `application/octet-stream` declarations remain compatible with files whose actual type is safely detected, including ZIP uploads from browsers that do not report a specific ZIP MIME.
   - Returns uploaded attachment objects with `id`, signed `url`, `type`, `name`, `size`, `sha256`.
   - Upload pipeline: size/allowlist validation -> magic-byte content validation -> bounded JPEG/PNG decode and metadata cleanup -> optional ClamAV scan (a refused file returns `400` "This file did not pass the security scan"; the signature is logged for operators only) -> atomic local storage write -> quota and metadata transaction -> short-lived signed URL.
@@ -305,7 +306,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
 - `GET /api/attachments/content/:attachment_id?exp=...&sig=...`
   - Auth-required endpoint guarded by signature + expiry + attachment ACL checks.
   - Streams attachment media in chat without exposing permanent public file URLs.
-  - ZIP responses include `Content-Disposition: attachment` with a sanitized filename so browsers download the archive instead of opening a new tab.
+  - ZIP archives, Office documents and text files other than notes (`.txt`, `.md`, `.log`) come with `Content-Disposition: attachment` and a sanitized filename, so browsers download them instead of opening a new tab.
 
 ## Image Proxy Endpoint
 

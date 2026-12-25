@@ -9,7 +9,7 @@ const T_CALL = /(?<![\w.$])(?:t|tRich)\(\s*(['"])((?:\\.|(?!\1)[^\\\r\n])*)\1/g
  * Server calls whose text reaches the user: errors, rate limits, disabled features, and the names
  * filled into messages such as "About me must be 190 characters or fewer".
  */
-const SERVER_CALL = /\b(?:AppError::(?:NotFound|Forbidden|Validation|Conflict|TooManyRequests|FeatureDisabled|ReauthenticationRequired)|feature_disabled|(enforce_rate_limit|validate_profile_text|validate_onboarding_text|normalize_moderation_reason|validate_stored_image_url|validate_external_image_url|proxy_remote_image_with_label))\(/g
+const SERVER_CALL = /\b(?:AppError::(?:NotFound|Forbidden|Validation|AttachmentRefused|Conflict|TooManyRequests|FeatureDisabled|ReauthenticationRequired)|feature_disabled|(enforce_rate_limit|validate_profile_text|validate_onboarding_text|normalize_moderation_reason|validate_stored_image_url|validate_external_image_url|proxy_remote_image_with_label))\(/g
 /** The fixed `#[error("...")]` texts, errors given as plain strings, and answers that are whole sentences. */
 const SERVER_TEXTS = [/#\[error\("([^"{}]*)"\)\]/g, /-> Result<\(\), &'static str> \{[^]*?\n\}/g, /"message":\s*"([^"]*\.)"/g]
 const RUST_TEXT = /"((?:[^"\\]|\\[^])*)"/g
