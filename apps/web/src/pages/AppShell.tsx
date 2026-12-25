@@ -33,6 +33,7 @@ import {
 import type { DmNotificationLocationState } from '../dmNotificationNavigation'
 import { listenForDesktopQuit } from '../voiceExit'
 import { isSocialDmViewVisible } from '../socialView'
+import { isChannelKeptUnread, loadNotificationState } from '../notificationSync'
 import { isTauri } from '../secureStorage'
 import { getDesktopAppVersion, installUpdateOnQuit } from '../updater'
 import { ROUTES } from '../routes'
@@ -42,6 +43,7 @@ import { applyProfileFields } from '../knownProfiles'
 import { formatAppVersionBadge } from '../appVersion'
 import { shellDocumentTitle, shellPlaceName } from './shellTitle'
 
+const DELETED_UNREAD_SYNC_DELAY_MS = 500
 const SOCIAL_FALLBACK_SYNC_INTERVAL_MS = 5 * 60 * 1000
 const SOCIAL_FOREGROUND_STALE_MS = 30 * 1000
 const BUILD_APP_VERSION = formatAppVersionBadge(import.meta.env.VITE_APP_VERSION)
@@ -326,6 +328,35 @@ export default function AppShell() {
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [onReconnect, syncSocial, userId])
+
+  // A message deleted before it was read takes its badge along. Which message a badge counts is
+  // only known on the server, so the counts are asked for again, once for a burst of deletions.
+  useEffect(() => {
+    if (!userId) return
+    const timers: { channel?: number; dm?: number } = {}
+    const unsubscribe = subscribe((event) => {
+      if (event?.type !== 'MessageDeleted') return
+      const { dmUnread, serverUnreadByChannel } = useAppStore.getState()
+      const channelId = event.data.channel_id
+      const reload = (kind: 'channel' | 'dm', load: () => Promise<unknown>) => {
+        window.clearTimeout(timers[kind])
+        timers[kind] = window.setTimeout(() => { load().catch(() => {}) }, DELETED_UNREAD_SYNC_DELAY_MS)
+      }
+      if (dmUnread[channelId]) reload('dm', () => syncSocial(true) ?? Promise.resolve())
+      if (serverUnreadByChannel[channelId]) {
+        reload('channel', () => loadNotificationState(token, () => {
+          const { activeChannelId: openId } = useAppStore.getState()
+          const beingRead = currentPathnameRef.current.startsWith(ROUTES.servers) && !isAppBackgrounded()
+          return openId && beingRead && !isChannelKeptUnread(openId) ? openId : null
+        }))
+      }
+    })
+    return () => {
+      unsubscribe()
+      window.clearTimeout(timers.channel)
+      window.clearTimeout(timers.dm)
+    }
+  }, [subscribe, syncSocial, token, userId])
 
   useChannelSubscriptions(dmChannelIds, isConnected, send)
 

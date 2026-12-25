@@ -389,4 +389,24 @@ describe('AppShell social refresh', () => {
     })
     expect(useAppStore.getState().dmUnread[channel.id]).toBe(1)
   })
+
+  it('asks for the unread counts again when an unread message is deleted', async () => {
+    const channel = { ...dmChannel('dm-1'), unread_count: 1 }
+    apiMocks.listDmChannels.mockResolvedValue([channel])
+    renderAppShell('/social')
+    await waitFor(() => expect(useAppStore.getState().dmUnread[channel.id]).toBe(1))
+    const loads = apiMocks.listDmChannels.mock.calls.length
+    const emit = (channelId: string) => act(() => {
+      useSocketStore.getState().listeners.forEach((listener) => {
+        listener({ type: 'MessageDeleted', data: { channel_id: channelId, message_id: 'm1' } })
+      })
+    })
+
+    emit('read-channel')
+    apiMocks.listDmChannels.mockResolvedValue([dmChannel('dm-1')])
+    emit(channel.id)
+    emit(channel.id)
+    await waitFor(() => expect(useAppStore.getState().dmUnread[channel.id] ?? 0).toBe(0), { timeout: 2000 })
+    expect(apiMocks.listDmChannels).toHaveBeenCalledTimes(loads + 1)
+  })
 })

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Owner label on a profile and the Failed label under a message can be read in light themes.
 - Enter confirms the change password and change username dialogs.
 - Editing a message puts the caret at the end of its text.
+- A message deleted before you read it takes its unread and mention badge along.
 
 ## [1.0.0] - 2026-12-24
 
