@@ -29,6 +29,7 @@ use crate::{
         avatar_images::validate_server_icon_image_url,
         client_ip::resolve_client_ip,
         idempotency::{acquire_transaction_lock, normalize_client_request_id},
+        message_content::has_visible_text,
         moderation::{self, RaidEventEntry, ServerTimeoutEntry},
         permissions::{self, Permissions},
         rate_limit::enforce_rate_limit,
@@ -257,7 +258,7 @@ async fn create_server(
     Extension(claims): Extension<Claims>,
     Json(body): Json<CreateServerRequest>,
 ) -> Result<Json<Server>, AppError> {
-    if body.name.is_empty() || body.name.chars().count() > 100 {
+    if !has_visible_text(&body.name) || body.name.chars().count() > 100 {
         return Err(AppError::Validation(
             "Server name must be 1-100 characters".into(),
         ));
@@ -804,7 +805,7 @@ async fn update_server(
     let mut next_name = current.name.clone();
     if let Some(name) = body.name {
         let trimmed = name.trim();
-        if trimmed.is_empty() || trimmed.chars().count() > 100 {
+        if !has_visible_text(trimmed) || trimmed.chars().count() > 100 {
             return Err(AppError::Validation(
                 "Server name must be 1-100 characters".into(),
             ));

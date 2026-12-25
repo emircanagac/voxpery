@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enter confirms the change password and change username dialogs.
 - Editing a message puts the caret at the end of its text.
 - A message deleted before you read it takes its unread and mention badge along.
+- Names and messages made only of characters that draw nothing are refused.
 
 ## [1.0.0] - 2026-12-24
 

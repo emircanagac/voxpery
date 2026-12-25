@@ -1,3 +1,4 @@
+import { hasVisibleText } from '../messageLength'
 import { t } from '../i18n'
 import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import InviteRules from '../components/InviteRules'
@@ -191,7 +192,7 @@ export default function ServerCreationDialogs({
                             >
                                 {t('Cancel')}
                             </button>
-                            <button type="submit" className="btn btn-primary" disabled={isCreatingServer || !newServerName.trim()}>
+                            <button type="submit" className="btn btn-primary" disabled={isCreatingServer || !hasVisibleText(newServerName)}>
                                 {isCreatingServer ? t('Creating...') : t('Create')}
                             </button>
                         </div>

@@ -40,7 +40,7 @@ import { adjacentId, sidebarTextChannelIds } from '../channelNavigation'
 import { isEditableShortcutTarget } from '../globalMuteShortcut'
 import { getMemberPanelOpen, setMemberPanelOpen } from '../memberPanelPreference'
 import { replyTo, withoutMessage, type ReplyTarget } from '../messageReplies'
-import { countMessageCharacters, MESSAGE_MAX_CHARACTERS } from '../messageLength'
+import { countMessageCharacters, hasVisibleText, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { createSecureId } from '../secureId'
 import { ROUTES } from '../routes'
 import { resolveInviteBaseUrl } from '../inviteLinks'
@@ -1096,7 +1096,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const attachments = getUploadedDraftAttachments(attachmentDrafts.attachments)
         const isForcedContent = typeof forceContent === 'string'
         const inputValue = isForcedContent ? forceContent : messageInput
-        if ((!inputValue.trim() && attachments.length === 0)) return
+        if ((!hasVisibleText(inputValue) && attachments.length === 0)) return
         const bodyText = inputValue.trim()
         const answered = replyingTo
         if (countMessageCharacters(bodyText) > MESSAGE_MAX_CHARACTERS) {
@@ -1354,7 +1354,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         e.preventDefault()
         if (createServerInFlightRef.current) return
         setCreateServerError(null)
-        if (!newServerName.trim() || !isLoggedIn) return
+        if (!hasVisibleText(newServerName) || !isLoggedIn) return
         createServerInFlightRef.current = true
         setIsCreatingServer(true)
         const requestId = createServerRequestIdRef.current ?? createSecureId()

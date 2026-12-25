@@ -21,7 +21,7 @@ use crate::{
         link_previews::{
             attach_link_previews, hide_link_previews, previewable_links, store_link_previews,
         },
-        message_content::{exceeds_message_limit, MessageSource},
+        message_content::{exceeds_message_limit, has_visible_text, MessageSource},
         rate_limit::{enforce_rate_limit, enforce_reaction_rate_limit},
         replies::attach_replies,
     },
@@ -944,7 +944,7 @@ async fn send_dm_message(
         .await?;
     let has_attachments = normalized_attachments.is_some();
 
-    if content.is_empty() && !has_attachments {
+    if !has_visible_text(&content) && !has_attachments {
         return Err(AppError::Validation(
             "Message must include content or attachments".into(),
         ));
@@ -1129,7 +1129,7 @@ async fn is_group_dm(state: &AppState, channel_id: Uuid) -> Result<bool, AppErro
 }
 
 fn normalize_group_dm_name(name: Option<&str>) -> Result<Option<String>, AppError> {
-    let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
+    let Some(name) = name.map(str::trim).filter(|name| has_visible_text(name)) else {
         return Ok(None);
     };
     if name.chars().count() > MAX_GROUP_DM_NAME_CHARS || name.chars().any(char::is_control) {
@@ -1679,7 +1679,7 @@ async fn edit_dm_message(
     Path(message_id): Path<Uuid>,
     Json(body): Json<EditDmMessageRequest>,
 ) -> Result<Json<MessageWithAuthor>, AppError> {
-    if body.content.trim().is_empty() || exceeds_message_limit(&body.content) {
+    if !has_visible_text(&body.content) || exceeds_message_limit(&body.content) {
         return Err(AppError::Validation(
             "Message must be 1-4000 characters".into(),
         ));

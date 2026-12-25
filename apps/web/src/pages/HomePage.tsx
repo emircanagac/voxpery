@@ -39,7 +39,7 @@ import {
 } from '../messageDrafts'
 import { type SocialView, getPersistedSocialView, setPersistedSocialView } from '../socialView'
 import { formatBadgeCount } from '../formatUnreadBadgeCount'
-import { countMessageCharacters, MESSAGE_MAX_CHARACTERS } from '../messageLength'
+import { countMessageCharacters, hasVisibleText, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { ROUTES } from '../routes'
 import {
   type FriendsFilter,
@@ -1063,7 +1063,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     const inputValue = isForcedContent ? forceContent : dmInput
     const bodyText = inputValue.trim()
     const attachmentsToSend = getUploadedDraftAttachments(dmAttachmentDrafts.attachments)
-    if (!bodyText && attachmentsToSend.length === 0) return
+    if (!hasVisibleText(bodyText) && attachmentsToSend.length === 0) return
     const answered = replyingToDm
     if (countMessageCharacters(bodyText) > MESSAGE_MAX_CHARACTERS) {
       pushToast({ level: 'error', title: t('Message too long'), message: t('Messages can contain up to 4000 characters.') })
@@ -1265,7 +1265,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   }, [clearDmUnread, token])
 
   const saveDmEdit = useCallback(async () => {
-    if (!user || !editingDmMessageId || !editingDmContent.trim()) return
+    if (!user || !editingDmMessageId || !hasVisibleText(editingDmContent)) return
     if (countMessageCharacters(editingDmContent.trim()) > MESSAGE_MAX_CHARACTERS) {
       pushToast({ level: 'error', title: t('Edit too long'), message: t('Messages can contain up to 4000 characters.') })
       return

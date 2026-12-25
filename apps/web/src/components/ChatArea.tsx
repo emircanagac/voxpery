@@ -19,7 +19,7 @@ import MessageInlineActions from './MessageInlineActions'
 import { type MemberProfileMember } from './MemberProfileDialog'
 import MessageAuthorProfileDialog from './MessageAuthorProfileDialog'
 import { getFavoriteGifs, toggleFavoriteGif, getLastExpressionMode } from '../expressionPreferences'
-import { countMessageCharacters, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
+import { countMessageCharacters, hasVisibleText, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
 import { AttachmentLink } from './MessageAttachments'
 import { getAttachmentIdentity } from './chatAttachmentCache'
 import type { UiMessage } from './chatMessageLayout'
@@ -1477,8 +1477,8 @@ export default function ChatArea({
     }
 
     const submitMessage = useCallback((forceContent?: string) => {
-        const hasForcedContent = typeof forceContent === 'string' && forceContent.trim().length > 0
-        const hasText = messageInput.trim().length > 0
+        const hasForcedContent = typeof forceContent === 'string' && hasVisibleText(forceContent)
+        const hasText = hasVisibleText(messageInput)
         const hasAttachments = draftAttachments.length > 0
         if (!hasForcedContent && !hasText && !hasAttachments) return
         userReadingHistoryRef.current = false
@@ -2441,7 +2441,7 @@ export default function ChatArea({
                                                             if (e.nativeEvent.isComposing) return
                                                             if (e.key === 'Enter' && !e.shiftKey) {
                                                                 e.preventDefault()
-                                                                if (editingContent.trim()) onSaveEdit?.()
+                                                                if (hasVisibleText(editingContent)) onSaveEdit?.()
                                                             }
                                                             if (e.key === 'Escape') {
                                                                 e.preventDefault()
@@ -2456,7 +2456,7 @@ export default function ChatArea({
                                                         )
                                                     })()}
                                                     <div className="message-edit-actions">
-                                                        <button type="button" className="message-menu-btn dm-msg-btn" onClick={onSaveEdit} title={t('Save')} disabled={!editingContent.trim()}>
+                                                        <button type="button" className="message-menu-btn dm-msg-btn" onClick={onSaveEdit} title={t('Save')} disabled={!hasVisibleText(editingContent)}>
                                                             <Save size={14} />{' '}{t('Save')}
                                                         </button>
                                                         <button type="button" className="message-menu-btn dm-msg-btn" onClick={onCancelEdit} title={t('Cancel')}>

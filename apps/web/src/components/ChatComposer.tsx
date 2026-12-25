@@ -10,7 +10,7 @@ import AutoGrowTextarea from './AutoGrowTextarea'
 import EmojiPicker from './EmojiPicker'
 import DraftAttachmentCard from './DraftAttachmentCard'
 import { setLastExpressionMode } from '../expressionPreferences'
-import { MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS } from '../messageLength'
+import { hasVisibleText, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { replySummary, type ReplyTarget } from '../messageReplies'
 import PersonAvatar from './PersonAvatar'
 
@@ -334,8 +334,8 @@ export default function ChatComposer({
               <div className="message-input-actions" aria-label={t('Message actions')}>
                   <button
                       type="button"
-                      className={`message-send-btn ${(messageInput.trim() || draftAttachments.length > 0) ? 'is-ready' : ''}`}
-                      disabled={!canSendMessages || hasPendingDraftAttachments(draftAttachments) || (!messageInput.trim() && draftAttachments.length === 0)}
+                      className={`message-send-btn ${(hasVisibleText(messageInput) || draftAttachments.length > 0) ? 'is-ready' : ''}`}
+                      disabled={!canSendMessages || hasPendingDraftAttachments(draftAttachments) || (!hasVisibleText(messageInput) && draftAttachments.length === 0)}
                       title={t('Send message')}
                       aria-label={t('Send message')}
                       onClick={() => {

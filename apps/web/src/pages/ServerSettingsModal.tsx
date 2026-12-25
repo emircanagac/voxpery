@@ -1,3 +1,4 @@
+import { hasVisibleText } from '../messageLength'
 import { t } from '../i18n'
 import type { ToastItem } from '../stores/toast'
 import type { Server } from '../types'
@@ -734,7 +735,7 @@ export default function ServerSettingsModal({
                                                                     <button
                                                                         type="button"
                                                                         className="btn btn-primary btn-sm server-role-btn-save server-role-editor-action-btn"
-                                                                        disabled={!roleEditName.trim() || rolesLoading || !settingsServer}
+                                                                        disabled={!hasVisibleText(roleEditName) || rolesLoading || !settingsServer}
                                                                         onClick={() => void handleSaveRole()}
                                                                     >
                                                                         {serverRoles.find((r) => r.id === selectedRoleId) ? t('Save role') : t('Create role')}

@@ -23,7 +23,7 @@ use crate::{
         link_previews::{
             attach_link_previews, hide_link_previews, previewable_links, store_link_previews,
         },
-        message_content::{exceeds_message_limit, MessageSource},
+        message_content::{exceeds_message_limit, has_visible_text, MessageSource},
         moderation,
         permissions::{self, Permissions},
         rate_limit::{enforce_rate_limit, enforce_reaction_rate_limit},
@@ -821,7 +821,7 @@ async fn send_message(
         .await?;
     let has_attachments = normalized_attachments.is_some();
 
-    if content.is_empty() && !has_attachments {
+    if !has_visible_text(&content) && !has_attachments {
         return Err(AppError::Validation(
             "Message must include content or attachments".into(),
         ));
@@ -1138,7 +1138,7 @@ async fn edit_message(
     moderation::ensure_not_timed_out(&state.db, server_id, claims.sub).await?;
 
     let raw_content = body.content.trim();
-    if raw_content.is_empty() {
+    if !has_visible_text(raw_content) {
         return Err(AppError::Validation(
             "Message content cannot be empty".into(),
         ));
