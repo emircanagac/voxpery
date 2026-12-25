@@ -60,7 +60,10 @@ describe('useWindowsShareBar', () => {
     rerender({ track: screenTrack('a', 'monitor') })
     rerender({ track: undefined })
     await waitFor(() => expect(desktop.calls.at(-1)).toEqual(['desktop_close_share_bar']))
-    expect(desktop.calls.filter(([command]) => command === 'desktop_show_share_bar')).toHaveLength(1)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(desktop.calls.map(([command]) => command)).toEqual([
+      'desktop_close_share_bar', 'desktop_show_share_bar', 'desktop_close_share_bar',
+    ])
   })
 
   it('says when only a window is shared', async () => {

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Files of up to 50 MB can be sent in chats (it was 10 MB).
 - Office documents (Word, Excel, PowerPoint, OpenDocument) and text files such as JSON, CSS and source code can be sent, to download.
+- Desktop app: a small local log file records crashes and freezes, to find their cause. It holds no messages or personal data and is never sent anywhere.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
@@ -27,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Names and messages made only of characters that draw nothing are refused.
 - Several files picked together no longer fail because of their total size, and a file that is refused says why on its own card without holding back the others.
 - Self-hosting: `db_restore.sh` restores a backup from before an upgrade; it used to stop halfway and leave a damaged database. A backup that does not load no longer touches the live database.
+- Windows app: the share bar's window is kept and reused instead of being destroyed after each share, which could freeze or close the app.
 
 ## [1.0.0] - 2026-12-24
 

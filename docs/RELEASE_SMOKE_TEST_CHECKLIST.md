@@ -276,6 +276,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 
 ### v0.4.3 checks
 
+- [ ] Windows desktop app: start and stop sharing a whole screen and a window 20 times, pressing Alt+Tab right after each stop. The app keeps answering, Voxpery's share bar appears every time, and its Stop sharing and Hide work. `voxpery.log` (see `docs/DESKTOP_RELEASE_HARDENING.md`) lists the shares and no freeze.
 - [ ] Desktop title bar (Windows, macOS, Linux): no system title bar; drag the header and the sign-in strip, double-click to maximize and restore, minimize/maximize/close; close follows "Keep running in tray on close"; Linux edge resizing on GNOME and KDE.
 - [ ] Quick Search is centered in the header on web and desktop; narrow windows and mobile show the search icon on the right.
 - [ ] Change and then remove a profile photo: the avatar next to that account's messages updates at once in a server channel and a DM, for another signed-in account too, and stays after switching channels.

@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use tauri::Manager;
 
 mod app_exit;
+mod app_log;
 mod custom_server;
 mod input_hook;
 #[cfg(target_os = "linux")]
@@ -552,6 +553,11 @@ fn main() {
                     .build(),
             )
             .setup(|app| {
+                if let Ok(dir) = app.path().app_log_dir() {
+                    app_log::start(dir);
+                    #[cfg(target_os = "windows")]
+                    app_log::watch_main_thread(app.handle().clone());
+                }
                 notifications::register_click_handler(app.handle());
                 // The main window is created here (config `create: false`) so a custom server
                 // can extend its CSP and API base before the app's scripts run.
@@ -713,7 +719,7 @@ fn main() {
                         // webview_visibility.rs); minimizing and restoring arrive as resizes.
                         // The app ends with its last window.
                         #[cfg(target_os = "windows")]
-                        WindowEvent::Destroyed => share_bar::close(&app_handle),
+                        WindowEvent::Destroyed => share_bar::destroy(&app_handle),
                         #[cfg(target_os = "windows")]
                         WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
                             webview_visibility::sync_with_window(&main_win_clone);
@@ -904,7 +910,7 @@ mod ipc_access_tests {
         }
 
         // The screen share bar has a window of its own and may not use the main window's commands.
-        let share_bar = tauri::WebviewWindowBuilder::new(&app, "share-bar-1", Default::default())
+        let share_bar = tauri::WebviewWindowBuilder::new(&app, "share-bar", Default::default())
             .build()
             .unwrap();
         for cmd in ["desktop_custom_server", "desktop_set_custom_server"] {

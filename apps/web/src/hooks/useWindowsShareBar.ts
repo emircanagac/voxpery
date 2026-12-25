@@ -44,14 +44,15 @@ export function useWindowsShareBar(screenTrack: MediaStreamTrack | undefined, st
 
   const trackRef = useRef(screenTrack)
   useEffect(() => { trackRef.current = screenTrack })
+  // A page that was reloaded during a share left its bar behind.
+  useEffect(() => {
+    if (enabled && !trackRef.current) callDesktop('desktop_close_share_bar')
+  }, [enabled])
+
   const trackId = screenTrack?.id
   useEffect(() => {
     if (!enabled) return
-    // Also at the start: a page that was reloaded during a share left its bar behind.
-    if (!trackId) {
-      callDesktop('desktop_close_share_bar')
-      return
-    }
+    if (!trackId) return
     const surface = trackRef.current?.getSettings().displaySurface
     callDesktop('desktop_show_share_bar', {
       entireScreen: surface !== 'window' && surface !== 'browser',
