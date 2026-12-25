@@ -329,7 +329,8 @@ are unchanged. Category names in URL path segments must be percent-encoded
 ## Message Endpoints (Server Channels)
 
 - `GET /api/messages/:channel_id?before=<uuid>&limit=<n>`
-- `GET /api/messages/:channel_id?around=<uuid>&limit=<n>` returns a bounded page, oldest first, with the target message in the middle: up to half of the page before it, the rest from the target on. The target must exist in the requested channel; missing targets return `404`. `before` and `around` cannot be combined. Both forms require channel view access.
+- `GET /api/messages/:channel_id?around=<uuid>&limit=<n>` returns a bounded page, oldest first, with the target message in the middle: up to half of the page before it, the rest from the target on. The target must exist in the requested channel; missing targets return `404`. All forms require channel view access.
+- `GET /api/messages/:channel_id?after=<uuid>&limit=<n>` returns the messages right after one, oldest first; a page shorter than `limit` reaches the latest message. An unknown message returns `404`. Only one of `before`, `after` and `around` may be given.
 - `GET /api/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&limit=<n>`
   - Returns the newest `limit` matches (1 to 200, 100 by default), oldest first. Matching ignores case, and the Turkish I/ı and İ/i count as one letter.
   - `from` filters by message author username.
@@ -444,6 +445,7 @@ Web Push for direct messages and mentions while the recipient has no open connec
   - Accepts `{ "pinned": true|false }`, persists the preference for the current user, and restores a hidden DM when pinning it.
 - `GET /api/dm/messages/:channel_id?before=<uuid>&limit=<n>`
   - Returns chronological pages (default 50), with a stable timestamp/ID cursor so messages sharing a timestamp are not skipped.
+  - `?around=<uuid>` and `?after=<uuid>` work as they do for server channels.
   - Fetching or prefetching history does not mark a conversation read. Visible clients explicitly call the read endpoint after loading the active conversation and when returning to it.
 - `GET /api/dm/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&limit=<n>`
   - `from` filters by message author username.

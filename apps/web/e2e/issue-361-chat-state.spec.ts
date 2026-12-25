@@ -117,10 +117,10 @@ test('suggests only the conversation members for @ mentions in a DM', async ({ p
   await expect(listbox.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true')
 })
 
-async function setupLongServerChannel(page: Page) {
+async function setupLongServerChannel(page: Page, length = 120) {
   const server = buildCoreServer()
   const channels = buildCoreChannels(server.id)
-  const messages = Array.from({ length: 120 }, (_, index) => buildServerMessage(channels[0].id, `Channel line ${index}`, {
+  const messages = Array.from({ length }, (_, index) => buildServerMessage(channels[0].id, `Channel line ${index}`, {
     id: `channel-${index}`,
     created_at: new Date(Date.UTC(2026, 0, 15, 10, index)).toISOString(),
   }))
@@ -133,7 +133,7 @@ async function setupLongServerChannel(page: Page) {
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.goto('/servers')
   const scroller = page.locator('.chat-messages')
-  await expect(scroller.getByText('Channel line 119', { exact: true })).toBeVisible()
+  await expect(scroller.getByText(`Channel line ${length - 1}`, { exact: true })).toBeVisible()
   return { server, scroller }
 }
 
@@ -183,4 +183,24 @@ test('keeps the server channel reading position across Social and server views',
   await page.getByRole('button', { name: server.name, exact: true }).click()
   await expect(scroller.locator(`[data-message-id="${anchor}"]`)).toBeVisible()
   await expect(scroller.getByText('Channel line 119', { exact: true })).toHaveCount(0)
+})
+
+test('reading on after a jump to an old message reaches the latest one without skipping', async ({ page }) => {
+  const { scroller } = await setupLongServerChannel(page, 300)
+  await page.getByRole('button', { name: 'Search in conversation' }).click()
+  await page.getByRole('textbox', { name: 'Search messages' }).fill('Channel line 42')
+  await page.getByRole('complementary', { name: 'Search results' }).getByRole('button', { name: 'Go to message' }).click()
+  await expect(scroller.getByText('Channel line 42', { exact: true })).toBeVisible()
+
+  const seen = new Set<number>()
+  await scroller.hover()
+  for (let step = 0; step < 120 && !seen.has(299); step += 1) {
+    await page.mouse.wheel(0, 400)
+    await page.waitForTimeout(40)
+    for (const text of await scroller.locator('.message-text').allInnerTexts()) seen.add(Number(text.split(' ').pop()))
+  }
+  const read = [...seen].sort((a, b) => a - b)
+  expect(read.at(-1)).toBe(299)
+  expect(read).toEqual(Array.from({ length: read.length }, (_, index) => read[0] + index))
+  await expect(page.getByRole('button', { name: 'Load newer messages' })).toHaveCount(0)
 })

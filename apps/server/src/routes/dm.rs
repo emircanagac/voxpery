@@ -900,40 +900,28 @@ async fn get_dm_messages(
 ) -> Result<Json<Vec<MessageWithAuthor>>, AppError> {
     check_dm_access(&state, channel_id, claims.sub).await?;
 
-    let limit = query.limit.unwrap_or(50).clamp(1, 100);
-    let rows: Vec<DmMessageRow> = if let Some(before) = query.before {
-        sqlx::query_as::<_, DmMessageRow>(
-            r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                      u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url
-               FROM dm_messages m
-               INNER JOIN users u ON m.user_id = u.id
-               WHERE m.channel_id = $1
-                 AND (m.created_at, m.id) < (SELECT created_at, id FROM dm_messages WHERE id = $2 AND channel_id = $1)
-               ORDER BY m.created_at DESC, m.id DESC
-               LIMIT $3"#,
-        )
-        .bind(channel_id)
-        .bind(before)
-        .bind(limit)
-        .fetch_all(&state.db)
-        .await?
-    } else {
-        sqlx::query_as::<_, DmMessageRow>(
-            r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                      u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url
-               FROM dm_messages m
-               INNER JOIN users u ON m.user_id = u.id
-               WHERE m.channel_id = $1
-               ORDER BY m.created_at DESC, m.id DESC
-               LIMIT $2"#,
-        )
-        .bind(channel_id)
-        .bind(limit)
-        .fetch_all(&state.db)
-        .await?
-    };
+    let position = super::messages::PagePosition::from_query(&query)?;
+    let ids = super::messages::message_page_ids(
+        &state.db,
+        "dm_messages",
+        channel_id,
+        position,
+        query.limit,
+    )
+    .await?;
+    let rows = sqlx::query_as::<_, DmMessageRow>(
+        r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
+                  u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url
+           FROM dm_messages m
+           INNER JOIN users u ON m.user_id = u.id
+           WHERE m.id = ANY($1)
+           ORDER BY m.created_at ASC, m.id ASC"#,
+    )
+    .bind(&ids)
+    .fetch_all(&state.db)
+    .await?;
 
-    let mut result: Vec<MessageWithAuthor> = rows.into_iter().rev().map(Into::into).collect();
+    let mut result: Vec<MessageWithAuthor> = rows.into_iter().map(Into::into).collect();
     attach_dm_message_details(&state, &mut result, claims.sub).await?;
     hydrate_dm_attachments(&state, &mut result).await?;
     Ok(Json(result))

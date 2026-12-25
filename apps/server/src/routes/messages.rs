@@ -345,8 +345,82 @@ async fn hydrate_message_attachments(
     Ok(())
 }
 
-/// GET /api/messages/:channel_id?before=uuid|around=uuid&limit=50 — get paginated messages.
-/// Uses a single JOIN query instead of N+1 author lookups.
+/// Which page of a conversation a request asks for.
+#[derive(Clone, Copy)]
+pub(super) enum PagePosition {
+    Latest,
+    Before(Uuid),
+    After(Uuid),
+    Around(Uuid),
+}
+
+impl PagePosition {
+    pub(super) fn from_query(query: &MessageQuery) -> Result<Self, AppError> {
+        match (query.before, query.after, query.around) {
+            (None, None, None) => Ok(Self::Latest),
+            (Some(id), None, None) => Ok(Self::Before(id)),
+            (None, Some(id), None) => Ok(Self::After(id)),
+            (None, None, Some(id)) => Ok(Self::Around(id)),
+            _ => Err(AppError::Validation(
+                "Choose only one of before, after and around".into(),
+            )),
+        }
+    }
+}
+
+/// The ids of one page of a channel (`messages`) or a direct conversation (`dm_messages`). A page
+/// around a message has up to half of its messages before it, the rest from it on.
+pub(super) async fn message_page_ids(
+    db: &sqlx::PgPool,
+    table: &'static str,
+    channel_id: Uuid,
+    position: PagePosition,
+    limit: Option<i64>,
+) -> Result<Vec<Uuid>, AppError> {
+    let limit = limit.unwrap_or(50).clamp(1, 100);
+    let (cursor_id, parts) = match position {
+        PagePosition::Latest => (None, vec![("", "DESC", limit)]),
+        PagePosition::Before(id) => (Some(id), vec![("<", "DESC", limit)]),
+        PagePosition::After(id) => (Some(id), vec![(">", "ASC", limit)]),
+        PagePosition::Around(id) => (
+            Some(id),
+            vec![("<", "DESC", limit / 2), (">=", "ASC", limit - limit / 2)],
+        ),
+    };
+    let mut cursor: Option<(crate::timestamp::Timestamp, Uuid)> = None;
+    if let Some(id) = cursor_id {
+        let mut query = QueryBuilder::<Postgres>::new("SELECT created_at, id FROM ");
+        query.push(table).push(" WHERE channel_id = ");
+        query.push_bind(channel_id).push(" AND id = ").push_bind(id);
+        cursor = query.build_query_as().fetch_optional(db).await?;
+        if cursor.is_none() {
+            return match position {
+                PagePosition::Before(_) => Ok(Vec::new()),
+                _ => Err(AppError::NotFound(
+                    "Message not found in this channel".into(),
+                )),
+            };
+        }
+    }
+
+    let mut query = QueryBuilder::<Postgres>::new("");
+    for (index, (comparison, order, limit)) in parts.into_iter().enumerate() {
+        query.push(if index > 0 { " UNION ALL " } else { "" });
+        query.push("(SELECT id FROM ").push(table);
+        query.push(" WHERE channel_id = ").push_bind(channel_id);
+        if let Some((created_at, id)) = cursor {
+            query.push(" AND (created_at, id) ").push(comparison);
+            query.push(" (").push_bind(created_at);
+            query.push(", ").push_bind(id).push(")");
+        }
+        query.push(" ORDER BY created_at ").push(order);
+        query.push(", id ").push(order);
+        query.push(" LIMIT ").push_bind(limit).push(")");
+    }
+    Ok(query.build_query_scalar().fetch_all(db).await?)
+}
+
+/// GET /api/messages/:channel_id?before=uuid|after=uuid|around=uuid&limit=50 — get paginated messages.
 async fn get_messages(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
@@ -355,126 +429,32 @@ async fn get_messages(
 ) -> Result<Json<Vec<MessageWithAuthor>>, AppError> {
     check_channel_access(&state, channel_id, claims.sub).await?;
 
-    let limit = query.limit.unwrap_or(50).clamp(1, 100);
-    if query.before.is_some() && query.around.is_some() {
-        return Err(AppError::Validation(
-            "Choose either before or around, not both".into(),
-        ));
-    }
+    let position = PagePosition::from_query(&query)?;
+    let ids = message_page_ids(&state.db, "messages", channel_id, position, query.limit).await?;
+    let rows = sqlx::query_as::<_, MessageRow>(
+        r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
+                  u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  (
+                      SELECT sr.color
+                      FROM server_roles sr
+                      INNER JOIN server_member_roles smr ON sr.id = smr.role_id
+                      INNER JOIN channels c ON c.server_id = sr.server_id
+                      WHERE smr.user_id = m.user_id
+                        AND c.id = m.channel_id
+                        AND sr.color IS NOT NULL
+                      ORDER BY sr.position ASC
+                      LIMIT 1
+                  ) as role_color
+           FROM messages m
+           INNER JOIN users u ON m.user_id = u.id
+           WHERE m.id = ANY($1)
+           ORDER BY m.created_at ASC, m.id ASC"#,
+    )
+    .bind(&ids)
+    .fetch_all(&state.db)
+    .await?;
 
-    let rows: Vec<MessageRow> = if let Some(around) = query.around {
-        let cursor: Option<(crate::timestamp::Timestamp, Uuid)> =
-            sqlx::query_as("SELECT created_at, id FROM messages WHERE channel_id = $1 AND id = $2")
-                .bind(channel_id)
-                .bind(around)
-                .fetch_optional(&state.db)
-                .await?;
-        let (created_at, target_id) =
-            cursor.ok_or_else(|| AppError::NotFound("Message not found in this channel".into()))?;
-        let around_rows = sqlx::query_as::<_, MessageRow>(
-            r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                      u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
-                      (
-                          SELECT sr.color
-                          FROM server_roles sr
-                          INNER JOIN server_member_roles smr ON sr.id = smr.role_id
-                          INNER JOIN channels c ON c.server_id = sr.server_id
-                          WHERE smr.user_id = m.user_id
-                            AND c.id = m.channel_id
-                            AND sr.color IS NOT NULL
-                          ORDER BY sr.position ASC
-                          LIMIT 1
-                      ) as role_color
-               FROM messages m
-               INNER JOIN users u ON m.user_id = u.id
-               WHERE m.id IN (
-                   (SELECT id FROM messages
-                    WHERE channel_id = $1 AND (created_at, id) < ($2, $3)
-                    ORDER BY created_at DESC, id DESC
-                    LIMIT $4)
-                   UNION ALL
-                   (SELECT id FROM messages
-                    WHERE channel_id = $1 AND (created_at, id) >= ($2, $3)
-                    ORDER BY created_at ASC, id ASC
-                    LIMIT $5)
-               )
-               ORDER BY m.created_at ASC, m.id ASC"#,
-        )
-        .bind(channel_id)
-        .bind(created_at)
-        .bind(target_id)
-        .bind(limit / 2)
-        .bind(limit - limit / 2)
-        .fetch_all(&state.db)
-        .await?;
-        if !around_rows.iter().any(|row| row.id == around) {
-            return Err(AppError::NotFound(
-                "Message not found in this channel".into(),
-            ));
-        }
-        around_rows
-    } else if let Some(before) = query.before {
-        sqlx::query_as::<_, MessageRow>(
-            r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                      u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
-                      (
-                          SELECT sr.color 
-                          FROM server_roles sr 
-                          INNER JOIN server_member_roles smr ON sr.id = smr.role_id 
-                          INNER JOIN channels c ON c.server_id = sr.server_id
-                          WHERE smr.user_id = m.user_id 
-                            AND c.id = m.channel_id
-                            AND sr.color IS NOT NULL 
-                          ORDER BY sr.position ASC 
-                          LIMIT 1
-                      ) as role_color
-               FROM messages m
-               INNER JOIN users u ON m.user_id = u.id
-               INNER JOIN messages cursor ON cursor.id = $2 AND cursor.channel_id = $1
-               WHERE m.channel_id = $1
-                 AND (m.created_at, m.id) < (cursor.created_at, cursor.id)
-               ORDER BY m.created_at DESC, m.id DESC
-               LIMIT $3"#,
-        )
-        .bind(channel_id)
-        .bind(before)
-        .bind(limit)
-        .fetch_all(&state.db)
-        .await?
-    } else {
-        sqlx::query_as::<_, MessageRow>(
-            r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                      u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
-                      (
-                          SELECT sr.color 
-                          FROM server_roles sr 
-                          INNER JOIN server_member_roles smr ON sr.id = smr.role_id 
-                          INNER JOIN channels c ON c.server_id = sr.server_id
-                          WHERE smr.user_id = m.user_id 
-                            AND c.id = m.channel_id
-                            AND sr.color IS NOT NULL 
-                          ORDER BY sr.position ASC 
-                          LIMIT 1
-                      ) as role_color
-               FROM messages m
-               INNER JOIN users u ON m.user_id = u.id
-               WHERE m.channel_id = $1
-               ORDER BY m.created_at DESC, m.id DESC
-               LIMIT $2"#,
-        )
-        .bind(channel_id)
-        .bind(limit)
-        .fetch_all(&state.db)
-        .await?
-    };
-
-    // Reverse to chronological order and convert to MessageWithAuthor
-    let ordered_rows: Vec<MessageRow> = if query.around.is_some() {
-        rows
-    } else {
-        rows.into_iter().rev().collect()
-    };
-    let mut result: Vec<MessageWithAuthor> = ordered_rows.into_iter().map(Into::into).collect();
+    let mut result: Vec<MessageWithAuthor> = rows.into_iter().map(Into::into).collect();
     attach_message_details(&state, &mut result, claims.sub).await?;
     hydrate_message_attachments(&state, &mut result).await?;
 

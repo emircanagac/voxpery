@@ -1,3 +1,4 @@
+import type { HistoryView } from '../hooks/useHistoryWindow'
 import { t } from '../i18n'
 import StatusMessageText from '../components/StatusMessageText'
 import type { NavigateFunction } from 'react-router'
@@ -59,7 +60,9 @@ interface HomeSocialContentProps {
   incomingRequests: FriendRequest[]
   isMessagesView: boolean
   isNotificationHistoryPending: boolean
+  dmHistory: HistoryView
   loadOlderDmMessages: () => Promise<void>
+  showLatestDmMessages: () => Promise<void>
   navigate: NavigateFunction
   notificationJumpMessageId: string | null
   onlineFriends: Friend[]
@@ -137,7 +140,9 @@ export default function HomeSocialContent({
   incomingRequests,
   isMessagesView,
   isNotificationHistoryPending,
+  dmHistory,
   loadOlderDmMessages,
+  showLatestDmMessages,
   navigate,
   notificationJumpMessageId,
   onlineFriends,
@@ -488,7 +493,9 @@ export default function HomeSocialContent({
               displayedDmMessages,
               dmHasMoreOlder,
               dmLoadingOlder,
-              loadOlderDmMessages,
+              dmHistory,
+  loadOlderDmMessages,
+  showLatestDmMessages,
               dmConversationReady,
               isNotificationHistoryPending,
               dmUnreadDividerCount,

@@ -15,6 +15,7 @@ import ChannelSidebar from '../components/ChannelSidebar'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { useChannelSubscriptions } from '../hooks/useChannelSubscriptions'
 import { useMessageSearch } from '../hooks/useMessageSearch'
+import { useHistoryWindow } from '../hooks/useHistoryWindow'
 import ChatArea from '../components/ChatArea'
 import MemberSidebar from '../components/MemberSidebar'
 import { type SafetySettingsTab } from '../components/ServerSettingsSafety'
@@ -26,7 +27,7 @@ import { activeTimeoutUntil, formatTimeoutUntil } from '../timeouts'
 import { X } from 'lucide-react'
 import { getUploadedDraftAttachments, hasPendingDraftAttachments } from '../draftAttachments'
 import { useAttachmentDrafts } from '../hooks/useAttachmentDrafts'
-import { enqueueMessageSend, isUnsentMessageId, mergeLatestPageWithHistory, mergeRemoteWithRetryableLocals, reconcileConfirmedMessage, savedMessageOver, unsentMessageId, withoutFailedDuplicates } from '../messageResilience'
+import { enqueueMessageSend, isUnsentMessageId, mergeLatestPageWithHistory, reconcileConfirmedMessage, savedMessageOver, unsentMessageId, withoutFailedDuplicates } from '../messageResilience'
 import { withAuthorsFrom } from '../messageAuthors'
 import {
     clearMessageDraftIfUnchanged,
@@ -231,9 +232,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [channelPins, setChannelPins] = useState<MessageWithAuthor[]>([])
     const [pinnedJumpTargetId, setPinnedJumpTargetId] = useState<string | null>(null)
     const [pinnedJumpLoadingId, setPinnedJumpLoadingId] = useState<string | null>(null)
-    const [historicalChannelId, setHistoricalChannelId] = useState<string | null>(null)
-    const [newSinceHistoricalCount, setNewSinceHistoricalCount] = useState(0)
-    const [returningToLatest, setReturningToLatest] = useState(false)
     const [showMobileMemberSheet, setShowMobileMemberSheet] = useState(false)
     const [serverBootstrapLoadingId, setServerBootstrapLoadingId] = useState<string | null>(null)
     const [serverListReady, setServerListReady] = useState(false)
@@ -331,9 +329,30 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const channelDialogReturnFocusRef = useRef<HTMLElement | null>(null)
     const serverIconInputRef = useRef<HTMLInputElement | null>(null)
     const messagesByChannelRef = useRef<Record<string, UiMessage[]>>({})
-    const historicalChannelIdRef = useRef<string | null>(null)
     const serverBootstrapRequestRef = useRef(0)
     const channelMessagesRequestRef = useRef(0)
+    const historyWindow = useHistoryWindow<UiMessage>({
+        channelId: user ? activeChannelId : null,
+        activeChannelIdRef,
+        requestRef: channelMessagesRequestRef,
+        pageSize: MESSAGE_PAGE_SIZE,
+        read: (channelId) => messagesByChannelRef.current[channelId] ?? [],
+        store: (channelId, next) => { messagesByChannelRef.current[channelId] = next },
+        show: (_channelId, next, hasOlder) => {
+            setMessages(next)
+            setOlderMessagesReady(true)
+            if (hasOlder !== undefined) setHasMoreOlder(hasOlder)
+        },
+        fetchAround: (channelId, messageId, limit) => messageApi.around(channelId, messageId, token, limit),
+        fetchAfter: (channelId, messageId, limit) => messageApi.after(channelId, messageId, token, limit),
+        fetchLatest: (channelId) => messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE),
+        onLoadError: (which) => pushToast({
+            level: 'error',
+            title: which === 'latest' ? t('Could not load latest messages') : t('Could not load newer messages'),
+            message: t('Try again.'),
+        }),
+    })
+    const { close: closeHistoryWindow, isHistorical, jump: jumpInHistory, noteArrival, noteDeleted, returnToLatest, shown: shownMessages } = historyWindow
 
     useDialogFocus(serverDialogRef, showCreateServer || showJoinServer, undefined, serverDialogTriggerRef)
 
@@ -661,10 +680,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setChannelSearch('')
         setPinnedJumpTargetId(null)
         setPinnedJumpLoadingId(null)
-        setHistoricalChannelId(null)
+        closeHistoryWindow()
         setHasMoreOlder(true)
         setOlderMessagesReady(false)
-        const cached = historicalChannelIdRef.current === channelId ? undefined : messagesByChannelRef.current[channelId]
+        const cached = messagesByChannelRef.current[channelId]
         setMessages(cached ?? [])
         messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE).then((rows) => {
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
@@ -678,7 +697,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             markStartup('firstMessages')
             setHasMoreOlder(rows.length >= MESSAGE_PAGE_SIZE)
             setOlderMessagesReady(true)
-            if (historicalChannelIdRef.current === channelId) historicalChannelIdRef.current = null
         }).catch((err) => {
             console.error(err)
             if (cancelled || requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) {
@@ -690,7 +708,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         return () => {
             cancelled = true
         }
-    }, [activeChannelId, isLoggedIn, token])
+    }, [activeChannelId, closeHistoryWindow, isLoggedIn, token])
 
     const refreshActiveChannelMessages = useCallback(async (channelId: string) => {
         if (!isLoggedIn) return
@@ -698,14 +716,13 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         try {
             const rows = await messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE)
             if (requestId !== channelMessagesRequestRef.current) return
+            if (isHistorical(channelId)) closeHistoryWindow()
             const cached = messagesByChannelRef.current[channelId] ?? []
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
             const merged = mergeLatestPageWithHistory(ui, withAuthorsFrom(cached, ui))
             messagesByChannelRef.current[channelId] = merged
             if (activeChannelIdRef.current === channelId) {
                 setMessages(merged)
-                setHistoricalChannelId(null)
-                if (historicalChannelIdRef.current === channelId) historicalChannelIdRef.current = null
                 setHasMoreOlder(rows.length >= MESSAGE_PAGE_SIZE)
                 setOlderMessagesReady(true)
             }
@@ -716,7 +733,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 setOlderMessagesReady(true)
             }
         }
-    }, [isLoggedIn, token])
+    }, [closeHistoryWindow, isHistorical, isLoggedIn, token])
 
     const channelSearchState = useMessageSearch(
         isLoggedIn ? activeChannelId : null,
@@ -832,29 +849,15 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const handleJumpToPinnedMessage = useCallback(async (messageId: string, source: 'pin' | 'search' = 'pin') => {
         if (!activeChannelId || !isLoggedIn || pinnedJumpLoadingId) return
         const channelId = activeChannelId
-        if (messages.some((message) => message.id === messageId)) {
+        if (shownMessages(messages).some((message) => message.id === messageId)) {
             setPinnedJumpTargetId(messageId)
             return
         }
-        const requestId = ++channelMessagesRequestRef.current
         setPinnedJumpLoadingId(messageId)
         try {
-            const rows = await messageApi.around(channelId, messageId, token, MESSAGE_PAGE_SIZE * 2)
-            if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return
-            if (!rows.some((message) => message.id === messageId)) {
-                throw new Error('Message not found in this channel')
-            }
-            const ui = rows.map((message) => ({ ...message, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
-            messagesByChannelRef.current[channelId] = ui
-            setMessages(ui)
-            setHasMoreOlder(true)
-            setOlderMessagesReady(true)
-            setHistoricalChannelId(channelId)
-            setNewSinceHistoricalCount(0)
-            historicalChannelIdRef.current = channelId
+            if (!(await jumpInHistory(channelId, messageId))) return
             setPinnedJumpTargetId(messageId)
         } catch (error) {
-            if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return
             pushToast({
                 level: 'error',
                 title: t('Message unavailable'),
@@ -864,38 +867,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
             if (source === 'pin') refreshChannelPins()
         } finally {
-            if (requestId === channelMessagesRequestRef.current) setPinnedJumpLoadingId(null)
+            if (activeChannelIdRef.current === channelId) setPinnedJumpLoadingId(null)
         }
-    }, [activeChannelId, isLoggedIn, messages, pinnedJumpLoadingId, pushToast, refreshChannelPins, token])
-
-    const handleReturnToLatest = useCallback(async () => {
-        if (!activeChannelId || !isLoggedIn || returningToLatest) return false
-        const channelId = activeChannelId
-        const requestId = ++channelMessagesRequestRef.current
-        setReturningToLatest(true)
-        try {
-            const rows = await messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE)
-            if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return false
-            const ui = rows.map((message) => ({ ...message, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
-            const merged = mergeRemoteWithRetryableLocals(ui, messagesByChannelRef.current[channelId] ?? [])
-            messagesByChannelRef.current[channelId] = merged
-            setMessages(merged)
-            setHasMoreOlder(rows.length >= MESSAGE_PAGE_SIZE)
-            setHistoricalChannelId(null)
-            historicalChannelIdRef.current = null
-            return true
-        } catch {
-            if (requestId === channelMessagesRequestRef.current && activeChannelIdRef.current === channelId) {
-                pushToast({ level: 'error', title: t('Could not load latest messages'), message: t('Try again.') })
-            }
-            return false
-        } finally {
-            setReturningToLatest(false)
-        }
-    }, [activeChannelId, isLoggedIn, pushToast, returningToLatest, token])
+    }, [activeChannelId, isLoggedIn, jumpInHistory, messages, pinnedJumpLoadingId, pushToast, refreshChannelPins, shownMessages])
 
     const showLatestMessages = async () => {
-        if (await handleReturnToLatest()) setPinnedJumpTargetId(messagesByChannelRef.current[activeChannelIdRef.current ?? '']?.at(-1)?.id ?? null)
+        if (await returnToLatest()) setPinnedJumpTargetId(messagesByChannelRef.current[activeChannelIdRef.current ?? '']?.at(-1)?.id ?? null)
     }
 
     const handlePinnedJumpVisible = useCallback(() => setPinnedJumpTargetId(null), [])
@@ -1077,14 +1054,15 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             activeServerIdRef,
             channelServerMapRef,
             messagesByChannelRef,
-            historicalChannelIdRef,
-            onMessageBelowHistory: () => setNewSinceHistoricalCount((count) => count + 1),
+            isHistorical,
+            onMessageBelowHistory: noteArrival,
+            onHistoryMessageDeleted: noteDeleted,
             tokenRef,
             user,
             send,
             pushToast,
         })
-    }, [channels, channelsByServerId, incrementServerMention, incrementServerUnread, isViewActive, mutedChannelIds, mutedServerIds, pushToast, send, setChannelCategoriesForServer, setChannels, user])
+    }, [channels, channelsByServerId, incrementServerMention, incrementServerUnread, isHistorical, isViewActive, mutedChannelIds, mutedServerIds, noteArrival, noteDeleted, pushToast, send, setChannelCategoriesForServer, setChannels, user])
 
     // Subscribe to WebSocket events (connection is managed globally by AppShell)
     useEffect(() => {
@@ -1129,7 +1107,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (pendingMessageFingerprintsRef.current.has(sendFingerprint)) return
         pendingMessageFingerprintsRef.current.add(sendFingerprint)
         // An older page is on screen: the message belongs below the latest ones, so load those first.
-        if (historicalChannelIdRef.current === channelId && !(await handleReturnToLatest())) {
+        if (isHistorical(channelId) && !(await returnToLatest())) {
             pendingMessageFingerprintsRef.current.delete(sendFingerprint)
             return
         }
@@ -2504,8 +2482,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const activeChannel = channels.find((c) => c.id === activeChannelId)
     // Search results open in their own panel; the conversation stays visible.
     const displayedChannelMessages = useMemo(() => (
-        messages.filter((message) => message.channel_id === activeChannelId)
-    ), [activeChannelId, messages])
+        shownMessages(messages.filter((message) => message.channel_id === activeChannelId))
+    ), [activeChannelId, messages, shownMessages])
     const channelCategorySuggestions = useMemo(
         () =>
             Array.from(
@@ -3032,9 +3010,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onGoToSearchResult={(messageId) => { void handleJumpToPinnedMessage(messageId, 'search') }}
                 searchJumpingMessageId={pinnedJumpLoadingId}
                 pinnedJumpLoadingId={pinnedJumpLoadingId}
-                onReturnToLatest={historicalChannelId === activeChannelId ? () => { void showLatestMessages() } : undefined}
-                newSinceHistoricalCount={newSinceHistoricalCount}
-                returningToLatest={returningToLatest}
+                onReturnToLatest={historyWindow.historical ? () => { void showLatestMessages() } : undefined}
+                newSinceHistoricalCount={historyWindow.newCount}
+                loadingNewer={historyWindow.loadingNewer}
+                onLoadNewer={historyWindow.loadNewer}
+                returningToLatest={historyWindow.returning}
                 jumpToMessageId={pinnedJumpTargetId}
                 onJumpToMessageHandled={handlePinnedJumpVisible}
                 onPinMessage={canManagePins ? handlePinChannelMessage : undefined}

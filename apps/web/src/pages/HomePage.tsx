@@ -23,6 +23,7 @@ import type { StatusValue } from '../components/StatusIcon'
 import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../stores/auth'
 import { useMessageSearch } from '../hooks/useMessageSearch'
+import { useHistoryWindow } from '../hooks/useHistoryWindow'
 import { useAppStore } from '../stores/app'
 import { useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
@@ -79,7 +80,7 @@ function isDmAccessForbidden(err: unknown): boolean {
 type UiDmMessage = CachedDmMessage
 
 /** Older pages (50 messages each) loaded at most when jumping to a direct message search result. */
-const DM_SEARCH_JUMP_MAX_PAGES = 20
+const DM_PAGE_SIZE = 50
 /** Sent as `peer_id` when the other person deleted their account. */
 const DELETED_PEER_ID = '00000000-0000-0000-0000-000000000000'
 
@@ -430,6 +431,38 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     return shared
   }, [userId])
 
+  const dmHistory = useHistoryWindow<UiDmMessage>({
+    channelId: user ? activeDmChannelId : null,
+    activeChannelIdRef: activeDmChannelIdRef,
+    requestRef: dmMessagesRequestRef,
+    pageSize: DM_PAGE_SIZE,
+    read: (channelId) => dmMessagesByChannelRef.current[channelId] ?? [],
+    store: rememberDmMessages,
+    show: (channelId, messages, hasOlder) => {
+      setDmMessages(messages)
+      if (hasOlder !== undefined) setDmHasMoreOlder(hasOlder)
+      setDmConversationReady(true)
+      setDmConversationRefreshedChannelId(channelId)
+    },
+    fetchAround: (channelId, messageId, limit) => dmApi.messagesAround(channelId, messageId, token, limit),
+    fetchAfter: (channelId, messageId, limit) => dmApi.messagesAfter(channelId, messageId, token, limit),
+    fetchLatest: (channelId) => dmApi.listMessages(channelId, token),
+    onLoadError: (which) => pushToast({
+      level: 'error',
+      title: which === 'latest' ? t('Could not load latest messages') : t('Could not load newer messages'),
+      message: t('Try again.'),
+    }),
+  })
+  const {
+    close: closeDmHistory,
+    isHistorical: isDmHistorical,
+    jump: jumpInDmHistory,
+    noteArrival: noteDmArrival,
+    noteDeleted: noteDmDeleted,
+    returnToLatest: returnToLatestDm,
+    shown: shownDmMessages,
+  } = dmHistory
+
   const prefetchDmConversation = useCallback((channelId: string) => {
     if (!user || !userId || cachedDmMessages(channelId)) return
     void loadDmMessagesOnce(userId, channelId, () => dmApi.listMessages(channelId, token))
@@ -544,6 +577,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     dmOlderRequestRef.current = null
     setDmLoadingOlder(false)
     setDmHasMoreOlder(false)
+    closeDmHistory()
     const cached = cachedDmMessages(channelId)
     const waitsForNotificationAnchor = pendingDmNotificationAnchorRef.current?.channelId === channelId
     setDmConversationRefreshedChannelId((current) => current === channelId ? null : current)
@@ -556,7 +590,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       rememberDmMessages(channelId, merged)
       if (requestId === dmMessagesRequestRef.current && activeDmChannelIdRef.current === channelId) {
         setDmMessages(merged)
-        setDmHasMoreOlder(ui.length === 50)
+        setDmHasMoreOlder(ui.length === DM_PAGE_SIZE)
         setDmConversationReady(true)
         setDmConversationRefreshedChannelId(channelId)
       }
@@ -575,7 +609,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         console.error(err)
       }
     }
-  }, [cachedDmMessages, rememberDmMessages, token, user, userId, setActiveDmChannelId, setView])
+  }, [cachedDmMessages, closeDmHistory, rememberDmMessages, token, user, userId, setActiveDmChannelId, setView])
 
   const loadOlderDmMessages = useCallback(async () => {
     const channelId = activeDmChannelId
@@ -594,7 +628,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         rememberDmMessages(channelId, next)
         return next
       })
-      setDmHasMoreOlder(rows.length === 50)
+      setDmHasMoreOlder(rows.length === DM_PAGE_SIZE)
     } catch (error) {
       if (generation === dmMessagesRequestRef.current && activeDmChannelIdRef.current === channelId) {
         pushToast({ level: 'error', title: t('History could not load'), message: error instanceof Error ? error.message : t('Try loading older messages again.') })
@@ -775,6 +809,10 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       const channelId = payload.channel_id as string
       if (channelId !== activeDmChannelIdRef.current) return
       const incoming = payload.message as MessageWithAuthor
+      if (isDmHistorical(channelId)) {
+        noteDmArrival(incoming.author?.user_id !== user?.id)
+        return
+      }
       setDmMessages((prev) => {
         const next = applyIncomingMessage(prev, incoming, payload.client_request_id, user?.id)
         rememberDmMessages(channelId, next)
@@ -782,7 +820,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       })
     })
     return () => unsub()
-  }, [rememberDmMessages, subscribe, user?.id])
+  }, [isDmHistorical, noteDmArrival, rememberDmMessages, subscribe, user?.id])
 
   // Edits and deletions by any member (or this user's other sessions) apply to the cached
   // conversation and, when it is open, to its messages, pins and search results.
@@ -802,6 +840,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         if (cached) rememberDmMessages(channelId, apply(cached))
         return
       }
+      if (removedId) noteDmDeleted(channelId, removedId)
       setDmMessages((prev) => {
         const next = apply(prev)
         rememberDmMessages(channelId, next)
@@ -811,7 +850,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       setDmSearchResults((prev) => (prev ? apply(prev) : prev))
     })
     return () => unsub()
-  }, [cachedDmMessages, rememberDmMessages, setDmSearchResults, subscribe, user?.id])
+  }, [cachedDmMessages, noteDmDeleted, rememberDmMessages, setDmSearchResults, subscribe, user?.id])
 
   useEffect(() => {
     const unsub = subscribe((event) => {
@@ -1033,6 +1072,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     const sendFingerprint = `${channelId}\n${answered?.id ?? ''}\n${bodyText}\n${JSON.stringify(attachmentsToSend)}`
     if (pendingDmMessageFingerprintsRef.current.has(sendFingerprint)) return
     pendingDmMessageFingerprintsRef.current.add(sendFingerprint)
+    // An older part is on screen: the message belongs below the latest ones, so load those first.
+    if (isDmHistorical(channelId) && !(await returnToLatestDm())) {
+      pendingDmMessageFingerprintsRef.current.delete(sendFingerprint)
+      return
+    }
     setReplyingToDm(null)
     if (!isForcedContent) setDmInput('')
     dmAttachmentDrafts.clear(channelId)
@@ -1167,54 +1211,33 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
 
   // Search results open in their own panel; the conversation stays visible.
   const displayedDmMessages = useMemo(() => (
-    dmMessages.filter((message) => message.channel_id === activeDmChannelId)
-  ), [activeDmChannelId, dmMessages])
+    shownDmMessages(dmMessages.filter((message) => message.channel_id === activeDmChannelId))
+  ), [activeDmChannelId, dmMessages, shownDmMessages])
 
   const [dmSearchJump, setDmSearchJump] = useState<{ channelId: string; messageId: string } | null>(null)
   const [dmSearchJumpLoadingId, setDmSearchJumpLoadingId] = useState<string | null>(null)
   const goToDmSearchResult = useCallback(async (messageId: string) => {
     const channelId = activeDmChannelId
     if (!channelId || dmSearchJumpLoadingId) return
-    if (dmMessages.some((message) => message.id === messageId)) {
+    if (shownDmMessages(dmMessages).some((message) => message.id === messageId)) {
       setDmSearchJump({ channelId, messageId })
       return
     }
-    // Direct messages have no "around" endpoint: page back through history (bounded) until found.
-    const generation = dmMessagesRequestRef.current
     setDmSearchJumpLoadingId(messageId)
     try {
-      let loaded = dmMessages.filter((message) => message.channel_id === channelId)
-      let hasMore = dmHasMoreOlder
-      for (let page = 0; page < DM_SEARCH_JUMP_MAX_PAGES && hasMore; page += 1) {
-        const before = loaded.find((message) => !message.clientStatus)?.id
-        if (!before) break
-        const rows = await dmApi.listMessages(channelId, token, before)
-        if (generation !== dmMessagesRequestRef.current || activeDmChannelIdRef.current !== channelId) return
-        const ids = new Set(loaded.map((message) => message.id))
-        loaded = [...rows.filter((message) => !ids.has(message.id)), ...loaded]
-        hasMore = rows.length === 50
-        if (rows.some((message) => message.id === messageId)) break
-      }
-      setDmMessages((current) => {
-        const ids = new Set(current.map((message) => message.id))
-        const next = [...loaded.filter((message) => !ids.has(message.id)), ...current]
-        rememberDmMessages(channelId, next)
-        return next
-      })
-      setDmHasMoreOlder(hasMore)
-      if (loaded.some((message) => message.id === messageId)) {
-        setDmSearchJump({ channelId, messageId })
-      } else {
-        pushToast({ level: 'error', title: t('Message is further back'), message: t('Scroll up to load older messages and find it.') })
-      }
+      if (await jumpInDmHistory(channelId, messageId)) setDmSearchJump({ channelId, messageId })
     } catch {
-      if (generation === dmMessagesRequestRef.current && activeDmChannelIdRef.current === channelId) {
-        pushToast({ level: 'error', title: t('Message unavailable'), message: t('Could not load this message. Try again.') })
-      }
+      pushToast({ level: 'error', title: t('Message unavailable'), message: t('Could not load this message. Try again.') })
     } finally {
       setDmSearchJumpLoadingId(null)
     }
-  }, [activeDmChannelId, dmHasMoreOlder, dmMessages, dmSearchJumpLoadingId, pushToast, rememberDmMessages, token])
+  }, [activeDmChannelId, dmMessages, dmSearchJumpLoadingId, jumpInDmHistory, pushToast, shownDmMessages])
+  const showLatestDmMessages = async () => {
+    const channelId = activeDmChannelId
+    if (!channelId || !(await returnToLatestDm())) return
+    const latest = dmMessagesByChannelRef.current[channelId]?.at(-1)
+    if (latest) setDmSearchJump({ channelId, messageId: latest.id })
+  }
 
   const notificationJumpMessageId = useMemo(() => {
     const anchor = pendingDmNotificationAnchor ?? routeDmNotificationAnchor
@@ -1479,7 +1502,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           incomingRequests={incomingRequests}
           isMessagesView={isMessagesView}
           isNotificationHistoryPending={isNotificationHistoryPending}
+          dmHistory={dmHistory}
           loadOlderDmMessages={loadOlderDmMessages}
+          showLatestDmMessages={showLatestDmMessages}
           navigate={navigate}
           notificationJumpMessageId={notificationJumpMessageId}
           onlineFriends={onlineFriends}

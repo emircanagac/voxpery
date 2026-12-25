@@ -1289,7 +1289,7 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
 
   const dmMessagesMatch = pathname.match(/^\/api\/dm\/messages\/([^/]+)$/)
   if (dmMessagesMatch && method === 'GET') {
-    await json(route, state.dmMessagesByChannelId[dmMessagesMatch[1]] ?? [])
+    await answerMessagePage(route, url, state.dmMessagesByChannelId[dmMessagesMatch[1]] ?? [])
     return
   }
 
@@ -1420,25 +1420,7 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
 
   const serverMessagesMatch = pathname.match(/^\/api\/messages\/([^/]+)$/)
   if (serverMessagesMatch && method === 'GET') {
-    const messages = state.messagesByChannelId[serverMessagesMatch[1]] ?? []
-    const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') ?? 50)))
-    const around = url.searchParams.get('around')
-    const before = url.searchParams.get('before')
-    if (around && before) {
-      await json(route, { error: 'Choose either before or around, not both' }, 400)
-      return
-    }
-    if (around) {
-      const targetIndex = messages.findIndex((message) => message.id === around)
-      if (targetIndex < 0) {
-        await json(route, { error: 'Message not found in this channel' }, 404)
-        return
-      }
-      await json(route, messages.slice(targetIndex, targetIndex + limit))
-      return
-    }
-    const beforeIndex = before ? messages.findIndex((message) => message.id === before) : messages.length
-    await json(route, messages.slice(0, Math.max(0, beforeIndex)).slice(-limit))
+    await answerMessagePage(route, url, state.messagesByChannelId[serverMessagesMatch[1]] ?? [])
     return
   }
 
@@ -1588,6 +1570,31 @@ function parseJsonBody<T extends Record<string, unknown>>(request: Request): Par
   } catch {
     return {}
   }
+}
+
+/** One page of a conversation, as the server answers it. */
+async function answerMessagePage(route: Route, url: URL, messages: MessageWithAuthor[]) {
+  const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') ?? 50)))
+  const around = url.searchParams.get('around')
+  const after = url.searchParams.get('after')
+  const before = url.searchParams.get('before')
+  if ([around, after, before].filter(Boolean).length > 1) {
+    await json(route, { error: 'Choose only one of before, after and around' }, 400)
+    return
+  }
+  if (around || after) {
+    const targetIndex = messages.findIndex((message) => message.id === (around ?? after))
+    if (targetIndex < 0) {
+      await json(route, { error: 'Message not found in this channel' }, 404)
+      return
+    }
+    const start = after ? targetIndex + 1 : Math.max(0, targetIndex - Math.floor(limit / 2))
+    const end = after ? start + limit : targetIndex + limit - Math.floor(limit / 2)
+    await json(route, messages.slice(start, end))
+    return
+  }
+  const beforeIndex = before ? messages.findIndex((message) => message.id === before) : messages.length
+  await json(route, messages.slice(0, Math.max(0, beforeIndex)).slice(-limit))
 }
 
 async function json(route: Route, body: unknown, status = 200) {

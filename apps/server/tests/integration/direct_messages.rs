@@ -100,6 +100,28 @@ async fn dm_history_paginates_timestamp_ties_without_changing_read_state() {
         last_read, ids[2],
         "Older history must not move the read marker backward"
     );
+    // Every message has the same time here, so the order comes from the ids.
+    let mut ordered = ids;
+    ordered.sort();
+    for (query, expected) in [
+        (format!("around={}&limit=2", ordered[1]), &ordered[..2]),
+        (format!("after={}&limit=2", ordered[0]), &ordered[1..3]),
+    ] {
+        let (status, body) = oneshot(
+            &mut app,
+            Request::builder()
+                .uri(format!("/api/dm/messages/{channel_id}?{query}"))
+                .header("Authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let page: Vec<serde_json::Value> = serde_json::from_slice(&body).unwrap();
+        let page: Vec<_> = page.iter().map(|m| m["id"].as_str().unwrap()).collect();
+        let expected: Vec<_> = expected.iter().map(Uuid::to_string).collect();
+        assert_eq!(page, expected, "{query}");
+    }
 }
 
 /// BOLA/auth: protected friends endpoints must return 401 when no token and no cookie.

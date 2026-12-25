@@ -1,3 +1,4 @@
+import type { HistoryView } from '../hooks/useHistoryWindow'
 import { t } from '../i18n'
 import type { Dispatch, FormEvent, SetStateAction } from 'react'
 import type { NavigateFunction } from 'react-router'
@@ -28,7 +29,9 @@ export type DmConversationProps = {
   displayedDmMessages: CachedDmMessage[]
   dmHasMoreOlder: boolean
   dmLoadingOlder: boolean
+  dmHistory: HistoryView
   loadOlderDmMessages: () => Promise<void>
+  showLatestDmMessages: () => Promise<void>
   dmConversationReady: boolean
   isNotificationHistoryPending: boolean
   dmUnreadDividerCount: number
@@ -81,7 +84,9 @@ export default function DmConversation(props: DmConversationProps) {
     displayedDmMessages,
     dmHasMoreOlder,
     dmLoadingOlder,
+    dmHistory,
     loadOlderDmMessages,
+    showLatestDmMessages,
     dmConversationReady,
     isNotificationHistoryPending,
     dmUnreadDividerCount,
@@ -192,6 +197,11 @@ export default function DmConversation(props: DmConversationProps) {
       hasMoreOlder={dmHasMoreOlder}
       loadingOlder={dmLoadingOlder}
       onLoadOlder={loadOlderDmMessages}
+      loadingNewer={dmHistory.loadingNewer}
+      onLoadNewer={dmHistory.loadNewer}
+      onReturnToLatest={dmHistory.historical ? () => { void showLatestDmMessages() } : undefined}
+      newSinceHistoricalCount={dmHistory.newCount}
+      returningToLatest={dmHistory.returning}
       loading={(!dmConversationReady || isNotificationHistoryPending)
         && (displayedDmMessages.length === 0 || isNotificationHistoryPending)}
       unreadDividerCount={dmUnreadDividerCount}
@@ -227,6 +237,8 @@ export default function DmConversation(props: DmConversationProps) {
       searchQuery={dmSearch}
       onSearchChange={setDmSearch}
       pinnedMessages={dmPins}
+      onGoToPinnedMessage={(messageId) => { void goToDmSearchResult(messageId) }}
+      pinnedJumpLoadingId={dmSearchJumpLoadingId}
       onPinMessage={handlePinDmMessage}
       onUnpinMessage={handleUnpinDmMessage}
       onToggleReaction={handleToggleDmReaction}

@@ -16,8 +16,9 @@ function context(activeServerId: string): Context {
         activeChannelIdRef: { current: null },
         channelServerMapRef: { current: {} },
         messagesByChannelRef: { current: {} },
-        historicalChannelIdRef: { current: null },
+        isHistorical: vi.fn(() => false),
         onMessageBelowHistory: vi.fn(),
+        onHistoryMessageDeleted: vi.fn(),
         tokenRef: { current: null },
         user: { id: 'me' },
         send: vi.fn(),
@@ -39,7 +40,7 @@ describe('handleAppLayoutEvent NewMessage while an older page is loaded', () => 
     it('counts the message instead of adding it below the old ones', () => {
         const ctx = { ...context('server-1'), isViewActive: true, setMessages: vi.fn(), mutedServerIds: [], mutedChannelIds: [] }
         ctx.activeChannelIdRef.current = 'text-1'
-        ctx.historicalChannelIdRef.current = 'text-1'
+        ctx.isHistorical = vi.fn((channelId: string) => channelId === 'text-1')
         const message = { id: 'm1', channel_id: 'text-1', content: 'hi', created_at: '2026-12-24T10:00:00Z', author: { user_id: 'u1', username: 'kai' } }
         handleAppLayoutEvent({ type: 'NewMessage', data: { channel_id: 'text-1', message } } as Parameters<typeof handleAppLayoutEvent>[0], ctx)
         expect(ctx.setMessages).not.toHaveBeenCalled()

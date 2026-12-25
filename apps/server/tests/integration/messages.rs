@@ -265,6 +265,28 @@ async fn server_message_jump_loads_old_target_and_rejects_unavailable_or_private
     assert_eq!(older[0]["id"], tied_ids[0].to_string());
     assert_eq!(older[1]["id"], tied_ids[1].to_string());
 
+    // Reading on from there: the rest of that moment, then the messages after it.
+    let (status, newer) = api_json(
+        &mut app,
+        "GET",
+        &format!("/api/messages/{channel_id}?after={}&limit=5", tied_ids[0]),
+        &owner_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{newer}");
+    assert_eq!(newer.as_array().unwrap().len(), 5);
+    assert_eq!(newer[0]["id"], tied_ids[1].to_string());
+    let (status, _) = api_json(
+        &mut app,
+        "GET",
+        &format!("/api/messages/{channel_id}?after={target_id}&around={target_id}"),
+        &owner_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
     let (outsider_token, _) = register_user(
         &mut app,
         &format!("jump-outsider-{suffix}@example.com"),

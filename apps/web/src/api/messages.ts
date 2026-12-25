@@ -12,6 +12,12 @@ export const messageApi = {
             { token }
         )),
 
+    after: (channelId: string, messageId: string, token: AuthToken, limit = 50) =>
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
+            `/api/messages/${channelId}?after=${encodeURIComponent(messageId)}&limit=${limit}`,
+            { token },
+        )),
+
     search: (channelId: string, q: string, token: AuthToken, limit?: number) =>
         withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
             `/api/messages/${channelId}/search?${buildMessageSearchQuery(q, limit)}`,

@@ -65,6 +65,8 @@ type UnreadDividerSnapshot = {
 const MENTION_OR_LINK = new RegExp(`(@[^\\s@]{2,32}|${LINK_SOURCE})`, 'g')
 const MENTION_ALL: MentionUser = { user_id: '__all__', username: 'all' }
 const TOP_AUTO_LOAD_THRESHOLD_PX = 96
+/* Reading down needs its next messages before the end is on screen. */
+const NEWER_AUTO_LOAD_THRESHOLD_PX = 400
 const IMAGE_PREVIEW_SELECTOR = '.chat-image-preview-backdrop'
 const USER_SCROLL_INTENT_WINDOW_MS = 1200
 
@@ -131,6 +133,9 @@ interface ChatAreaProps {
     /** Pagination: more messages can be loaded above (older) */
     hasMoreOlder?: boolean
     loadingOlder?: boolean
+    /** With `onReturnToLatest`: loads the messages after the shown older part. */
+    loadingNewer?: boolean
+    onLoadNewer?: () => void
     onLoadOlder?: () => void
     onScrollRefReady?: (el: HTMLDivElement | null) => void
     /** When set, show search in header and filter/search is handled by parent (e.g. displayedMessages) */
@@ -214,6 +219,8 @@ export default function ChatArea({
     isViewActive,
     hasMoreOlder = false,
     loadingOlder = false,
+    loadingNewer = false,
+    onLoadNewer,
     onLoadOlder,
     onScrollRefReady,
     searchQuery = '',
@@ -895,7 +902,8 @@ export default function ChatArea({
         const el = messagesScrollRef.current
         if (!el) return
         if (userReadingHistoryRef.current) {
-            if (isAtBottom(el)) {
+            // The end of an older part is not the latest message: more load below it.
+            if (isAtBottom(el) && !isHistoricalView) {
                 userReadingHistoryRef.current = false
                 shouldAutoScrollRef.current = true
                 setShowJumpToLatest(false)
@@ -908,16 +916,16 @@ export default function ChatArea({
         // Layout/virtualizer scroll events are not a request to leave latest mode.
         if (!shouldAutoScrollRef.current) syncJumpToLatestVisibility()
         else setShowJumpToLatest(false)
-    }, [activeChannel?.id, isAtBottom, syncJumpToLatestVisibility])
+    }, [activeChannel?.id, isAtBottom, isHistoricalView, syncJumpToLatestVisibility])
 
     const rememberReadingPosition = useCallback((el: HTMLDivElement) => {
         const positionKey = readingPositionKey(activeChannel?.id)
         if (!positionKey || pendingReadingRestoreRef.current || el.clientHeight <= 0) return
-        if (isAtBottom(el)) readingPositions.delete(positionKey)
+        if (isAtBottom(el) && !isHistoricalView) readingPositions.delete(positionKey)
         else if (userReadingHistoryRef.current && reactionHistoryAnchorRef.current) {
             readingPositions.set(positionKey, reactionHistoryAnchorRef.current)
         }
-    }, [activeChannel?.id, isAtBottom, readingPositionKey])
+    }, [activeChannel?.id, isAtBottom, isHistoricalView, readingPositionKey])
 
     const handleMessagesScroll = useCallback(() => {
         const el = messagesScrollRef.current
@@ -938,6 +946,10 @@ export default function ChatArea({
                 && (!pendingLatestForActiveChannel || hasRecentUserScrollIntent)) {
                 startOlderMessagesLoad()
             }
+            if (isHistoricalView && isUserInitiatedScroll && currentScrollTop > previousScrollTop
+                && el.scrollHeight - currentScrollTop - el.clientHeight <= NEWER_AUTO_LOAD_THRESHOLD_PX) {
+                onLoadNewer?.()
+            }
             if (pendingLatestForActiveChannel && !isUserInitiatedScroll) {
                 lastKnownScrollTopRef.current = currentScrollTop
                 syncAutoScrollState()
@@ -953,7 +965,7 @@ export default function ChatArea({
             lastKnownScrollTopRef.current = currentScrollTop
         }
         syncAutoScrollState()
-    }, [activeChannel?.id, markUserReadingHistory, rememberReadingPosition, startOlderMessagesLoad, syncAutoScrollState])
+    }, [activeChannel?.id, isHistoricalView, markUserReadingHistory, onLoadNewer, rememberReadingPosition, startOlderMessagesLoad, syncAutoScrollState])
 
     const handleWheelScrollIntent = useCallback((event: WheelEvent<HTMLDivElement>) => {
         noteUserScrollIntent()
@@ -2522,6 +2534,15 @@ export default function ChatArea({
                                 </div>
                             )
                         })}
+                    </div>
+                )}
+                {isHistoricalView && onLoadNewer && messages.length > 0 && !loading && (
+                    <div className="chat-load-older" aria-live="polite">
+                        {loadingNewer ? t('Loading newer messages…') : (
+                            <button type="button" className="chat-load-older-btn" onClick={onLoadNewer}>
+                                {t('Load newer messages')}
+                            </button>
+                        )}
                     </div>
                 )}
             </div>

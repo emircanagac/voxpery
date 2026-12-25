@@ -34,6 +34,18 @@ export const dmApi = {
             { token },
         )),
 
+    messagesAround: (channelId: string, messageId: string, token: AuthToken, limit = 50) =>
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
+            `/api/dm/messages/${channelId}?around=${encodeURIComponent(messageId)}&limit=${limit}`,
+            { token },
+        )),
+
+    messagesAfter: (channelId: string, messageId: string, token: AuthToken, limit = 50) =>
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
+            `/api/dm/messages/${channelId}?after=${encodeURIComponent(messageId)}&limit=${limit}`,
+            { token },
+        )),
+
     searchMessages: (channelId: string, q: string, token: AuthToken, limit?: number) =>
         withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
             `/api/dm/messages/${channelId}/search?${buildMessageSearchQuery(q, limit)}`,

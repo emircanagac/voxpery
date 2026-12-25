@@ -37,9 +37,10 @@ export interface AppLayoutEventContext {
     activeServerIdRef: RefObject<string | null>
     channelServerMapRef: RefObject<Record<string, string>>
     messagesByChannelRef: RefObject<Record<string, UiMessage[]>>
-    /** The channel whose loaded messages are an older page, not the latest ones. */
-    historicalChannelIdRef: RefObject<string | null>
-    onMessageBelowHistory: () => void
+    /** Whether an older part of the channel is loaded, not its latest messages. */
+    isHistorical: (channelId: string) => boolean
+    onMessageBelowHistory: (fromOther: boolean) => void
+    onHistoryMessageDeleted: (channelId: string, messageId: string) => void
     tokenRef: RefObject<string | null>
     user: ReturnType<typeof useAuthStore.getState>['user']
     send: ReturnType<typeof useSocketStore.getState>['send']
@@ -65,8 +66,9 @@ export function handleAppLayoutEvent(event: WsEvent, {
     activeServerIdRef,
     channelServerMapRef,
     messagesByChannelRef,
-    historicalChannelIdRef,
+    isHistorical,
     onMessageBelowHistory,
+    onHistoryMessageDeleted,
     tokenRef,
     user,
     send,
@@ -137,9 +139,9 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const isCurrentVisibleChannel =
                     incomingChannelId === activeChannelIdRef.current
                     && isViewActive
-                if (historicalChannelIdRef.current === incomingChannelId) {
+                if (isHistorical(incomingChannelId)) {
                     // An older page is loaded: the new message is not next to it, so it is only counted.
-                    if (incoming.author?.user_id !== user?.id) onMessageBelowHistory()
+                    onMessageBelowHistory(incoming.author?.user_id !== user?.id)
                 } else if (isCurrentVisibleChannel) {
                     setMessages((prev) => {
                         const next = applyIncomingMessage(prev, incoming, d.client_request_id, user?.id)
@@ -204,6 +206,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const channelId = d.channel_id
                 const messageId = d.message_id
                 if (!channelId || !messageId) break
+                onHistoryMessageDeleted(channelId, messageId)
                 if (channelId === activeChannelIdRef.current) {
                     setMessages((prev) => withoutMessage(prev, messageId))
                 }
