@@ -2,7 +2,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Voxpery",
-  "description": "Voice channels, screen sharing and chat for friend groups and small communities. Open source: use voxpery.com for free or run it on your own server with one command. A Discord alternative you control.",
+  "description": "Voice channels, screen sharing and chat for friend groups and small communities. Open source: use voxpery.com for free or run it on your own server with a few commands. A Discord alternative you control.",
   "url": "https://voxpery.com/",
   "image": "https://voxpery.com/social-preview.png",
   "applicationCategory": "CommunicationApplication",

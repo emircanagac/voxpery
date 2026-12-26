@@ -6,7 +6,7 @@ import { ROUTES } from '../routes'
 import { useAuthStore } from '../stores/auth'
 import '../styles/about.css'
 import '../styles/compare.css'
-import { advantages, comparison, MEASURED_ON, STOAT_CHECKED_ON } from './compareContent'
+import { advantages, comparison, CHECKED_NOTE, INSTALLER_NOTE, INTRO } from './compareContent'
 
 // Same order as `advantages`.
 const ADVANTAGE_ICONS = [Gauge, MonitorSmartphone, ShieldCheck, Mic, Code2, Server]
@@ -18,6 +18,7 @@ const sources = [
   { label: 'Tauri desktop architecture', href: 'https://tauri.app/start/' },
   { label: 'Discord download', href: 'https://discord.com/download' },
   { label: 'Discord Nitro', href: 'https://discord.com/nitro' },
+  { label: 'Discord Phoenix (Rust app, early access)', href: 'https://support.discord.com/hc/en-us/articles/45653406599575-How-to-Try-Discord-Phoenix-with-Nitro-Early-Access' },
   { label: 'Discord end-to-end encrypted calls', href: 'https://discord.com/blog/meet-dave-e2ee-for-audio-video' },
   { label: 'Discord apps', href: 'https://support.discord.com/hc/en-us/articles/21334461140375-Using-Apps-on-Discord' },
   { label: 'Element plans', href: 'https://element.io/pricing' },
@@ -38,7 +39,7 @@ export default function ComparePage() {
   usePublicPageMetadata(
     '/compare',
     'Compare Voxpery | Open-Source & Self-Hosted Discord Alternative',
-    'Compare Voxpery, Discord, Stoat, Element, and Zulip on price, open source, self-hosting, calls, app size, memory use, platforms, and encryption.',
+    'Compare Voxpery, Discord, Stoat, Element, and Zulip on price, open source, self-hosting, calls, app size, platforms, and encryption.',
   )
 
   return (
@@ -49,9 +50,7 @@ export default function ComparePage() {
         <header className="comparison-intro">
           <p className="about-kicker">COMPARE</p>
           <h1>Voxpery</h1>
-          <p>
-            Voice, chat and screen sharing for your friend group, on a server you own.
-          </p>
+          <p>{INTRO}</p>
           <Link to={isAuthenticated ? ROUTES.home : ROUTES.register} className="about-cta about-cta--primary comparison-cta">
             <Globe2 size={18} aria-hidden />
             {isAuthenticated ? 'Open Voxpery' : 'Use Voxpery in browser'}
@@ -93,17 +92,13 @@ export default function ComparePage() {
             </table>
           </div>
           <p className="comparison-note">
-            Measured on {MEASURED_ON}. Installer sizes are the current Windows downloads from each official
-            site or release page. Memory is the total of all app processes (Voxpery 0.4.8 with its WebView2
-            processes, Discord 1.0.9265) on one Windows 11 PC, signed in with a text channel open and idle;
-            it depends on your servers and activity. Stoat was added on {STOAT_CHECKED_ON} from its official
-            site and release page; a dash means the project does not state it.
+            {INSTALLER_NOTE} A dash means the project does not state it.
           </p>
         </section>
 
         <details className="comparison-sources">
           <summary>Sources and last check</summary>
-          <p>Checked {MEASURED_ON}. Features and availability may change.</p>
+          <p>{CHECKED_NOTE} Features and availability may change.</p>
           <ul>
             {sources.map(({ label, href }) => (
               <li key={label}><a href={href} target="_blank" rel="noreferrer">{label}</a></li>

@@ -4,7 +4,7 @@
 
 Voxpery is a small group's own voice and chat server: voice channels, screen sharing and chat for a friend group, a gaming group or a small community of about 5 to 50 people, on a server they own; a small one is enough.
 
-The near-term goal is not to match every feature of larger platforms. It is to be the easiest way for such a group to have reliable voice, screen sharing and chat that they control: one command to install, low running costs, a familiar layout, and no telemetry.
+The near-term goal is not to match every feature of larger platforms. It is to be the easiest way for such a group to have reliable voice, screen sharing and chat that they control: a few commands to install, low running costs, a familiar layout, and no telemetry.
 
 ## Product Pillars
 

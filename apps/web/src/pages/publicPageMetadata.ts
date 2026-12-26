@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 const SITE_URL = 'https://voxpery.com'
 const DEFAULT_TITLE = "Voxpery | Your group's own voice and chat server"
-const DEFAULT_DESCRIPTION = 'Voice channels, screen sharing and chat for friend groups and small communities. Open source: use voxpery.com for free or run it on your own server with one command. A Discord alternative you control.'
+const DEFAULT_DESCRIPTION = 'Voice channels, screen sharing and chat for friend groups and small communities. Open source: use voxpery.com for free or run it on your own server with a few commands. A Discord alternative you control.'
 const DEFAULT_PROMO_DESCRIPTION = 'Voice, chat and screen sharing for your friend group, on a server you own. Try it free on voxpery.com or self-host it with Docker.'
 const DEFAULT_TAG_VALUES = [
   DEFAULT_DESCRIPTION,

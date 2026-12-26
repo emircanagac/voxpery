@@ -13,7 +13,7 @@ This repository now supports a **full Docker Compose deployment**:
 - Docker Engine 25 or newer + Docker Compose v2.23.1 or newer (the health checks use `start_interval`; an older version refuses to start the stack)
 - A copied `.env` file from `.env.example`
 - A 64-bit Linux server, x86-64 (amd64) or ARM (arm64): release images are published for both. The optional ClamAV scanner (`security` profile) has no ARM image and runs only on x86-64.
-- Memory, measured on voxpery.com with `docker stats`: about 250 MB for the whole stack while idle and about 350 MB with five people in voice calls, without ClamAV. ClamAV adds about 1 GB. Leave room for the operating system, so 1 GB of RAM is a comfortable minimum without ClamAV and 2 GB with it. The method and numbers per container are in [Resource Usage](RESOURCE_USAGE.md).
+- Memory, measured on voxpery.com with `docker stats`: the whole stack without ClamAV used about 350 MB with five people in voice (2026-11-21) and about 180 MB with four (2026-12-24, v1.0.0). ClamAV adds about 1 GB. Leave room for the operating system, so 1 GB of RAM is a comfortable minimum without ClamAV and 2 GB with it. The method and numbers per container are in [Resource Usage](RESOURCE_USAGE.md).
 
 ## Public server with HTTPS
 

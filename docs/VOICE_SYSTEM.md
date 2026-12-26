@@ -149,7 +149,6 @@ Room.localParticipant.publishTrack
   - Its files (3.6 MB) are fetched when a computer user points at a voice channel or joins one, and only with noise suppression on. Their names carry a hash of their content, so an update that does not change them downloads nothing again
   - Implemented via `@shiguredo/rnnoise-wasm` v2025.1.5 (maintained by Shiguredo, Japanese Jitsi infrastructure company)
   - Runs inside an `AudioWorkletNode` for low-latency realtime processing
-  - Lazy-loaded on first enable (~4.8 MB WASM, 3.1 MB gzipped) -> separate chunk in Vite build
   - Removes keyboard clicks, fan noise, background hum while preserving voice clarity
   - While RNNoise is loading, the worklet briefly outputs silence instead of raw mic audio so startup cannot leak background noise before the denoiser is ready
   - Toggle: Live on/off in Voice Settings (no voice channel re-join required)
@@ -499,10 +498,9 @@ When debugging a production voice report, capture:
 
 ## Performance
 
-- **Latency**: 50-150ms typical (through the LiveKit SFU)
-- **Bandwidth**: ~50 kbps per audio stream (Opus codec)
-- **CPU**: Minimal (SFU does forwarding, not transcoding)
-- **Scalability**: Tested up to 20 concurrent users per room on 2-core VPS
+- **Bandwidth**: a talking microphone sends about 90 kbit/s: Opus at 48 kbit/s plus RED, which sends the previous audio again to cover lost packets. Someone hearing four people talk at once received about 256 kbit/s. Measured on 2026-12-25 with v1.0.0 set to 48 kbit/s, Chromium on Linux and a local LiveKit 1.14.1. A deafened person downloads no voices.
+- **Server CPU**: LiveKit forwards audio and video without decoding them. It peaked at about 10% of a core with five people in voice on 2026-11-21; see [Resource Usage](RESOURCE_USAGE.md).
+- **Latency and room size**: not measured yet. Latency depends mostly on the distance to the server.
 
 ## Release Validation
 

@@ -29,7 +29,7 @@ export default function AboutPage() {
   usePublicPageMetadata(
     '/',
     "Voxpery | Your group's own voice and chat server",
-    'Voice channels, screen sharing and chat for friend groups and small communities. Open source: use voxpery.com for free or run it on your own server with one command. A Discord alternative you control.',
+    'Voice channels, screen sharing and chat for friend groups and small communities. Open source: use voxpery.com for free or run it on your own server with a few commands. A Discord alternative you control.',
   )
   const isAuthenticated = useAuthStore((state) => Boolean(state.user))
   const isCompact = useMediaQuery(PUBLIC_SITE_COMPACT_QUERY)
@@ -83,7 +83,7 @@ export default function AboutPage() {
             <h1>Voxpery</h1>
             <p className="about-subtitle">
               Voice, chat and screen sharing for your friend group, on a server you own.
-              It installs with one command and runs on a small server with 1 GB of memory, or try it here first with nothing to set up.
+              It installs with a few commands and runs on a small server with 1 GB of memory, or try it here first with nothing to set up.
             </p>
           </div>
 
@@ -123,7 +123,7 @@ export default function AboutPage() {
           <article>
             <span className="about-reason-icon" aria-hidden="true"><Server size={20} /></span>
             <h2>A server you own</h2>
-            <p>Your messages and calls stay on a machine you choose. One command sets it up.</p>
+            <p>Your messages and calls stay on a machine you choose. A few commands set it up.</p>
             <a href={DEPLOY_URL} target="_blank" rel="noreferrer">Self-host guide <ArrowRight size={15} aria-hidden="true" /></a>
           </article>
           <article>
