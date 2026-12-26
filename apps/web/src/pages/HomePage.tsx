@@ -3,7 +3,7 @@ import SkeletonRows from '../components/Skeleton'
 import { isBlocked } from '../stores/blocks'
 import { t } from '../i18n'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { Clock3, MessageCircle, Pin, Plus, Users } from 'lucide-react'
 import {
   dmApi,
@@ -130,6 +130,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   )
   const navigate = useNavigate()
   const location = useLocation()
+  const navigationType = useNavigationType()
+  const previousPathRef = useRef(location.pathname)
   const routeDmNotificationAnchor = readDmNotificationAnchor(location.state)
   const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s)
   const pushToast = useToastStore((s) => s.pushToast)
@@ -252,6 +254,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
 
   // Social paths (/social and /social/dm): restore last social tab and optional deep-linked DM.
   useEffect(() => {
+    const previousPath = previousPathRef.current
+    previousPathRef.current = location.pathname
     const isSocialRoute = location.pathname === ROUTES.home || location.pathname === ROUTES.dm
     if (!isSocialRoute) return
     const notificationAnchor = routeDmNotificationAnchor
@@ -285,8 +289,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       }
       return
     }
-    const persistedSocialView = getPersistedSocialView()
-    if (persistedSocialView === 'dm' && activeDmChannelId) {
+    // The browser's back button leaves the conversation instead of opening it again.
+    if (navigationType === NavigationType.Pop && location.pathname === ROUTES.home && previousPath === ROUTES.dm) {
+      setPersistedSocialView('friends')
+    }
+    if (getPersistedSocialView() === 'dm' && activeDmChannelId) {
       setView('dm')
       if (location.pathname !== ROUTES.dm) {
         navigate(ROUTES.dm, { replace: true })
@@ -297,7 +304,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       navigate(ROUTES.home, { replace: true })
     }
     setView('friends')
-  }, [location.pathname, location.state, routeDmNotificationAnchor, activeDmChannelId, dmChannels, setActiveDmChannelId, clearDmUnread, navigate, openDirectMessage])
+  }, [location.pathname, location.state, navigationType, routeDmNotificationAnchor, activeDmChannelId, dmChannels, setActiveDmChannelId, clearDmUnread, navigate, openDirectMessage])
 
   const voxperyServer = useMemo(
     () => storeServers.find((s) => s.invite_code === 'voxpery' || s.name === 'Voxpery') ?? null,

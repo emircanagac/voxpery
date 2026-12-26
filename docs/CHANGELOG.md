@@ -106,6 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Downloading a file, or seeing a picture for the first time, more than 15 minutes after its message was loaded failed until the page was reloaded.
 - Group members who share nothing but the group see each other come online and change their profile right away.
 - An enlarged phone camera held upright is shown whole, with bars at the sides, instead of losing two thirds of the picture.
+- The browser's back button leaves a direct message for the friends page instead of opening the same conversation again.
 
 ## [1.0.0] - 2026-12-24
 
