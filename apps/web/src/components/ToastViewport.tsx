@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { X } from 'lucide-react'
 import { useToastStore } from '../stores/toast'
+import PersonAvatar from './PersonAvatar'
 
 export default function ToastViewport() {
   const toasts = useToastStore((s) => s.toasts)
@@ -16,10 +17,11 @@ export default function ToastViewport() {
           className={`toast-item ${toast.level === 'error' ? 'error' : 'info'}`}
           role={toast.level === 'error' ? 'alert' : 'status'}
         >
+          {toast.person && <PersonAvatar username={toast.person.username} avatarUrl={toast.person.avatarUrl} />}
           <div className="toast-content">
-            <div className="toast-title">{t(toast.title)}</div>
+            <div className="toast-title">{toast.person ? toast.title : t(toast.title)}</div>
             {/* Server error messages arrive in English and are translated here. */}
-            <div className="toast-message">{t(toast.message)}</div>
+            <div className="toast-message">{toast.person ? toast.message : t(toast.message)}</div>
             {toast.action && (
               <button type="button" className="toast-action" onClick={toast.action.onSelect}>
                 {t(toast.action.label)}

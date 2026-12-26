@@ -27,7 +27,7 @@ users
  +--< password_reset_tokens
  +--< uploaded_attachments
  |
- +--< channel_reads, message_mentions, notification_mutes (per user, see Notifications)
+ +--< channel_reads, message_mentions, notification_mutes, voice_join_watches (per user, see Notifications)
  |
  +--< dm_channel_members >-- dm_channels --< dm_messages --< dm_message_reactions
                              +--< dm_channel_reads
@@ -194,6 +194,11 @@ Uniqueness (case-insensitive):
 
 - `user_id`, `server_id` (primary key together), `level` (`all`, `mentions` or `none`), `updated_at`
 - A server without a row follows the notification setting of the device. Both references cascade. Added in migration `075`.
+
+### `voice_join_watches`
+
+- `user_id`, `channel_id` (primary key together), `created_at`; index on `channel_id`
+- The voice channels a user wants to hear about when someone joins them. Both references cascade; rows of a server the user left stay without effect and apply again on rejoin. Added in migration `076`.
 
 ### `user_notes`
 

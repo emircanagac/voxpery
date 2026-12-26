@@ -42,6 +42,7 @@ pub struct PendingVoiceMove {
 
 /// Shared application state passed to all handlers.
 pub struct AppState {
+    pub started_at: Instant,
     pub instance_id: uuid::Uuid,
     pub db: sqlx::PgPool,
     pub redis: services::shared_redis::SharedRedis,

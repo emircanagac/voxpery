@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Watch a stream in its own window that stays above other windows, for example over a game: use "Open in its own window" on the stream. Available in Chrome, Edge and new Firefox on a computer, and in the Windows and macOS apps, where staying on top can be turned off.
 - Every voice channel has its own chat, to the right of the pictures (full screen on phones). It can be read and written without joining voice; unread messages show on the channel and on the chat button. "Send messages", "Manage messages" and "Manage pins" can be set for voice channels too.
 - Search a whole server, not only the open channel, and only messages of the last day, week, month or year. Results name their channel and open there; channels you cannot see are never searched.
+- Voice channels: "Tell me when someone joins" in the menu of a voice channel shows a card with a "Join" button, plays the notification sound and, with Voxpery in the background or closed, sends a notification. Off by default, and quiet while you are in voice, in Do Not Disturb or have muted the server or the channel.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.

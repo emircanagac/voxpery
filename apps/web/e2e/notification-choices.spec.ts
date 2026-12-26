@@ -90,3 +90,38 @@ test('a muted conversation keeps its count and says that it is muted', async ({ 
   await page.getByRole('menuitem', { name: 'Unmute conversation' }).click()
   await expect(row.getByRole('img', { name: 'Muted conversation' })).toHaveCount(0)
 })
+
+test('a voice channel tells when someone joins it, if asked to', async ({ page }) => {
+  const state = buildState()
+  const voiceChannel = channels.s1.find((channel) => channel.channel_type === 'voice')!
+  await installMockCoreApi(page, state)
+  await page.goto('/servers')
+  const row = page.locator('.channel-item', { hasText: voiceChannel.name })
+  const option = page.getByRole('menuitemcheckbox', { name: 'Tell me when someone joins' })
+  await row.click({ button: 'right' })
+  await expect(option).not.toBeChecked()
+  await option.click()
+  await expect.poll(() => state.notificationState.voice_join_channel_ids).toEqual([voiceChannel.id])
+  await row.click({ button: 'right' })
+  await expect(option).toBeChecked()
+  await page.keyboard.press('Escape')
+
+  await expect.poll(() => page.evaluate(async () => {
+    const { useSocketStore } = await import('/src/stores/socket.ts' as string)
+    return !!useSocketStore.getState().socket?.onmessage
+  })).toBe(true)
+  await page.evaluate(async ({ id, name }) => {
+    const { useSocketStore } = await import('/src/stores/socket.ts' as string)
+    const socket = useSocketStore.getState().socket
+    socket.onmessage(new MessageEvent('message', { data: JSON.stringify({
+      type: 'VoiceChannelJoined',
+      data: {
+        server_id: 's1', server_name: 'Campfire Crew', channel_id: id, channel_name: name,
+        people: [{ user_id: 'luna', username: 'luna', avatar_url: null }],
+      },
+    }) }))
+  }, voiceChannel)
+  const card = page.getByRole('status').filter({ hasText: `luna is in ${voiceChannel.name}` })
+  await expect(card).toContainText('Campfire Crew')
+  await expect(card.getByRole('button', { name: 'Join' })).toBeVisible()
+})

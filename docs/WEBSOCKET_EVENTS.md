@@ -185,6 +185,10 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
 - `NotificationChoicesUpdated`
   - Targeted to the user who muted something, turned a mute off or chose a server's notification level, for all their open sessions.
   - Payload: `choices`, the same object that `PUT /api/notifications/mutes` returns. Nothing is sent when a timed mute ends: clients lift it themselves when `mute_seconds_left` has passed and then reload `GET /api/notifications/state` for the unread counts they left out.
+- `VoiceChannelJoined`
+  - Targeted to the sessions of a user who chose "Tell me when someone joins" for that voice channel; `PUT /api/notifications/channels/:channel_id/joins` in [API.md](API.md) lists when it is left out. Not sent during the first minute after the server started, when everybody in voice joins again.
+  - Payload: `server_id`, `server_name`, `channel_id`, `channel_name` and `people` (`user_id`, `username`, `avatar_url`): who is in the channel now, the newcomer first, without invisible people.
+  - Clients treat joins of the same channel within 60 seconds as one notice: the text of the card changes, but nothing sounds again.
 - `MessageUpdated`
 - `MessageDeleted`
   - For server channels, delivered to sessions subscribed to the channel. For DMs and group DMs, delivered to every member's sessions, including the author's other sessions.

@@ -14,6 +14,7 @@ use super::WsEvent;
 use crate::services::audit::{self, VoiceModerationAuditEntry};
 use crate::services::permissions::{get_user_channel_permissions, Permissions};
 use crate::services::redact::ShortId;
+use crate::services::voice_join_notices;
 use crate::services::voice_moderation::{self, ServerVoiceModeration};
 use crate::services::voice_revoke;
 use crate::{AppState, PendingVoiceMove};
@@ -494,7 +495,7 @@ pub(super) async fn join_voice(
                     }
                 };
             // 1. Update voice session
-            voice_revoke::record_voice_claim(state, user_id, channel_id).await;
+            let arrived = voice_revoke::record_voice_claim(state, user_id, channel_id).await;
             clear_screen_share_viewer_entries_for_user(state, user_id);
             let previous_channel_id = state.voice_sessions.insert(user_id, channel_id);
             let previous_holder = state
@@ -597,6 +598,10 @@ pub(super) async fn join_voice(
                 ),
             )
             .await;
+
+            if arrived && previous_channel_id != Some(channel_id) {
+                voice_join_notices::announce(state, channel_id, user_id);
+            }
 
             // 3. Send existing users in this channel to the joining user
             for entry in state.voice_sessions.iter() {

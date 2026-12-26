@@ -419,6 +419,10 @@ async fn build_test_app_with_registration_mode(
         voice_sessions: DashMap::new(),
         voice_session_connections: DashMap::new(),
         voice_detached_sessions: DashMap::new(),
+        // Long enough ago that joining voice counts as an arrival.
+        started_at: std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_secs(120))
+            .unwrap_or_else(std::time::Instant::now),
         voice_participant_sids: DashMap::new(),
         pending_voice_moves: DashMap::new(),
         voice_channel_active_since_ms: DashMap::new(),

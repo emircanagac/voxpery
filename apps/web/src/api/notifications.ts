@@ -19,6 +19,8 @@ export interface NotificationChoices {
     /** Seconds until a mute ends, by server, channel or conversation id; the others last until turned back on. */
     mute_seconds_left?: Record<string, number>
     server_levels?: Record<string, ServerNotificationPreference>
+    /** Voice channels whose joins the user wants to hear of. */
+    voice_join_channel_ids?: string[]
 }
 
 export interface MuteTargets {
@@ -62,6 +64,14 @@ export const notificationApi = {
         apiFetch<NotificationChoices>('/api/notifications/mutes', {
             method: 'PUT',
             body: { ...targets, muted, minutes },
+            token,
+        }),
+
+    /** "Tell me when someone joins" for a voice channel. */
+    setVoiceJoins: (channelId: string, notify: boolean, token: AuthToken) =>
+        apiFetch<NotificationChoices>(`/api/notifications/channels/${encodeURIComponent(channelId)}/joins`, {
+            method: 'PUT',
+            body: { notify },
             token,
         }),
 

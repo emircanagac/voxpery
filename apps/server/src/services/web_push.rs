@@ -1,5 +1,5 @@
-//! Web Push (RFC 8030/8291/8292): notifies a user's browsers about direct messages and mentions
-//! while the user has no open connection. Optional: without VAPID keys nothing is sent.
+//! Web Push (RFC 8030/8291/8292): notifies a user's browsers about direct messages, mentions
+//! and joins of chosen voice channels while the user has no open connection. Optional: without VAPID keys nothing is sent.
 //!
 //! `web-push-native` only encrypts the payload. The request goes out through a reqwest client
 //! pinned to the push service's public addresses, without redirects or retries, and the VAPID
@@ -35,6 +35,8 @@ pub const MAX_ENDPOINT_LEN: usize = 2048;
 pub const MAX_SUBSCRIPTIONS_PER_USER: i64 = 10;
 /// How long a push service keeps a message for a browser that is offline.
 const PUSH_TTL: Duration = Duration::from_secs(3600);
+/// Who is in voice is old news soon.
+const VOICE_JOIN_PUSH_TTL: Duration = Duration::from_secs(10 * 60);
 const SEND_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_CONCURRENT_SENDS: usize = 16;
 /// Lifetime of the signed VAPID token; push services accept at most 24 hours.
@@ -196,16 +198,46 @@ pub enum PushPayload {
         server_id: Uuid,
         channel_id: Uuid,
     },
+    /// Someone joined a voice channel the user asked to hear about.
+    VoiceJoin {
+        sender: String,
+        /// How many more people are in the channel.
+        others: usize,
+        channel: String,
+        server: String,
+        server_id: Uuid,
+        channel_id: Uuid,
+    },
 }
 
 impl PushPayload {
-    fn channel_id(&self) -> Uuid {
+    /// A waiting push with the same topic is replaced by a newer one.
+    fn topic(&self) -> String {
         match self {
             PushPayload::Dm { channel_id, .. } | PushPayload::Mention { channel_id, .. } => {
-                *channel_id
+                channel_id.simple().to_string()
+            }
+            // At most 32 characters are allowed; the id alone would replace a mention from the
+            // chat of the same channel.
+            PushPayload::VoiceJoin { channel_id, .. } => {
+                format!("v{}", &channel_id.simple().to_string()[..31])
             }
         }
     }
+
+    fn time_to_live(&self) -> Duration {
+        match self {
+            PushPayload::VoiceJoin { .. } => VOICE_JOIN_PUSH_TTL,
+            PushPayload::Dm { .. } | PushPayload::Mention { .. } => PUSH_TTL,
+        }
+    }
+}
+
+/// One encrypted-to-be message and how the push service treats it.
+struct Push {
+    body: Vec<u8>,
+    topic: String,
+    time_to_live: Duration,
 }
 
 fn send_slots() -> &'static Semaphore {
@@ -240,7 +272,8 @@ pub fn notify_users(state: Arc<AppState>, user_ids: Vec<Uuid>, payload: PushPayl
             Ok(body) => body,
             Err(_) => return,
         };
-        let topic = payload.channel_id().simple().to_string();
+        let topic = payload.topic();
+        let time_to_live = payload.time_to_live();
         for (id, endpoint, p256dh, auth) in subscriptions {
             let state = state.clone();
             let body = body.clone();
@@ -249,22 +282,29 @@ pub fn notify_users(state: Arc<AppState>, user_ids: Vec<Uuid>, payload: PushPayl
                 let Ok(_slot) = send_slots().acquire().await else {
                     return;
                 };
-                deliver(&state, id, &endpoint, &p256dh, &auth, body, &topic).await;
+                let push = Push {
+                    body,
+                    topic,
+                    time_to_live,
+                };
+                deliver(&state, id, &endpoint, &p256dh, &auth, push).await;
             });
         }
     });
 }
 
 /// The subscriptions of those users who want to hear of the payload: not in Do Not Disturb, the
-/// server or conversation not muted and, for mentions, not "Nothing" chosen for the server.
+/// server or conversation not muted and, for mentions, not "Nothing" chosen for the server. A
+/// voice channel was chosen by itself, so the level of its server does not matter.
 pub async fn wanted_subscriptions(
     db: &sqlx::PgPool,
     user_ids: &[Uuid],
     payload: &PushPayload,
 ) -> Result<Vec<(Uuid, String, String, String)>, sqlx::Error> {
-    let (server_id, dm_channel_id) = match payload {
-        PushPayload::Mention { server_id, .. } => (Some(*server_id), None),
-        PushPayload::Dm { channel_id, .. } => (None, Some(*channel_id)),
+    let (server_id, dm_channel_id, level_server_id) = match payload {
+        PushPayload::Mention { server_id, .. } => (Some(*server_id), None, Some(*server_id)),
+        PushPayload::VoiceJoin { server_id, .. } => (Some(*server_id), None, None),
+        PushPayload::Dm { channel_id, .. } => (None, Some(*channel_id), None),
     };
     sqlx::query_as::<_, (Uuid, String, String, String)>(
         r#"SELECT ps.id, ps.endpoint, ps.p256dh, ps.auth
@@ -281,12 +321,13 @@ pub async fn wanted_subscriptions(
              )
              AND NOT EXISTS (
                  SELECT 1 FROM server_notification_levels nl
-                 WHERE nl.user_id = ps.user_id AND nl.server_id = $2 AND nl.level = 'none'
+                 WHERE nl.user_id = ps.user_id AND nl.server_id = $4 AND nl.level = 'none'
              )"#,
     )
     .bind(user_ids)
     .bind(server_id)
     .bind(dm_channel_id)
+    .bind(level_server_id)
     .fetch_all(db)
     .await
 }
@@ -297,13 +338,12 @@ async fn deliver(
     endpoint: &str,
     p256dh: &str,
     auth: &str,
-    body: Vec<u8>,
-    topic: &str,
+    push: Push,
 ) {
     let Some(config) = state.web_push.as_deref() else {
         return;
     };
-    match send(config, endpoint, p256dh, auth, body, topic).await {
+    match send(config, endpoint, p256dh, auth, push).await {
         Ok(status) if status.is_success() => {
             let _ = sqlx::query("UPDATE push_subscriptions SET last_used_at = NOW() WHERE id = $1")
                 .bind(subscription_id)
@@ -337,15 +377,14 @@ async fn send(
     endpoint: &str,
     p256dh: &str,
     auth: &str,
-    body: Vec<u8>,
-    topic: &str,
+    push: Push,
 ) -> Result<StatusCode, AppError> {
     let url = validate_endpoint(endpoint)?;
     let (ua_public, ua_auth) = validate_keys(p256dh, auth)?;
     let host = url.host_str().unwrap_or_default().to_string();
     let addrs = resolve_public(&host).await?;
 
-    let request = encrypted_request(endpoint, ua_public, ua_auth, body)?;
+    let request = encrypted_request(endpoint, ua_public, ua_auth, push.body, push.time_to_live)?;
 
     let audience = format!("https://{host}");
     let client = reqwest::Client::builder()
@@ -360,7 +399,7 @@ async fn send(
         .post(url)
         .headers(parts.headers)
         .header("Authorization", config.authorization(&audience)?)
-        .header("Topic", topic)
+        .header("Topic", push.topic)
         .header("Urgency", "high")
         .body(payload)
         .send()
@@ -376,12 +415,13 @@ fn encrypted_request(
     ua_public: p256::PublicKey,
     ua_auth: [u8; 16],
     body: Vec<u8>,
+    time_to_live: Duration,
 ) -> Result<axum::http::Request<Vec<u8>>, AppError> {
     let uri: axum::http::Uri = endpoint
         .parse()
         .map_err(|_| AppError::Validation("Unsupported push subscription endpoint".into()))?;
     web_push_native::WebPushBuilder::new(uri, ua_public, web_push_native::Auth::from(ua_auth))
-        .with_valid_duration(PUSH_TTL)
+        .with_valid_duration(time_to_live)
         .build(body)
         .map_err(|e| AppError::Internal(format!("Failed to encrypt push payload: {e}")))
 }
@@ -491,6 +531,7 @@ mod tests {
             browser_secret.public_key(),
             auth,
             br#"{"type":"dm"}"#.to_vec(),
+            PUSH_TTL,
         )
         .unwrap();
         assert_eq!(request.headers()["content-encoding"], "aes128gcm");

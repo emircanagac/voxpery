@@ -82,6 +82,10 @@
   color: inherit;
 }
 
+.menu-item[role='menuitemcheckbox'][aria-checked='true'] .menu-item-icon {
+  color: var(--accent-primary);
+}
+
 .menu-item-text {
   display: flex;
   flex: 1;

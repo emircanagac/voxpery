@@ -16,7 +16,7 @@ import { formatBadgeCount } from '../formatUnreadBadgeCount'
 import VoiceChannelDuration from './VoiceChannelDuration'
 import ServerHeaderMenu from './ServerHeaderMenu'
 import type { MemberProfileMember } from './MemberProfileDialog'
-import { MuteItem } from './NotificationItems'
+import { MuteItem, VoiceJoinsItem } from './NotificationItems'
 import Menu, { MenuItem, MenuSeparator, type MenuAnchor } from './Menu'
 import { orderChannelsForSidebar } from '../channelNavigation'
 import { openChannelChat } from '../voiceChat'
@@ -568,6 +568,7 @@ export default function ChannelSidebar({
                         <MenuItem icon={<CheckCheck size={16} />} disabled={!unreadByChannel?.[channel.id] && !mentionByChannel?.[channel.id]} onSelect={() => { void markChannelAsRead(channel.id) }}>
                             {t('Mark as read')}
                         </MenuItem>
+                        {channel.channel_type === 'voice' && <VoiceJoinsItem channelId={channel.id} />}
                         <MuteItem kind="channel" id={channel.id} />
                         <MenuItem icon={<Link2 size={16} />} onSelect={() => copyChannelLink(channel)}>{t('Copy channel link')}</MenuItem>
                         {canManageChannels && (

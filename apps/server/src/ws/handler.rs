@@ -612,9 +612,10 @@ async fn handle_socket(
                             user_id: target_user_id,
                             ..
                         } => *target_user_id == user_id,
-                        // Sent to the reader's own sessions directly, never broadcast.
+                        // Sent to the user's own sessions directly, never broadcast.
                         WsEvent::ChannelRead { .. }
-                        | WsEvent::NotificationChoicesUpdated { .. } => false,
+                        | WsEvent::NotificationChoicesUpdated { .. }
+                        | WsEvent::VoiceChannelJoined { .. } => false,
                         WsEvent::PresenceUpdate { .. }
                         | WsEvent::UserUpdated { .. }
                         | WsEvent::MemberJoined { .. }

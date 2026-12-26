@@ -572,6 +572,17 @@ pub(super) async fn export_my_data(
     .bind(claims.sub)
     .fetch_all(&state.db)
     .await?;
+    let voice_join_watches = sqlx::query_as::<_, (String, String, crate::timestamp::Timestamp)>(
+        r#"SELECT s.name, c.name, w.created_at
+           FROM voice_join_watches w
+           INNER JOIN channels c ON c.id = w.channel_id
+           INNER JOIN servers s ON s.id = c.server_id
+           WHERE w.user_id = $1
+           ORDER BY w.created_at"#,
+    )
+    .bind(claims.sub)
+    .fetch_all(&state.db)
+    .await?;
     let channel_read_marks = sqlx::query_as::<_, (String, String, crate::timestamp::Timestamp)>(
         r#"SELECT s.name, c.name, r.last_read_at
            FROM channel_reads r
@@ -706,6 +717,9 @@ pub(super) async fn export_my_data(
             }).collect::<Vec<_>>(),
             "server_levels": server_levels.iter().map(|(server, level, chosen_at)| {
                 serde_json::json!({ "server": server, "notify_about": level, "chosen_at": chosen_at })
+            }).collect::<Vec<_>>(),
+            "voice_channels_to_hear_about": voice_join_watches.iter().map(|(server, channel, chosen_at)| {
+                serde_json::json!({ "server": server, "channel": channel, "chosen_at": chosen_at })
             }).collect::<Vec<_>>(),
             "channel_read_marks": channel_read_marks.iter().map(|(server, channel, read_up_to)| {
                 serde_json::json!({ "server": server, "channel": channel, "read_up_to": read_up_to })

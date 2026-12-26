@@ -49,6 +49,9 @@ pub struct NotificationChoices {
     pub mute_seconds_left: HashMap<Uuid, i32>,
     #[serde(default)]
     pub server_levels: HashMap<Uuid, NotificationLevel>,
+    /// Voice channels whose arrivals the account wants to hear of.
+    #[serde(default)]
+    pub voice_join_channel_ids: Vec<Uuid>,
 }
 
 /// Mutes that already ended are left out.
@@ -70,7 +73,15 @@ pub async fn load(db: &PgPool, user_id: Uuid) -> Result<NotificationChoices, App
     .fetch_all(db)
     .await?;
 
+    let voice_join_channel_ids = sqlx::query_scalar(
+        "SELECT channel_id FROM voice_join_watches WHERE user_id = $1 ORDER BY created_at",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+
     let mut choices = NotificationChoices {
+        voice_join_channel_ids,
         server_levels: levels
             .into_iter()
             .filter_map(|(server_id, level)| Some((server_id, NotificationLevel::parse(&level)?)))

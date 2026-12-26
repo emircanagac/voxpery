@@ -57,7 +57,7 @@ export default function Menu({ anchor, label, id, className, listbox = false, on
   useEffect(() => {
     if (!placed || !keyboard) return
     const menu = ref.current
-    const chosen = menu?.querySelector<HTMLElement>('[aria-checked="true"], [aria-selected="true"]')
+    const chosen = menu?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"], [aria-selected="true"]')
     if (chosen) chosen.focus({ preventScroll: true })
     else if (menu) focusMenuAction(menu, 'Home')
   }, [placed, keyboard, ref])
@@ -159,6 +159,8 @@ interface MenuItemProps {
   disabled?: boolean
   /** One of several choices; the chosen one has a check mark. */
   selected?: boolean
+  /** A choice of its own that is on or off. */
+  checked?: boolean
   /** Runs without closing the menu, for switches. */
   staysOpen?: boolean
   title?: string
@@ -166,15 +168,17 @@ interface MenuItemProps {
   onSelect: () => void
 }
 
-export function MenuItem({ icon, children, detail, trailing, danger, disabled, selected, staysOpen, title, ariaLabel, onSelect }: MenuItemProps) {
+export function MenuItem({ icon, children, detail, trailing, danger, disabled, selected, checked, staysOpen, title, ariaLabel, onSelect }: MenuItemProps) {
   const menu = useMenu()
   const inSubmenu = useContext(SubmenuContext)
+  const isOn = selected ?? checked
+  const role = checked !== undefined ? 'menuitemcheckbox' : selected !== undefined ? 'menuitemradio' : 'menuitem'
   return (
     <button
       type="button"
       className={`menu-item${danger ? ' danger' : ''}`}
-      role={menu.listbox ? 'option' : selected === undefined ? 'menuitem' : 'menuitemradio'}
-      aria-checked={menu.listbox ? undefined : selected}
+      role={menu.listbox ? 'option' : role}
+      aria-checked={menu.listbox ? undefined : isOn}
       aria-selected={menu.listbox ? !!selected : undefined}
       tabIndex={-1}
       disabled={disabled}
@@ -193,7 +197,7 @@ export function MenuItem({ icon, children, detail, trailing, danger, disabled, s
         {detail && <span className="menu-item-detail">{detail}</span>}
       </span>
       {trailing}
-      {selected && <Check className="menu-item-check" size={16} aria-hidden="true" />}
+      {isOn && <Check className="menu-item-check" size={16} aria-hidden="true" />}
     </button>
   )
 }

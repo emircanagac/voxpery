@@ -34,6 +34,7 @@ pub mod server_membership;
 pub mod shared_redis;
 pub mod shutdown;
 pub mod upload_spool;
+pub mod voice_join_notices;
 pub mod voice_moderation;
 pub mod voice_revoke;
 pub mod web_push;

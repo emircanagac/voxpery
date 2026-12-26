@@ -328,3 +328,238 @@ async fn a_whole_server_is_marked_read_at_once() {
     let (status, _) = api_json(&mut app, "POST", &uri, &stranger_auth, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+/// The joins this session was told of, up to now.
+async fn joins_told(session: &mut TestWs) -> Vec<serde_json::Value> {
+    // Told in the background, right after the join.
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    ws_send(
+        session,
+        json!({ "type": "Ping", "data": { "sent_at_ms": 1 } }),
+    )
+    .await;
+    let mut told = Vec::new();
+    loop {
+        let message = session.next().await.unwrap().unwrap();
+        let WsMessage::Text(text) = message else {
+            continue;
+        };
+        let event: serde_json::Value = serde_json::from_str(&text).unwrap();
+        match event["type"].as_str() {
+            Some("Pong") => return told,
+            Some("VoiceChannelJoined") => told.push(event["data"].clone()),
+            _ => {}
+        }
+    }
+}
+
+async fn enter_voice(session: &mut TestWs, channel_id: Uuid) {
+    ws_send(
+        session,
+        json!({ "type": "JoinVoice", "data": { "channel_id": channel_id } }),
+    )
+    .await;
+}
+
+async fn leave_voice(session: &mut TestWs) {
+    ws_send(session, json!({ "type": "LeaveVoice", "data": null })).await;
+    ws_barrier(session).await;
+}
+
+/// As if everybody who left voice did so long ago.
+async fn forget_departures(state: &AppState) {
+    let mut conn = state.redis.connection().await.unwrap();
+    let keys: Vec<String> = redis::cmd("KEYS")
+        .arg("voice:left:*")
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    for key in keys {
+        let _: () = redis::cmd("DEL")
+            .arg(key)
+            .query_async(&mut conn)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_member_hears_of_joins_in_the_voice_channels_they_chose() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (owner_auth, owner_id, _) = register_named_user(&mut app, "joinowner").await;
+    let (auth, user_id, _) = register_named_user(&mut app, "joinlistener").await;
+    let (third_auth, third_id, _) = register_named_user(&mut app, "jointhird").await;
+    let (server_id, text_channel_id, invite_code) =
+        create_server_with_default_text_channel(&mut app, &state, &owner_auth, "Join notices")
+            .await;
+    for member in [&auth, &third_auth] {
+        let (status, _) = api_json(
+            &mut app,
+            "POST",
+            "/api/servers/join",
+            member,
+            Some(json!({ "invite_code": invite_code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let voice_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO channels (server_id, name, channel_type, position) VALUES ($1, 'Gaming', 'voice', 5) RETURNING id",
+    )
+    .bind(server_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let joins_path = |channel_id: Uuid| format!("/api/notifications/channels/{channel_id}/joins");
+
+    // Off by default, only for voice channels, and only for those who can see them.
+    let (stranger_auth, _, _) = register_named_user(&mut app, "joinstranger").await;
+    let (status, _) = api_json(
+        &mut app,
+        "PUT",
+        &joins_path(voice_id),
+        &stranger_auth,
+        Some(json!({ "notify": true })),
+    )
+    .await;
+    assert!(status == StatusCode::FORBIDDEN || status == StatusCode::NOT_FOUND);
+    let (status, _) = api_json(
+        &mut app,
+        "PUT",
+        &joins_path(text_channel_id),
+        &auth,
+        Some(json!({ "notify": true })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let addr = spawn_ws_app(&state).await;
+    let mut listener = connect_ws(addr, &auth).await;
+    let mut owner = connect_ws(addr, &owner_auth).await;
+    let mut third = connect_ws(addr, &third_auth).await;
+    enter_voice(&mut owner, voice_id).await;
+    assert!(joins_told(&mut listener).await.is_empty());
+    leave_voice(&mut owner).await;
+    forget_departures(&state).await;
+
+    let (status, choices) = api_json(
+        &mut app,
+        "PUT",
+        &joins_path(voice_id),
+        &auth,
+        Some(json!({ "notify": true })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{choices}");
+    assert_eq!(choices["voice_join_channel_ids"], json!([voice_id]));
+
+    enter_voice(&mut owner, voice_id).await;
+    let told = joins_told(&mut listener).await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["channel_name"], "Gaming");
+    assert_eq!(told[0]["server_name"], "Join notices");
+    assert_eq!(told[0]["people"][0]["user_id"], json!(owner_id));
+    assert!(joins_told(&mut third).await.is_empty());
+
+    // A second one: the newcomer comes first.
+    enter_voice(&mut third, voice_id).await;
+    let told = joins_told(&mut listener).await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["people"][0]["user_id"], json!(third_id));
+    assert_eq!(told[0]["people"].as_array().unwrap().len(), 2);
+
+    // Out and back again, as after a dropped connection, is no arrival.
+    leave_voice(&mut owner).await;
+    enter_voice(&mut owner, voice_id).await;
+    assert!(joins_told(&mut listener).await.is_empty());
+    leave_voice(&mut owner).await;
+
+    // Each reason to stay quiet, and its end.
+    let quiet = [
+        (
+            "UPDATE users SET status = 'dnd' WHERE id = $1",
+            "UPDATE users SET status = 'online' WHERE id = $1",
+            user_id,
+        ),
+        (
+            "UPDATE users SET status = 'invisible' WHERE id = $1",
+            "UPDATE users SET status = 'online' WHERE id = $1",
+            owner_id,
+        ),
+        (
+            "INSERT INTO notification_mutes (user_id, server_id) SELECT $1, server_id FROM server_members WHERE user_id = $1",
+            "DELETE FROM notification_mutes WHERE user_id = $1",
+            user_id,
+        ),
+        (
+            "INSERT INTO notification_mutes (user_id, channel_id) SELECT $1, channel_id FROM voice_join_watches WHERE user_id = $1",
+            "DELETE FROM notification_mutes WHERE user_id = $1",
+            user_id,
+        ),
+        // `@everyone` may no longer see the channel; the owner still can.
+        (
+            "INSERT INTO channel_role_overrides (channel_id, role_id, allow, deny) SELECT w.channel_id, r.id, 0, 1 FROM voice_join_watches w JOIN channels c ON c.id = w.channel_id JOIN server_roles r ON r.server_id = c.server_id AND LOWER(r.name) = 'everyone' WHERE w.user_id = $1",
+            "DELETE FROM channel_role_overrides o USING voice_join_watches w WHERE o.channel_id = w.channel_id AND w.user_id = $1",
+            user_id,
+        ),
+    ];
+    for (start, end, subject) in quiet {
+        forget_departures(&state).await;
+        let changed = sqlx::query(start)
+            .bind(subject)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        assert!(changed.rows_affected() > 0, "{start}");
+        enter_voice(&mut owner, voice_id).await;
+        assert!(joins_told(&mut listener).await.is_empty(), "{start}");
+        leave_voice(&mut owner).await;
+        sqlx::query(end)
+            .bind(subject)
+            .execute(&state.db)
+            .await
+            .unwrap();
+    }
+
+    // Nor while the listener is in voice themselves.
+    forget_departures(&state).await;
+    enter_voice(&mut listener, voice_id).await;
+    enter_voice(&mut owner, voice_id).await;
+    assert!(joins_told(&mut listener).await.is_empty());
+    leave_voice(&mut listener).await;
+    leave_voice(&mut owner).await;
+
+    // With no window open it can go out as a push, whatever the level of the server.
+    add_push_subscription(&state, user_id).await;
+    let push = PushPayload::VoiceJoin {
+        sender: "owner".into(),
+        others: 0,
+        channel: "Gaming".into(),
+        server: "Join notices".into(),
+        server_id,
+        channel_id: voice_id,
+    };
+    sqlx::query("INSERT INTO server_notification_levels (user_id, server_id, level) VALUES ($1, $2, 'none')")
+        .bind(user_id)
+        .bind(server_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    assert!(push_wanted(&state, user_id, &push).await);
+
+    let (status, choices) = api_json(
+        &mut app,
+        "PUT",
+        &joins_path(voice_id),
+        &auth,
+        Some(json!({ "notify": false })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{choices}");
+    forget_departures(&state).await;
+    enter_voice(&mut owner, voice_id).await;
+    assert!(joins_told(&mut listener).await.is_empty());
+}

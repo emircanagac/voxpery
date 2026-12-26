@@ -38,6 +38,7 @@ export function choicesForStore(choices: NotificationChoices | NotificationState
             Object.entries(choices.mute_seconds_left ?? {}).map(([id, seconds]) => [id, now + seconds * 1000]),
         ),
         serverNotificationLevels: choices.server_levels ?? {},
+        voiceJoinChannelIds: choices.voice_join_channel_ids ?? [],
     }
 }
 
@@ -47,12 +48,12 @@ export function applyNotificationChoices(choices: NotificationChoices) {
 
 /** Shows the change now, then takes the server's answer; a failed change is taken back. */
 async function change(show: () => void, request: Promise<NotificationChoices>) {
-    const { mutedServerIds, mutedChannelIds, mutedDmChannelIds, muteEndsAt, serverNotificationLevels, setNotificationChoices } = useAppStore.getState()
+    const { mutedServerIds, mutedChannelIds, mutedDmChannelIds, muteEndsAt, serverNotificationLevels, voiceJoinChannelIds, setNotificationChoices } = useAppStore.getState()
     show()
     try {
         applyNotificationChoices(await request)
     } catch {
-        setNotificationChoices({ mutedServerIds, mutedChannelIds, mutedDmChannelIds, muteEndsAt, serverNotificationLevels })
+        setNotificationChoices({ mutedServerIds, mutedChannelIds, mutedDmChannelIds, muteEndsAt, serverNotificationLevels, voiceJoinChannelIds })
         useToastStore.getState().pushToast({ level: 'error', title: t('Could not save your choice'), message: t('Try again.') })
     }
 }
@@ -91,6 +92,16 @@ export function chooseServerNotifications(serverId: string, level: ServerNotific
     return change(
         () => store.setNotificationChoices({ serverNotificationLevels }),
         notificationApi.setServerLevel(serverId, level, useAuthStore.getState().token),
+    )
+}
+
+/** Whether to tell the user when someone joins the voice channel. */
+export function chooseVoiceJoins(channelId: string, notify: boolean) {
+    const store = useAppStore.getState()
+    const others = store.voiceJoinChannelIds.filter((id) => id !== channelId)
+    return change(
+        () => store.setNotificationChoices({ voiceJoinChannelIds: notify ? [...others, channelId] : others }),
+        notificationApi.setVoiceJoins(channelId, notify, useAuthStore.getState().token),
     )
 }
 

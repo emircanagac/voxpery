@@ -33,6 +33,8 @@ import {
 import type { DmNotificationLocationState } from '../dmNotificationNavigation'
 import { listenForDesktopQuit } from '../voiceExit'
 import { openChannelChat, shownChatChannelId } from '../voiceChat'
+import { showVoiceJoinNotice } from '../voiceJoinNotices'
+import type { WsEventDataMap } from '../types'
 import { isSocialDmViewVisible } from '../socialView'
 import { isChannelKeptUnread, loadNotificationState } from '../notificationSync'
 import { isTauri } from '../secureStorage'
@@ -119,10 +121,11 @@ export default function AppShell() {
   useEffect(() => {
     const removeHandler = setNotificationTargetHandler((target) => {
       window.focus()
-      if (target.kind === 'server_channel') {
+      if (target.kind === 'server_channel' || target.kind === 'voice_channel') {
         const store = useAppStore.getState()
         store.setActiveServer(target.serverId)
-        openChannelChat(target.channelId)
+        if (target.kind === 'voice_channel') store.setActiveChannel(target.channelId)
+        else openChannelChat(target.channelId)
         navigate(ROUTES.servers)
         return
       }
@@ -411,6 +414,9 @@ export default function AppShell() {
               setJoinedVoiceChannelId(null)
             }
           }
+        }
+        if (e?.type === 'VoiceChannelJoined') {
+          showVoiceJoinNotice(e.data as WsEventDataMap['VoiceChannelJoined'], myStatus)
         }
         if (e?.type === 'PresenceUpdate') {
           const { user_id, status, status_message } = e.data ?? {}

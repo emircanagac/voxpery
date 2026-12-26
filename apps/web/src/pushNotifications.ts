@@ -68,6 +68,8 @@ export function shouldShowPushNotification(status: string | undefined): boolean 
 /** Where a notification leads when clicked. Plain data, so it survives the trip through a service worker. */
 export type NotificationTarget =
   | { kind: 'server_channel'; serverId: string; channelId: string }
+  /** Shows the voice channel without joining it. */
+  | { kind: 'voice_channel'; serverId: string; channelId: string }
   | { kind: 'dm'; channelId: string; messageId: string | null }
 
 /** `postMessage` type the service worker uses to hand a clicked notification to an open window. */
@@ -94,13 +96,13 @@ function openNotificationTarget(target: NotificationTarget): void {
   }
 }
 
-/** Accepts only the two target shapes with well-formed ids; anything else is ignored. */
+/** Accepts only the known target shapes with well-formed ids; anything else is ignored. */
 export function parseNotificationTarget(value: unknown): NotificationTarget | null {
   if (!value || typeof value !== 'object') return null
   const candidate = value as Record<string, unknown>
   const isId = (id: unknown): id is string => typeof id === 'string' && ID_PATTERN.test(id)
-  if (candidate.kind === 'server_channel' && isId(candidate.serverId) && isId(candidate.channelId)) {
-    return { kind: 'server_channel', serverId: candidate.serverId, channelId: candidate.channelId }
+  if ((candidate.kind === 'server_channel' || candidate.kind === 'voice_channel') && isId(candidate.serverId) && isId(candidate.channelId)) {
+    return { kind: candidate.kind, serverId: candidate.serverId, channelId: candidate.channelId }
   }
   if (candidate.kind === 'dm' && isId(candidate.channelId)) {
     const messageId = isId(candidate.messageId) ? candidate.messageId : null

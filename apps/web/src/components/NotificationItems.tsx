@@ -1,6 +1,6 @@
-import { Bell, BellOff } from 'lucide-react'
+import { Bell, BellOff, BellRing } from 'lucide-react'
 import { t } from '../i18n'
-import { chooseServerNotifications, mute, MUTE_LENGTHS, unmute, type MuteKind } from '../notificationChoices'
+import { chooseServerNotifications, chooseVoiceJoins, mute, MUTE_LENGTHS, unmute, type MuteKind } from '../notificationChoices'
 import { getServerNotificationPreference, SERVER_NOTIFICATION_PREFERENCE_OPTIONS } from '../notificationPreferences'
 import { useAppStore } from '../stores/app'
 import { formatTimeoutUntil } from '../timeouts'
@@ -37,6 +37,16 @@ export function MuteItem({ kind, id }: { kind: MuteKind; id: string }) {
         <MenuItem key={label} onSelect={() => { void mute(kind, id, minutes) }}>{label}</MenuItem>
       ))}
     </Submenu>
+  )
+}
+
+/** "Tell me when someone joins", for a voice channel. */
+export function VoiceJoinsItem({ channelId }: { channelId: string }) {
+  const isOn = useAppStore((state) => state.voiceJoinChannelIds.includes(channelId))
+  return (
+    <MenuItem icon={<BellRing size={16} />} checked={isOn} onSelect={() => { void chooseVoiceJoins(channelId, !isOn) }}>
+      {t('Tell me when someone joins')}
+    </MenuItem>
   )
 }
 

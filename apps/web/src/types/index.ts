@@ -121,6 +121,14 @@ export interface WsEventDataMap {
     ChannelRead: { channel_id: string; user_id: string; last_read_at: string };
     /** What this account muted or chose changed on one of its devices. */
     NotificationChoicesUpdated: { choices: NotificationChoices };
+    /** Someone joined a voice channel this account asked to hear of; `people` starts with them. */
+    VoiceChannelJoined: {
+        server_id: string;
+        server_name: string;
+        channel_id: string;
+        channel_name: string;
+        people: { user_id: string; username: string; avatar_url: string | null }[];
+    };
     MessageDeleted: { channel_id: string; message_id: string };
     /** `message.reactions[].reacted` is computed for `viewer_id`, the user who made the change. */
     MessageUpdated: { channel_id: string; message: Message; viewer_id: string };

@@ -106,6 +106,11 @@ struct UpdateServerLevelRequest {
     level: Option<NotificationLevel>,
 }
 
+#[derive(Debug, serde::Deserialize)]
+struct UpdateVoiceJoinsRequest {
+    notify: bool,
+}
+
 pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
     Router::new()
         .route("/state", get(get_notification_state))
@@ -114,6 +119,7 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/mutes", put(update_mutes))
         .route("/servers/{server_id}/level", put(update_server_level))
         .route("/servers/{server_id}/read", post(mark_server_read))
+        .route("/channels/{channel_id}/joins", put(update_voice_joins))
         .route_layer(middleware::from_fn_with_state(
             state,
             require_auth_and_current_legal_consent,
@@ -606,6 +612,43 @@ async fn update_server_level(
             .execute(&state.db)
             .await?;
         }
+    }
+    Ok(Json(publish_choices(&state, claims.sub).await?))
+}
+
+/// PUT /api/notifications/channels/:channel_id/joins — "Tell me when someone joins" for a voice
+/// channel the caller can see.
+async fn update_voice_joins(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path(channel_id): Path<Uuid>,
+    Json(body): Json<UpdateVoiceJoinsRequest>,
+) -> Result<Json<NotificationChoices>, AppError> {
+    enforce_choice_rate_limit(&state, claims.sub).await?;
+    if body.notify {
+        let permissions =
+            permissions::get_user_channel_permissions(&state.db, channel_id, claims.sub).await?;
+        if !permissions.contains(Permissions::VIEW_SERVER) {
+            return Err(AppError::Forbidden("No access to this channel".into()));
+        }
+        let watched = sqlx::query(
+            r#"INSERT INTO voice_join_watches (user_id, channel_id)
+               SELECT $1, id FROM channels WHERE id = $2 AND channel_type = 'voice'
+               ON CONFLICT (user_id, channel_id) DO UPDATE SET user_id = EXCLUDED.user_id"#,
+        )
+        .bind(claims.sub)
+        .bind(channel_id)
+        .execute(&state.db)
+        .await?;
+        if watched.rows_affected() == 0 {
+            return Err(AppError::Validation("This is not a voice channel".into()));
+        }
+    } else {
+        sqlx::query("DELETE FROM voice_join_watches WHERE user_id = $1 AND channel_id = $2")
+            .bind(claims.sub)
+            .bind(channel_id)
+            .execute(&state.db)
+            .await?;
     }
     Ok(Json(publish_choices(&state, claims.sub).await?))
 }

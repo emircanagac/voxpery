@@ -68,7 +68,7 @@ const NOTIFICATION_TARGET_HASH = '#notification='
 
 function notificationTargetPath(target) {
   if (target && target.kind === 'dm') return '/social/dm'
-  if (target && target.kind === 'server_channel') return '/servers'
+  if (target && (target.kind === 'server_channel' || target.kind === 'voice_channel')) return '/servers'
   return '/social'
 }
 
@@ -110,6 +110,18 @@ function pushNotification(data) {
         body: 'mentioned you',
         tag: `server:${data.server_id}:channel:${data.channel_id}`,
         data: { target: { kind: 'server_channel', serverId: data.server_id, channelId: data.channel_id } },
+      },
+    }
+  }
+  if (data && data.type === 'voice_join' && data.server_id && data.channel_id) {
+    const others = Number.isInteger(data.others) && data.others > 0 ? data.others : 0
+    const who = others ? `${sender} and ${others} ${others === 1 ? 'other' : 'others'} are` : `${sender} is`
+    return {
+      title: `${who} in ${String(data.channel || 'voice').slice(0, 100)}`,
+      options: {
+        body: String(data.server || '').slice(0, 100),
+        tag: `voice-join:${data.channel_id}`,
+        data: { target: { kind: 'voice_channel', serverId: data.server_id, channelId: data.channel_id } },
       },
     }
   }

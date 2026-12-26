@@ -12,6 +12,7 @@ interface NotificationChoicesState {
     mutedDmChannelIds: string[]
     muteEndsAt: Record<string, number>
     serverNotificationLevels: Record<string, ServerNotificationPreference>
+    voiceJoinChannelIds: string[]
 }
 
 interface AppState {
@@ -31,6 +32,8 @@ interface AppState {
     muteEndsAt: Record<string, number>
     /** Servers with their own choice; the others follow the setting of the device. */
     serverNotificationLevels: Record<string, ServerNotificationPreference>
+    /** Voice channels whose joins the user wants to hear of. */
+    voiceJoinChannelIds: string[]
     /** Unread badges of what becomes muted go away with it. Use the actions in notificationChoices.ts. */
     setNotificationChoices: (choices: Partial<NotificationChoicesState>) => void
 
@@ -187,6 +190,7 @@ export const useAppStore = create<AppState>()(
             mutedDmChannelIds: [],
             muteEndsAt: {},
             serverNotificationLevels: {},
+            voiceJoinChannelIds: [],
             setNotificationChoices: (choices) =>
                 set((s) => {
                     const serverUnreadByChannel = { ...s.serverUnreadByChannel }
@@ -457,6 +461,7 @@ export const useAppStore = create<AppState>()(
                     mutedDmChannelIds: [],
                     muteEndsAt: {},
                     serverNotificationLevels: {},
+            voiceJoinChannelIds: [],
                     voiceStates: {},
                     voiceChannelActiveSince: {},
                     voiceStateServerIds: {},
@@ -489,6 +494,7 @@ export const useAppStore = create<AppState>()(
                 mutedDmChannelIds: s.mutedDmChannelIds,
                 muteEndsAt: s.muteEndsAt,
                 serverNotificationLevels: s.serverNotificationLevels,
+                voiceJoinChannelIds: s.voiceJoinChannelIds,
             }),
         },
     ),

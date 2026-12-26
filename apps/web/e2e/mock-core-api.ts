@@ -69,6 +69,7 @@ export interface MockCoreState {
     muted_dm_channel_ids?: string[]
     mute_seconds_left?: Record<string, number>
     server_levels?: Record<string, 'all' | 'mentions' | 'none'>
+    voice_join_channel_ids?: string[]
   }
   /** Channel ids in the order `POST /api/notifications/channels/:id/read` was called. */
   channelReadMarks: string[]
@@ -768,6 +769,18 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
     const levels = Object.fromEntries(Object.entries(choices.server_levels).filter(([id]) => id !== serverId))
     if (level) levels[serverId] = level
     const next = { ...choices, server_levels: levels }
+    state.notificationState = { channels, ...next }
+    await json(route, next)
+    return
+  }
+
+  const voiceJoinsMatch = pathname.match(/^\/api\/notifications\/channels\/([^/]+)\/joins$/)
+  if (voiceJoinsMatch && method === 'PUT') {
+    const channelId = decodeURIComponent(voiceJoinsMatch[1] ?? '')
+    const { notify } = parseJsonBody<{ notify?: boolean }>(request)
+    const { channels, ...choices } = { muted_dm_channel_ids: [], mute_seconds_left: {}, server_levels: {}, voice_join_channel_ids: [], ...state.notificationState }
+    const others = choices.voice_join_channel_ids.filter((id) => id !== channelId)
+    const next = { ...choices, voice_join_channel_ids: notify ? [...others, channelId] : others }
     state.notificationState = { channels, ...next }
     await json(route, next)
     return

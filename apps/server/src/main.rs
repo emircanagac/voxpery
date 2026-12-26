@@ -131,6 +131,7 @@ async fn main() {
         voice_sessions: dashmap::DashMap::new(),
         voice_session_connections: dashmap::DashMap::new(),
         voice_detached_sessions: dashmap::DashMap::new(),
+        started_at: std::time::Instant::now(),
         voice_participant_sids: dashmap::DashMap::new(),
         pending_voice_moves: dashmap::DashMap::new(),
         voice_channel_active_since_ms: dashmap::DashMap::new(),

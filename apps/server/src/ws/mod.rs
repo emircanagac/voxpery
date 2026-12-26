@@ -49,6 +49,15 @@ pub enum WsEvent {
     NotificationChoicesUpdated {
         choices: crate::services::notification_choices::NotificationChoices,
     },
+    /// Someone joined a voice channel the current user asked to hear about.
+    VoiceChannelJoined {
+        server_id: Uuid,
+        server_name: String,
+        channel_id: Uuid,
+        channel_name: String,
+        /// Who is in the channel now, the newcomer first.
+        people: Vec<crate::services::voice_join_notices::VoiceArrival>,
+    },
     /// A message was deleted in a server channel.
     MessageDeleted { channel_id: Uuid, message_id: Uuid },
     /// A message was edited or its reactions changed, in a server channel or a DM.
