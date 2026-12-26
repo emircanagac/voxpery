@@ -43,6 +43,7 @@ The app should feel calm and dependable during normal use:
 
 ## Recently Completed
 
+- 1.1.0: one look for menus, settings and server settings, a chat in every voice channel, search across a whole server, invites that expire, notification choices per server, blocking, videos that play in the chat, streams in their own window, voice on half the internet, and much less load on an idle server.
 - 1.0.0: a calmer look for voice, channels, members and profiles, joining a call from anywhere, replies that lead to their message, link previews, desktop updates that download by themselves, and prebuilt images that work with your own domain.
 - 0.9.1: GIF profile photos, banners and status messages, one UDP port for all voice traffic, a push-to-talk key that works everywhere on Windows, steadier screen shares, and better use with the keyboard and screen readers.
 - 0.9.0: screen sharing that uses the graphics card and keeps 60 fps next to a game, much less CPU in calls, push-to-talk that leaves the key to other programs, a quality choice before sharing, and a more consistent Settings window.

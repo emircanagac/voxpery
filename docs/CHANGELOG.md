@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.0] - Unreleased
+## [1.1.0] - 2026-12-26
 
 ### Added
 - Files of up to 50 MB can be sent in chats (it was 10 MB).
@@ -37,8 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A new server can get its picture and description while it is created, with a preview of what invited friends see.
 - Ready status messages and a preview in the status message window.
 - The start page explains why to choose Voxpery and how to begin in three steps.
-- Files in messages are cards with their kind, size and a Download button, in place of a small name
-- The picture viewer shows who sent a picture and when, copies and downloads it, and goes on to the other pictures of the conversation
+- Files in messages are cards with their kind, size and a Download button, in place of a small name.
+- The picture viewer shows who sent a picture and when, copies and downloads it, and goes on to the other pictures of the conversation.
 - Files can be dragged onto a channel, direct message or group to add them to the message you are writing.
 - Block someone from their menu or profile. You can no longer send each other direct messages or friend requests, a friendship ends, and in voice they are muted for you. In servers and groups their messages are folded into one line that opens with a click, and they no longer notify you. The other person is not told. Blocked people are listed in Settings > Privacy & Data, where you can unblock them.
 - Cameras show who is watching: people who enlarged a camera or opened it in fullscreen appear in its corner, like the viewers of a screen share.
@@ -69,8 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The window for a new channel offers the existing categories as buttons, so a mistyped name no longer opens a second category.
 - Time out, kick, ban and report show who the action is about, offer ready reasons and say what will happen.
 - The email verification page says what is wrong with a link and what to do next, and can send a new email.
-- On phones an open conversation has the whole screen: servers, top bar and account are one step back, and the back button counts what is unread there
-- On phones the open voice channel has large buttons with names, and people stand in two columns
+- On phones an open conversation has the whole screen: servers, top bar and account are one step back, and the back button counts what is unread there.
+- On phones the open voice channel has large buttons with names, and people stand in two columns.
 - The window that asks before a message is deleted now shows the message itself: who wrote it, when, its text and its pictures or files, the same in channels and direct messages.
 - Verification and password emails have a new look with the fox and one clear button, come in the language you use Voxpery in (English or Turkish), and also contain a plain text version.
 - The browser pages for signing up and signing in from the desktop app now look like Voxpery, fit wide screens and phones, follow the dark or light setting of the system and come in English or Turkish.

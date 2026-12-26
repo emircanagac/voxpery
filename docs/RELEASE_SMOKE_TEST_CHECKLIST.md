@@ -26,13 +26,31 @@ For releases that touch voice, WebRTC, LiveKit, service workers, build output, o
 
 ## Release Candidate Info
 
-### v1.0.0 preparation (not release sign-off)
+### v1.1.0 preparation (not release sign-off)
 
-Version metadata is prepared for `1.0.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
+Version metadata is prepared for `1.1.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
 
 Record real desktop smoke results, two-user voice/screen-share and moderation/reconnect checks, real-device mobile results, required CI/security/build results, and any platform limitations before publishing. Confirm that the glib 0.18 advisory (#242) still stays out of every shipped build (see `docs/DESKTOP_RELEASE_HARDENING.md`, Upstream issues tracked).
 
-For the final tag build, verify Docker images `voxpery/voxpery-server:v1.0.0` and `voxpery/voxpery-web:v1.0.0`, the embedded web badge/build tag, desktop version `1.0.0`, the `Voxpery_1.0.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+For the final tag build, verify Docker images `voxpery/voxpery-server:v1.1.0` and `voxpery/voxpery-web:v1.1.0`, the embedded web badge/build tag, desktop version `1.1.0`, the `Voxpery_1.1.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+
+### v1.1.0 checks
+
+This release adds database migrations `073_server_ownership_transfers.sql` to `077_user_blocks.sql`. Take a fresh database backup before the deploy; the release workflow also takes one.
+
+- [ ] Before the deploy: `docker version` on the server reports Engine 25 or newer and `docker compose version` reports 2.23.1 or newer. Older versions refuse the new health checks and the stack does not start.
+- [ ] Before the deploy: `ATTACHMENTS_TOTAL_QUOTA_BYTES` in the production `.env` leaves room for the database and its backups, because one file may now be 50 MB. An `.env` that sets `ATTACHMENTS_MAX_FILE_BYTES=10485760` keeps the old limit.
+- [ ] voxpery.com `/version.json` reports `v1.1.0` after the deploy, the header badge shows `v1.1.0`, and the server starts without migration errors. Signed-in users stay signed in. Every container is healthy, and `docker stats` shows the idle stack using less CPU than v1.0.0.
+- [ ] A 50 MB file arrives in a channel and a direct message through the public address, and a larger one is refused with a clear message.
+- [ ] Update from 1.0.0 (installed Windows and macOS apps): the update downloads in the background, and both "Restart to update" and quitting from the tray install 1.1.0.
+- [ ] Windows app: a stream opened in its own window stays above a full-screen window, and turning that off, resizing and closing it work. Stopping the share closes it.
+- [ ] Windows app: the tray icon and menu, the taskbar dot, the deafen shortcut inside a game, and 20 shares with Alt+Tab after each stop (see `docs/VOICE_RELEASE_SMOKE_TEST.md`).
+- [ ] A headset of the kind that lost words before (Logitech G435): with noise suppression on, speech stays clear while others talk.
+- [ ] Two accounts, one blocks the other: direct messages and friend requests are refused, the blocked person's channel messages are folded and they are silent in voice. The blocked person sees no notice. Unblocking brings everything back.
+- [ ] An invite limited to one person and 30 minutes admits one person and then says that it can no longer be used. The server's older link still works.
+- [ ] The owner hands a server to a member: nothing changes until the member accepts, and then the roles of both are right.
+- [ ] Real phones (Safari on iOS, Chrome on Android): a conversation fills the screen, the back button leads to the list, the chat of a voice channel opens over the call, and a video in a message plays.
+- [ ] A verification and a password email look right in Gmail and Outlook, in English and Turkish.
 
 ### v1.0.0 checks
 
