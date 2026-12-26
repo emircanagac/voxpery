@@ -312,6 +312,8 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     const userPanel = userPanelRef.current
     if (!userPanel) return
     const userPanelRect = userPanel.getBoundingClientRect()
+    // Not shown while a conversation has the phone's screen to itself.
+    if (userPanelRect.width === 0) return
     const left = Math.round(userPanelRect.right + 8)
     const right = 10
     if (window.innerWidth - right <= left) return

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { ChevronLeft, MessageSquare, Users, Volume2 } from 'lucide-react'
+import { MessageSquare, Users, Volume2 } from 'lucide-react'
+import ListBackButton from './ListBackButton'
 import { t } from '../i18n'
 import type { Channel } from '../types'
 import { useAppStore } from '../stores/app'
@@ -66,17 +67,7 @@ export default function VoiceChannelView({ channel, currentUserId, chatOpen, onT
   return (
     <div className="chat-area">
       <div className="chat-header">
-        {onOpenChannelList && (
-          <button
-            type="button"
-            className="chat-header-member-btn chat-header-channels-btn"
-            onClick={onOpenChannelList}
-            title={t('Channels')}
-            aria-label={t('Open channel list')}
-          >
-            <ChevronLeft size={20} />
-          </button>
-        )}
+        {onOpenChannelList && <ListBackButton label={t('Open channel list')} onClick={onOpenChannelList} />}
         <span className="channel-hash">
           <Volume2 size={20} />
         </span>

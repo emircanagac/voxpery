@@ -207,6 +207,59 @@
   cursor: wait;
 }
 
+.server-welcome-guide__actions[hidden] {
+  display: none;
+}
+
+.server-welcome-guide__toggle {
+  height: 40px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--text-link);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* One line, opened by its whole width. */
+.server-welcome-guide--folded {
+  flex-wrap: nowrap;
+  padding-block: 0;
+}
+
+.server-welcome-guide--folded .server-welcome-guide__copy,
+.server-welcome-guide--opened .server-welcome-guide__copy {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.server-welcome-guide--opened .server-welcome-guide__toggle {
+  align-self: flex-start;
+  margin-top: -10px;
+}
+
+.server-welcome-guide--opened .server-welcome-guide__dismiss {
+  top: 5px;
+  transform: none;
+}
+
+.server-welcome-guide--opened .server-welcome-guide__actions {
+  margin-right: -42px;
+}
+
+.server-welcome-guide--folded h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-welcome-guide--folded .server-welcome-guide__toggle::after {
+  position: absolute;
+  inset: 0 48px 0 0;
+  content: '';
+}
+
 @media (max-width: 700px) {
   .server-welcome-guide {
     margin: 10px 10px 0;

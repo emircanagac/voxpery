@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { PhoneOff, Mic, MicOff, Monitor, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff, Info, ScreenShare } from 'lucide-react'
+import { PhoneOff, Mic, MicOff, Monitor, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff, Info, ScreenShare, type LucideIcon } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isBrowserSupported } from 'livekit-client'
@@ -64,7 +64,7 @@ import {
   storeScreenShareQuality,
   type ScreenShareQuality,
 } from '../webrtc/screenShareQuality'
-import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stageLastRowStart, stagePersonTile, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
+import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitPeopleColumns, fitStageGrid, stageGridStyle, stageLastRowStart, stagePersonTile, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
 import {
   getStoredVoiceShortcut,
   isEditableShortcutTarget,
@@ -168,6 +168,16 @@ const RemoteAudioPlaybackLayer = memo(function RemoteAudioPlaybackLayer({
     </div>
   )
 })
+
+/** A control's picture and its name, which is written under it on phones (`active-call-bar--large`). */
+function CallControlFace({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+  return (
+    <>
+      <span className="callbar-control-icon"><Icon size={16} aria-hidden="true" /></span>
+      <span className="callbar-control-label" aria-hidden="true">{label}</span>
+    </>
+  )
+}
 
 export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId, idle }: ActiveCallBarProps) {
   const navigate = useNavigate()
@@ -1144,6 +1154,11 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     isInThisChannel &&
     (channelParticipants.length > 0 || state.isScreenSharing || !!state.cameraStream || remoteVideoTrackEntries.length > 0 || availableRemoteScreenPeerIds.length > 0)
 
+  // On phones the open channel of the call has the screen to itself, and room for large controls.
+  const listOpen = useAppStore((s) => s.mobileSidebarPanel !== 'none')
+  const largeControls = isMobileViewport && !listOpen && isViewingVoiceChannel && !!activeChannelId
+    && (isInThisChannel || state.isJoining)
+
   const getStageColumns = (tileCount: number) => {
     if (isMobileViewport) {
       if (tileCount <= 2) return 1
@@ -1689,7 +1704,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     + (state.isScreenSharing && state.screenStream ? 1 : 0)
   const personTile = stageBox && showStreamOffers ? stagePersonTile(stageBox, isMobileViewport) : null
   const stageFit = stageBox
-    ? fitStageGrid(
+    ? (isMobileViewport && !hasTheaterFocus && avatarParticipants.length + localFallbackTileCount === totalStageTiles
+      && fitPeopleColumns(totalStageTiles, stageBox)) || fitStageGrid(
       hasTheaterFocus ? 1 : showStreamOffers ? shownStreamCount : totalStageTiles,
       personTile
         // Every tile keeps a gap above it there; more lines of people are scrolled to.
@@ -1986,19 +2002,26 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             voiceControls={voiceControls}
             watchedRemoteScreenPeerIds={watchedRemoteScreenPeerIds}
           />
-            <div className="callbar-frame active-call-bar" role="group" aria-label={t('Voice call')}>
+            <div className={`callbar-frame active-call-bar${largeControls ? ' active-call-bar--large' : ''}`} role="group" aria-label={t('Voice call')}>
               <RemoteAudioPlaybackLayer
                 remoteStreams={state.remoteStreams}
                 watchedScreenPeerIds={watchedRemoteScreenPeerIds}
                 renderAudioElement={renderRemoteAudioElement}
               />
-              <VoicePlaceButton
-                server={callServer}
-                channelName={callChannel?.name ?? t('Voice')}
-                active={hasActiveVoiceSession}
-                joinTimeText={joinTimeText}
-                onOpen={goToVoiceChannel}
-              />
+              <div className="active-call-place">
+                <VoicePlaceButton
+                  server={callServer}
+                  channelName={callChannel?.name ?? t('Voice')}
+                  active={hasActiveVoiceSession}
+                  joinTimeText={joinTimeText}
+                  onOpen={goToVoiceChannel}
+                />
+                {largeControls && (
+                  <span className="active-call-people">
+                    {channelParticipants.length === 1 ? t('{{count}} person', { count: 1 }) : t('{{count}} people', { count: channelParticipants.length })}
+                  </span>
+                )}
+              </div>
               <div className="callbar-controls">
                 <button
                   type="button"
@@ -2009,7 +2032,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
                   aria-pressed={muted}
                   title={micControlTitle}
                 >
-                  {(muted || serverMuted || serverDeafened) ? <MicOff size={16} /> : <Mic size={16} />}
+                  <CallControlFace icon={(muted || serverMuted || serverDeafened) ? MicOff : Mic} label={t('Mute')} />
                 </button>
                 <button
                   type="button"
@@ -2020,19 +2043,19 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
                   aria-pressed={deafened}
                   title={deafenControlLabel}
                 >
-                  {(deafened || serverDeafened) ? <HeadphoneOff size={16} /> : <Headphones size={16} />}
+                  <CallControlFace icon={(deafened || serverDeafened) ? HeadphoneOff : Headphones} label={t('Deafen')} />
                 </button>
                 <button type="button" onClick={handleCamera} disabled={!state.joinedChannelId} className={`callbar-control-btn media-control ${state.cameraStream ? 'is-live' : ''}`} aria-label={cameraControlLabel} title={cameraControlLabel}>
-                  {state.cameraStream ? <Video size={16} /> : <VideoOff size={16} />}
+                  <CallControlFace icon={state.cameraStream ? Video : VideoOff} label={t('Camera')} />
                 </button>
                 {screenShareSupported() && (
                   <button type="button" onClick={handleScreenShare} disabled={!state.joinedChannelId} className={`callbar-control-btn media-control ${state.isScreenSharing ? 'is-live' : ''}`} aria-label={screenShareControlLabel} title={screenShareControlLabel}>
-                    <Monitor size={16} />
+                    <CallControlFace icon={Monitor} label={t('Share')} />
                   </button>
                 )}
               </div>
               <button type="button" onClick={leaveCall} className={`callbar-control-btn callbar-control-btn-disconnect${roomConnected ? '' : ' is-disconnect-pending'}`} aria-label={t('Leave voice channel')} title={t('Leave voice channel')}>
-                <PhoneOff size={16} />
+                <CallControlFace icon={PhoneOff} label={t('Leave')} />
               </button>
             </div>
         </>

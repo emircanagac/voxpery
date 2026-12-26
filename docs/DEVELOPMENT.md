@@ -25,7 +25,7 @@ workarounds, investigation notes and generated artifacts outside tracked files.
 - The layout has three tiers, by the space a window has:
   - From 900px: four columns. The channel and member sidebars are 240px from 1024px and 200px below, with `clamp()` and without manual resizing. Half of a 1920px screen (about 958px) is in here.
   - 620px to 899px, at least 500px high: three columns, for half a screen at 125% and 150% scaling. The member list opens over the chat (`hooks/useMemberDrawer.ts`) and does not touch the choice for wide windows; Friend Activity and the Support corner are hidden, and search results and the chat of a voice channel cover the middle.
-  - Below 620px, and phones on their side (up to 959px wide and less than 500px high): the compact layout with drawers and the member sheet.
+  - Below 620px, and phones on their side (up to 959px wide and less than 500px high): the compact layout: a list or a conversation, never both, and the member sheet.
   - `src/layout.ts` holds the two media queries for JavaScript, `styles/responsive.css` and a few others the same conditions for CSS; keep them aligned. The public pages (`about.css`, `compare.css`) have a boundary of their own at 960px. Smaller breakpoints (560, 430 and 360px) only fine-tune components.
   - The desktop app's minimum window width is 520px so a window snapped to half of a small screen (for example 1280px wide at 150% scaling) keeps its window buttons on screen.
 - Custom themes preserve their Light/Dark mode. Custom Light tints the main surfaces instead of nearly white backgrounds; normal Light remains neutral. Text and automatic accents are contrast-adjusted across the generated palette. Independent accent overrides do not recolor surfaces.

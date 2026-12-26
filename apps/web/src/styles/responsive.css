@@ -159,8 +159,60 @@ textarea {
 @media (max-width: 619px), (max-width: 959px) and (max-height: 499px) {
   :root {
     --server-bar-width: 56px;
-    --channel-sidebar-width: min(280px, calc(100vw - 88px));
+    /* The list of channels or direct messages fills the page beside the servers. */
+    --channel-sidebar-width: calc(100vw - var(--server-bar-width));
     --mobile-bottom-dock-height: 64px;
+    --shell-topbar-height: 52px;
+  }
+
+  /* An open conversation has the screen to itself (usePhoneConversation.ts). */
+  :root.phone-conversation {
+    --server-bar-width: 0px;
+    --composer-mobile-side-gap: 8px;
+    --composer-mobile-bottom-gap: 8px;
+  }
+
+  :root.phone-conversation--no-topbar {
+    --shell-topbar-height: 0px;
+  }
+
+  .phone-conversation--no-topbar .shell-topbar,
+  .phone-conversation .unified-sidebar,
+  .phone-conversation .left-bottom-panel {
+    display: none;
+  }
+
+  /* The dock stays for someone in voice, with the call alone. */
+  :root.phone-conversation:not(:has(.active-call-bar)) {
+    --mobile-bottom-dock-height: 0px;
+  }
+
+  .phone-conversation .callbar-overlay {
+    left: 0;
+    right: 0;
+    padding: 0 8px;
+    border-top: var(--border-subtle);
+    background: var(--bg-surface);
+  }
+
+  .phone-conversation .callbar-overlay:not(:has(.active-call-bar)) {
+    display: none;
+  }
+
+  /* The open channel of the call: large controls with their names. */
+  :root.phone-conversation:has(.active-call-bar--large) {
+    --mobile-bottom-dock-height: 142px;
+  }
+
+  .phone-conversation .callbar-overlay:has(.active-call-bar--large) {
+    height: calc(var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
+    padding: 0;
+    border-top: 0;
+    background: none;
+  }
+
+  .phone-conversation .message-input-wrapper {
+    border-radius: 22px;
   }
 
   .shell-topbar {
@@ -326,18 +378,12 @@ textarea {
     transform: translateX(0);
     visibility: visible;
     pointer-events: auto;
-    box-shadow: 12px 0 28px rgba(4, 8, 18, 0.42);
   }
 
-  .mobile-sidebar-backdrop {
-    display: block;
-    position: absolute;
-    inset: 0 0 calc(var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px)) 0;
-    z-index: 130;
-    border: none;
-    background: rgba(3, 8, 20, 0.58);
-    padding: 0;
-    cursor: pointer;
+  /* Out of reach under the list, and still in its place on the way back. */
+  .home-page--mobile-sidebar-open > .home-main,
+  .app-layout--mobile-sidebar-open > .chat-area {
+    visibility: hidden;
   }
 
   .left-bottom-panel {
@@ -467,7 +513,7 @@ textarea {
 
   .mobile-member-sheet {
     position: fixed;
-    top: calc(104px + var(--connection-banner-offset, 0px));
+    top: calc(var(--shell-topbar-height) + 52px + var(--connection-banner-offset, 0px));
     left: calc(var(--server-bar-width) + 2px);
     right: 0;
     bottom: calc(var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0));
@@ -635,7 +681,7 @@ textarea {
   .screen-share-stage {
     left: calc(var(--server-bar-width) + 12px);
     right: 12px;
-    top: calc(120px + var(--connection-banner-offset, 0px));
+    top: calc(var(--shell-topbar-height) + 68px + var(--connection-banner-offset, 0px));
     bottom: calc(var(--mobile-bottom-dock-height) + 12px + env(safe-area-inset-bottom, 0px));
     --stage-gap: 8px;
     /* `auto` lets a row grow to a tile that keeps its content height (the stream and hidden-camera
@@ -1350,11 +1396,142 @@ textarea {
 
 @media (max-width: 619px) and (max-height: 760px), (max-width: 959px) and (max-height: 499px) {
   .screen-share-stage {
-    top: calc(112px + var(--connection-banner-offset, 0px));
+    top: calc(var(--shell-topbar-height) + 60px + var(--connection-banner-offset, 0px));
     bottom: calc(var(--mobile-bottom-dock-height) + 12px + env(safe-area-inset-bottom, 0px));
     --stage-gap: 6px;
     grid-auto-rows: minmax(auto, 1fr);
     align-content: stretch;
     overflow-y: auto;
+  }
+}
+
+/* The large controls of an open voice channel keep their size on every phone. */
+@media (max-width: 619px), (max-width: 959px) and (max-height: 499px) {
+  .active-call-bar.active-call-bar--large {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    justify-content: center;
+    gap: 8px 0;
+    width: 100%;
+    height: 100%;
+    padding: 10px 8px env(safe-area-inset-bottom, 0px);
+    border: 0;
+    border-top: var(--border-subtle);
+    border-radius: 20px 20px 0 0;
+    background: var(--bg-surface);
+  }
+
+  .active-call-bar--large .active-call-place {
+    display: flex;
+    flex: 0 0 100%;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .active-call-bar--large .voice-place-name {
+    display: none;
+  }
+
+  .active-call-bar.active-call-bar--large .voice-place-line > svg {
+    display: block;
+  }
+
+  .active-call-people {
+    flex: none;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .active-call-people::before {
+    margin-right: 6px;
+    content: '·';
+  }
+
+  .active-call-bar.active-call-bar--large .callbar-controls {
+    display: contents;
+  }
+
+  .active-call-bar.active-call-bar--large .active-call-title-btn {
+    max-width: calc(100% - 90px);
+    padding: 3px 6px 3px 4px;
+  }
+
+  .active-call-bar.active-call-bar--large .callbar-control-btn {
+    flex: 1 0 60px;
+    flex-direction: column;
+    gap: 6px;
+    order: 1;
+    max-width: 84px;
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 12px;
+    color: var(--text-secondary);
+  }
+
+  .active-call-bar.active-call-bar--large .callbar-control-btn,
+  .active-call-bar.active-call-bar--large .callbar-control-btn:hover:not(:disabled) {
+    background: none;
+  }
+
+  .active-call-bar--large .callbar-control-icon {
+    display: grid;
+    width: 56px;
+    height: 56px;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    background: rgba(var(--ui-contrast-rgb), 0.1);
+    color: var(--text-primary);
+    place-items: center;
+  }
+
+  .active-call-bar--large .callbar-control-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .active-call-bar--large .callbar-control-label {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .active-call-bar--large :is(.is-off, .is-server-off, .media-control.is-live) .callbar-control-icon {
+    border-color: color-mix(in srgb, var(--callbar-state) 60%, transparent);
+    background: color-mix(in srgb, var(--callbar-state) 20%, transparent);
+    color: var(--callbar-state);
+  }
+
+  .active-call-bar--large .callbar-control-btn-disconnect .callbar-control-icon {
+    background: var(--voice-leave-bg);
+    color: #fff;
+  }
+}
+
+/* A phone on its side: one row, and the place of the call beside the controls. */
+@media (max-width: 959px) and (max-height: 499px) {
+  :root.phone-conversation:has(.active-call-bar--large) {
+    --mobile-bottom-dock-height: 96px;
+  }
+
+  .active-call-bar.active-call-bar--large {
+    flex-wrap: nowrap;
+    padding-top: 8px;
+  }
+
+  .active-call-bar.active-call-bar--large .active-call-place {
+    flex: none;
+    height: 56px;
+    margin-right: 16px;
+  }
+
+  .active-call-bar.active-call-bar--large .active-call-title-btn {
+    max-width: 140px;
   }
 }

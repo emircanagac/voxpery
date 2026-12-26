@@ -1775,6 +1775,15 @@
 .callbar-control-btn.is-server-off { --callbar-state: var(--text-warning); }
 .callbar-control-btn.media-control.is-live { --callbar-state: var(--text-positive); }
 
+.active-call-place,
+.callbar-control-icon {
+  display: contents;
+}
+
+.callbar-control-label {
+  display: none;
+}
+
 .callbar-control-btn-disconnect {
   background: var(--voice-leave-bg);
   color: #fff;

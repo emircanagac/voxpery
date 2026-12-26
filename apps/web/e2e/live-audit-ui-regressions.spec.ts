@@ -125,7 +125,9 @@ for (const width of [320, 844]) {
     await channels.getByRole('button', { name: 'Text channel general', exact: true }).click()
     await expect(channels).toHaveCSS('visibility', 'hidden')
     expect(await channels.locator('.channel-item').first().evaluate(el => getComputedStyle(el).visibility)).toBe('hidden')
-    await page.getByRole('button', { name: 'Settings', exact: true }).press('Tab')
+    // The conversation has the screen to itself; the settings are in the list.
+    await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeHidden()
+    await page.getByRole('button', { name: 'Open channel list', exact: true }).press('Tab')
     for (let step = 0; step < 20; step++) {
       expect(await channels.evaluate(el => ({ inDrawer: el.contains(document.activeElement), active: document.activeElement?.outerHTML.slice(0, 200), visibility: document.activeElement ? getComputedStyle(document.activeElement).visibility : null }))).toMatchObject({ inDrawer: false })
       await page.keyboard.press('Tab')

@@ -138,10 +138,6 @@
   --status-badge-bg: var(--bg-surface);
 }
 
-.mobile-sidebar-backdrop {
-  display: none;
-}
-
 .social-nav-item {
   width: calc(100% - 16px);
   min-width: 0;

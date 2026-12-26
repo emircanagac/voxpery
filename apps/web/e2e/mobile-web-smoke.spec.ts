@@ -51,7 +51,8 @@ test.describe('mocked mobile web smoke', () => {
         }))
         await page.clock.install()
         await page.goto(path)
-        await expect(page.locator('.shell-topbar')).toBeVisible()
+        // A conversation has no top bar on a phone.
+        await expect(page.locator(path === '/servers' ? '.chat-header' : '.shell-topbar').first()).toBeVisible()
         const banner = page.getByRole('status').filter({ hasText: 'Connection lost' })
         await expect(banner).toHaveCount(0)
 
@@ -83,7 +84,7 @@ test.describe('mocked mobile web smoke', () => {
         })
         expect(overlap.covered).toEqual([])
         expect(overlap.contentTop).toBeGreaterThanOrEqual(overlap.bannerBottom - 0.5)
-        await page.getByRole('button', { name: 'Voxpery', exact: false }).first().click({ trial: true })
+        await page.getByRole('button', path === '/servers' ? { name: 'Open channel list' } : { name: 'Voxpery', exact: false }).first().click({ trial: true })
 
         // With the clock stopped no automatic retry can clear the banner: only the button reconnects.
         await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
@@ -107,6 +108,7 @@ test.describe('mocked mobile web smoke', () => {
       await page.setViewportSize({ width, height: width === 800 ? 600 : 844 })
       for (const path of ['/social', '/servers']) {
         await page.goto(path)
+        if (path === '/servers' && width < 620) await page.getByRole('button', { name: 'Open channel list', exact: true }).click()
         const opener = page.getByRole('button', { name: 'Settings', exact: true })
         await expect(opener).toHaveCount(1)
         await expect(opener).toBeInViewport()
@@ -137,11 +139,13 @@ test.describe('mocked mobile web smoke', () => {
       await page.setViewportSize(viewport)
       for (const route of ['/social', '/servers']) {
         await page.goto(route)
+        if (route === '/servers' && viewport.width !== 800) await page.getByRole('button', { name: 'Open channel list', exact: true }).click()
         const dock = (await page.locator('.left-bottom-panel').boundingBox())!
         const button = page.getByRole('button', { name: 'Add a server', exact: true })
         await expect(button).toBeInViewport({ ratio: 1 })
         const box = (await button.boundingBox())!
-        expect(box.y + box.height).toBeLessThanOrEqual(dock.y)
+        // Above the phone layout the dock starts beside the servers.
+        expect(box.y + box.height <= dock.y || box.x + box.width <= dock.x).toBe(true)
         for (const [action, dialog] of [['Create a server', 'Create your server'], ['Join with an invite', 'Join a Server']]) {
           await button.click()
           await expect(page.getByRole('menu', { name: 'Add a server' })).toBeInViewport({ ratio: 1 })
@@ -230,6 +234,7 @@ test.describe('mocked mobile web smoke', () => {
     await expect(composer).toBeInViewport()
     await page.screenshot({ path: 'test-results/notification-prompt-mobile.png' })
     expect(await page.evaluate(() => Reflect.get(window, '__notificationRequests'))).toBe(0)
+    await page.getByRole('button', { name: 'Open channel list', exact: true }).click()
     await enableNotificationsFromSettings(page)
     await expect(page.getByRole('region', { name: 'Enable notifications' })).toHaveCount(0)
     expect(await page.evaluate(() => Reflect.get(window, '__notificationRequests'))).toBe(1)

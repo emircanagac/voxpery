@@ -73,6 +73,27 @@ export function fitStageGrid(
   }
 }
 
+/** A person's tile on an upright phone is at most this much taller than wide. */
+const PERSON_TILE_MAX_RATIO = 1.7
+const PERSON_TILE_MIN_HEIGHT_PX = 96
+
+/**
+ * People on an upright phone: two columns that share the height, since a wide tile would waste
+ * most of it. Null for one person and for a stage that is not upright.
+ */
+export function fitPeopleColumns(count: number, box: StageBox): StageGridFit | null {
+  const { width, height, gap } = box
+  if (count < 2 || width <= 0 || height <= width) return null
+  const rows = Math.ceil(count / 2)
+  const tileWidth = Math.floor((width - gap) / 2)
+  const tileHeight = Math.floor((height - gap * (rows - 1)) / rows)
+  return {
+    columns: 2,
+    tileWidth,
+    tileHeight: Math.floor(Math.max(PERSON_TILE_MIN_HEIGHT_PX, Math.min(tileHeight, tileWidth * PERSON_TILE_MAX_RATIO))),
+  }
+}
+
 /**
  * Inline grid style for a measured stage: columns and rows sized to the fitted 16:9 tile.
  *

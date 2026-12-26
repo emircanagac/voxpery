@@ -2,10 +2,11 @@ import { t } from '../i18n'
 import type { Message } from '../api'
 import type { ReactNode } from 'react'
 import type { Channel } from '../types'
+import ListBackButton from './ListBackButton'
 import type { OpenImage } from './ImageGallery'
 import PinnedMessage from './PinnedMessage'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { AtSign, Hash, X, Search, ChevronLeft, Pin, Users } from 'lucide-react'
+import { AtSign, Hash, X, Search, Pin, Users } from 'lucide-react'
 
 interface ChatHeaderProps {
   activeChannel: Channel
@@ -82,17 +83,7 @@ export default function ChatHeader({
   return (
     <>
       <div className={`chat-header${searchOpen ? ' chat-header--searching' : ''}`}>
-          {onOpenChannelList && (
-              <button
-                  type="button"
-                  className="chat-header-member-btn chat-header-channels-btn"
-                  onClick={onOpenChannelList}
-                  title={channelListLabel}
-                  aria-label={channelListLabel}
-              >
-                  <ChevronLeft size={20} />
-              </button>
-          )}
+          {onOpenChannelList && <ListBackButton label={channelListLabel} onClick={onOpenChannelList} />}
           {!isVoiceChat && <span className="channel-hash">
               {isDm ? (isGroupDm ? <Users size={20} aria-hidden="true" /> : <AtSign size={20} aria-hidden="true" />) : <Hash size={20} />}
           </span>}

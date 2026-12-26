@@ -49,7 +49,18 @@
 }
 
 .chat-header-channels-btn {
+  position: relative;
   margin-left: -8px;
+}
+
+.chat-header-channels-btn > .server-unread-badge {
+  top: -3px;
+  right: -6px;
+  border-color: var(--bg-surface);
+}
+
+.chat-header-channels-btn:has(.server-unread-badge) {
+  margin-right: 6px;
 }
 
 .chat-header-member-btn[aria-pressed="true"] {

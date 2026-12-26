@@ -320,7 +320,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 ### Chat state regression checks (#361)
 
 - [ ] Open an attachment preview using Enter. Initial focus is inside the dialog; Tab/Shift+Tab stay inside, Escape closes it, and focus returns to the trigger. Background controls are inert until dismissal.
-- [ ] At 320/390px and landscape, closed Social/channel drawers are excluded from Tab navigation. Open drawers remain interactive; desktop sidebars stay visible after resizing.
+- [ ] At 320/390px and landscape, an open conversation fills the screen, and its back button, the phone's back key and the edge swipe lead to the list. The closed list is excluded from Tab navigation; desktop sidebars stay visible after resizing.
 - [ ] Compact Attach, emoji/media and Send hit targets are at least 44px without enlarged icons or overlap. The counter appears near the character limit. Empty/whitespace Create, Join and Send stay disabled; uploaded attachment-only messages remain sendable and pending/failed uploads stay blocked.
 - [ ] Audit Log has one heading and readable category/raid actions. Safety raid rows show counts and time windows; raw metadata is available only after expanding Event details and wraps without horizontal overflow.
 

@@ -137,8 +137,6 @@ test.describe('mocked social friend UI regressions', () => {
       await expect(message).toHaveCSS('outline-style', 'solid')
       for (const width of [1920, 390]) {
         await page.setViewportSize({ width, height: width === 1920 ? 1080 : 844 })
-        const backdrop = page.getByRole('button', { name: 'Close social sidebar', exact: true })
-        if (await backdrop.isVisible()) await backdrop.click()
         if (width < 620) {
           await expect.poll(async () => {
             const sidebar = (await page.locator('.social-sidebar').boundingBox())!
@@ -283,8 +281,10 @@ test.describe('mocked social friend UI regressions', () => {
       await last.scrollIntoViewIfNeeded()
       await expect(last).toBeInViewport()
       await last.click()
-      if (width < 620) await page.getByRole('link', { name: 'Social', exact: true }).click()
+      if (width < 620) await page.getByRole('button', { name: 'Open direct messages', exact: true }).click()
       await expect(last).toHaveAttribute('aria-current', 'page')
+      // A list that still scrolls would close the menu again.
+      await last.hover()
       await last.click({ button: 'right' })
       await expect(page.getByRole('menuitem', { name: 'Pin conversation' })).toBeVisible()
       await page.keyboard.press('Escape')
@@ -527,7 +527,7 @@ test.describe('mocked social friend UI regressions', () => {
       await expect(page.locator('.channel-title')).toHaveText('Friend 02')
 
       // Several friends start a named group.
-      if (width < 620) await page.getByRole('link', { name: 'Social', exact: true }).click()
+      if (width < 620) await page.getByRole('button', { name: 'Open direct messages', exact: true }).click()
       await plus.click()
       await picker.getByRole('searchbox', { name: 'Search friends' }).fill('01')
       await picker.getByRole('checkbox', { name: 'Friend 01' }).check()

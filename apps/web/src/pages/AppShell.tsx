@@ -10,6 +10,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import ActiveCallBar from '../components/ActiveCallBar'
 import VoiceJoinCards from '../components/VoiceJoinCards'
+import { usePhoneConversation } from '../hooks/usePhoneConversation'
+import { unreadTotal } from '../unreadTotal'
 import { useCompactLayout, useNarrowLayout } from '../hooks/useCompactLayout'
 import QuickSwitcher, { type QuickSwitcherItem } from '../components/QuickSwitcher'
 import { channelSwitcherItem, peopleSwitcherItems, serverSwitcherItem } from '../components/quickSwitcherItems'
@@ -161,7 +163,6 @@ export default function AppShell() {
   const desktopUnreadInitializedRef = useRef(false)
   const [showQuickSwitcher, setShowQuickSwitcher] = useState(false)
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false)
-  const [unreadTotal, setUnreadTotal] = useState(0)
   const [compactSettingsTarget, setCompactSettingsTarget] = useState<HTMLDivElement | null>(null)
   const [desktopAppVersion, setDesktopAppVersion] = useState<string | null>(null)
   const appVersionBadge = BUILD_APP_VERSION ?? desktopAppVersion
@@ -217,27 +218,7 @@ export default function AppShell() {
 
   useEffect(() => {
     const syncUnreadFeedback = (state: ReturnType<typeof useAppStore.getState>) => {
-      const dmTotal = state.dmChannels.reduce(
-        (sum, channel) => sum + (state.mutedDmChannelIds.includes(channel.id) ? 0 : state.dmUnread[channel.id] ?? 0),
-        0,
-      )
-      const serverTotal = state.servers.reduce((sum, server) => {
-        if (state.mutedServerIds.includes(server.id)) return sum
-        const serverChannels = state.channelsByServerId[server.id] ?? []
-        const serverUnread = serverChannels.reduce(
-          (serverSum, channel) => {
-            if (state.mutedChannelIds.includes(channel.id)) {
-              return serverSum + (state.serverMentionsByChannel[channel.id] ?? 0)
-            }
-            return serverSum + (state.serverUnreadByChannel[channel.id] ?? 0)
-          },
-          0,
-        )
-        return sum + serverUnread
-      }, 0)
-      const totalUnreadCount = dmTotal + serverTotal + state.incomingRequestCount + state.ownershipOffers.length
-      setUnreadTotal(totalUnreadCount)
-
+      const totalUnreadCount = unreadTotal(state)
       if (!isTauri()) {
         previousUnreadCountRef.current = totalUnreadCount
         return
@@ -605,11 +586,20 @@ export default function AppShell() {
     () => dmChannels.find((channel) => channel.id === activeDmChannelId) ?? null,
     [activeDmChannelId, dmChannels],
   )
+  const unreadCount = useAppStore(unreadTotal)
+  const listOpen = useAppStore((s) => s.mobileSidebarPanel !== 'none')
+  const conversationOpen = isServerView ? !!activeChannel : location.pathname === ROUTES.dm && !!activeDm
+  const voiceChatOpen = isServerView && activeChannel?.channel_type === 'voice' && voiceChatCoversStage
+  usePhoneConversation(!isCompactLayout || listOpen || !conversationOpen ? 0 : voiceChatOpen ? 2 : 1, () => {
+    const store = useAppStore.getState()
+    if (voiceChatOpen) store.setOpenVoiceChat(null)
+    else store.setMobileSidebarPanel(isServerView ? 'channels' : 'social')
+  })
   const titleView = isServerView ? 'server' : location.pathname === ROUTES.dm ? 'dm' : location.pathname === ROUTES.home ? 'friends' : 'other'
   const titlePlace = shellPlaceName({ view: titleView, channel: activeChannel, dm: activeDm })
   useEffect(() => {
-    document.title = shellDocumentTitle(unreadTotal, titlePlace)
-  }, [titlePlace, unreadTotal])
+    document.title = shellDocumentTitle(unreadCount, titlePlace)
+  }, [titlePlace, unreadCount])
   useEffect(() => () => { document.title = 'Voxpery' }, [])
   const quickSwitcherItems = useMemo<QuickSwitcherItem[]>(() => {
 

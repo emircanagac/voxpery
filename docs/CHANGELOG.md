@@ -65,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The window for a new channel offers the existing categories as buttons, so a mistyped name no longer opens a second category.
 - Time out, kick, ban and report show who the action is about, offer ready reasons and say what will happen.
 - The email verification page says what is wrong with a link and what to do next, and can send a new email.
+- On phones an open conversation has the whole screen: servers, top bar and account are one step back, and the back button counts what is unread there
+- On phones the open voice channel has large buttons with names, and people stand in two columns
+- The window that asks before a message is deleted now shows the message itself: who wrote it, when, its text and its pictures or files, the same in channels and direct messages.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".
