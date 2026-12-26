@@ -3,7 +3,7 @@ import { formatDay } from '../dateFormat'
 import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { COMPACT_LAYOUT_MAX_WIDTH } from '../layout'
-import { AtSign, Hash, Volume2, Search, ChevronLeft, Users, Star } from 'lucide-react'
+import { AtSign, Hash, MessageSquare, Search, Users, Star } from 'lucide-react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { Attachment, MessageReply } from '../types'
 import type { GifOption } from '../emoji'
@@ -35,20 +35,7 @@ import { describeSendError } from '../messageSendError'
 import { LINK_SOURCE, linkInText, parseMessageMarkdown, type MarkdownNode } from '../messageMarkdown'
 import { isTauri } from '../secureStorage'
 import { useAppStore } from '../stores/app'
-import { cancelVoiceJoinFromNavigation, joinVoiceChannelFromNavigation } from './voiceChannelNavigation'
-import type { VoiceJoinStage } from '../webrtc/voiceJoinTiming'
-import { prewarmVoiceConnection } from '../webrtc/voiceConnectionPrewarm'
 import { useTypingIndicator } from '../typingIndicator'
-
-/** What a connecting voice join is waiting for, in the user's words. */
-const VOICE_JOIN_STAGE_TEXT: Record<VoiceJoinStage, string> = {
-    microphoneMs: t('Waiting for your microphone.'),
-    processingMs: t('Preparing your microphone.'),
-    tokenMs: t('Getting voice access.'),
-    turnMs: t('Preparing the connection.'),
-    connectionMs: t('Connecting to the voice server.'),
-    publicationMs: t('Starting your microphone.'),
-}
 import MessageEditor from './MessageEditor'
 import { playingAttachmentId } from '../mediaPlayback'
 import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatComposer'
@@ -176,6 +163,8 @@ interface ChatAreaProps {
     memberPanelOpen?: boolean
     /** Compact layouts: opens the channel list without leaving the chat. */
     onOpenChannelList?: () => void
+    /** The chat of a voice channel is a panel beside it; this closes it. */
+    onCloseVoiceChat?: () => void
     channelListLabel?: string
     /** Opens an invite link of this Voxpery instance inside the app instead of a browser. */
     onOpenInviteLink?: (inviteCode: string) => void
@@ -253,6 +242,7 @@ export default function ChatArea({
     onOpenMemberSheet,
     memberPanelOpen,
     onOpenChannelList,
+    onCloseVoiceChat,
     channelListLabel,
     onOpenInviteLink,
     unreadDividerCount = 0,
@@ -266,20 +256,7 @@ export default function ChatArea({
     onJumpToMessageHandled,
 }: ChatAreaProps) {
     const readableTextColor = useReadableTextColor()
-    const joinedVoiceChannelId = useAppStore((state) => state.joinedVoiceChannelId)
-    const joiningVoiceChannelId = useAppStore((state) => state.joiningVoiceChannelId)
-    const voiceJoinStage = useAppStore((state) => state.voiceJoinStage)
-    const voiceJoinFailedChannelId = useAppStore((state) => state.voiceJoinFailedChannelId)
-    const activeVoiceChannelId = activeChannel?.channel_type === 'voice' ? activeChannel.id : null
-    // Opening a voice channel usually comes right before joining it.
-    useEffect(() => {
-        if (activeVoiceChannelId && joinedVoiceChannelId !== activeVoiceChannelId) prewarmVoiceConnection()
-    }, [activeVoiceChannelId, joinedVoiceChannelId])
-    const voiceParticipantCount = useAppStore((state) => Object.values(state.voiceStates).filter((channelId) => !!activeChannel && channelId === activeChannel.id).length)
-    // The account is in voice, but on another tab or device rather than this one.
-    const voiceElsewhereChannelId = useAppStore((state) => (
-        currentUserId && !state.joinedVoiceChannelId ? state.voiceStates[currentUserId] ?? null : null
-    ))
+    const isVoiceChat = activeChannel?.channel_type === 'voice'
     const [useCompactMobileTimestamp, setUseCompactMobileTimestamp] = useState(
         () => typeof window !== 'undefined' ? window.innerWidth <= 520 : false
     )
@@ -1330,7 +1307,8 @@ export default function ChatArea({
     }
 
     const formatMessageTimestamp = (dateStr: string) => {
-        if (useCompactMobileTimestamp) return formatTime(dateStr)
+        // The chat of a voice channel is narrow too; its day dividers name the date.
+        if (useCompactMobileTimestamp || isVoiceChat) return formatTime(dateStr)
         return formatDate(dateStr)
     }
 
@@ -2126,101 +2104,8 @@ export default function ChatArea({
         )
     }
 
-    if (activeChannel.channel_type === 'voice') {
-        return (
-            <div className="chat-area">
-                <div className="chat-header">
-                    {onOpenChannelList && (
-                        <button
-                            type="button"
-                            className="chat-header-member-btn chat-header-channels-btn"
-                            onClick={onOpenChannelList}
-                            title={t('Channels')}
-                            aria-label={t('Open channel list')}
-                        >
-                            <ChevronLeft size={20} />
-                        </button>
-                    )}
-                    <span className="channel-hash">
-                        <Volume2 size={20} />
-                    </span>
-                    <div className="channel-header-copy">
-                        <h1 className="channel-title">{activeChannel.name}</h1>
-                        {activeChannel.description?.trim() && (
-                            <>
-                                <span className="channel-description-separator" aria-hidden="true" />
-                                <span className="channel-description">{activeChannel.description.trim()}</span>
-                            </>
-                        )}
-                    </div>
-                    {showMemberSheetButton && onOpenMemberSheet && (
-                        <div className="chat-header-right">
-                            <button
-                                type="button"
-                                className="chat-header-member-btn"
-                                onClick={onOpenMemberSheet}
-                                title={memberButtonLabel}
-                                aria-label={memberButtonLabel}
-                                aria-pressed={memberPanelOpen}
-                            >
-                                <Users size={17} />
-                            </button>
-                        </div>
-                    )}
-                </div>
-                <div className="voice-focus-panel voice-focus-panel-stage">
-                    {joinedVoiceChannelId !== activeChannel.id && (
-                        <div className="voice-channel-idle">
-                            <Volume2 size={36} aria-hidden="true" />
-                            <h2>{voiceParticipantCount === 0 ? t('No one is here yet') : t('{{voiceParticipantCount}} in voice', { voiceParticipantCount })}</h2>
-                            {joiningVoiceChannelId === activeChannel.id ? (
-                                <p role="status">
-                                    {t('Connecting to {{name}}…', { name: activeChannel.name })}
-                                    {voiceJoinStage && <span className="voice-channel-idle-stage"> {VOICE_JOIN_STAGE_TEXT[voiceJoinStage]}</span>}
-                                </p>
-                            ) : voiceJoinFailedChannelId === activeChannel.id ? (
-                                <p role="alert">{t('Could not connect to {{name}}. Check your connection and try again.', { name: activeChannel.name })}</p>
-                            ) : (
-                                <p>{voiceParticipantCount === 0 ? t('Join {{name}} to start a conversation.', { name: activeChannel.name }) : t('Join {{name}} to talk with them.', { name: activeChannel.name })}</p>
-                            )}
-                            {voiceElsewhereChannelId && (
-                                <p className="voice-channel-idle-elsewhere" role="status">
-                                    {voiceElsewhereChannelId === activeChannel.id
-                                        ? t('You are in this channel on another device. Join here to move your call to this device.')
-                                        : t('You are in voice on another device. Joining here moves your call to this device.')}
-                                </p>
-                            )}
-                            {joiningVoiceChannelId === activeChannel.id ? (
-                                // A join that takes too long can be stopped here, not only from the call bar.
-                                <button
-                                    type="button"
-                                    className="btn btn-secondary"
-                                    aria-label={t('Cancel joining {{name}}', { name: activeChannel.name })}
-                                    onClick={cancelVoiceJoinFromNavigation}
-                                >
-                                    {t('Cancel')}
-                                </button>
-                            ) : (
-                                <button
-                                    type="button"
-                                    className="btn btn-primary"
-                                    disabled={!!joiningVoiceChannelId}
-                                    onClick={() => { void joinVoiceChannelFromNavigation(activeChannel.id) }}
-                                >
-                                    {voiceJoinFailedChannelId === activeChannel.id
-                                        ? t('Try again')
-                                        : voiceElsewhereChannelId ? t('Join here') : t('Join voice')}
-                                </button>
-                            )}
-                        </div>
-                    )}
-                </div>
-            </div>
-        )
-    }
-
     return (
-        <div className={`chat-area${showSearchPanel ? ' chat-area--search-panel' : ''}`} ref={chatAreaRef}>
+        <div className={`chat-area${showSearchPanel ? ' chat-area--search-panel' : ''}${isVoiceChat ? ' chat-area--voice-chat' : ''}`} ref={chatAreaRef}>
             <ChatHeader
               activeChannel={activeChannel}
               applySearchFilter={applySearchFilter}
@@ -2233,6 +2118,7 @@ export default function ChatArea({
               memberPanelOpen={memberPanelOpen}
               onGoToPinnedMessage={onGoToPinnedMessage}
               onOpenChannelList={onOpenChannelList}
+              onCloseVoiceChat={onCloseVoiceChat}
               channelListLabel={channelListLabel}
               onOpenMemberSheet={onOpenMemberSheet}
               onPinMessage={onPinMessage}
@@ -2311,9 +2197,9 @@ export default function ChatArea({
                 ) : messages.length === 0 ? (
                     <div key="welcome" className="welcome-screen">
                         <div className="welcome-icon">
-                            {isDm ? (isGroupDm ? <Users size={36} aria-hidden="true" /> : <AtSign size={36} aria-hidden="true" />) : <Hash size={36} />}
+                            {isDm ? (isGroupDm ? <Users size={36} aria-hidden="true" /> : <AtSign size={36} aria-hidden="true" />) : isVoiceChat ? <MessageSquare size={36} aria-hidden="true" /> : <Hash size={36} />}
                         </div>
-                        <h2>{emptyStateTitle ?? t('Welcome to #{{name}}!', { name: activeChannel.name })}</h2>
+                        <h2>{emptyStateTitle ?? (isVoiceChat ? t('{{name}} chat', { name: activeChannel.name }) : t('Welcome to #{{name}}!', { name: activeChannel.name }))}</h2>
                         <p>{emptyStateDescription ?? activeChannel.description?.trim() ?? t('This is the beginning of the channel. Start the conversation!')}</p>
                         {emptyStateActions && emptyStateActions.length > 0 && (
                             <div className="welcome-screen-actions">

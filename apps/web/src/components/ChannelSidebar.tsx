@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { CheckCheck, ChevronDown, FolderPlus, Hash, HeadphoneOff, Link2, Lock, MicOff, Pencil, Plus, Radio, Trash2, Video, Volume2, VolumeX } from 'lucide-react'
+import { CheckCheck, ChevronDown, FolderPlus, Hash, HeadphoneOff, Link2, Lock, MessageSquare, MicOff, Pencil, Plus, Radio, Trash2, Video, Volume2, VolumeX } from 'lucide-react'
 import { useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { copyChannelLink, markChannelAsRead } from '../channelActions'
 import { pointerAnchor, rowAnchor } from '../menuAnchor'
@@ -19,6 +19,7 @@ import type { MemberProfileMember } from './MemberProfileDialog'
 import { MuteItem } from './NotificationItems'
 import Menu, { MenuItem, MenuSeparator, type MenuAnchor } from './Menu'
 import { orderChannelsForSidebar } from '../channelNavigation'
+import { openChannelChat } from '../voiceChat'
 import { joinVoiceChannelFromNavigation } from './voiceChannelNavigation'
 import { VoiceParticipantIdentity } from './VoiceSpeaking'
 
@@ -91,6 +92,10 @@ export default function ChannelSidebar({
             closeMobileSidebar: s.closeMobileSidebar,
         }))
     )
+    const openChatOf = (channelId: string) => {
+        openChannelChat(channelId)
+        closeMobileSidebar()
+    }
     const [draggedChannelId, setDraggedChannelId] = useState<string | null>(null)
     const [dragOverChannel, setDragOverChannel] = useState<{ id: string; position: 'before' | 'after' } | null>(null)
     const [draggedCategory, setDraggedCategory] = useState<string | null>(null)
@@ -323,113 +328,126 @@ export default function ChannelSidebar({
                             const isChannelMuted = mutedChannelIds.includes(ch.id)
                             return (
                                 <div key={ch.id}>
-                                    <div
-                                        data-item-id={ch.id}
-                                        className={`channel-item ${isActive ? 'active' : ''} ${canManageChannels ? 'is-draggable' : ''} ${isVoiceLocked ? 'channel-item--disabled' : ''} ${isChannelMuted ? 'is-muted' : ''} ${voiceMembers.length > 0 || (ch.channel_type === 'text' && (unreadByChannel[ch.id] ?? 0) > 0) ? 'has-activity' : ''} ${dragOverChannel?.id === ch.id ? `drop-${dragOverChannel.position}` : ''}`}
-                                        role="button"
-                                        tabIndex={0}
-                                        aria-label={ch.channel_type === 'voice' ? t('Voice channel {{name}}', { name: ch.name }) : t('Text channel {{name}}', { name: ch.name })}
-                                        aria-disabled={isVoiceLocked}
-                                        onMouseEnter={() => {
-                                            if (ch.channel_type !== 'voice' || isVoiceLocked) return
-                                            preloadRnnoiseWorklet()
-                                            prewarmVoiceConnection()
-                                        }}
-                                        title={isVoiceLocked ? t('You don\'t have permission to connect to this voice channel.') : undefined}
-                                        onClick={() => {
-                                            if (isVoiceLocked) return
-                                            if (ch.channel_type === 'voice') {
-                                                const currentJoined = useAppStore.getState().joinedVoiceChannelId
-                                                if (currentJoined === ch.id) {
-                                                    // Already joined, just view it
-                                                    setActiveChannel(ch.id)
-                                                    closeMobileSidebar()
+                                    <div className={`channel-row${ch.channel_type === 'voice' ? ' channel-row--voice' : ''}`}>
+                                        <div
+                                            data-item-id={ch.id}
+                                            className={`channel-item ${isActive ? 'active' : ''} ${canManageChannels ? 'is-draggable' : ''} ${isVoiceLocked ? 'channel-item--disabled' : ''} ${isChannelMuted ? 'is-muted' : ''} ${voiceMembers.length > 0 || (unreadByChannel[ch.id] ?? 0) > 0 ? 'has-activity' : ''} ${dragOverChannel?.id === ch.id ? `drop-${dragOverChannel.position}` : ''}`}
+                                            role="button"
+                                            tabIndex={0}
+                                            aria-label={ch.channel_type === 'voice' ? t('Voice channel {{name}}', { name: ch.name }) : t('Text channel {{name}}', { name: ch.name })}
+                                            aria-disabled={isVoiceLocked}
+                                            onMouseEnter={() => {
+                                                if (ch.channel_type !== 'voice' || isVoiceLocked) return
+                                                preloadRnnoiseWorklet()
+                                                prewarmVoiceConnection()
+                                            }}
+                                            title={isVoiceLocked ? t('You don\'t have permission to connect to this voice channel.') : undefined}
+                                            onClick={() => {
+                                                if (isVoiceLocked) return
+                                                if (ch.channel_type === 'voice') {
+                                                    const currentJoined = useAppStore.getState().joinedVoiceChannelId
+                                                    if (currentJoined === ch.id) {
+                                                        // Already joined, just view it
+                                                        setActiveChannel(ch.id)
+                                                        closeMobileSidebar()
+                                                        return
+                                                    }
+                                                    void joinVoiceChannelFromNavigation(ch.id)
                                                     return
                                                 }
-                                                void joinVoiceChannelFromNavigation(ch.id)
-                                                return
-                                            }
-                                            setActiveChannel(ch.id)
-                                            closeMobileSidebar()
-                                        }}
-                                        onContextMenu={menuOn({ kind: 'channel', channelId: ch.id }).onContextMenu}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                setActiveChannel(ch.id)
+                                                closeMobileSidebar()
+                                            }}
+                                            onContextMenu={menuOn({ kind: 'channel', channelId: ch.id }).onContextMenu}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                    e.preventDefault()
+                                                    e.currentTarget.click()
+                                                    return
+                                                }
+                                                menuOn({ kind: 'channel', channelId: ch.id }).onMenuKey(e)
+                                            }}
+                                            draggable={!!canManageChannels}
+                                            onDragStart={(e) => {
+                                                if (!canManageChannels) return
+                                                setDraggedCategory(null)
+                                                setDraggedChannelId(ch.id)
+                                                setDragOverCategory(null)
+                                                setDragOverCategoryForChannel(null)
+                                                e.dataTransfer.effectAllowed = 'move'
+                                                e.dataTransfer.setData('text/plain', ch.id)
+                                                suppressDragPreview(e)
+                                            }}
+                                            onDragOver={(e) => {
+                                                if (!canManageChannels || !draggedChannelId || draggedChannelId === ch.id) return
+                                                if (draggedChannel && draggedChannel.channel_type !== ch.channel_type) {
+                                                    if (dragOverChannel?.id === ch.id) setDragOverChannel(null)
+                                                    return
+                                                }
+                                                e.stopPropagation()
                                                 e.preventDefault()
-                                                e.currentTarget.click()
-                                                return
-                                            }
-                                            menuOn({ kind: 'channel', channelId: ch.id }).onMenuKey(e)
-                                        }}
-                                        draggable={!!canManageChannels}
-                                        onDragStart={(e) => {
-                                            if (!canManageChannels) return
-                                            setDraggedCategory(null)
-                                            setDraggedChannelId(ch.id)
-                                            setDragOverCategory(null)
-                                            setDragOverCategoryForChannel(null)
-                                            e.dataTransfer.effectAllowed = 'move'
-                                            e.dataTransfer.setData('text/plain', ch.id)
-                                            suppressDragPreview(e)
-                                        }}
-                                        onDragOver={(e) => {
-                                            if (!canManageChannels || !draggedChannelId || draggedChannelId === ch.id) return
-                                            if (draggedChannel && draggedChannel.channel_type !== ch.channel_type) {
+                                                e.dataTransfer.dropEffect = 'move'
+                                                const rect = e.currentTarget.getBoundingClientRect()
+                                                const position: 'before' | 'after' = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+                                                setDragOverChannel({ id: ch.id, position })
+                                                setDragOverCategoryForChannel(null)
+                                            }}
+                                            onDrop={(e) => {
+                                                if (!canManageChannels || !draggedChannelId || draggedChannelId === ch.id) return
+                                                if (draggedChannel && draggedChannel.channel_type !== ch.channel_type) return
+                                                e.stopPropagation()
+                                                e.preventDefault()
+                                                const rect = e.currentTarget.getBoundingClientRect()
+                                                const position: 'before' | 'after' = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+                                                onReorderChannels?.(draggedChannelId, ch.id, position)
+                                                setDraggedChannelId(null)
+                                                setDragOverChannel(null)
+                                            }}
+                                            onDragLeave={() => {
                                                 if (dragOverChannel?.id === ch.id) setDragOverChannel(null)
-                                                return
-                                            }
-                                            e.stopPropagation()
-                                            e.preventDefault()
-                                            e.dataTransfer.dropEffect = 'move'
-                                            const rect = e.currentTarget.getBoundingClientRect()
-                                            const position: 'before' | 'after' = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
-                                            setDragOverChannel({ id: ch.id, position })
-                                            setDragOverCategoryForChannel(null)
-                                        }}
-                                        onDrop={(e) => {
-                                            if (!canManageChannels || !draggedChannelId || draggedChannelId === ch.id) return
-                                            if (draggedChannel && draggedChannel.channel_type !== ch.channel_type) return
-                                            e.stopPropagation()
-                                            e.preventDefault()
-                                            const rect = e.currentTarget.getBoundingClientRect()
-                                            const position: 'before' | 'after' = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
-                                            onReorderChannels?.(draggedChannelId, ch.id, position)
-                                            setDraggedChannelId(null)
-                                            setDragOverChannel(null)
-                                        }}
-                                        onDragLeave={() => {
-                                            if (dragOverChannel?.id === ch.id) setDragOverChannel(null)
-                                        }}
-                                        onDragEnd={() => {
-                                            setDraggedChannelId(null)
-                                            setDragOverChannel(null)
-                                            setDragOverCategoryForChannel(null)
-                                        }}
-                                    >
-                                        <span className="channel-icon">
-                                            {ch.channel_type === 'voice' ? <Volume2 size={18} /> : <Hash size={18} />}
-                                        </span>
-                                        <span className="channel-name" title={ch.description?.trim() ? `${ch.name}\n${ch.description.trim()}` : ch.name}>{ch.name}</span>
-                                        {voiceActiveSince != null && <VoiceChannelDuration startedAt={voiceActiveSince} />}
-                                        {isVoiceLocked && (
-                                            <span className="channel-item-lock" aria-hidden>
-                                                <Lock size={12} />
+                                            }}
+                                            onDragEnd={() => {
+                                                setDraggedChannelId(null)
+                                                setDragOverChannel(null)
+                                                setDragOverCategoryForChannel(null)
+                                            }}
+                                        >
+                                            <span className="channel-icon">
+                                                {ch.channel_type === 'voice' ? <Volume2 size={18} /> : <Hash size={18} />}
                                             </span>
-                                        )}
-                                        {ch.channel_type === 'text' && isChannelMuted && (
-                                            <span className="channel-muted-indicator" title={t('Muted channel')} aria-label={t('Muted channel')}>
-                                                <VolumeX size={12} />
-                                            </span>
-                                        )}
-                                        {ch.channel_type === 'text' && (unreadByChannel[ch.id] ?? 0) > 0 && (
-                                            <span
-                                                className={`channel-unread-badge${hasMention ? ' channel-unread-badge--mention' : ''}`}
-                                                aria-label={hasMention
-                                                    ? (mentionByChannel[ch.id] === 1 ? t('{{count}} mention', { count: mentionByChannel[ch.id] }) : t('{{count}} mentions', { count: mentionByChannel[ch.id] }))
-                                                    : (unreadByChannel[ch.id] === 1 ? t('{{count}} unread message', { count: unreadByChannel[ch.id] }) : t('{{count}} unread messages', { count: unreadByChannel[ch.id] }))}
+                                            <span className="channel-name" title={ch.description?.trim() ? `${ch.name}\n${ch.description.trim()}` : ch.name}>{ch.name}</span>
+                                            {voiceActiveSince != null && <VoiceChannelDuration startedAt={voiceActiveSince} />}
+                                            {isVoiceLocked && (
+                                                <span className="channel-item-lock" aria-hidden>
+                                                    <Lock size={12} />
+                                                </span>
+                                            )}
+                                            {isChannelMuted && (
+                                                <span className="channel-muted-indicator" title={t('Muted channel')} aria-label={t('Muted channel')}>
+                                                    <VolumeX size={12} />
+                                                </span>
+                                            )}
+                                            {(unreadByChannel[ch.id] ?? 0) > 0 && (
+                                                <span
+                                                    className={`channel-unread-badge${hasMention ? ' channel-unread-badge--mention' : ''}`}
+                                                    aria-label={hasMention
+                                                        ? (mentionByChannel[ch.id] === 1 ? t('{{count}} mention', { count: mentionByChannel[ch.id] }) : t('{{count}} mentions', { count: mentionByChannel[ch.id] }))
+                                                        : (unreadByChannel[ch.id] === 1 ? t('{{count}} unread message', { count: unreadByChannel[ch.id] }) : t('{{count}} unread messages', { count: unreadByChannel[ch.id] }))}
+                                                >
+                                                    {hasMention ? `@${formatBadgeCount(mentionByChannel[ch.id] ?? 0)}` : formatBadgeCount(unreadByChannel[ch.id] ?? 0)}
+                                                </span>
+                                            )}
+                                        </div>
+                                        {ch.channel_type === 'voice' && (
+                                            <button
+                                                type="button"
+                                                className="channel-chat-btn"
+                                                title={t('Open chat')}
+                                                aria-label={t('Open the chat of {{name}}', { name: ch.name })}
+                                                onClick={() => openChatOf(ch.id)}
                                             >
-                                                {hasMention ? `@${formatBadgeCount(mentionByChannel[ch.id] ?? 0)}` : formatBadgeCount(unreadByChannel[ch.id] ?? 0)}
-                                            </span>
+                                                <MessageSquare size={15} aria-hidden="true" />
+                                            </button>
                                         )}
                                     </div>
                                     {ch.channel_type === 'voice' && voiceMembers.length > 0 && (
@@ -542,15 +560,15 @@ export default function ChannelSidebar({
             {menu?.kind === 'channel' && (() => {
                 const channel = visibleChannels.find((entry) => entry.id === menu.channelId)
                 if (!channel) return null
-                const isTextChannel = channel.channel_type === 'text'
                 return (
                     <Menu anchor={menu.anchor} label={t('Actions for {{name}}', { name: channel.name })} onClose={closeMenu}>
-                        {isTextChannel && (
-                            <MenuItem icon={<CheckCheck size={16} />} disabled={!unreadByChannel?.[channel.id] && !mentionByChannel?.[channel.id]} onSelect={() => { void markChannelAsRead(channel.id) }}>
-                                {t('Mark as read')}
-                            </MenuItem>
+                        {channel.channel_type === 'voice' && (
+                            <MenuItem icon={<MessageSquare size={16} />} onSelect={() => openChatOf(channel.id)}>{t('Open chat')}</MenuItem>
                         )}
-                        {isTextChannel && <MuteItem kind="channel" id={channel.id} />}
+                        <MenuItem icon={<CheckCheck size={16} />} disabled={!unreadByChannel?.[channel.id] && !mentionByChannel?.[channel.id]} onSelect={() => { void markChannelAsRead(channel.id) }}>
+                            {t('Mark as read')}
+                        </MenuItem>
+                        <MuteItem kind="channel" id={channel.id} />
                         <MenuItem icon={<Link2 size={16} />} onSelect={() => copyChannelLink(channel)}>{t('Copy channel link')}</MenuItem>
                         {canManageChannels && (
                             <>

@@ -218,10 +218,22 @@ describe('ChannelSidebar voice media presence', () => {
             fireEvent.contextMenu(screen.getByText(voiceChannel.name))
             return screen.getAllByRole('menuitem').map((entry) => entry.textContent)
         }
-        expect(labels()).toEqual(['Copy channel link'])
+        expect(labels()).toEqual(['Open chat', 'Mark as read', 'Mute channel', 'Copy channel link'])
         rerender(<ChannelSidebar channelCategories={['Voice']} canManageChannels {...manage} />)
         expect(labels()).toEqual(expect.arrayContaining(['Copy channel link', 'Edit channel', 'Delete channel…']))
         expect(screen.getByRole('menuitem', { name: 'Delete channel…' })).toHaveClass('danger')
+    })
+
+    it('opens the chat of a voice channel without joining it, also without the permission to connect', () => {
+        const locked = { ...voiceChannel, my_permissions: 1 }
+        useAppStore.setState({
+            servers: [server], activeServerId: server.id, channels: [locked], channelsByServerId: { [server.id]: [locked] },
+            activeChannelId: null, openVoiceChatId: null, serverUnreadByChannel: {},
+        })
+        render(<ChannelSidebar channelCategories={['Voice']} unreadByChannel={{ [locked.id]: 2 }} />)
+        expect(screen.getByLabelText('2 unread messages')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: `Open the chat of ${locked.name}` }))
+        expect(useAppStore.getState()).toMatchObject({ activeChannelId: locked.id, openVoiceChatId: locked.id, joiningVoiceChannelId: null })
     })
 
     it('offers compact, permission-aware channel creation controls', () => {

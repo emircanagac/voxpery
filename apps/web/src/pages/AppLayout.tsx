@@ -19,6 +19,8 @@ import { useMessageSearch } from '../hooks/useMessageSearch'
 import { useHistoryWindow } from '../hooks/useHistoryWindow'
 import ChatArea from '../components/ChatArea'
 import MemberSidebar from '../components/MemberSidebar'
+import VoiceChannelView from '../components/VoiceChannelView'
+import { channelLabel, openChannelChat, shownChatChannelId } from '../voiceChat'
 import ServerSettingsWindow from '../components/settings/server/ServerSettingsWindow'
 import type { ServerSettingsPlace } from '../components/settings/server/serverSections'
 import ServerWelcomeGuide from '../components/ServerWelcomeGuide'
@@ -39,7 +41,7 @@ import {
 import { isAppBackgrounded } from '../pushNotifications'
 import { isChannelKeptUnread, keepChannelUnread, loadNotificationState, releaseChannelUnread, scheduleChannelRead } from '../notificationSync'
 import { watchMutes } from '../notificationChoices'
-import { adjacentId, sidebarTextChannelIds } from '../channelNavigation'
+import { adjacentId, sidebarChannelIds, sidebarTextChannelIds } from '../channelNavigation'
 import { isEditableShortcutTarget } from '../voiceShortcuts'
 import { getMemberPanelOpen, setMemberPanelOpen } from '../memberPanelPreference'
 import { replyTo, withoutMessage, type ReplyTarget } from '../messageReplies'
@@ -72,7 +74,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const { token, user } = useAuthStore()
     const navigate = useNavigate()
     const {
-        servers, serversLoading, activeServerId, activeChannelId, channels, members,
+        servers, serversLoading, activeServerId, activeChannelId, openVoiceChatId, setOpenVoiceChat, channels, members,
         setServers, setServersLoading, setActiveServer, setActiveChannel, setChannels, setMembers,
         setChannelsForServer, setMembersForServer,
         channelsByServerId,
@@ -100,6 +102,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             serversLoading: s.serversLoading,
             activeServerId: s.activeServerId,
             activeChannelId: s.activeChannelId,
+            openVoiceChatId: s.openVoiceChatId,
+            setOpenVoiceChat: s.setOpenVoiceChat,
             channels: s.channels,
             members: s.members,
             setServers: s.setServers,
@@ -160,6 +164,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [isMobileViewport, setIsMobileViewport] = useState(() =>
         typeof window !== 'undefined' ? window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches : false,
     )
+    // The channel whose messages are loaded, shown and marked read.
+    const chatChannelId = shownChatChannelId({ activeChannelId, channelsByServerId, openVoiceChatId })
     const [memberPanelOpen, setMemberPanelOpenState] = useState(getMemberPanelOpen)
     const toggleMemberPanel = useCallback(() => {
         setMemberPanelOpenState((open) => !open)
@@ -170,13 +176,13 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [memberPanelOpen])
 
     useEffect(() => {
-        setMessageInput(readMessageDraft(user?.id, 'channel', activeChannelId))
-    }, [activeChannelId, user?.id])
+        setMessageInput(readMessageDraft(user?.id, 'channel', chatChannelId))
+    }, [chatChannelId, user?.id])
 
     const handleMessageInputChange = useCallback((value: string) => {
         setMessageInput(value)
-        saveMessageDraft(user?.id, 'channel', activeChannelId, value)
-    }, [activeChannelId, user?.id])
+        saveMessageDraft(user?.id, 'channel', chatChannelId, value)
+    }, [chatChannelId, user?.id])
     // Where the settings of the open server are; null when they are closed.
     const [serverSettings, setServerSettings] = useState<{ serverId: string; place: ServerSettingsPlace | null } | null>(null)
     const [showCreateChannel, setShowCreateChannel] = useState(false)
@@ -228,7 +234,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         [members, user?.id],
     )
     const pushToast = useToastStore((s) => s.pushToast)
-    const attachmentDrafts = useAttachmentDrafts(user?.id, activeChannelId, token)
+    const attachmentDrafts = useAttachmentDrafts(user?.id, chatChannelId, token)
     const { connect, send, subscribe, isConnected, onReconnect } = useSocketStore()
     const [activeOnboardingGuide, setActiveOnboardingGuide] = useState<ServerOnboardingGuide | null>(null)
     const onboardingGuideCacheRef = useRef<Record<string, ServerOnboardingGuide>>({})
@@ -253,6 +259,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [channels, channelsByServerId])
     // Refs to avoid stale closures in WebSocket handlers
     const activeChannelIdRef = useRef(activeChannelId)
+    const chatChannelIdRef = useRef(chatChannelId)
     const pendingMessageFingerprintsRef = useRef(new Set<string>())
     const activeServerIdRef = useRef(activeServerId)
     const channelServerMapRef = useRef<Record<string, string>>({})
@@ -271,8 +278,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const serverBootstrapRequestRef = useRef(0)
     const channelMessagesRequestRef = useRef(0)
     const historyWindow = useHistoryWindow<UiMessage>({
-        channelId: user ? activeChannelId : null,
-        activeChannelIdRef,
+        channelId: user ? chatChannelId : null,
+        activeChannelIdRef: chatChannelIdRef,
         requestRef: channelMessagesRequestRef,
         pageSize: MESSAGE_PAGE_SIZE,
         read: (channelId) => messagesByChannelRef.current[channelId] ?? [],
@@ -296,6 +303,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     useDialogFocus(serverDialogRef, showCreateServer || showJoinServer, serverDialogTriggerRef)
 
     useEffect(() => { activeChannelIdRef.current = activeChannelId }, [activeChannelId])
+    useEffect(() => { chatChannelIdRef.current = chatChannelId }, [chatChannelId])
     const isViewActiveRef = useRef(isViewActive)
     useEffect(() => { isViewActiveRef.current = isViewActive }, [isViewActive])
     useEffect(() => { activeServerIdRef.current = activeServerId }, [activeServerId])
@@ -307,7 +315,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setEditingContent('')
         setEditingReplyQuotePart(null)
         setReplyingTo(null)
-    }, [activeChannelId])
+    }, [chatChannelId])
 
     // ─── Data Fetching ─────────────────────────
     // Use user (not token) so web works: on web token is null and auth is via httpOnly cookie.
@@ -340,11 +348,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     // and again when something stops being muted.
     useEffect(() => {
         if (!isLoggedIn) return
-        void loadNotificationState(token, () => (isViewActive ? activeChannelIdRef.current : null)).catch(() => {})
+        void loadNotificationState(token, () => (isViewActive ? chatChannelIdRef.current : null)).catch(() => {})
         return watchMutes(() => {
             void loadNotificationState(
                 tokenRef.current ?? null,
-                () => (isViewActiveRef.current ? activeChannelIdRef.current : null),
+                () => (isViewActiveRef.current ? chatChannelIdRef.current : null),
             ).catch(() => {})
         })
         // The view state is read when the response arrives; it must not restart the load.
@@ -367,7 +375,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             if (hiddenFor < UNREAD_RELOAD_AFTER_HIDDEN_MS) return
             void loadNotificationState(
                 tokenRef.current ?? null,
-                () => (isViewActiveRef.current ? activeChannelIdRef.current : null),
+                () => (isViewActiveRef.current ? chatChannelIdRef.current : null),
             ).catch(() => {})
         }
         document.addEventListener('visibilitychange', onVisibilityChange)
@@ -611,8 +619,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [activeServerId, activeChannelId, channels])
 
     useEffect(() => {
-        if (!activeChannelId || !isLoggedIn) return
-        const channelId = activeChannelId
+        if (!chatChannelId || !isLoggedIn) return
+        const channelId = chatChannelId
         const requestId = ++channelMessagesRequestRef.current
         let cancelled = false
         setChannelSearch('')
@@ -625,7 +633,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setMessages(cached ?? [])
         messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE).then((rows) => {
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
-            if (cancelled || requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) {
+            if (cancelled || requestId !== channelMessagesRequestRef.current || chatChannelIdRef.current !== channelId) {
                 return
             }
             // Read now, not before the request: a message sent meanwhile is in there.
@@ -637,7 +645,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setOlderMessagesReady(true)
         }).catch((err) => {
             console.error(err)
-            if (cancelled || requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) {
+            if (cancelled || requestId !== channelMessagesRequestRef.current || chatChannelIdRef.current !== channelId) {
                 return
             }
             setHasMoreOlder(false)
@@ -646,7 +654,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         return () => {
             cancelled = true
         }
-    }, [activeChannelId, closeHistoryWindow, isLoggedIn, token])
+    }, [chatChannelId, closeHistoryWindow, isLoggedIn, token])
 
     const refreshActiveChannelMessages = useCallback(async (channelId: string) => {
         if (!isLoggedIn) return
@@ -659,14 +667,14 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
             const merged = mergeLatestPageWithHistory(ui, withAuthorsFrom(cached, ui))
             messagesByChannelRef.current[channelId] = merged
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setMessages(merged)
                 setHasMoreOlder(rows.length >= MESSAGE_PAGE_SIZE)
                 setOlderMessagesReady(true)
             }
         } catch (err) {
             console.error(err)
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setHasMoreOlder(false)
                 setOlderMessagesReady(true)
             }
@@ -674,38 +682,38 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [closeHistoryWindow, isHistorical, isLoggedIn, token])
 
     const channelSearchState = useMessageSearch(
-        isLoggedIn ? activeChannelId : null,
+        isLoggedIn ? chatChannelId : null,
         channelSearch,
         (channelId, q) => messageApi.search(channelId, q, token),
     )
 
     useEffect(() => {
-        if (!activeChannelId || !isLoggedIn) return
-        const channelId = activeChannelId
+        if (!chatChannelId || !isLoggedIn) return
+        const channelId = chatChannelId
         let cancelled = false
         messageApi.listPins(channelId, token)
             .then((pins) => {
-                if (!cancelled && activeChannelIdRef.current === channelId) setChannelPins(pins)
+                if (!cancelled && chatChannelIdRef.current === channelId) setChannelPins(pins)
             })
             .catch(() => {
-                if (!cancelled && activeChannelIdRef.current === channelId) setChannelPins([])
+                if (!cancelled && chatChannelIdRef.current === channelId) setChannelPins([])
             })
         return () => {
             cancelled = true
         }
-    }, [activeChannelId, token, isLoggedIn])
+    }, [chatChannelId, token, isLoggedIn])
 
     const refreshChannelPins = useCallback(() => {
-        if (!activeChannelId) return
-        const channelId = activeChannelId
+        if (!chatChannelId) return
+        const channelId = chatChannelId
         messageApi.listPins(channelId, token)
             .then((pins) => {
-                if (activeChannelIdRef.current === channelId) setChannelPins(pins)
+                if (chatChannelIdRef.current === channelId) setChannelPins(pins)
             })
             .catch(() => {
-                if (activeChannelIdRef.current === channelId) setChannelPins([])
+                if (chatChannelIdRef.current === channelId) setChannelPins([])
             })
-    }, [activeChannelId, token])
+    }, [chatChannelId, token])
 
     useEffect(() => {
         if (!isLoggedIn) return
@@ -718,22 +726,22 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
             friendApi.list(token).then(setFriends).catch(() => {})
             // Messages missed while disconnected show up as badges again.
-            void loadNotificationState(token, () => activeChannelIdRef.current).catch(() => {})
+            void loadNotificationState(token, () => chatChannelIdRef.current).catch(() => {})
 
             const currentServerId = activeServerIdRef.current
             if (currentServerId) {
                 void refreshActiveServerView(currentServerId)
             }
 
-            const currentChannelId = activeChannelIdRef.current
+            const currentChannelId = chatChannelIdRef.current
             if (currentChannelId) {
                 void refreshActiveChannelMessages(currentChannelId)
                 messageApi.listPins(currentChannelId, token)
                     .then((pins) => {
-                        if (activeChannelIdRef.current === currentChannelId) setChannelPins(pins)
+                        if (chatChannelIdRef.current === currentChannelId) setChannelPins(pins)
                     })
                     .catch(() => {
-                        if (activeChannelIdRef.current === currentChannelId) setChannelPins([])
+                        if (chatChannelIdRef.current === currentChannelId) setChannelPins([])
                     })
             }
         })
@@ -741,28 +749,28 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [isLoggedIn, onReconnect, refreshActiveChannelMessages, refreshActiveServerView, setFriends, setServers, setServersLoading, token])
 
     const handlePinChannelMessage = useCallback(async (messageId: string) => {
-        if (!activeChannelId || !isLoggedIn) return
+        if (!chatChannelId || !isLoggedIn) return
         try {
-            await messageApi.pinMessage(activeChannelId, messageId, token)
+            await messageApi.pinMessage(chatChannelId, messageId, token)
             refreshChannelPins()
         } catch (e) {
             pushToast({ level: 'error', title: t('Pin failed'), message: e instanceof Error ? e.message : t('Failed to pin') })
         }
-    }, [activeChannelId, token, isLoggedIn, refreshChannelPins, pushToast])
+    }, [chatChannelId, token, isLoggedIn, refreshChannelPins, pushToast])
 
     const handleUnpinChannelMessage = useCallback(async (messageId: string) => {
-        if (!activeChannelId || !isLoggedIn) return
+        if (!chatChannelId || !isLoggedIn) return
         try {
-            await messageApi.unpinMessage(activeChannelId, messageId, token)
+            await messageApi.unpinMessage(chatChannelId, messageId, token)
             refreshChannelPins()
         } catch (e) {
             pushToast({ level: 'error', title: t('Unpin failed'), message: e instanceof Error ? e.message : t('Failed to unpin') })
         }
-    }, [activeChannelId, token, isLoggedIn, refreshChannelPins, pushToast])
+    }, [chatChannelId, token, isLoggedIn, refreshChannelPins, pushToast])
 
     const loadOlderMessages = useCallback(async () => {
-        if (!activeChannelId || !isLoggedIn || loadingOlder || !hasMoreOlder) return
-        const channelId = activeChannelId
+        if (!chatChannelId || !isLoggedIn || loadingOlder || !hasMoreOlder) return
+        const channelId = chatChannelId
         const requestId = channelMessagesRequestRef.current
         const current = messagesByChannelRef.current[channelId] ?? []
         const oldestId = current[0]?.id
@@ -770,11 +778,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setLoadingOlder(true)
         try {
             const rows = await messageApi.list(channelId, token, oldestId, MESSAGE_PAGE_SIZE)
-            if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return
+            if (requestId !== channelMessagesRequestRef.current || chatChannelIdRef.current !== channelId) return
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
             const merged = [...ui, ...current]
             messagesByChannelRef.current[channelId] = merged
-            if (activeChannelIdRef.current !== channelId) return
+            if (chatChannelIdRef.current !== channelId) return
             setMessages(merged)
             if (rows.length < MESSAGE_PAGE_SIZE) setHasMoreOlder(false)
         } catch (e) {
@@ -782,11 +790,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         } finally {
             setLoadingOlder(false)
         }
-    }, [activeChannelId, isLoggedIn, token, loadingOlder, hasMoreOlder])
+    }, [chatChannelId, isLoggedIn, token, loadingOlder, hasMoreOlder])
 
     const handleJumpToPinnedMessage = useCallback(async (messageId: string, source: 'pin' | 'search' = 'pin') => {
-        if (!activeChannelId || !isLoggedIn || pinnedJumpLoadingId) return
-        const channelId = activeChannelId
+        if (!chatChannelId || !isLoggedIn || pinnedJumpLoadingId) return
+        const channelId = chatChannelId
         if (shownMessages(messages).some((message) => message.id === messageId)) {
             setPinnedJumpTargetId(messageId)
             return
@@ -805,12 +813,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
             if (source === 'pin') refreshChannelPins()
         } finally {
-            if (activeChannelIdRef.current === channelId) setPinnedJumpLoadingId(null)
+            if (chatChannelIdRef.current === channelId) setPinnedJumpLoadingId(null)
         }
-    }, [activeChannelId, isLoggedIn, jumpInHistory, messages, pinnedJumpLoadingId, pushToast, refreshChannelPins, shownMessages])
+    }, [chatChannelId, isLoggedIn, jumpInHistory, messages, pinnedJumpLoadingId, pushToast, refreshChannelPins, shownMessages])
 
     const showLatestMessages = async () => {
-        if (await returnToLatest()) setPinnedJumpTargetId(messagesByChannelRef.current[activeChannelIdRef.current ?? '']?.at(-1)?.id ?? null)
+        if (await returnToLatest()) setPinnedJumpTargetId(messagesByChannelRef.current[chatChannelIdRef.current ?? '']?.at(-1)?.id ?? null)
     }
 
     const handlePinnedJumpVisible = useCallback(() => setPinnedJumpTargetId(null), [])
@@ -849,7 +857,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                     const channels = server.id === serverId
                         ? store.channels.filter((channel) => channel.server_id === serverId)
                         : store.channelsByServerId[server.id] ?? []
-                    const ordered = sidebarTextChannelIds(channels, channelCategoriesByServerIdRef.current[server.id] ?? [])
+                    const ordered = sidebarChannelIds(channels, channelCategoriesByServerIdRef.current[server.id] ?? [])
                     for (const id of ordered) serverOf.set(id, server.id)
                     return ordered
                 })
@@ -867,7 +875,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                     setStoredChannelId(nextServer, next)
                     setActiveServer(nextServer)
                 }
-                setActiveChannel(next)
+                openChannelChat(next)
                 return
             }
             if (event.key === 'Escape' && event.shiftKey && !event.altKey && channelId) {
@@ -887,8 +895,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     // "Mark unread": the server moves the read mark back; the badge shows what is unread again and
     // the conversation draws its divider at the chosen message (ChatArea) instead of the old one.
     const handleMarkUnread = useCallback(async (messageId: string) => {
-        if (!activeChannelId) return
-        const channelId = activeChannelId
+        if (!chatChannelId) return
+        const channelId = chatChannelId
         keepChannelUnread(channelId)
         let result: Awaited<ReturnType<typeof notificationApi.markChannelUnread>>
         try {
@@ -901,7 +909,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             serverUnreadByChannel: { ...state.serverUnreadByChannel, [channelId]: result.unread_count },
         }))
         setChannelUnreadDividerCount(0)
-    }, [activeChannelId])
+    }, [chatChannelId])
 
     // A message opened from elsewhere (a report card) once its channel is the open one.
     const [pendingMessageJump, setPendingMessageJump] = useState<{ channelId: string; messageId: string } | null>(null)
@@ -911,63 +919,66 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         activeChannelId,
         setActiveServer,
         setActiveChannel,
-        openMessage: setPendingMessageJump,
+        openMessage: (target) => {
+            openChannelChat(target.channelId)
+            setPendingMessageJump(target)
+        },
     })
     useEffect(() => {
-        if (!pendingMessageJump || activeChannelId !== pendingMessageJump.channelId || !olderMessagesReady) return
+        if (!pendingMessageJump || chatChannelId !== pendingMessageJump.channelId || !olderMessagesReady) return
         setPendingMessageJump(null)
         void handleJumpToPinnedMessage(pendingMessageJump.messageId, 'search')
-    }, [activeChannelId, handleJumpToPinnedMessage, olderMessagesReady, pendingMessageJump])
+    }, [chatChannelId, handleJumpToPinnedMessage, olderMessagesReady, pendingMessageJump])
 
     useEffect(() => {
-        if (!activeChannelId || !isViewActive) {
+        if (!chatChannelId || !isViewActive) {
             setChannelUnreadDividerCount(0)
             return
         }
 
-        const unreadCount = useAppStore.getState().serverUnreadByChannel[activeChannelId] ?? 0
+        const unreadCount = useAppStore.getState().serverUnreadByChannel[chatChannelId] ?? 0
         setChannelUnreadDividerCount(unreadCount > 0 ? unreadCount : 0)
-        clearServerUnread(activeChannelId)
-        clearServerMention(activeChannelId)
+        clearServerUnread(chatChannelId)
+        clearServerMention(chatChannelId)
         // A channel opened before the window has focus (a clicked system notification, a return
         // from the tray) still owes the server its read mark: the badge here is already cleared,
         // and without the mark the account's other devices keep showing it as unread.
         let readMarkOwed = isAppBackgrounded()
-        if (!readMarkOwed) scheduleChannelRead(activeChannelId, tokenRef.current ?? null)
+        if (!readMarkOwed) scheduleChannelRead(chatChannelId, tokenRef.current ?? null)
 
         // Messages that arrived while the app was in the background stay unread until the
         // user returns; then they get the divider and are marked read.
         // A channel the user marked unread stays unread until they leave it (or mark it read).
         const syncReadOnReturn = () => {
-            if (isAppBackgrounded() || isChannelKeptUnread(activeChannelId)) return
-            const pendingUnread = useAppStore.getState().serverUnreadByChannel[activeChannelId] ?? 0
+            if (isAppBackgrounded() || isChannelKeptUnread(chatChannelId)) return
+            const pendingUnread = useAppStore.getState().serverUnreadByChannel[chatChannelId] ?? 0
             if (pendingUnread <= 0 && !readMarkOwed) return
             readMarkOwed = false
             if (pendingUnread > 0) setChannelUnreadDividerCount(pendingUnread)
-            clearServerUnread(activeChannelId)
-            clearServerMention(activeChannelId)
-            scheduleChannelRead(activeChannelId, tokenRef.current ?? null)
+            clearServerUnread(chatChannelId)
+            clearServerMention(chatChannelId)
+            scheduleChannelRead(chatChannelId, tokenRef.current ?? null)
         }
         window.addEventListener('focus', syncReadOnReturn)
         document.addEventListener('visibilitychange', syncReadOnReturn)
         return () => {
             window.removeEventListener('focus', syncReadOnReturn)
             document.removeEventListener('visibilitychange', syncReadOnReturn)
-            releaseChannelUnread(activeChannelId)
+            releaseChannelUnread(chatChannelId)
         }
-    }, [activeChannelId, clearServerMention, clearServerUnread, isViewActive])
+    }, [chatChannelId, clearServerMention, clearServerUnread, isViewActive])
 
     useEffect(() => {
-        if (!activeChannelId) return
+        if (!chatChannelId) return
         const draft = sessionStorage.getItem('voxpery-draft-mention')
         if (!draft) return
         setMessageInput((prev) => {
             if (prev.trim()) return prev
-            saveMessageDraft(user?.id, 'channel', activeChannelId, draft)
+            saveMessageDraft(user?.id, 'channel', chatChannelId, draft)
             return draft
         })
         sessionStorage.removeItem('voxpery-draft-mention')
-    }, [activeChannelId, user?.id])
+    }, [chatChannelId, user?.id])
 
     // ─── WebSocket ─────────────────────────────
 
@@ -989,6 +1000,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setMessages,
             setMyServerPermissions,
             activeChannelIdRef,
+            chatChannelIdRef,
             activeServerIdRef,
             channelServerMapRef,
             messagesByChannelRef,
@@ -1021,8 +1033,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const handleSendMessage = async (e?: FormEvent, forceContent?: string) => {
         e?.preventDefault()
         if (!canSendMessages) return
-        if (!activeChannelId || !isLoggedIn) return
-        const channelId = activeChannelId
+        if (!chatChannelId || !isLoggedIn) return
+        const channelId = chatChannelId
         if (hasPendingDraftAttachments(attachmentDrafts.attachments)) {
             pushToast({
                 level: 'error',
@@ -1082,7 +1094,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const applySentMessage = (current: UiMessage[]) => {
                 return reconcileConfirmedMessage(current, clientId, msg)
             }
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setMessages((prev) => {
                     const next = applySentMessage(prev)
                     messagesByChannelRef.current[channelId] = next
@@ -1102,7 +1114,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : t('Send failed'), clientDraft: isForcedContent ? undefined : inputValue }
                         : m
                 ) as UiMessage[]
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setMessages((prev) => {
                     const next = applyFailedMessage(prev)
                     messagesByChannelRef.current[channelId] = next
@@ -1111,7 +1123,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             } else {
                 messagesByChannelRef.current[channelId] = applyFailedMessage(messagesByChannelRef.current[channelId] ?? [])
             }
-            if (!isForcedContent && activeChannelIdRef.current === channelId && !messageInputRef.current) {
+            if (!isForcedContent && chatChannelIdRef.current === channelId && !messageInputRef.current) {
                 setMessageInput(inputValue)
                 if (answered) setReplyingTo((current) => current ?? { ...answered, restored: true })
             }
@@ -1122,8 +1134,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     const handleRetryMessage = async (clientId: string) => {
         if (!canSendMessages) return
-        if (!activeChannelId || !isLoggedIn) return
-        const channelId = activeChannelId
+        if (!chatChannelId || !isLoggedIn) return
+        const channelId = chatChannelId
         const target = messages.find((m) => m.clientId === clientId)
         if (!target || target.clientStatus !== 'failed') return
         setMessages((prev) => {
@@ -1143,7 +1155,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 target.reply_to?.id,
             ))
             const applyRetriedMessage = (current: UiMessage[]) => reconcileConfirmedMessage(current, clientId, msg)
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setMessages((prev) => {
                     const next = applyRetriedMessage(prev)
                     messagesByChannelRef.current[channelId] = next
@@ -1152,7 +1164,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             } else {
                 messagesByChannelRef.current[channelId] = applyRetriedMessage(messagesByChannelRef.current[channelId] ?? [])
             }
-            if (target.clientDraft && activeChannelIdRef.current === channelId) {
+            if (target.clientDraft && chatChannelIdRef.current === channelId) {
                 setMessageInput((current) => (current === target.clientDraft ? '' : current))
                 setReplyingTo((current) => (current?.restored ? null : current))
                 clearMessageDraftIfUnchanged(user?.id, 'channel', channelId, target.clientDraft)
@@ -1164,7 +1176,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : t('Retry failed') }
                         : m
                 ) as UiMessage[]
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setMessages((prev) => {
                     const next = applyFailedRetry(prev)
                     messagesByChannelRef.current[channelId] = next
@@ -1177,12 +1189,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }
 
     const handleRemoveLinkPreviews = async (messageId: string) => {
-        if (!activeChannelId || !isLoggedIn) return
+        if (!chatChannelId || !isLoggedIn) return
         try {
             const updated = await messageApi.removeLinkPreviews(messageId, token)
             setMessages((prev) => {
                 const next = prev.map((m) => (m.id === updated.id ? updated : m))
-                messagesByChannelRef.current[activeChannelId] = next
+                messagesByChannelRef.current[chatChannelId] = next
                 return next
             })
         } catch (err) {
@@ -1199,14 +1211,14 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         emoji: string,
         reacted: boolean,
     ) => {
-        if (!activeChannelId || !isLoggedIn || !canSendMessages) return
+        if (!chatChannelId || !isLoggedIn || !canSendMessages) return
         try {
             const updated = reacted
                 ? await messageApi.removeReaction(messageId, emoji, token)
                 : await messageApi.addReaction(messageId, emoji, token)
             setMessages((prev) => {
                 const next = prev.map((m) => (m.id === updated.id ? { ...updated } : m))
-                messagesByChannelRef.current[activeChannelId] = next
+                messagesByChannelRef.current[chatChannelId] = next
                 return next
             })
         } catch (err) {
@@ -1220,8 +1232,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     /** Drops a message that was never stored. Its text leaves the message box too, unless it was changed there. */
     const discardUnsentMessage = (messageId: string) => {
-        if (!activeChannelId) return
-        const channelId = activeChannelId
+        if (!chatChannelId) return
+        const channelId = chatChannelId
         const draft = messages.find((message) => message.id === messageId)?.clientDraft
         setMessages((prev) => {
             const next = prev.filter((message) => message.id !== messageId)
@@ -1235,12 +1247,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }
 
     const handleDeleteMessage = async (messageId: string) => {
-        if (!activeChannelId || !isLoggedIn) return
+        if (!chatChannelId || !isLoggedIn) return
         try {
             await messageApi.delete(messageId, token)
             setMessages((prev) => {
                 const next = withoutMessage(prev, messageId)
-                messagesByChannelRef.current[activeChannelId] = next
+                messagesByChannelRef.current[chatChannelId] = next
                 return next
             })
             setDeleteMessageConfirmId(null)
@@ -1269,7 +1281,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const updated = await messageApi.edit(editingMessageId, contentToSend, token)
             const withEdit = (list: UiMessage[]) => list.map((m) => (m.id === updated.id ? savedMessageOver<UiMessage>(m, updated) : m))
             setMessages(withEdit)
-            if (activeChannelId) messagesByChannelRef.current[activeChannelId] = withEdit(messagesByChannelRef.current[activeChannelId] ?? [])
+            if (chatChannelId) messagesByChannelRef.current[chatChannelId] = withEdit(messagesByChannelRef.current[chatChannelId] ?? [])
             setEditingMessageId(null)
             setEditingContent('')
             setEditingReplyQuotePart(null)
@@ -1280,7 +1292,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 message: err instanceof Error ? err.message : t('Could not edit message'),
             })
         }
-    }, [editingMessageId, editingContent, editingReplyQuotePart, token, activeChannelId, pushToast, isLoggedIn])
+    }, [editingMessageId, editingContent, editingReplyQuotePart, token, chatChannelId, pushToast, isLoggedIn])
 
     const handleCancelEdit = useCallback(() => {
         setEditingMessageId(null)
@@ -1663,10 +1675,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     ])
 
     const activeChannel = channels.find((c) => c.id === activeChannelId)
+    const voiceChatOpen = activeChannel?.channel_type === 'voice' && openVoiceChatId === activeChannel.id
     // Search results open in their own panel; the conversation stays visible.
     const displayedChannelMessages = useMemo(() => (
-        shownMessages(messages.filter((message) => message.channel_id === activeChannelId))
-    ), [activeChannelId, messages, shownMessages])
+        shownMessages(messages.filter((message) => message.channel_id === chatChannelId))
+    ), [chatChannelId, messages, shownMessages])
     const channelCategorySuggestions = useMemo(
         () =>
             Array.from(
@@ -2131,9 +2144,27 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                     onClick={() => setMobileSidebarPanel('none')}
                 />
             )}
-            <ChatArea
+            {activeChannel?.channel_type === 'voice' && !(isMobileViewport && voiceChatOpen) && (
+                <VoiceChannelView
+                    channel={activeChannel}
+                    currentUserId={user?.id ?? null}
+                    chatOpen={voiceChatOpen}
+                    onToggleChat={() => setOpenVoiceChat(voiceChatOpen ? null : activeChannel.id)}
+                    onOpenMembers={() => {
+                        if (isMobileViewport) setShowMobileMemberSheet(true)
+                        else if (voiceChatOpen) {
+                            // The chat is in the place of the member list.
+                            setOpenVoiceChat(null)
+                            if (!memberPanelOpen) toggleMemberPanel()
+                        } else toggleMemberPanel()
+                    }}
+                    memberPanelOpen={isMobileViewport ? undefined : memberPanelOpen && !voiceChatOpen}
+                    onOpenChannelList={isMobileViewport && activeServerId ? () => setMobileSidebarPanel('channels') : undefined}
+                />
+            )}
+            {(activeChannel?.channel_type !== 'voice' || voiceChatOpen) && <ChatArea
                 activeChannel={activeChannel}
-                loading={serverRouteLoading || (!activeServerId && serversLoading) || (!!activeChannelId && !olderMessagesReady && displayedChannelMessages.length === 0)}
+                loading={serverRouteLoading || (!activeServerId && serversLoading) || (!!chatChannelId && !olderMessagesReady && displayedChannelMessages.length === 0)}
                 messages={displayedChannelMessages}
                 unreadDividerCount={channelUnreadDividerCount}
                 draftAttachments={attachmentDrafts.attachments}
@@ -2184,7 +2215,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 searchResults={channelSearchState.results}
                 searchError={channelSearchState.error}
                 onRetrySearch={channelSearchState.retry}
-                searchScopeLabel={activeChannel ? `#${activeChannel.name}` : t('this channel')}
+                searchScopeLabel={activeChannel ? channelLabel(activeChannel) : t('this channel')}
                 onGoToSearchResult={(messageId) => { void handleJumpToPinnedMessage(messageId, 'search') }}
                 searchJumpingMessageId={pinnedJumpLoadingId}
                 pinnedJumpLoadingId={pinnedJumpLoadingId}
@@ -2201,7 +2232,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onRemoveLinkPreviews={handleRemoveLinkPreviews}
                 canSendMessages={canSendMessages}
                 composerBlockedMessage={composerBlockedMessage}
-                showMemberSheetButton={!!activeServerId}
+                showMemberSheetButton={!!activeServerId && !voiceChatOpen}
+                onCloseVoiceChat={voiceChatOpen ? () => setOpenVoiceChat(null) : undefined}
                 onOpenMemberSheet={isMobileViewport ? () => setShowMobileMemberSheet(true) : toggleMemberPanel}
                 memberPanelOpen={isMobileViewport ? undefined : memberPanelOpen}
                 onOpenInviteLink={(code) => navigate(ROUTES.invite(code))}
@@ -2220,9 +2252,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         onClick: copyActiveServerInvite,
                     },
                 ] : undefined}
-            />
+            />}
             <MemberSidebar
-                collapsed={!isMobileViewport && !memberPanelOpen}
+                collapsed={!isMobileViewport && (!memberPanelOpen || voiceChatOpen)}
             />
             {showMobileMemberSheet && isMobileViewport && createPortal(
                 <>
@@ -2337,6 +2369,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                                 if (!report.channel_id || !report.message_id) return
                                 setServerSettings(null)
                                 setActiveChannel(report.channel_id)
+                                openChannelChat(report.channel_id)
                                 setPendingMessageJump({ channelId: report.channel_id, messageId: report.message_id })
                             }}
                             onGuideSaved={(guide) => {

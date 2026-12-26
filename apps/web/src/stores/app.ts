@@ -39,6 +39,9 @@ interface AppState {
     activeChannelId: string | null
     setChannels: (channels: Channel[]) => void
     setActiveChannel: (id: string | null) => void
+    /** The voice channel whose chat is open. It shows while that channel is the active one. */
+    openVoiceChatId: string | null
+    setOpenVoiceChat: (channelId: string | null) => void
     channelsByServerId: Record<string, Channel[]>
     membersByServerId: Record<string, MemberInfo[]>
     setChannelsForServer: (serverId: string, channels: Channel[]) => void
@@ -208,6 +211,8 @@ export const useAppStore = create<AppState>()(
             activeChannelId: null,
             setChannels: (channels) => set((s) => JSON.stringify(s.channels) === JSON.stringify(channels) ? s : { channels }),
             setActiveChannel: (id) => set({ activeChannelId: id }),
+            openVoiceChatId: null,
+            setOpenVoiceChat: (channelId) => set({ openVoiceChatId: channelId }),
             channelsByServerId: {},
             membersByServerId: {},
             setChannelsForServer: (serverId, channels) =>
@@ -435,6 +440,7 @@ export const useAppStore = create<AppState>()(
                     serversLoading: false,
                     channels: [],
                     activeChannelId: null,
+                    openVoiceChatId: null,
                     channelsByServerId: {},
                     membersByServerId: {},
                     members: [],

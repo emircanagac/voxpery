@@ -32,6 +32,7 @@ import {
 } from '../pushNotifications'
 import type { DmNotificationLocationState } from '../dmNotificationNavigation'
 import { listenForDesktopQuit } from '../voiceExit'
+import { openChannelChat, shownChatChannelId } from '../voiceChat'
 import { isSocialDmViewVisible } from '../socialView'
 import { isChannelKeptUnread, loadNotificationState } from '../notificationSync'
 import { isTauri } from '../secureStorage'
@@ -121,7 +122,7 @@ export default function AppShell() {
       if (target.kind === 'server_channel') {
         const store = useAppStore.getState()
         store.setActiveServer(target.serverId)
-        store.setActiveChannel(target.channelId)
+        openChannelChat(target.channelId)
         navigate(ROUTES.servers)
         return
       }
@@ -347,7 +348,7 @@ export default function AppShell() {
       if (dmUnread[channelId]) reload('dm', () => syncSocial(true) ?? Promise.resolve())
       if (serverUnreadByChannel[channelId]) {
         reload('channel', () => loadNotificationState(token, () => {
-          const { activeChannelId: openId } = useAppStore.getState()
+          const openId = shownChatChannelId(useAppStore.getState())
           const beingRead = currentPathnameRef.current.startsWith(ROUTES.servers) && !isAppBackgrounded()
           return openId && beingRead && !isChannelKeptUnread(openId) ? openId : null
         }))
@@ -576,7 +577,11 @@ export default function AppShell() {
   const activeServerId = useAppStore((s) => s.activeServerId)
   const isServerView =
     location.pathname === ROUTES.servers || location.pathname.startsWith(`${ROUTES.servers}/`)
-  const showVoiceStage = isServerView ? !!activeChannelId : false
+  const openVoiceChatId = useAppStore((s) => s.openVoiceChatId)
+  // On compact layouts the chat of a voice channel covers it; a watched stream then floats, as
+  // it does over text channels.
+  const voiceChatCoversStage = isCompactLayout && !!activeChannelId && openVoiceChatId === activeChannelId
+  const showVoiceStage = isServerView && !!activeChannelId && !voiceChatCoversStage
   const activeDm = useMemo(
     () => dmChannels.find((channel) => channel.id === activeDmChannelId) ?? null,
     [activeDmChannelId, dmChannels],
@@ -632,7 +637,9 @@ export default function AppShell() {
       .find((entry) => entry.id === channelId)
     if (!channel) return
     setActiveServer(channel.server_id)
-    setActiveChannel(channel.id)
+    // A voice channel with unread messages opens with its chat.
+    if ((useAppStore.getState().serverUnreadByChannel[channel.id] ?? 0) > 0) openChannelChat(channel.id)
+    else setActiveChannel(channel.id)
     navigate(ROUTES.servers)
   }
 

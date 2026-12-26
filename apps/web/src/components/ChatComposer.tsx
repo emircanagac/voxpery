@@ -129,6 +129,12 @@ export default function ChatComposer({
   const mentionMenuRef = useRef<HTMLDivElement>(null)
   const emojiSuggest = useEmojiSuggest(messageInput, textareaRef, handleInputChange)
   const mentionListOpen = mentionOpen && mentionSuggestions.length > 0
+  const isVoiceChat = activeChannel.channel_type === 'voice'
+  const composerLabel = isDm && !isGroupDm
+      ? t('Message @{{name}}', { name: activeChannel.name })
+      : isDm || isVoiceChat
+          ? t('Message {{name}}', { name: activeChannel.name })
+          : t('Message #{{name}}', { name: activeChannel.name })
 
   // Choosing with the arrow keys can leave the part of the list in view.
   useEffect(() => {
@@ -300,7 +306,7 @@ export default function ChatComposer({
               <AutoGrowTextarea
                   ref={textareaRef}
                   className="message-input"
-                  aria-label={isDm ? (isGroupDm ? t('Message {{name}}', { name: activeChannel.name }) : t('Message @{{name}}', { name: activeChannel.name })) : t('Message #{{name}}', { name: activeChannel.name })}
+                  aria-label={composerLabel}
                   aria-autocomplete="list"
                   aria-controls={mentionListOpen ? 'mention-suggestions' : emojiSuggest.controls}
                   aria-activedescendant={mentionListOpen ? `mention-option-${mentionActiveIndex}` : emojiSuggest.activeDescendant}
@@ -331,8 +337,8 @@ export default function ChatComposer({
                   }}
                   onPaste={handlePaste}
                   placeholder={canSendMessages
-                      ? (useCompactMobileTimestamp ? t('Message') : (isDm ? (isGroupDm ? t('Message {{name}}', { name: activeChannel.name }) : t('Message @{{name}}', { name: activeChannel.name })) : t('Message #{{name}}', { name: activeChannel.name })))
-                      : (composerBlockedMessage ?? (useCompactMobileTimestamp ? t('Read only') : t('You don\'t have permission to send messages in #{{name}}', { name: activeChannel.name })))}
+                      ? (useCompactMobileTimestamp ? t('Message') : composerLabel)
+                      : (composerBlockedMessage ?? (useCompactMobileTimestamp ? t('Read only') : (isVoiceChat ? t('You don\'t have permission to send messages in {{name}}', { name: activeChannel.name }) : t('You don\'t have permission to send messages in #{{name}}', { name: activeChannel.name }))))}
               />
               {/* The counter appears for the last 200 characters only; at 0 it turns red. */}
               {canSendMessages && remainingCharacters <= MESSAGE_COUNTER_THRESHOLD && (

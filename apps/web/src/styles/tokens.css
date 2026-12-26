@@ -115,6 +115,7 @@
   --server-bar-width: 72px;
   --channel-sidebar-width: clamp(200px, calc(62.5vw - 400px), 240px); /* 200px at 960px, 240px from 1024px */
   --member-sidebar-width: clamp(200px, calc(62.5vw - 400px), 240px);
+  --voice-chat-width: clamp(300px, 28vw, 400px);
   --header-height: 48px;
   --mobile-bottom-dock-height: 80px;
   --composer-side-gap: 0px;

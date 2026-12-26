@@ -14,6 +14,7 @@ function context(activeServerId: string): Context {
     return {
         activeServerIdRef: { current: activeServerId },
         activeChannelIdRef: { current: null },
+        chatChannelIdRef: { current: null },
         channelServerMapRef: { current: {} },
         messagesByChannelRef: { current: {} },
         isHistorical: vi.fn(() => false),
@@ -39,13 +40,29 @@ function voiceControl(serverMuted: boolean, serverDeafened = false) {
 describe('handleAppLayoutEvent NewMessage while an older page is loaded', () => {
     it('counts the message instead of adding it below the old ones', () => {
         const ctx = { ...context('server-1'), isViewActive: true, setMessages: vi.fn(), mutedServerIds: [], mutedChannelIds: [] }
-        ctx.activeChannelIdRef.current = 'text-1'
+        ctx.chatChannelIdRef.current = 'text-1'
         ctx.isHistorical = vi.fn((channelId: string) => channelId === 'text-1')
         const message = { id: 'm1', channel_id: 'text-1', content: 'hi', created_at: '2026-12-24T10:00:00Z', author: { user_id: 'u1', username: 'kai' } }
         handleAppLayoutEvent({ type: 'NewMessage', data: { channel_id: 'text-1', message } } as Parameters<typeof handleAppLayoutEvent>[0], ctx)
         expect(ctx.setMessages).not.toHaveBeenCalled()
         expect(ctx.messagesByChannelRef.current['text-1']).toBeUndefined()
         expect(ctx.onMessageBelowHistory).toHaveBeenCalledOnce()
+    })
+
+    it('counts a message of the open voice channel as unread while its chat is closed', () => {
+        const ctx = { ...context('server-1'), isViewActive: true, setMessages: vi.fn(), mutedServerIds: [], mutedChannelIds: [], channels: [], channelsByServerId: {}, incrementServerUnread: vi.fn() }
+        ctx.activeChannelIdRef.current = 'voice-1'
+        ctx.channelServerMapRef.current = { 'voice-1': 'server-1' }
+        const message = { id: 'm1', channel_id: 'voice-1', content: 'hi', created_at: '2026-12-24T10:00:00Z', author: { user_id: 'u1', username: 'kai' } }
+        const event = { type: 'NewMessage', data: { channel_id: 'voice-1', message } } as Parameters<typeof handleAppLayoutEvent>[0]
+        handleAppLayoutEvent(event, ctx)
+        expect(ctx.setMessages).not.toHaveBeenCalled()
+        expect(ctx.incrementServerUnread).toHaveBeenCalledWith('voice-1')
+
+        ctx.chatChannelIdRef.current = 'voice-1'
+        ctx.incrementServerUnread.mockClear()
+        handleAppLayoutEvent(event, ctx)
+        expect(ctx.setMessages).toHaveBeenCalledOnce()
     })
 })
 

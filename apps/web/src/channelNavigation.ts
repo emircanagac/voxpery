@@ -31,12 +31,14 @@ export function orderChannelsForSidebar(channels: Channel[], categories: string[
     })
 }
 
+/** The channels of a server, top to bottom as listed. */
+export function sidebarChannelIds(channels: Channel[], categories: string[]): string[] {
+    return orderChannelsForSidebar(channels, categories).flatMap(([, list]) => list).map((channel) => channel.id)
+}
+
 /** The text channels of a server, top to bottom as listed. */
 export function sidebarTextChannelIds(channels: Channel[], categories: string[]): string[] {
-    return orderChannelsForSidebar(channels, categories)
-        .flatMap(([, list]) => list)
-        .filter((channel) => channel.channel_type === 'text')
-        .map((channel) => channel.id)
+    return sidebarChannelIds(channels.filter((channel) => channel.channel_type === 'text'), categories)
 }
 
 /**

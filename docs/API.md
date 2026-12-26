@@ -352,6 +352,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
   - `from` filters by message author username.
   - `has_attachment=true` returns only messages with one or more attachments.
 - `POST /api/messages/:channel_id` (requires `SEND_MESSAGES`)
+  - Works for text channels and for voice channels, whose chat uses the same endpoints; being in voice is not needed.
   - Optional `client_request_id` makes network retries return the original message without a second database row or WebSocket broadcast. Reusing the ID with different content returns `409`.
 - `PATCH /api/messages/item/:message_id` (author only; requires `SEND_MESSAGES`, and shares the message rate limit and raid protection)
 - Server-channel and direct messages are limited to 4000 Unicode code points. Send and edit requests exceeding this limit are rejected by the API.
@@ -390,7 +391,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
 Unread counts, mention counts and mutes of server channels are kept per account, so badges survive a closed app and agree between devices. Direct messages keep their own read state (`/api/dm`).
 
 - `GET /api/notifications/state`
-  - Returns `{ channels, muted_server_ids, muted_channel_ids, muted_dm_channel_ids, mute_seconds_left, server_levels }`; all but `channels` are the caller's *choices*, described below. `channels` lists only text channels the caller can see that have messages from other people after the caller's read mark: `{ channel_id, server_id, unread_count, mention_count }`, both counts capped at 99. A channel without a read mark counts as read up to the moment the caller joined the server.
+  - Returns `{ channels, muted_server_ids, muted_channel_ids, muted_dm_channel_ids, mute_seconds_left, server_levels }`; all but `channels` are the caller's *choices*, described below. `channels` lists only channels the caller can see (voice channels too, for their chat) that have messages from other people after the caller's read mark: `{ channel_id, server_id, unread_count, mention_count }`, both counts capped at 99. A channel without a read mark counts as read up to the moment the caller joined the server.
   - `mention_count` adds mentions by name and `@everyone`/`@here` messages. Mutes are returned, not applied; clients decide what a muted server or channel shows.
 - `POST /api/notifications/channels/:channel_id/read`
   - Body `{ "message_id": "..." }` (optional): moves the caller's read mark to that message, or to the newest message of the channel when it is absent or no longer exists. The mark is the creation time of the message, never the time of the request, and it only moves forward; a late request for an older message changes nothing.
@@ -399,7 +400,7 @@ Unread counts, mention counts and mutes of server channels are kept per account,
   - Body `{ "message_id": "..." }`: moves the caller's read mark back to just before that message, so the channel is unread from it on. Returns `{ channel_id, last_read_at, unread_count }`; `unread_count` leaves out the caller's own messages, like the badge.
   - Requires that the caller can see the channel (`403`); an unknown message or one of another channel returns `404`. Other sessions of the caller see the change with their next `GET /api/notifications/state`. Shares the read-mark rate limit.
 - `POST /api/notifications/servers/:server_id/read` ("Mark all as read")
-  - Moves the caller's read marks of all text channels they can see in that server to the newest message. Returns `{ channel_ids }`, the channels whose mark moved; the caller's other sessions receive one `ChannelRead` for each. Shares the read-mark rate limit. `404` for a server the caller is not in.
+  - Moves the caller's read marks of all channels they can see in that server to the newest message. Returns `{ channel_ids }`, the channels whose mark moved; the caller's other sessions receive one `ChannelRead` for each. Shares the read-mark rate limit. `404` for a server the caller is not in.
 - `PUT /api/notifications/mutes`
   - Body `{ "server_ids": [...], "channel_ids": [...], "dm_channel_ids": [...], "muted": true|false, "minutes": 60 }`, at most 200 ids of each kind. `minutes` (1 to 1440) ends the mute by itself; without it, or with `null`, the mute lasts until it is turned off. Muting again replaces the time that is left. Servers, channels and conversations the caller is not a member of are ignored.
   - Returns the caller's choices: the three lists of muted ids (`muted_dm_channel_ids` holds direct messages and groups), `mute_seconds_left` (id to seconds, only for mutes with an end) and `server_levels`. A mute whose time is over is not listed and holds nothing back; no job has to run for that.

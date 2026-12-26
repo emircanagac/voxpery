@@ -18,6 +18,8 @@ interface ChatHeaderProps {
   memberPanelOpen: boolean | undefined
   onGoToPinnedMessage: ((messageId: string) => void) | undefined
   onOpenChannelList: (() => void) | undefined
+  /** Set for the chat of a voice channel, which is a panel beside it. */
+  onCloseVoiceChat?: () => void
   /** Name of the phone back button that opens the channel or direct message list. */
   channelListLabel?: string
   onOpenMemberSheet: (() => void) | undefined
@@ -52,6 +54,7 @@ export default function ChatHeader({
   memberPanelOpen,
   onGoToPinnedMessage,
   onOpenChannelList,
+  onCloseVoiceChat,
   channelListLabel = t('Open channel list'),
   onOpenMemberSheet,
   onPinMessage,
@@ -72,6 +75,7 @@ export default function ChatHeader({
   setSearchOpen,
   showMemberSheetButton,
 }: ChatHeaderProps) {
+  const isVoiceChat = activeChannel.channel_type === 'voice'
   return (
     <>
       <div className={`chat-header${searchOpen ? ' chat-header--searching' : ''}`}>
@@ -86,12 +90,14 @@ export default function ChatHeader({
                   <ChevronLeft size={20} />
               </button>
           )}
-          <span className="channel-hash">
+          {!isVoiceChat && <span className="channel-hash">
               {isDm ? (isGroupDm ? <Users size={20} aria-hidden="true" /> : <AtSign size={20} aria-hidden="true" />) : <Hash size={20} />}
-          </span>
+          </span>}
           <div className="channel-header-copy">
-              <h1 className="channel-title">{activeChannel.name}</h1>
-              {activeChannel.description?.trim() && (
+              {isVoiceChat
+                  ? <h2 className="channel-title">{t('{{name}} chat', { name: activeChannel.name })}</h2>
+                  : <h1 className="channel-title">{activeChannel.name}</h1>}
+              {!isVoiceChat && activeChannel.description?.trim() && (
                   <>
                       <span className="channel-description-separator" aria-hidden="true" />
                       <span className="channel-description">{activeChannel.description.trim()}</span>
@@ -238,6 +244,11 @@ export default function ChatHeader({
                   </button>
               )}
               {headerActions}
+              {onCloseVoiceChat && (
+                  <button type="button" className="chat-header-member-btn" onClick={onCloseVoiceChat} title={t('Close chat')} aria-label={t('Close chat')}>
+                      <X size={18} aria-hidden="true" />
+                  </button>
+              )}
           </div>
       </div>
     </>

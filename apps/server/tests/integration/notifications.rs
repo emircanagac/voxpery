@@ -256,13 +256,14 @@ async fn a_whole_server_is_marked_read_at_once() {
         .await
         .unwrap();
     let mut channels = vec![first];
-    for name in ["second", "hidden"] {
+    // A voice channel has a chat of its own.
+    for (name, channel_type) in [("lounge", "voice"), ("hidden", "text")] {
         let (_, channel) = api_json(
             &mut app,
             "POST",
             "/api/channels",
             &owner_auth,
-            Some(json!({ "server_id": server_id, "name": name, "channel_type": "text" })),
+            Some(json!({ "server_id": server_id, "name": name, "channel_type": channel_type })),
         )
         .await;
         channels.push(Uuid::parse_str(channel["id"].as_str().unwrap()).unwrap());
@@ -281,6 +282,16 @@ async fn a_whole_server_is_marked_read_at_once() {
         .await;
         assert!(status.is_success(), "{body}");
     }
+
+    let (_, before) = api_json(
+        &mut app,
+        "GET",
+        "/api/notifications/state",
+        &member_auth,
+        None,
+    )
+    .await;
+    assert_eq!(before["channels"].as_array().unwrap().len(), 2, "{before}");
 
     let addr = spawn_ws_app(&state).await;
     let mut other_session = connect_ws(addr, &member_auth).await;

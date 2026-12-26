@@ -5,6 +5,7 @@ import { autoModRuleMatches } from '../../../autoModRules'
 import { t } from '../../../i18n'
 import { tRich } from '../../../i18nRich'
 import { useAuthStore } from '../../../stores/auth'
+import { channelLabel } from '../../../voiceChat'
 import ConfirmDialog from '../../ConfirmDialog'
 import { SettingsBox, SettingsButton, SettingsError, SettingsRow, SettingsSwitch } from '../SettingsParts'
 
@@ -41,7 +42,7 @@ function sentence(rule: AutoModRule, roles: ServerRole[], channels: Channel[]) {
     : rule.trigger_type === 'invite_filter' ? t('Blocks messages with invite links')
       : rule.trigger_type === 'link_filter' ? t('Blocks messages with links')
         : t('Blocks messages with {{count}} or more mentions', { count: rule.mention_limit ?? 5 })
-  const places = channels.filter((channel) => rule.exempt_channel_ids.includes(channel.id)).map((channel) => `#${channel.name}`)
+  const places = channels.filter((channel) => rule.exempt_channel_ids.includes(channel.id)).map(channelLabel)
   const people = roles.filter((role) => rule.exempt_role_ids.includes(role.id)).map((role) => role.name)
   return [
     what,
@@ -70,7 +71,7 @@ export default function ServerAutoMod({ serverId, onEditingChange }: { serverId:
     ]).then(([nextRules, nextChannels, nextRoles]) => {
       if (!current) return
       setRules(nextRules)
-      setChannels(nextChannels.filter((channel) => channel.channel_type === 'text'))
+      setChannels(nextChannels)
       setRoles(nextRoles)
     }).catch((cause) => {
       if (current) setError(cause instanceof Error ? cause.message : t('Failed to load AutoMod rules.'))
@@ -222,7 +223,7 @@ function FilterForm({ draft, roles, channels, busy, canSave, onChange, onCancel,
         <div className="settings-field__head"><label htmlFor="filter-name">{t('Filter name')}</label></div>
         <input id="filter-name" className="settings-input" value={draft.name} maxLength={80} onChange={(event) => edit({ name: event.target.value })} />
       </div>
-      <Exemptions label={t('Not in these channels')} items={channels.map(({ id, name }) => ({ id, name: `#${name}` }))} chosen={draft.channels} onToggle={(id) => edit({ channels: toggled(draft.channels, id) })} />
+      <Exemptions label={t('Not in these channels')} items={channels.map((channel) => ({ id: channel.id, name: channelLabel(channel) }))} chosen={draft.channels} onToggle={(id) => edit({ channels: toggled(draft.channels, id) })} />
       <Exemptions label={t('Not for these roles')} items={roles} chosen={draft.roles} onToggle={(id) => edit({ roles: toggled(draft.roles, id) })} />
       <div className="filter-form__buttons">
         {onDelete && <SettingsButton tone="danger" disabled={busy} onClick={onDelete}>{t('Delete filter')}</SettingsButton>}

@@ -17,9 +17,10 @@ describe('channelPermissionOptions', () => {
         ])
     })
 
-    it('shows voice permissions for a voice channel', () => {
+    it('shows voice permissions and those of its chat for a voice channel', () => {
         expect(labels(channelPermissionOptions('voice', 'channel'))).toEqual([
-            'View channel', 'Manage channel', 'Connect to voice', 'Mute members', 'Deafen members', 'Move members',
+            'View channel', 'Manage channel', 'Send messages', 'Manage messages', 'Manage pins',
+            'Connect to voice', 'Mute members', 'Deafen members', 'Move members',
         ])
     })
 

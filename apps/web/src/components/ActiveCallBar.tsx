@@ -224,6 +224,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     if (!callChannel) return
     setActiveServer(callChannel.server_id)
     setActiveChannel(callChannel.id)
+    // On compact layouts the open chat would cover the call.
+    if (window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches) useAppStore.getState().setOpenVoiceChat(null)
     navigate(ROUTES.servers)
   }
   const pushToast = useToastStore((s) => s.pushToast)

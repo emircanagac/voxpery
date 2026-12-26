@@ -16,9 +16,9 @@ const BOTH: ReadonlyArray<Channel['channel_type']> = ['text', 'voice']
 export const CHANNEL_PERMISSION_OPTIONS: ReadonlyArray<ChannelPermissionOption> = [
     { label: t('View channel'), hint: t('See the channel and what is in it.'), bit: 1 << 0, appliesTo: BOTH },
     { label: t('Manage channel'), hint: t('Change its name, category and description.'), bit: 1 << 3, appliesTo: BOTH },
-    { label: t('Send messages'), hint: t('Write in this channel.'), bit: 1 << 7, appliesTo: ['text'] },
-    { label: t('Manage messages'), hint: t('Delete messages of other people.'), bit: 1 << 8, appliesTo: ['text'] },
-    { label: t('Manage pins'), hint: t('Pin and unpin messages.'), bit: 1 << 9, appliesTo: ['text'] },
+    { label: t('Send messages'), hint: t('Write in this channel.'), bit: 1 << 7, appliesTo: BOTH },
+    { label: t('Manage messages'), hint: t('Delete messages of other people.'), bit: 1 << 8, appliesTo: BOTH },
+    { label: t('Manage pins'), hint: t('Pin and unpin messages.'), bit: 1 << 9, appliesTo: BOTH },
     { label: t('Connect to voice'), hint: t('Join and talk.'), bit: 1 << 10, appliesTo: ['voice'] },
     { label: t('Mute members'), hint: t('Mute others for everyone.'), bit: 1 << 11, appliesTo: ['voice'] },
     { label: t('Deafen members'), hint: t('Stop others from hearing.'), bit: 1 << 12, appliesTo: ['voice'] },

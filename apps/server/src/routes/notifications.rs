@@ -156,7 +156,7 @@ async fn get_notification_state(
                         ) everyone)
                    ) AS mentions
            ) counts
-           WHERE c.channel_type = 'text' AND counts.unread > 0"#,
+           WHERE counts.unread > 0"#,
     )
     .bind(claims.sub)
     .bind(COUNT_CAP)
@@ -292,8 +292,8 @@ async fn mark_channel_read(
     }))
 }
 
-/// POST /api/notifications/servers/:server_id/read — move the caller's read marks of all text
-/// channels they can see there to the newest message.
+/// POST /api/notifications/servers/:server_id/read — move the caller's read marks of all channels
+/// they can see there to the newest message.
 async fn mark_server_read(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
@@ -305,13 +305,11 @@ async fn mark_server_read(
     if !snapshot.is_member(claims.sub) {
         return Err(AppError::NotFound("Server not found".into()));
     }
-    let text_channels = sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM channels WHERE server_id = $1 AND channel_type = 'text'",
-    )
-    .bind(server_id)
-    .fetch_all(&state.db)
-    .await?;
-    let visible: Vec<Uuid> = text_channels
+    let channels = sqlx::query_scalar::<_, Uuid>("SELECT id FROM channels WHERE server_id = $1")
+        .bind(server_id)
+        .fetch_all(&state.db)
+        .await?;
+    let visible: Vec<Uuid> = channels
         .into_iter()
         .filter(|channel_id| {
             snapshot

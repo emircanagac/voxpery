@@ -183,6 +183,43 @@
   }
 }
 
+/* The chat of the voice channel is where the member list was. */
+@media (min-width: 960px) {
+  body:has(.chat-area--voice-chat) .screen-share-stage {
+    right: calc(var(--voice-chat-width) + var(--voice-stage-gap));
+  }
+
+  .chat-area--voice-chat {
+    flex: 0 0 var(--voice-chat-width);
+    border-left: var(--border-subtle);
+    background: var(--bg-surface);
+  }
+
+  .chat-area.chat-area--voice-chat {
+    --chat-search-panel-width: 100%;
+  }
+
+  .chat-area--voice-chat.chat-area--search-panel > :not(.chat-header):not(.chat-search-panel) {
+    margin-right: 0;
+  }
+
+  .chat-area--voice-chat .chat-search-panel {
+    border-left: none;
+  }
+}
+
+.voice-chat-toggle {
+  position: relative;
+}
+
+.voice-chat-toggle .channel-unread-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  margin: 0;
+  pointer-events: none;
+}
+
 /* Laid out from its measured size, with two tracks per tile (stageGridStyle). */
 .screen-share-stage--fitted > * {
   grid-column-end: span 2;

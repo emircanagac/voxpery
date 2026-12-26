@@ -190,65 +190,19 @@ describe('ChatArea regressions', () => {
     expect(screen.getByRole('textbox', { name: 'Message general' })).toHaveAttribute('placeholder', 'Message general')
   })
 
-  it('offers to join an empty voice channel instead of leaving the stage blank', () => {
-    renderChatArea({ activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel })
-    expect(screen.getByRole('heading', { name: 'No one is here yet' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Join voice' })).toBeInTheDocument()
+  it('names the chat of a voice channel after it and closes from its header', () => {
+    const onCloseVoiceChat = vi.fn()
+    renderChatArea({ activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel, onCloseVoiceChat })
+    expect(screen.getAllByRole('heading', { level: 2, name: 'Lounge chat' }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('textbox', { name: 'Message Lounge' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close chat' }))
+    expect(onCloseVoiceChat).toHaveBeenCalledOnce()
   })
 
-  it('shows what a connecting join waits for and lets it be cancelled instead of offering Join voice again', () => {
-    const cancel = vi.fn()
-    const voiceWindow = window as Window & { __voxperyCancelVoiceJoin?: () => void }
-    voiceWindow.__voxperyCancelVoiceJoin = cancel
-    useAppStore.setState({ joiningVoiceChannelId: 'voice-1', voiceJoinStage: 'connectionMs' })
-    try {
-      const { unmount } = renderChatArea({ activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel })
-      expect(screen.getByRole('status')).toHaveTextContent('Connecting to Lounge… Connecting to the voice server.')
-      expect(screen.queryByRole('button', { name: 'Join voice' })).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel joining Lounge' }))
-      expect(cancel).toHaveBeenCalledOnce()
-      unmount()
-
-      // While another channel is connecting, this one cannot start a second join.
-      renderChatArea({ activeChannel: { ...channel('voice-2', 'Studio'), channel_type: 'voice' } as Channel })
-      expect(screen.getByRole('button', { name: 'Join voice' })).toBeDisabled()
-    } finally {
-      useAppStore.setState({ joiningVoiceChannelId: null, voiceJoinStage: null })
-      delete voiceWindow.__voxperyCancelVoiceJoin
-    }
-  })
-
-  it('offers to try again after a voice join failed', () => {
-    useAppStore.setState({ voiceJoinFailedChannelId: 'voice-1' })
-    try {
-      renderChatArea({ activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel })
-      expect(screen.getByRole('alert')).toHaveTextContent('Could not connect to Lounge.')
-      expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
-    } finally {
-      useAppStore.setState({ voiceJoinFailedChannelId: null })
-    }
-  })
-
-  it('offers to move a call from another device instead of hiding the join button', () => {
-    useAppStore.setState({ voiceStates: { 'me': 'voice-1' }, joinedVoiceChannelId: null })
-    try {
-      const { unmount } = renderChatArea({
-        activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel,
-        currentUserId: 'me',
-      })
-      expect(screen.getByRole('status')).toHaveTextContent('You are in this channel on another device.')
-      expect(screen.getByRole('button', { name: 'Join here' })).toBeInTheDocument()
-      unmount()
-
-      renderChatArea({
-        activeChannel: { ...channel('voice-2', 'Studio'), channel_type: 'voice' } as Channel,
-        currentUserId: 'me',
-      })
-      expect(screen.getByRole('status')).toHaveTextContent('You are in voice on another device.')
-      expect(screen.getByRole('button', { name: 'Join here' })).toBeInTheDocument()
-    } finally {
-      useAppStore.setState({ voiceStates: {}, joinedVoiceChannelId: null })
-    }
+  it('says who may not write in the chat of a voice channel', () => {
+    renderChatArea({ activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel, canSendMessages: false })
+    expect(screen.getByRole('textbox', { name: 'Message Lounge' })).toBeDisabled()
+    expect(screen.getByPlaceholderText("You don't have permission to send messages in Lounge")).toBeInTheDocument()
   })
 
   it('tells the user when long text is shortened to the message limit', () => {

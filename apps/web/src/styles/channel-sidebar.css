@@ -498,6 +498,72 @@
   color: var(--text-primary);
 }
 
+/* The chat of a voice channel opens without joining it. On touch screens the button always shows;
+   with a mouse it takes the place of the time and the unread count under the pointer. */
+.channel-row {
+  position: relative;
+}
+
+.channel-chat-btn {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.channel-chat-btn:hover,
+.channel-chat-btn:focus-visible {
+  background: rgba(var(--ui-contrast-rgb), 0.08);
+  color: var(--text-primary);
+}
+
+.channel-chat-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .channel-row--voice:hover .channel-chat-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .channel-row--voice:hover :is(.channel-voice-duration, .channel-unread-badge, .channel-muted-indicator, .channel-item-lock) {
+    visibility: hidden;
+  }
+}
+
+.channel-row--voice:has(.channel-chat-btn:focus-visible) :is(.channel-voice-duration, .channel-unread-badge, .channel-muted-indicator, .channel-item-lock) {
+  visibility: hidden;
+}
+
+@media (hover: none) {
+  .channel-chat-btn {
+    width: 36px;
+    height: 36px;
+    right: 8px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .channel-row--voice .channel-item {
+    padding-right: 40px;
+  }
+}
+
 .channel-item.active {
   background: var(--accent-soft-hover);
   color: var(--text-primary);
