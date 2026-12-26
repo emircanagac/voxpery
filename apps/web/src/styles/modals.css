@@ -312,14 +312,3 @@
   border-color: var(--btn-danger-border-hover);
   box-shadow: 0 8px 20px rgba(182, 71, 88, 0.32);
 }
-
-.btn-danger-outline {
-  background: var(--btn-danger-soft-bg);
-  color: var(--btn-danger-soft-text);
-  border: 1px solid var(--btn-danger-soft-border);
-}
-
-.btn-danger-outline:hover {
-  background: var(--btn-danger-soft-bg-hover);
-  border-color: var(--btn-danger-soft-border-hover);
-}

@@ -1,18 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { createPortal } from 'react-dom'
+import { useState, type RefObject } from 'react'
 import { AlertTriangle, LayoutDashboard, ListChecks, ScrollText, ShieldAlert, ShieldCheck } from 'lucide-react'
 import type { Channel, MemberInfo, ServerOnboardingGuide, ServerReportEntry } from '../../../api'
-import { useDialogFocus } from '../../../hooks/useDialogFocus'
 import { t } from '../../../i18n'
 import {
   PERM_BAN_MEMBERS, PERM_MANAGE_MESSAGES, PERM_MANAGE_SERVER, PERM_VIEW_AUDIT_LOG,
 } from '../../../pages/appLayoutModel'
 import { useAuthStore } from '../../../stores/auth'
 import type { Server } from '../../../types'
-import ConfirmDialog from '../../ConfirmDialog'
 import ServerPicture from '../../ServerPicture'
-import SettingsWindow, { type SettingsSectionInfo } from '../SettingsWindow'
-import { UnsavedChangesContext } from '../settingsContext'
+import SettingsDialog from '../SettingsDialog'
+import type { SettingsSectionInfo } from '../SettingsWindow'
 import ServerAuditLogSection from './ServerAuditLogSection'
 import ServerCommunitySection from './ServerCommunitySection'
 import ServerDangerSection from './ServerDangerSection'
@@ -56,29 +53,6 @@ export default function ServerSettingsWindow({
   const [wanted, setWanted] = useState<ServerSettingsSection | null>(safetyPlace ? 'safety' : place as ServerSettingsSection | null)
   const reports = useServerReports(server.id, canListReports)
 
-  // Only the open section can hold something unsaved, so one flag is enough.
-  const dirty = useRef(false)
-  const [leaving, setLeaving] = useState<{ then: () => void } | null>(null)
-  const leave = useCallback((then: () => void) => {
-    if (dirty.current) setLeaving({ then })
-    else then()
-  }, [])
-  const unsaved = useMemo(() => ({ report: (value: boolean) => { dirty.current = value }, leave }), [leave])
-  const close = useCallback(() => leave(onClose), [leave, onClose])
-
-  const modalRef = useRef<HTMLDivElement>(null)
-  useDialogFocus(modalRef, true, returnFocusRef)
-  useEffect(() => {
-    // Dialogs and menus on top handle Escape themselves and stop it on its way here.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      event.preventDefault()
-      close()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [close])
-
   const openReports = reports.entries?.filter((entry) => entry.status === 'open').length ?? 0
   const sections: SettingsSectionInfo<ServerSettingsSection>[] = [{
     id: 'overview',
@@ -117,55 +91,35 @@ export default function ServerSettingsWindow({
   const section = sections.some((item) => item.id === wanted) ? wanted : (compact && sections.length > 1 ? null : 'overview')
   const title = canViewSafety ? t('Server settings') : t('Server information')
 
-  return createPortal(
-    <>
-      <SettingsWindow
-        label={title}
-        sectionsLabel={t('Settings sections')}
-        className="server-settings-window"
-        modalRef={modalRef}
-        compact={compact}
-        identity={{ name: server.name, subtitle: title, picture: <ServerPicture server={server} className="settings-window__server" /> }}
-        sections={sections}
-        active={section}
-        onSelect={(next) => leave(() => setWanted(next))}
-        onClose={close}
-      >
-        <UnsavedChangesContext value={unsaved}>
-          {section === 'overview' && <ServerOverviewSection server={server} memberCount={members.length} isOwner={isOwner} canReset={can(PERM_MANAGE_SERVER) && server.invite_code !== 'voxpery'} />}
-          {section === 'roles' && isOwner && <ServerRolesSection serverId={server.id} members={members} compact={compact} />}
-          {section === 'community' && isOwner && <ServerCommunitySection server={server} channels={channels} onGuideSaved={onGuideSaved} />}
-          {section === 'audit' && canViewAudit && <ServerAuditLogSection serverId={server.id} members={members} />}
-          {section === 'safety' && canViewSafety && (
-            <ServerSafetySection
-              serverId={server.id}
-              initialTab={safetyPlace}
-              reports={reports}
-              canListReports={canListReports}
-              canModerateMessages={canModerateMessages}
-              canBan={canBan}
-              onOpenMessage={onOpenMessage}
-            />
-          )}
-          {section === 'danger' && isOwner && <ServerDangerSection server={server} onDeleted={onClose} />}
-        </UnsavedChangesContext>
-      </SettingsWindow>
-      {leaving && (
-        <ConfirmDialog
-          title={t('Discard changes?')}
-          confirmLabel={t('Discard changes')}
-          returnFocusRef={returnFocusRef}
-          onCancel={() => setLeaving(null)}
-          onConfirm={() => {
-            setLeaving(null)
-            dirty.current = false
-            leaving.then()
-          }}
-        >
-          {t('Your changes here are not saved. They are lost if you go on.')}
-        </ConfirmDialog>
+  return (
+    <SettingsDialog
+      label={title}
+      sectionsLabel={t('Settings sections')}
+      className="server-settings-window"
+      returnFocusRef={returnFocusRef}
+      compact={compact}
+      identity={{ name: server.name, subtitle: title, picture: <ServerPicture server={server} className="settings-window__server" /> }}
+      sections={sections}
+      active={section}
+      onSelect={setWanted}
+      onClose={onClose}
+    >
+      {section === 'overview' && <ServerOverviewSection server={server} memberCount={members.length} isOwner={isOwner} canReset={can(PERM_MANAGE_SERVER) && server.invite_code !== 'voxpery'} />}
+      {section === 'roles' && isOwner && <ServerRolesSection serverId={server.id} members={members} compact={compact} />}
+      {section === 'community' && isOwner && <ServerCommunitySection server={server} channels={channels} onGuideSaved={onGuideSaved} />}
+      {section === 'audit' && canViewAudit && <ServerAuditLogSection serverId={server.id} members={members} />}
+      {section === 'safety' && canViewSafety && (
+        <ServerSafetySection
+          serverId={server.id}
+          initialTab={safetyPlace}
+          reports={reports}
+          canListReports={canListReports}
+          canModerateMessages={canModerateMessages}
+          canBan={canBan}
+          onOpenMessage={onOpenMessage}
+        />
       )}
-    </>,
-    document.body,
+      {section === 'danger' && isOwner && <ServerDangerSection server={server} onDeleted={onClose} />}
+    </SettingsDialog>
   )
 }

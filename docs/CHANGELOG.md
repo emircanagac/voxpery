@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings are one large window with the sections on the left and the settings in boxes; on phones they fill the screen, start with the list of sections, and the back button of the phone goes one step back.
 - Settings > Profile shows the profile card as others see it while you edit it, and Settings > Voice & Microphone tests the microphone and the speaker in one place.
 - Server settings use the same large window: roles show their color and member count, the audit log is grouped by day in full sentences, and reports put the person and the message first.
+- Channel and category permissions say Deny, Role default and Allow instead of ×, / and ✓, explain each permission, show how many a role has changed, and save at once.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

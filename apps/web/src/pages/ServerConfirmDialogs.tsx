@@ -3,9 +3,9 @@ import AutoGrowTextarea from '../components/AutoGrowTextarea'
 import { tRich } from '../i18nRich'
 import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import { serverApi, channelApi, type Channel } from '../api'
-import ChannelSettingsModal from '../components/ChannelSettingsModal'
+import CategorySettingsWindow from '../components/settings/channel/CategorySettingsWindow'
+import ChannelSettingsWindow from '../components/settings/channel/ChannelSettingsWindow'
 import ModalSurface from '../components/ModalSurface'
-import CategoryPermissionsModal from '../components/CategoryPermissionsModal'
 import { CATEGORY_NAME_MAX, REPORT_REASONS } from './appLayoutModel'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
 import { messagePreviewText } from '../replyPreview'
@@ -26,6 +26,7 @@ export interface ServerConfirmDialogsProps {
     handleRenameCategory: (e: FormEvent) => Promise<void>
     handleSubmitReport: () => Promise<void>
     isActiveServerOwner: boolean
+    isMobileViewport: boolean
     renameCategoryError: string | null
     renameCategoryName: string
     reportDetails: string
@@ -69,6 +70,7 @@ export default function ServerConfirmDialogs({
     handleRenameCategory,
     handleSubmitReport,
     isActiveServerOwner,
+    isMobileViewport,
     renameCategoryError,
     renameCategoryName,
     reportDetails,
@@ -184,10 +186,11 @@ export default function ServerConfirmDialogs({
                 </div>
             )}
             {channelSettingsTarget && (
-                <ChannelSettingsModal
-                    channel={channelSettingsTarget}
+                <ChannelSettingsWindow
+                    channel={channels.find((channel) => channel.id === channelSettingsTarget.id) ?? channelSettingsTarget}
+                    compact={isMobileViewport}
+                    returnFocusRef={channelDialogReturnFocusRef}
                     canManagePermissions={isActiveServerOwner}
-                    initialTab="permissions"
                     onClose={() => setChannelSettingsTarget(null)}
                     onUpdated={async (updated: Channel) => {
                         setChannels(channels.map(c => c.id === updated.id ? updated : c))
@@ -233,7 +236,9 @@ export default function ServerConfirmDialogs({
                 </div>
             )}
             {categoryPermissionsTarget && activeServerId && (
-                <CategoryPermissionsModal
+                <CategorySettingsWindow
+                    compact={isMobileViewport}
+                    returnFocusRef={channelDialogReturnFocusRef}
                     serverId={activeServerId}
                     category={categoryPermissionsTarget}
                     onClose={() => setCategoryPermissionsTarget(null)}

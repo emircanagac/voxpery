@@ -288,8 +288,7 @@
   background: rgba(var(--ui-contrast-rgb), 0.08);
 }
 
-.pw-modal-footer .btn:disabled,
-.server-delete-confirm-modal .btn:disabled {
+.pw-modal-footer .btn:disabled {
   border-color: rgba(var(--ui-contrast-rgb), 0.14);
   background: rgba(var(--ui-contrast-rgb), 0.08);
 }

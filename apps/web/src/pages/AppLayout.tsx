@@ -262,6 +262,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const serverDialogTriggerRef = useRef<HTMLElement | null>(null)
     const serverSettingsReturnFocusRef = useRef<HTMLElement | null>(null)
     const channelDialogReturnFocusRef = useRef<HTMLElement | null>(null)
+    // The menu item that opens a channel or category dialog is gone when the dialog closes.
+    const returnFocusToServerMenu = () => {
+        channelDialogReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
+    }
     const messagesByChannelRef = useRef<Record<string, UiMessage[]>>({})
     const serverBootstrapRequestRef = useRef(0)
     const channelMessagesRequestRef = useRef(0)
@@ -1585,8 +1589,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             && !deleteMessageConfirmId
             && !deleteChannelConfirm
             && !deleteCategoryConfirm
-            && !channelSettingsTarget
-            && !categoryPermissionsTarget
         ) return
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return
@@ -1614,14 +1616,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 setShowRenameChannel(false)
                 setRenameChannelError(null)
                 setRenameChannelId(null)
-                return
-            }
-            if (categoryPermissionsTarget) {
-                setCategoryPermissionsTarget(null)
-                return
-            }
-            if (channelSettingsTarget) {
-                setChannelSettingsTarget(null)
                 return
             }
             if (showCreateChannel) {
@@ -1659,8 +1653,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         deleteMessageConfirmId,
         deleteChannelConfirm,
         deleteCategoryConfirm,
-        channelSettingsTarget,
-        categoryPermissionsTarget,
         setShowCreateServer,
         setShowJoinServer,
     ])
@@ -1756,7 +1748,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }
 
     const openCreateChannelModal = (category?: string) => {
-        channelDialogReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
+        returnFocusToServerMenu()
         setCreateChannelError(null)
         setCreateChannelName('')
         setCreateChannelType('text')
@@ -1766,7 +1758,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }
 
     const openCreateCategoryModal = () => {
-        channelDialogReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
+        returnFocusToServerMenu()
         setCreateCategoryError(null)
         setCreateCategoryName('')
         setShowCreateCategory(true)
@@ -1794,7 +1786,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }
 
     const openRenameCategoryModal = (category: string) => {
-        channelDialogReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
+        returnFocusToServerMenu()
         setRenameCategoryError(null)
         setRenameCategoryFrom(category)
         setRenameCategoryName(category)
@@ -1854,7 +1846,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     )
 
     const openRenameChannelModal = (channel: Channel) => {
-        channelDialogReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
+        returnFocusToServerMenu()
         setRenameChannelError(null)
         setRenameChannelId(channel.id)
         setRenameChannelName(channel.name)
@@ -2108,7 +2100,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 inviteLink={activeServerInviteLink || undefined}
                 onOpenCreateChannel={openCreateChannelModal}
                 onOpenCreateCategory={openCreateCategoryModal}
-                onOpenCategoryPermissions={isActiveServerOwner ? (category) => setCategoryPermissionsTarget(category) : undefined}
+                onOpenCategoryPermissions={isActiveServerOwner ? (category) => { returnFocusToServerMenu(); setCategoryPermissionsTarget(category) } : undefined}
                 onRenameCategory={openRenameCategoryModal}
                 onDeleteCategory={(category) => {
                     setDeleteCategoryError(null)
@@ -2122,7 +2114,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 mentionByChannel={serverMentionsByChannel}
                 voiceControls={voiceControls}
                 onRenameChannel={openRenameChannelModal}
-                onOpenChannelPermissions={isActiveServerOwner ? (channel) => setChannelSettingsTarget(channel) : undefined}
+                onOpenChannelPermissions={isActiveServerOwner ? (channel) => { returnFocusToServerMenu(); setChannelSettingsTarget(channel) } : undefined}
                 onDeleteChannel={(channel) => setDeleteChannelConfirm(channel)}
                 onReorderChannels={handleReorderChannels}
             />
@@ -2364,6 +2356,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       handleRenameCategory={handleRenameCategory}
                       handleSubmitReport={handleSubmitReport}
                       isActiveServerOwner={isActiveServerOwner}
+                      isMobileViewport={isMobileViewport}
                       renameCategoryError={renameCategoryError}
                       renameCategoryName={renameCategoryName}
                       reportDetails={reportDetails}

@@ -1072,13 +1072,6 @@ textarea {
     padding: 16px;
   }
 
-  .modal-overlay:has(.modal.modal-server-settings),
-  .modal-overlay:has(.modal.channel-settings-modal),
-  .modal-overlay:has(.modal.category-permissions-modal) {
-    align-items: flex-start;
-    justify-content: center;
-  }
-
   /* Form dialogs share one compact width; the large settings dialogs opt out below. */
   .modal {
     max-width: min(440px, calc(100vw - 32px));
@@ -1094,57 +1087,8 @@ textarea {
     border-radius: 14px;
   }
 
-  .modal.modal-server-settings,
-  .modal.channel-settings-modal,
-  .modal.category-permissions-modal,
   .screen-share-confirm-modal {
     overflow-x: hidden;
-  }
-
-  .modal.modal-server-settings input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-  .modal.modal-server-settings textarea,
-  .modal.modal-server-settings select,
-  .modal.modal-server-settings button,
-  .modal.channel-settings-modal input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-  .modal.channel-settings-modal textarea,
-  .modal.channel-settings-modal select,
-  .modal.channel-settings-modal button,
-  .modal.category-permissions-modal input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-  .modal.category-permissions-modal textarea,
-  .modal.category-permissions-modal select,
-  .modal.category-permissions-modal button {
-    max-width: 100%;
-  }
-
-  .modal.modal-server-settings input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-  .modal.modal-server-settings textarea,
-  .modal.modal-server-settings select,
-  .modal.channel-settings-modal input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-  .modal.channel-settings-modal textarea,
-  .modal.channel-settings-modal select,
-  .modal.category-permissions-modal input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-  .modal.category-permissions-modal textarea,
-  .modal.category-permissions-modal select {
-    min-width: 0;
-  }
-
-  .server-settings-nav__item,
-  .channel-settings-nav-title,
-  .server-settings-card,
-  .channel-settings-card,
-  .server-settings-danger-text {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .channel-settings-nav-title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .server-settings-danger-text {
-    overflow-wrap: anywhere;
   }
 
   .profile-avatar-editor__actions {
@@ -1404,39 +1348,12 @@ textarea {
 }
 
 /* Compact server settings: every tab label stays readable without horizontal scrolling. */
-@media (max-width: 959px) {
-  .modal-server-settings .server-settings-nav {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    overflow-x: hidden;
-    flex-shrink: 0;
-    white-space: normal;
-  }
-
-  .modal-server-settings .server-settings-nav__item {
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    width: 100%;
-    padding: 8px 10px;
-  }
-}
 
 @media (max-width: 959px) {
-  .modal.modal-server-settings {
-    max-width: none;
-  }
 
   .modal.dm-picker-modal,
   .modal.dm-group-settings-modal {
     max-width: min(440px, calc(100vw - 32px));
-  }
-}
-
-@media (max-width: 520px) {
-  .modal-server-settings .server-settings-nav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

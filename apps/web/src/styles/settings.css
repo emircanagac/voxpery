@@ -1729,6 +1729,51 @@ textarea.settings-input {
   box-shadow: 0 0 0 2px var(--bg-surface);
 }
 
+/* ─── Channel and category permissions ─── */
+.server-role.is-plain {
+  flex-wrap: wrap;
+  gap: 0 9px;
+  padding: 5px 10px;
+}
+
+.server-role.is-plain > .server-role__count {
+  flex: 1 0 100%;
+  padding-left: 19px;
+}
+
+.server-roles__editor.permission-box {
+  gap: 0;
+}
+
+.permission-box > .settings-box__head {
+  flex-wrap: wrap;
+  padding: 8px 10px 4px 16px;
+}
+
+.permission-box .settings-box__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.permission-choice.is-default .settings-segmented__option[aria-checked='true'] {
+  background: rgba(var(--ui-contrast-rgb), 0.14);
+  color: var(--text-primary);
+}
+
+.permission-choice.is-allow .settings-segmented__option[aria-checked='true'] {
+  background: color-mix(in srgb, var(--text-positive) 24%, transparent);
+  color: var(--text-positive);
+}
+
+.permission-choice.is-deny .settings-segmented__option[aria-checked='true'] {
+  background: color-mix(in srgb, var(--text-danger) 24%, transparent);
+  color: var(--text-danger);
+}
+
+.permission-choice .settings-segmented__option {
+  padding: 0 10px;
+}
+
 /* ─── Server: community ─── */
 .settings-box > .settings-field > .settings-input-row + .settings-input-row {
   margin-top: 2px;

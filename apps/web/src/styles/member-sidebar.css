@@ -223,24 +223,6 @@
   color: var(--text-warning);
 }
 
-.member-role-save-btn {
-  background: var(--btn-primary-bg);
-  border: 1px solid var(--btn-primary-border);
-  color: var(--btn-primary-text);
-}
-
-.member-role-save-btn:hover:not(:disabled) {
-  background: var(--btn-primary-bg-hover);
-  border-color: var(--btn-primary-border-hover);
-  box-shadow: none;
-}
-
-.member-role-save-btn:disabled {
-  background: rgba(var(--ui-contrast-rgb), 0.1);
-  border-color: rgba(var(--ui-contrast-rgb), 0.14);
-  color: var(--text-muted);
-}
-
 .member-status-message {
   display: block;
   overflow: hidden;

@@ -26,7 +26,7 @@ export type SettingsLink = {
   onSelect: () => void
 }
 
-type Props<T extends string> = {
+export type SettingsWindowProps<T extends string> = {
   /** The dialog's name; also the title of the list on phones. */
   label: string
   sectionsLabel: string
@@ -59,7 +59,7 @@ type Props<T extends string> = {
 export default function SettingsWindow<T extends string>({
   label, sectionsLabel, identity, sections, active, onSelect, onClose, links = [], phoneCard, phoneRows = [],
   compact, className, modalRef, ownsId, prompt, children,
-}: Props<T>) {
+}: SettingsWindowProps<T>) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
   const listed = compact && sections.length > 1
