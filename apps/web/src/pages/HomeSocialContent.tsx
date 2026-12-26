@@ -68,7 +68,7 @@ interface HomeSocialContentProps {
   sendFriendRequest: () => Promise<void>
   sendingFriendRequest: boolean
   setAddFriendUsername: Dispatch<SetStateAction<string>>
-  onDeleteDmMessage: (messageId: string) => void
+  onDeleteDmMessage: (message: CachedDmMessage) => void
   setDmSearch: Dispatch<SetStateAction<string>>
   setDmSearchJump: Dispatch<SetStateAction<{ channelId: string; messageId: string; } | null>>
   setEditingDmContent: Dispatch<SetStateAction<string>>

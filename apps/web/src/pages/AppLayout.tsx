@@ -215,7 +215,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [renameChannelDescription, setRenameChannelDescription] = useState('')
     const [renameChannelError, setRenameChannelError] = useState<string | null>(null)
     const [channelServerMap, setChannelServerMap] = useState<Record<string, string>>({})
-    const [deleteMessageConfirmId, setDeleteMessageConfirmId] = useState<string | null>(null)
+    const [deleteMessageConfirm, setDeleteMessageConfirm] = useState<UiMessage | null>(null)
     const [deleteChannelConfirm, setDeleteChannelConfirm] = useState<Channel | null>(null)
     const [channelSettingsTarget, setChannelSettingsTarget] = useState<Channel | null>(null)
     const [hasMoreOlder, setHasMoreOlder] = useState(true)
@@ -1235,22 +1235,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     const handleDeleteMessage = async (messageId: string) => {
         if (!chatChannelId || !isLoggedIn) return
-        try {
-            await messageApi.delete(messageId, token)
-            setMessages((prev) => {
-                const next = withoutMessage(prev, messageId)
-                messagesByChannelRef.current[chatChannelId] = next
-                return next
-            })
-            setDeleteMessageConfirmId(null)
-        } catch (err) {
-            pushToast({
-                level: 'error',
-                title: t('Delete failed'),
-                message: err instanceof Error ? err.message : t('Could not delete message'),
-            })
-            setDeleteMessageConfirmId(null)
-        }
+        await messageApi.delete(messageId, token)
+        setMessages((prev) => {
+            const next = withoutMessage(prev, messageId)
+            messagesByChannelRef.current[chatChannelId] = next
+            return next
+        })
     }
 
     const handleReplyToMessage = useCallback((msg: UiMessage) => setReplyingTo(replyTo(msg)), [])
@@ -1491,7 +1481,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             && !showJoinServer
             && !showRenameChannel
             && !showRenameCategory
-            && !deleteMessageConfirmId
             && !deleteChannelConfirm
             && !deleteCategoryConfirm
         ) return
@@ -1505,10 +1494,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             }
             if (deleteChannelConfirm) {
                 setDeleteChannelConfirm(null)
-                return
-            }
-            if (deleteMessageConfirmId) {
-                setDeleteMessageConfirmId(null)
                 return
             }
             if (showRenameCategory) {
@@ -1542,7 +1527,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         showJoinServer,
         showRenameChannel,
         showRenameCategory,
-        deleteMessageConfirmId,
         deleteChannelConfirm,
         deleteCategoryConfirm,
         setShowJoinServer,
@@ -1580,6 +1564,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 if (isMobileViewport) setMobileSidebarPanel('none')
             }}
             onJoinVoice={(channelId) => { void joinVoiceChannelFromNavigation(channelId) }}
+            folded={isMobileViewport}
             onDismiss={() => {
                 dismissWelcomeGuide(activeServer.id)
                 setWelcomeGuideDismissed(true)
@@ -1972,14 +1957,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onDeleteChannel={(channel) => setDeleteChannelConfirm(channel)}
                 onReorderChannels={handleReorderChannels}
             />
-            {mobileSidebarPanel === 'channels' && (
-                <button
-                    type="button"
-                    className="mobile-sidebar-backdrop"
-                    aria-label={t('Close channel sidebar')}
-                    onClick={() => setMobileSidebarPanel('none')}
-                />
-            )}
             {activeChannel?.channel_type === 'voice' && !(isNarrowViewport && voiceChatOpen) && (
                 <VoiceChannelView
                     channel={activeChannel}
@@ -2012,9 +1989,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onMessageInputChange={handleMessageInputChange}
                 onSendMessage={handleSendMessage}
                 onRetryMessage={handleRetryMessage}
-                onDeleteMessage={(messageId) => {
-                    if (isUnsentMessageId(messageId)) discardUnsentMessage(messageId)
-                    else setDeleteMessageConfirmId(messageId)
+                onDeleteMessage={(message) => {
+                    if (isUnsentMessageId(message.id)) discardUnsentMessage(message.id)
+                    else setDeleteMessageConfirm(message)
                 }}
                 onReportMessage={openMessageReport}
                 onMarkUnread={handleMarkUnread}
@@ -2244,7 +2221,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       deleteCategoryConfirm={deleteCategoryConfirm}
                       deleteCategoryError={deleteCategoryError}
                       deleteChannelConfirm={deleteChannelConfirm}
-                      deleteMessageConfirmId={deleteMessageConfirmId}
+                      deleteMessageConfirm={deleteMessageConfirm}
                       handleDeleteChannel={handleDeleteChannel}
                       handleDeleteMessage={handleDeleteMessage}
                       handleRenameCategory={handleRenameCategory}
@@ -2261,7 +2238,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       setDeleteCategoryConfirm={setDeleteCategoryConfirm}
                       setDeleteCategoryError={setDeleteCategoryError}
                       setDeleteChannelConfirm={setDeleteChannelConfirm}
-                      setDeleteMessageConfirmId={setDeleteMessageConfirmId}
+                      setDeleteMessageConfirm={setDeleteMessageConfirm}
                       setRenameCategoryError={setRenameCategoryError}
                       setRenameCategoryFrom={setRenameCategoryFrom}
                       setRenameCategoryName={setRenameCategoryName}

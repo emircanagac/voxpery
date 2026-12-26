@@ -75,9 +75,9 @@ test.describe('message menu', () => {
     await page.keyboard.press('Enter')
     await page.keyboard.press('ArrowUp')
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('dialog', { name: 'Delete message' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Delete this message?' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Delete message' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Delete this message?' })).toHaveCount(0)
     await expect(page.getByRole('textbox', { name: 'Message #general' })).toBeFocused()
   })
 

@@ -99,7 +99,7 @@ interface ChatAreaProps {
     onMessageInputChange: (value: string) => void
     onSendMessage: (e?: FormEvent, forceContent?: string) => void
     onRetryMessage: (clientId: string) => void
-    onDeleteMessage?: (messageId: string) => void
+    onDeleteMessage?: (message: UiMessage) => void
     onReportMessage?: (msg: { id: string; author?: { user_id?: string; username?: string }; content: string }) => void
     /** "Mark unread" on a message of a server channel; resolves once the read mark moved. */
     onMarkUnread?: (messageId: string) => Promise<void>
@@ -2281,7 +2281,7 @@ export default function ChatArea({
                                     } : undefined}
                                     onReport={msg.author?.user_id !== currentUserId && onReportMessage ? () => onReportMessage(msg) : undefined}
                                     onEdit={msg.author?.user_id === currentUserId && canStartEditing ? () => startEditing(msg) : undefined}
-                                    onDelete={onDeleteMessage ? () => onDeleteMessage(msg.id) : undefined}
+                                    onDelete={onDeleteMessage ? () => onDeleteMessage(msg) : undefined}
                                     onCopyText={messageCopyText(msg.content) ? () => copyToClipboard(messageCopyText(msg.content), t('Message text copied')) : undefined}
                                     onCopyLink={!isDm && activeChannel.server_id && !msg.clientId
                                         ? () => copyToClipboard(conversationLink({ serverId: activeChannel.server_id, channelId: activeChannel.id, messageId: msg.id }), t('Message link copied'))
@@ -2391,7 +2391,7 @@ export default function ChatArea({
                                                             type="button"
                                                             className="message-retry-btn is-delete"
                                                             aria-label={t('Delete this unsent message')}
-                                                            onClick={() => onDeleteMessage?.(msg.id)}
+                                                            onClick={() => onDeleteMessage?.(msg)}
                                                         >
                                                             {t('Delete')}
                                                         </button>

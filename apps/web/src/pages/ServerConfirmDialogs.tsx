@@ -4,8 +4,9 @@ import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } fr
 import { serverApi, channelApi, type Channel } from '../api'
 import CategorySettingsWindow from '../components/settings/channel/CategorySettingsWindow'
 import ChannelSettingsWindow from '../components/settings/channel/ChannelSettingsWindow'
+import DeleteMessageDialog from '../components/DeleteMessageDialog'
 import ModalSurface from '../components/ModalSurface'
-import { CATEGORY_NAME_MAX } from './appLayoutModel'
+import { CATEGORY_NAME_MAX, type UiMessage } from './appLayoutModel'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
 
 export interface ServerConfirmDialogsProps {
@@ -17,7 +18,7 @@ export interface ServerConfirmDialogsProps {
     deleteCategoryConfirm: string | null
     deleteCategoryError: string | null
     deleteChannelConfirm: Channel | null
-    deleteMessageConfirmId: string | null
+    deleteMessageConfirm: UiMessage | null
     handleDeleteChannel: (channel: Channel) => Promise<void>
     handleDeleteMessage: (messageId: string) => Promise<void>
     handleRenameCategory: (e: FormEvent) => Promise<void>
@@ -34,7 +35,7 @@ export interface ServerConfirmDialogsProps {
     setDeleteCategoryConfirm: Dispatch<SetStateAction<string | null>>
     setDeleteCategoryError: Dispatch<SetStateAction<string | null>>
     setDeleteChannelConfirm: Dispatch<SetStateAction<Channel | null>>
-    setDeleteMessageConfirmId: Dispatch<SetStateAction<string | null>>
+    setDeleteMessageConfirm: Dispatch<SetStateAction<UiMessage | null>>
     setRenameCategoryError: Dispatch<SetStateAction<string | null>>
     setRenameCategoryFrom: Dispatch<SetStateAction<string | null>>
     setRenameCategoryName: Dispatch<SetStateAction<string>>
@@ -53,7 +54,7 @@ export default function ServerConfirmDialogs({
     deleteCategoryConfirm,
     deleteCategoryError,
     deleteChannelConfirm,
-    deleteMessageConfirmId,
+    deleteMessageConfirm,
     handleDeleteChannel,
     handleDeleteMessage,
     handleRenameCategory,
@@ -70,7 +71,7 @@ export default function ServerConfirmDialogs({
     setDeleteCategoryConfirm,
     setDeleteCategoryError,
     setDeleteChannelConfirm,
-    setDeleteMessageConfirmId,
+    setDeleteMessageConfirm,
     setRenameCategoryError,
     setRenameCategoryFrom,
     setRenameCategoryName,
@@ -78,26 +79,11 @@ export default function ServerConfirmDialogs({
     showRenameCategory,
     token,
 }: ServerConfirmDialogsProps) {
-    useComposerFocusAfterClose(!!deleteMessageConfirmId)
+    useComposerFocusAfterClose(!!deleteMessageConfirm)
     return (
         <>
-            {deleteMessageConfirmId && (
-                <div className="modal-overlay" onClick={() => setDeleteMessageConfirmId(null)}>
-                    <ModalSurface name={t('Delete message')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
-                        <h2>{t('Delete message')}</h2>
-                        <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                            {t('Are you sure you want to delete this message?')}
-                        </p>
-                        <div className="modal-actions">
-                            <button type="button" className="btn btn-secondary" onClick={() => setDeleteMessageConfirmId(null)}>
-                                {t('Cancel')}
-                            </button>
-                            <button type="button" className="btn btn-danger" onClick={() => void handleDeleteMessage(deleteMessageConfirmId)}>
-                                {t('Delete')}
-                            </button>
-                        </div>
-                    </ModalSurface>
-                </div>
+            {deleteMessageConfirm && (
+                <DeleteMessageDialog message={deleteMessageConfirm} onDelete={handleDeleteMessage} onClose={() => setDeleteMessageConfirm(null)} />
             )}
             {deleteChannelConfirm && (
                 <div className="modal-overlay" onClick={() => setDeleteChannelConfirm(null)}>

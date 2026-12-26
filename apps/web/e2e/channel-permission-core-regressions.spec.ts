@@ -380,7 +380,7 @@ test.describe('mocked channel permission regressions', () => {
     await row.hover()
     await row.getByRole('button', { name: 'More message actions' }).click()
     await page.getByRole('menuitem', { name: 'Delete message' }).click()
-    await page.locator('.confirm-modal', { hasText: 'Delete message' }).getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog', { name: 'Delete this message?' }).getByRole('button', { name: 'Delete message' }).click()
 
     await expect(page.getByText('Moderator managed message')).toBeHidden()
     expect(state.messagesByChannelId[general.id].some((message) => message.id === 'moderated-message')).toBe(false)

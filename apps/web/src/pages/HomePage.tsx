@@ -1,7 +1,6 @@
 import type { StatusMessage } from '../types'
 import { t } from '../i18n'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import { Clock3, MessageCircle, Pin, Plus, Users } from 'lucide-react'
 import {
@@ -60,7 +59,7 @@ import { pointerAnchor } from '../menuAnchor'
 import { groupDmApi } from '../api/groupDms'
 import DmFriendPicker, { MAX_GROUP_DM_MEMBERS } from '../components/DmFriendPicker'
 import GroupDmSettingsDialog from '../components/GroupDmSettingsDialog'
-import ModalSurface from '../components/ModalSurface'
+import DeleteMessageDialog from '../components/DeleteMessageDialog'
 import ConversationMenu from './ConversationMenu'
 import HomeSocialContent from './HomeSocialContent'
 import { DELETED_PEER_ID } from './homeSocialModel'
@@ -324,8 +323,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const [dmPins, setDmPins] = useState<MessageWithAuthor[]>([])
   const [editingDmMessageId, setEditingDmMessageId] = useState<string | null>(null)
   const [editingDmContent, setEditingDmContent] = useState('')
-  const [deleteDmConfirmMessageId, setDeleteDmConfirmMessageId] = useState<string | null>(null)
-  useComposerFocusAfterClose(!!deleteDmConfirmMessageId)
+  const [deleteDmConfirm, setDeleteDmConfirm] = useState<UiDmMessage | null>(null)
+  useComposerFocusAfterClose(!!deleteDmConfirm)
   const [replyingToDm, setReplyingToDm] = useState<ReplyTarget | null>(null)
   // A reply belongs to the conversation it was started in.
   useEffect(() => { setReplyingToDm(null) }, [activeDmChannelId])
@@ -1217,28 +1216,15 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     clearMessageDraftIfUnchanged(userId, 'dm', channelId, draft)
   }
 
-  const removeDmMessage = useCallback(
-    async (messageId: string) => {
-      if (!user) return
-      try {
-        await dmApi.deleteMessage(messageId, token)
-        setDmMessages((prev) => {
-          const next = withoutMessage(prev, messageId)
-          if (activeDmChannelId) rememberDmMessages(activeDmChannelId, next)
-          return next
-        })
-        if (dmSearch.trim()) {
-          setDmSearchResults((prev) => (prev ? withoutMessage(prev, messageId) : null))
-        }
-        setDeleteDmConfirmMessageId(null)
-      } catch {
-        setDeleteDmConfirmMessageId(null)
-      }
-    },
-    [user, token, activeDmChannelId, dmSearch, rememberDmMessages, setDmSearchResults]
-  )
-
-
+  const removeDmMessage = async (messageId: string) => {
+    await dmApi.deleteMessage(messageId, token)
+    setDmMessages((prev) => {
+      const next = withoutMessage(prev, messageId)
+      if (activeDmChannelId) rememberDmMessages(activeDmChannelId, next)
+      return next
+    })
+    if (dmSearch.trim()) setDmSearchResults((prev) => (prev ? withoutMessage(prev, messageId) : null))
+  }
 
   return (
     <div className={`home-page ${isMobileSocialSidebarOpen ? 'home-page--mobile-sidebar-open' : ''}`}>
@@ -1326,15 +1312,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         )}
 
       </aside>
-      {isMobileSocialSidebarOpen && (
-        <button
-          type="button"
-          className="mobile-sidebar-backdrop"
-          aria-label={t('Close social sidebar')}
-          onClick={() => setMobileSidebarPanel('none')}
-        />
-      )}
-
       <section className={`home-main${view === 'dm' ? ' home-main-dm' : ''}`}>
         <HomeSocialContent
           acceptRequest={acceptRequest}
@@ -1392,9 +1369,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           sendFriendRequest={sendFriendRequest}
           sendingFriendRequest={sendingFriendRequest}
           setAddFriendUsername={setAddFriendUsername}
-          onDeleteDmMessage={(messageId) => {
-            if (isUnsentMessageId(messageId)) discardUnsentDm(messageId)
-            else setDeleteDmConfirmMessageId(messageId)
+          onDeleteDmMessage={(message) => {
+            if (isUnsentMessageId(message.id)) discardUnsentDm(message.id)
+            else setDeleteDmConfirm(message)
           }}
           setDmSearch={setDmSearch}
           setDmSearchJump={setDmSearchJump}
@@ -1489,26 +1466,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         onGroupDialog={(kind) => { if (activeDmChannelId) setGroupDmDialog({ kind, channelId: activeDmChannelId }) }}
       />
 
-      {deleteDmConfirmMessageId &&
-        createPortal(
-          <div className="modal-overlay" onClick={() => setDeleteDmConfirmMessageId(null)}>
-            <ModalSurface name={t('Delete message')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setDeleteDmConfirmMessageId(null)}>
-              <h2>{t('Delete message')}</h2>
-              <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                {t('Are you sure you want to delete this message?')}
-              </p>
-              <div className="modal-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => setDeleteDmConfirmMessageId(null)}>
-                  {t('Cancel')}
-                </button>
-                <button type="button" className="btn btn-danger" onClick={() => void removeDmMessage(deleteDmConfirmMessageId)}>
-                  {t('Delete')}
-                </button>
-              </div>
-            </ModalSurface>
-          </div>,
-          document.body
-        )}
+      {deleteDmConfirm && <DeleteMessageDialog message={deleteDmConfirm} onDelete={removeDmMessage} onClose={() => setDeleteDmConfirm(null)} />}
     </div>
   )
 }

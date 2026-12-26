@@ -388,3 +388,109 @@
 .form-dialog .status-message-emoji {
   border-radius: 10px;
 }
+
+/* The message a window is about to delete, short enough to fit. */
+.deleted-message {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
+  border-radius: 12px;
+  background: rgba(var(--ui-contrast-rgb), 0.04);
+}
+
+.deleted-message .home-member-avatar {
+  width: 40px;
+  height: 40px;
+  font-size: 16px;
+}
+
+.deleted-message__body {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+.deleted-message__body p {
+  margin: 0;
+}
+
+.deleted-message__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.deleted-message__head strong {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--text-primary);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deleted-message__head time {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.deleted-message__text {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 22px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+}
+
+.deleted-message__files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.deleted-message__picture {
+  display: block;
+  width: 96px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(var(--ui-contrast-rgb), 0.08);
+}
+
+.deleted-message__picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.deleted-message__file {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(var(--ui-contrast-rgb), 0.08);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.deleted-message__file svg {
+  flex: none;
+}
+
+.deleted-message__file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

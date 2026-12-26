@@ -40,7 +40,7 @@ export type DmConversationProps = {
   handleDmInputChange: (value: string) => void
   handleSendDm: (_e?: FormEvent<Element> | undefined, forceContent?: string | undefined) => Promise<void>
   handleRetryDmMessage: (clientId: string) => Promise<void>
-  onDeleteDmMessage: (messageId: string) => void
+  onDeleteDmMessage: (message: CachedDmMessage) => void
   editingDmMessageId: string | null
   editingDmContent: string
   setEditingDmMessageId: Dispatch<SetStateAction<string | null>>

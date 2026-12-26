@@ -5,11 +5,12 @@ import { t } from '../i18n'
 import ModalSurface from './ModalSurface'
 
 /** A small window that asks for a few things: a title, the fields, and one button that acts. */
-export default function FormDialog({ title, subtitle, submitLabel, submitIcon, tone = 'primary', disabled, busy, error, footer, width, className = '', returnFocusRef, onSubmit, onClose, onEscape, children }: {
+export default function FormDialog({ title, subtitle, submitLabel, submitIcon, cancelLabel = t('Cancel'), tone = 'primary', disabled, busy, error, footer, width, className = '', returnFocusRef, onSubmit, onClose, onEscape, children }: {
   title: string
   subtitle?: ReactNode
   submitLabel: string
   submitIcon?: ReactNode
+  cancelLabel?: string
   tone?: 'primary' | 'danger'
   disabled?: boolean
   /** While the answer is being sent the window stays as it is. */
@@ -58,7 +59,7 @@ export default function FormDialog({ title, subtitle, submitLabel, submitIcon, t
         </div>
         <footer className="form-dialog__footer">
           {footer}
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={close}>{t('Cancel')}</button>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={close}>{cancelLabel}</button>
           <button type="submit" className={`btn btn-${tone}`} disabled={disabled || busy}>{submitIcon}{submitLabel}</button>
         </footer>
       </ModalSurface>
