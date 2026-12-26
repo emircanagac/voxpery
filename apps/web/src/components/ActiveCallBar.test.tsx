@@ -1308,7 +1308,7 @@ describe('ActiveCallBar regressions', () => {
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('camera-start'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose what to share' }))
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('screen-start'))
   })
 
@@ -1333,7 +1333,7 @@ describe('ActiveCallBar regressions', () => {
     voice.startScreenShare.mockResolvedValueOnce({ hasAudio: false, audioPublished: false })
 
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose what to share' }))
 
     await waitFor(() => expect(voice.startScreenShare).toHaveBeenCalledOnce())
     expect(useToastStore.getState().toasts).toEqual([])
@@ -1346,7 +1346,7 @@ describe('ActiveCallBar regressions', () => {
       const { voice } = renderActiveCallBar()
       voice.startScreenShare.mockResolvedValueOnce({ hasAudio: false, audioPublished: false })
       fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Choose what to share' }))
       await waitFor(() => expect(useToastStore.getState().toasts).toHaveLength(1))
       expect(useToastStore.getState().toasts[0]).toMatchObject({ level: 'info', title: 'Screen share has no sound' })
       act(() => useToastStore.getState().dismissToast(useToastStore.getState().toasts[0].id))
@@ -1372,10 +1372,10 @@ describe('ActiveCallBar regressions', () => {
 
     expect(voice.startScreenShare).not.toHaveBeenCalled()
     const dialog = screen.getByRole('dialog', { name: 'Share screen' })
-    expect(within(dialog).getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(within(dialog).getByRole('radio', { name: '1080p 30' }))
-    expect(within(dialog).getByRole('radio', { name: '1080p 30' })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start sharing' }))
+    expect(within(dialog).getByRole('radio', { name: 'Auto, Recommended' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Text and work' }))
+    expect(within(dialog).getByRole('radio', { name: 'Text and work' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Choose what to share' }))
 
     expect(voice.startScreenShare).toHaveBeenCalledOnce()
     expect(localStorage.getItem('voxpery-screen-share-quality')).toBe('1080p30')
@@ -1385,7 +1385,7 @@ describe('ActiveCallBar regressions', () => {
     cleanup()
     renderActiveCallBar()
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-    expect(screen.getByRole('radio', { name: '1080p 30' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Text and work' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -1394,13 +1394,13 @@ describe('ActiveCallBar regressions', () => {
     const { voice } = renderActiveCallBar({ isScreenSharing: true, screenStream: new MediaStream([mediaTrack('video', 'window-capture')]) })
 
     fireEvent.click(screen.getByRole('button', { name: 'Stream quality' }))
-    expect(screen.getByRole('menuitemradio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '720p 60' }))
+    expect(screen.getByRole('menuitemradio', { name: /^Auto/ })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Slow connection/ }))
 
     expect(voice.setScreenShareQuality).toHaveBeenCalledWith('720p60')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Stream quality' }))
-    expect(screen.getByRole('menuitemradio', { name: '720p 60' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('menuitemradio', { name: /^Slow connection/ })).toHaveAttribute('aria-checked', 'true')
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })

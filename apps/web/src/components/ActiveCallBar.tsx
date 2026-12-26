@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { PhoneOff, Mic, MicOff, Monitor, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff } from 'lucide-react'
+import { PhoneOff, Mic, MicOff, Monitor, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff, Info, ScreenShare } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isBrowserSupported } from 'livekit-client'
@@ -53,11 +53,13 @@ import {
 } from '../webrtc/livekitVideoAttachment'
 import { isTauri } from '../secureStorage'
 import { syncDesktopWindowFullscreen } from '../desktopFullscreen'
-import { SettingsSegmented } from './settings/SettingsParts'
+import { SettingsCards } from './settings/SettingsParts'
+import FormDialog, { DialogNote } from './FormDialog'
 import ModalSurface from './ModalSurface'
 import {
   readScreenShareQuality,
   SCREEN_SHARE_QUALITIES,
+  screenShareQualityDetail,
   screenShareQualityLabel,
   storeScreenShareQuality,
   type ScreenShareQuality,
@@ -1805,25 +1807,28 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
   )
 
   const screenShareModal = screenShareSetupQuality && (
-    <div className="modal-overlay modal-overlay--compact" onClick={() => setScreenShareSetupQuality(null)}>
-      <ModalSurface name={t('Share screen')} className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setScreenShareSetupQuality(null)}>
-        <h3>{t('Share screen')}</h3>
-        <div className="screen-share-start-quality">
-          <strong>{t('Stream quality')}</strong>
-          <SettingsSegmented
-            label={t('Stream quality')}
-            value={screenShareSetupQuality}
-            options={SCREEN_SHARE_QUALITIES.map((quality) => ({ value: quality, label: screenShareQualityLabel(quality) }))}
-            onChange={setScreenShareSetupQuality}
-          />
-          <span>{t('You can change it while sharing from your stream tile.')}</span>
-        </div>
-        <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setScreenShareSetupQuality(null)}>{t('Cancel')}</button>
-          <button type="button" className="btn btn-primary" onClick={() => void beginScreenShare(screenShareSetupQuality)}>{t('Start sharing')}</button>
-        </div>
-      </ModalSurface>
-    </div>
+    <FormDialog
+      title={t('Share screen')}
+      subtitle={t('Choose what looks best for what you are showing.')}
+      submitLabel={t('Choose what to share')}
+      submitIcon={<ScreenShare size={16} aria-hidden="true" />}
+      onSubmit={() => void beginScreenShare(screenShareSetupQuality)}
+      onClose={() => setScreenShareSetupQuality(null)}
+    >
+      <SettingsCards
+        layout="list"
+        label={t('Stream quality')}
+        value={screenShareSetupQuality}
+        options={SCREEN_SHARE_QUALITIES.map((quality) => ({
+          value: quality,
+          label: screenShareQualityLabel(quality),
+          description: screenShareQualityDetail(quality),
+          badge: quality === 'auto' ? t('Recommended') : undefined,
+        }))}
+        onChange={setScreenShareSetupQuality}
+      />
+      <DialogNote icon={<Info size={15} aria-hidden="true" />}>{t('You can change this while you are sharing.')}</DialogNote>
+    </FormDialog>
   )
 
   return (
@@ -1863,7 +1868,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
         />
       )}
       {typeof document !== 'undefined' && createPortal(cameraModal, document.body)}
-      {typeof document !== 'undefined' && createPortal(screenShareModal, document.body)}
+      {typeof document !== 'undefined' && screenShareModal}
       {networkProbe && <VoiceNetworkProbe {...networkProbe} />}
       {showActiveCallBar && (
         <>

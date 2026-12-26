@@ -86,7 +86,7 @@ The renderer also validates the shared catalog in `apps/web/src/notificationSoun
 
 - [ ] The share button opens the system's screen and window picker at once, with no Voxpery dialog; cancelling the picker leaves no share and no error.
 - [ ] A share starts in `Auto`: 1080p 60 fps within 8 Mbit/s on a Windows or macOS publisher with a graphics card (H.264), 1080p 30 fps with a software encoder, for an entire screen, a window and a game alike.
-- [ ] The sharer's tile menu switches between `Auto`, `1080p 60`, `1080p 30` and `720p 60` without restarting the share (viewers keep watching), diagnostics show the new requested size and frame rate, and the choice is still selected on the next share.
+- [ ] The sharer's tile menu switches between `Auto`, `Games and video` (1080p 60), `Text and work` (1080p 30) and `Slow connection` (720p 60) without restarting the share (viewers keep watching), diagnostics show the new requested size and frame rate, and the choice is still selected on the next share.
 - [ ] Shares stay motion-first under load: frame pacing remains smooth while the resolution drops.
 - [ ] While sharing a game at 1080p 60 fps on a Windows computer with a graphics card, the 720p layer costs no more than a few frames in the game and the share stays near 60 fps (compare with v1.0.0).
 - [ ] User B's connection is limited to 3 Mbit/s for 15 seconds: the share goes to 720p, never lower, the tile says the connection is weak, and full quality is back within 10 seconds after the limit ends.

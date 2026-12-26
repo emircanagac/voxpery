@@ -1,0 +1,157 @@
+/* Small windows with a few fields (components/FormDialog.tsx). */
+.modal.form-dialog {
+  display: flex;
+  flex-direction: column;
+  width: calc(100vw - 32px);
+  max-width: 480px;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.form-dialog__header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 20px 14px 24px;
+}
+
+.form-dialog__header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.modal .form-dialog__header h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+
+.form-dialog__header p {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.form-dialog__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  /* Room for the focus ring of the fields at the edges. */
+  padding: 4px 24px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.form-dialog__body > * {
+  flex-shrink: 0;
+}
+
+.form-dialog__footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 24px;
+  border-top: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
+  background: rgba(var(--ui-contrast-rgb), 0.02);
+}
+
+.form-dialog__footer .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.form-dialog__field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+}
+
+.form-dialog__field-head > :first-child {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.form-dialog__field-head small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.form-dialog__field input[type='text'],
+.form-dialog__field textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+.form-dialog__field input[type='text']:focus-visible,
+.form-dialog__field textarea:focus-visible {
+  border-color: var(--accent-primary);
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -1px;
+}
+
+.form-dialog__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.form-dialog__note svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.form-dialog__error {
+  margin: 0;
+  color: var(--text-danger);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+@media (max-width: 619px) {
+  .form-dialog__header {
+    padding: 16px 14px 12px 18px;
+  }
+
+  .form-dialog__body {
+    padding: 4px 18px 16px;
+  }
+
+  .form-dialog__footer {
+    padding: 12px 18px;
+  }
+}

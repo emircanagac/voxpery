@@ -21,8 +21,10 @@ function focusable(scope: DialogScope) {
       && !element.closest('[inert]') && element.getClientRects().length > 0)
 }
 
+/** A dialog may name the part that is used first; its close button comes before that in the page. */
 function focusFirst(scope: DialogScope) {
-  ;(focusable(scope)[0] ?? scope.root).focus({ preventScroll: true })
+  const elements = focusable(scope)
+  ;(elements.find((element) => element.closest('[data-first-focus]')) ?? elements[0] ?? scope.root).focus({ preventScroll: true })
 }
 
 function restoreInert() {

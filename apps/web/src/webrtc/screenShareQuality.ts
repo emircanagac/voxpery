@@ -54,10 +54,19 @@ export const SCREEN_SHARE_PRESET_PROFILE: Record<Exclude<ScreenShareQuality, 'au
 
 export function screenShareQualityLabel(quality: ScreenShareQuality): string {
   switch (quality) {
-    case '1080p60': return '1080p 60'
-    case '1080p30': return '1080p 30'
-    case '720p60': return '720p 60'
+    case '1080p60': return t('Games and video')
+    case '1080p30': return t('Text and work')
+    case '720p60': return t('Slow connection')
     default: return t('Auto')
+  }
+}
+
+export function screenShareQualityDetail(quality: ScreenShareQuality): string {
+  switch (quality) {
+    case '1080p60': return t('1080p at 60 frames per second. Smooth and sharp.')
+    case '1080p30': return t('1080p at 30 frames per second. Lighter on your computer.')
+    case '720p60': return t('720p at 60 frames per second. Smooth, less sharp.')
+    default: return t('Picks the quality your computer can handle.')
   }
 }
 

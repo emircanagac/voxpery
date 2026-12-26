@@ -291,11 +291,11 @@ Speaker
 |-----------|------------|-----|----------------|------|
 | Auto      | 1080p      | 60  | 8.0            | Default where the graphics card encodes the share (H.264) |
 | Auto      | 1080p      | 30  | 6.0            | Default with a software encoder (VP9/VP8, or after the H.264 check falls back) |
-| 1080p 60  | 1080p      | 60  | 8.0            | Picked by the sharer |
-| 1080p 30  | 1080p      | 30  | 6.0            | Picked by the sharer |
-| 720p 60   | 720p       | 60  | 5.0            | Picked by the sharer |
+| Games and video | 1080p      | 60  | 8.0            | Picked by the sharer |
+| Text and work | 1080p      | 30  | 6.0            | Picked by the sharer |
+| Slow connection | 720p       | 60  | 5.0            | Picked by the sharer |
 
-The share button first opens a small dialog that asks only for the stream quality (Auto, 1080p 60, 1080p 30, 720p 60; the last choice is selected, Auto at first), then the system's screen and window picker (`src/components/ActiveCallBar.tsx`, `src/webrtc/screenShareQuality.ts`); screens, windows and games are not told apart. The sharer's own stream tile has the same choices in a quality menu: a choice there applies to the running share without restarting it (`applyConstraints` on the capture track for the size and frame rate, `RTCRtpSender.setParameters` for the full layer's bitrate and frame rate caps and the 720p layer's scale, which dynacast leaves alone since it only switches layers on and off) and is remembered on this device (`voxpery-screen-share-quality`). The old dialog's setting (`voxpery-settings-screen-share-quality`: Presentation, Video, Gaming) is ignored and deleted. Every quality keeps the frame rate first (`maintain-framerate`): when the CPU cannot keep up, the resolution drops. When the upload cannot keep up, the share goes on in its 720p layer (see below).
+The share button first opens a small dialog that asks only for the stream quality (Auto, Games and video, Text and work or Slow connection; the last choice is selected, Auto at first), then the system's screen and window picker (`src/components/ActiveCallBar.tsx`, `src/webrtc/screenShareQuality.ts`); screens, windows and games are not told apart. The sharer's own stream tile has the same choices in a quality menu: a choice there applies to the running share without restarting it (`applyConstraints` on the capture track for the size and frame rate, `RTCRtpSender.setParameters` for the full layer's bitrate and frame rate caps and the 720p layer's scale, which dynacast leaves alone since it only switches layers on and off) and is remembered on this device (`voxpery-screen-share-quality`). The old dialog's setting (`voxpery-settings-screen-share-quality`: Presentation, Video, Gaming) is ignored and deleted. Every quality keeps the frame rate first (`maintain-framerate`): when the CPU cannot keep up, the resolution drops. When the upload cannot keep up, the share goes on in its 720p layer (see below).
 
 ### The bar shown while sharing (Windows desktop app)
 

@@ -202,7 +202,7 @@
   flex-shrink: 0;
 }
 
-.settings-window :is(button, .settings-cards__option):focus-visible {
+:is(.settings-window, .form-dialog) :is(button, .settings-cards__option):focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
@@ -517,6 +517,45 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.settings-cards--list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.settings-cards--list .settings-cards__option {
+  min-height: 62px;
+}
+
+.settings-cards--row {
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  gap: 10px;
+}
+
+.settings-cards__mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--text-muted);
+  border-radius: 50%;
+}
+
+.settings-cards__option[aria-checked='true'] .settings-cards__mark {
+  border: 6px solid var(--accent-primary);
+  background: #fff;
+}
+
+.settings-cards__badge {
+  margin-left: 9px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-success) 16%, transparent);
+  color: var(--text-success);
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 .settings-cards__option strong {

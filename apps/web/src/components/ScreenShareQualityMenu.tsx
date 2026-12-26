@@ -5,6 +5,7 @@ import { buttonAnchor } from '../menuAnchor'
 import {
   readScreenShareQuality,
   SCREEN_SHARE_QUALITIES,
+  screenShareQualityDetail,
   screenShareQualityLabel,
   type ScreenShareQuality,
 } from '../webrtc/screenShareQuality'
@@ -39,7 +40,7 @@ export default function ScreenShareQualityMenu({ onChange }: { onChange: (qualit
       {anchor && (
         <Menu anchor={anchor} id={menuId} label={t('Stream quality')} onClose={() => setAnchor(null)}>
           {SCREEN_SHARE_QUALITIES.map((item) => (
-            <MenuItem key={item} icon={<MonitorUp size={16} />} selected={item === quality} onSelect={() => choose(item)}>
+            <MenuItem key={item} icon={<MonitorUp size={16} />} detail={screenShareQualityDetail(item)} selected={item === quality} onSelect={() => choose(item)}>
               {screenShareQualityLabel(item)}
             </MenuItem>
           ))}

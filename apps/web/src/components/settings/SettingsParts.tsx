@@ -91,11 +91,15 @@ type Choice<T extends string> = {
   label: string
   icon?: ReactNode
   description?: string
+  /** A word beside the label, such as "Recommended". */
+  badge?: string
   lang?: string
 }
 
-function ChoiceGroup<T extends string>({ kind, label, value, options, onChange, disabled }: {
+function ChoiceGroup<T extends string>({ kind, layout, label, value, options, onChange, disabled }: {
   kind: 'segmented' | 'cards'
+  /** Cards below each other with a radio mark, or side by side in one row. */
+  layout?: 'list' | 'row'
   label: string
   /** `null` when none of the options is in use. */
   value: T | null
@@ -105,7 +109,7 @@ function ChoiceGroup<T extends string>({ kind, label, value, options, onChange, 
 }) {
   const none = !options.some((option) => option.value === value)
   return (
-    <div className={`settings-${kind}`} role="radiogroup" aria-label={label} onKeyDown={moveRadio}>
+    <div className={`settings-${kind}${layout ? ` settings-${kind}--${layout}` : ''}`} role="radiogroup" aria-label={label} onKeyDown={moveRadio}>
       {options.map((option, index) => {
         const selected = option.value === value
         return (
@@ -115,16 +119,17 @@ function ChoiceGroup<T extends string>({ kind, label, value, options, onChange, 
             role="radio"
             className={`settings-${kind}__option`}
             aria-checked={selected}
-            aria-label={option.description ? option.label : undefined}
+            aria-label={option.description ? [option.label, option.badge].filter(Boolean).join(', ') : undefined}
             aria-description={option.description}
             tabIndex={selected || (none && index === 0) ? 0 : -1}
             lang={option.lang}
             disabled={disabled}
             onClick={() => { if (!selected) onChange(option.value) }}
           >
+            {layout === 'list' && <span className="settings-cards__mark" aria-hidden="true" />}
             {option.icon}
             {option.description
-              ? <span className="settings-row__copy"><strong>{option.label}</strong><small>{option.description}</small></span>
+              ? <span className="settings-row__copy"><strong>{option.label}{option.badge && <span className="settings-cards__badge">{option.badge}</span>}</strong><small>{option.description}</small></span>
               : option.label}
           </button>
         )
