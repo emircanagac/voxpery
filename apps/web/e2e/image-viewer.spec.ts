@@ -1,16 +1,36 @@
+import { crc32, deflateSync } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
 import { buildCoreChannels, buildCoreMembers, buildCoreServer, buildServerMessage, createMockCoreState, installMockCoreApi } from './mock-core-api'
 
 const api = 'http://localhost:3001/api/attachments/content'
 const longName = `${'a-very-long-name-that-does-not-fit-'.repeat(5)}.pdf`
 
-const picture = (width: number, height: number, color: string) => (
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${color}"/></svg>`
-)
-const pictures: Record<string, string> = {
-  sunset: picture(1280, 720, 'orange'),
-  tower: picture(600, 1800, 'teal'),
-  map: picture(900, 900, 'purple'),
+/** A PNG in one color. A real one: Firefox renames a download whose name does not fit its content. */
+function picture(width: number, height: number, color: [number, number, number]) {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const length = Buffer.alloc(4)
+    const sum = Buffer.alloc(4)
+    length.writeUInt32BE(data.length)
+    sum.writeUInt32BE(crc32(body))
+    return Buffer.concat([length, body, sum])
+  }
+  const header = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 0, 0, 0])
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  const rows = Buffer.alloc(height * (1 + Math.ceil(width / 8)))
+  return Buffer.concat([
+    Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'),
+    chunk('IHDR', header),
+    chunk('PLTE', Buffer.from(color)),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+const pictures: Record<string, Buffer> = {
+  sunset: picture(1280, 720, [255, 165, 0]),
+  tower: picture(600, 1800, [0, 128, 128]),
+  map: picture(900, 900, [128, 0, 128]),
 }
 
 async function openChannel(page: Page, shown = Object.keys(pictures)) {
@@ -34,7 +54,7 @@ async function openChannel(page: Page, shown = Object.keys(pictures)) {
   await page.route(`${api}/**`, (route) => {
     const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop()!)
     return route.fulfill(pictures[id]
-      ? { contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': route.request().headers().origin ?? '*', 'access-control-allow-credentials': 'true' }, body: pictures[id] }
+      ? { contentType: 'image/png', headers: { 'access-control-allow-origin': route.request().headers().origin ?? '*', 'access-control-allow-credentials': 'true' }, body: pictures[id] }
       : { contentType: 'application/octet-stream', body: 'file' })
   })
   await page.goto('/servers')
@@ -61,8 +81,10 @@ for (const width of [1366, 360]) {
   })
 }
 
-test('the picture viewer names the sender, goes through the pictures of the chat, copies and downloads', { tag: '@core' }, async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('the picture viewer names the sender, goes through the pictures of the chat, copies and downloads', { tag: '@core' }, async ({ page, context, browserName }) => {
+  // Only Chromium lets a test read the clipboard; the copy itself runs in every browser.
+  const readsClipboard = browserName === 'chromium'
+  if (readsClipboard) await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await openChannel(page)
   await page.getByRole('button', { name: 'Preview tower.png' }).click()
   let viewer = page.getByRole('dialog', { name: 'tower.png' })
@@ -77,7 +99,7 @@ test('the picture viewer names the sender, goes through the pictures of the chat
 
   await viewer.getByRole('button', { name: 'Copy image' }).click()
   await expect(viewer.getByRole('status')).toHaveText('Image copied')
-  expect(await page.evaluate(async () => (await navigator.clipboard.read())[0].types)).toEqual(['image/png'])
+  if (readsClipboard) expect(await page.evaluate(async () => (await navigator.clipboard.read())[0].types)).toEqual(['image/png'])
   const download = page.waitForEvent('download')
   await viewer.getByRole('button', { name: 'Download image' }).click()
   expect((await download).suggestedFilename()).toBe('tower.png')

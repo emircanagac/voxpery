@@ -83,6 +83,10 @@ async function openChannel(page: Page) {
 const playing = (element: HTMLMediaElement) => !element.paused && element.currentTime > 0
 
 test('a video plays in its place, loads nothing before that and only one file plays at a time', { tag: '@core' }, async ({ page }) => {
+  // Without a sound device, as on a CI runner, Firefox reports an error for sound that is not muted.
+  await page.addInitScript(() => document.addEventListener('loadstart', ({ target }) => {
+    if (target instanceof HTMLAudioElement) target.muted = true
+  }, true))
   const requests = await openChannel(page)
   const clip = page.getByRole('group', { name: 'clutch-round.webm' })
   await expect(clip).toContainText('KB')

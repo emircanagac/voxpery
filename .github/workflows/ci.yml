@@ -220,6 +220,7 @@ jobs:
       - name: Test the database restore
         env:
           DB_RESTORE_TEST: "1"
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
           PGHOST: 127.0.0.1
           PGUSER: voxpery_test
           PGPASSWORD: postgres

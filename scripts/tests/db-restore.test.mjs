@@ -1,5 +1,7 @@
 // Runs db_restore.sh against a real PostgreSQL 16 server, named by PGHOST, PGPORT, PGUSER and
 // PGPASSWORD. The user must be a superuser. Skipped unless DB_RESTORE_TEST=1.
+// With POSTGRES_CONTAINER, the backup and the restore use the tools inside that container, as the
+// scripts do on a server: the pg_dump of another major version writes what PostgreSQL 16 refuses.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -14,7 +16,7 @@ const DB = `restore_test_${process.pid}`
 const APP_ROLE = `${DB}_app`
 const OLD_VERSION = 69
 
-// Stands in for Docker Compose: `exec` runs the command here, `stop` and `start` are recorded.
+// Stands in for Docker Compose: `exec` runs the command in POSTGRES_CONTAINER or else here, `stop` and `start` are recorded.
 const DOCKER = `#!/usr/bin/env bash
 shift
 case "$1" in
@@ -25,6 +27,9 @@ case "$1" in
     shift 3
     args=()
     while (( $# )); do if [[ "$1" == -U ]]; then shift 2; else args+=("$1"); shift; fi; done
+    if [[ -n "\${POSTGRES_CONTAINER:-}" ]]; then
+      exec "$REAL_DOCKER" exec -i -e PGUSER -e PGPASSWORD "$POSTGRES_CONTAINER" "\${args[@]}"
+    fi
     exec "\${args[@]}" ;;
   run) echo "$*" >> "$DOCKER_LOG"; PGDATABASE="$POSTGRES_DB" exec sh "$APP_ROLE_SCRIPT" ;;
   *) echo "$*" >> "$DOCKER_LOG" ;;
@@ -57,6 +62,7 @@ function run(script, dir, args, env = {}) {
     env: {
       ...process.env,
       PATH: `${dir}:${process.env.PATH}`,
+      REAL_DOCKER: spawnSync('sh', ['-c', 'command -v docker'], { encoding: 'utf8' }).stdout.trim(),
       DOCKER_LOG: path.join(dir, 'log'),
       APP_ROLE_SCRIPT: path.join(rootDir, 'scripts', 'ops', 'db_app_role.sh'),
       APP_DB_USER: APP_ROLE,
