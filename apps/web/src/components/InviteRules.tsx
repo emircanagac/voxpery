@@ -12,7 +12,7 @@ export default function InviteRules({ rules, accepted, onAcceptedChange }: Invit
     return (
         <div className="invite-rules-section">
             <div className="invite-rules-header">
-                <span className="invite-rules-eyebrow">{t('Server Rules')}</span>
+                <h2>{t('Server Rules')}</h2>
                 <span className="invite-rules-count">
                     {rules.length === 1 ? t('{{count}} rule', { count: rules.length }) : t('{{count}} rules', { count: rules.length })}
                 </span>

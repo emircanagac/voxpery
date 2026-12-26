@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Pending tab on the Friends page is called Requests.
 - The Friends page groups friends into In voice, Online and Offline and shows the voice channel each one is in. Requests show the sender's photo, a server you share and the day, with Accept and Decline written on the buttons.
 - Someone without friends yet sees a welcome with three ways to start and their own username to copy.
+- The sign-in and sign-up pages show what Voxpery looks like beside the form on wide windows; phones load no picture.
+- The invite page fits the screen: the server is on the left in its own colors, and the rules scroll while the agreement and buttons stay in view.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

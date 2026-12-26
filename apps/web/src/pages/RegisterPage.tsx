@@ -14,6 +14,7 @@ import { useDocumentTitle } from './publicPageMetadata'
 import { setPersistedSocialView } from '../socialView'
 import { resolvePostAuthRoute, safeRedirectPath } from '../authRedirect'
 import AuthIntegrationStatus from '../components/AuthIntegrationStatus'
+import AuthLayout from '../components/AuthLayout'
 import { currentLegalAcceptance } from '../legal'
 import LegalAcknowledgements from '../components/LegalAcknowledgements'
 import RegistrationCaptcha from '../components/RegistrationCaptcha'
@@ -176,17 +177,19 @@ export default function RegisterPage() {
     }
 
     return (
-        <main className="auth-page">
+        <AuthLayout introFrom={1200}>
             <form className="auth-card auth-card-register" onSubmit={handleSubmit}>
-                <Link
-                    to={ROUTES.landing}
-                    className="auth-landing-link"
-                    aria-label={t('Back to Voxpery')}
-                    title={t('Back to Voxpery')}
-                >
-                    <img src="/fox-animated.svg" alt="" className="auth-logo" width={80} height={80} />
-                </Link>
-                <h1>{t('Voxpery')}</h1>
+                <div className="auth-head">
+                    <Link
+                        to={ROUTES.landing}
+                        className="auth-landing-link"
+                        aria-label={t('Back to Voxpery')}
+                        title={t('Back to Voxpery')}
+                    >
+                        <img src="/fox-animated.svg" alt="" className="auth-logo" width={80} height={80} />
+                    </Link>
+                    <h1>{t('Voxpery')}</h1>
+                </div>
                 <p>{t('Create an account and join your group')}</p>
 
                 {error && (
@@ -330,6 +333,6 @@ export default function RegisterPage() {
                     </Link>
                 </div>
             </form>
-        </main>
+        </AuthLayout>
     )
 }

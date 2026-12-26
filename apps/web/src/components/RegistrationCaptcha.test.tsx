@@ -22,7 +22,7 @@ it('shows script failure and retries without supplying a token', async () => {
   vi.mocked(loadTurnstileScript).mockResolvedValueOnce(undefined)
   render(<RegistrationCaptcha siteKey="test-key" widgetRef={{ current: undefined }} onToken={onToken} />)
   expect(screen.getByRole('status')).toHaveTextContent('Loading CAPTCHA')
-  expect(await screen.findByRole('alert')).toHaveTextContent('timed out')
+  expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded')
   expect(onToken).toHaveBeenCalledWith('')
   expect(onToken).not.toHaveBeenCalledWith(expect.stringMatching(/.+/))
   fireEvent.click(screen.getByRole('button', { name: 'Retry CAPTCHA' }))

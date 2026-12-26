@@ -192,6 +192,37 @@ test.describe('mocked auth and account regressions', () => {
     }
   })
 
+  test('shows the product beside the sign-in form only where it fits, without waiting for it', async ({ page }) => {
+    const pictures: string[] = []
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    await installMockCoreApi(page, createMockCoreState({ authenticated: false, features: AUTH_FEATURES }))
+    await page.route(/voxpery(-[\w-]+)?\.png/, async (route) => {
+      // The development server also serves the picture's address as a script.
+      if (route.request().resourceType() !== 'image') return route.continue()
+      pictures.push(route.request().url())
+      await held
+      await route.continue()
+    })
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/login')
+    await expect(page.getByRole('button', { name: 'Sign In' })).toBeVisible()
+    await expect(page.locator('.auth-intro')).toHaveCount(0)
+    expect(pictures).toEqual([])
+
+    const password = page.getByLabel('Password')
+    await password.fill('typed before the resize')
+    await page.setViewportSize({ width: 1366, height: 768 })
+    await expect(page.locator('.auth-intro')).toBeVisible()
+    await expect(password).toHaveValue('typed before the resize')
+    const before = await password.boundingBox()
+    await expect.poll(() => pictures.length).toBeGreaterThan(0)
+    release()
+    await expect.poll(() => page.locator('.auth-intro img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+    expect(await password.boundingBox()).toEqual(before)
+  })
+
   test('keeps the public header identical across landing and comparison routes', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState({ authenticated: false, features: AUTH_FEATURES }))
 

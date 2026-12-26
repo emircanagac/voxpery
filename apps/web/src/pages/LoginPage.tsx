@@ -12,6 +12,7 @@ import { useDocumentTitle } from './publicPageMetadata'
 import { setPersistedSocialView } from '../socialView'
 import { googleOAuthErrorMessage, resolvePostAuthRoute, safeRedirectPath, takeExpiredSession } from '../authRedirect'
 import AuthIntegrationStatus from '../components/AuthIntegrationStatus'
+import AuthLayout from '../components/AuthLayout'
 import DesktopSignInCode from '../components/DesktopSignInCode'
 import CustomServerPanel from '../components/CustomServerPanel'
 
@@ -97,17 +98,19 @@ export default function LoginPage() {
     }
 
     return (
-        <main className="auth-page">
+        <AuthLayout introFrom={960}>
             <form className="auth-card" onSubmit={handleSubmit}>
-                <Link
-                    to={ROUTES.landing}
-                    className="auth-landing-link"
-                    aria-label={t('Back to Voxpery')}
-                    title={t('Back to Voxpery')}
-                >
-                    <img src="/fox-animated.svg" alt="" className="auth-logo" width={80} height={80} />
-                </Link>
-                <h1>{t('Voxpery')}</h1>
+                <div className="auth-head">
+                    <Link
+                        to={ROUTES.landing}
+                        className="auth-landing-link"
+                        aria-label={t('Back to Voxpery')}
+                        title={t('Back to Voxpery')}
+                    >
+                        <img src="/fox-animated.svg" alt="" className="auth-logo" width={80} height={80} />
+                    </Link>
+                    <h1>{t('Voxpery')}</h1>
+                </div>
                 <p>{t('Sign in to get back to your group')}</p>
 
                 {isTauri() && (
@@ -200,6 +203,6 @@ export default function LoginPage() {
                     </Link>
                 </div>
             </form>
-        </main>
+        </AuthLayout>
     )
 }

@@ -462,212 +462,6 @@
   text-decoration: underline;
 }
 
-.invite-preview-card {
-  text-align: center;
-}
-
-.invite-preview-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-top: 10px;
-  text-align: left;
-}
-
-.invite-preview-server {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px;
-  border-radius: 16px;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-  background: color-mix(in srgb, var(--bg-input) 40%, transparent);
-}
-
-.invite-preview-icon {
-  width: 60px;
-  height: 60px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-primary) 28%, transparent), rgba(31, 42, 73, 0.88));
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
-  color: var(--text-primary);
-  font-size: 24px;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  overflow: hidden;
-}
-
-.invite-preview-icon-image {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.invite-preview-copy {
-  min-width: 0;
-}
-
-.invite-preview-title {
-  font-size: 19px;
-  font-weight: 800;
-  color: var(--text-primary);
-  line-height: 1.2;
-}
-
-.invite-preview-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.invite-preview-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: rgba(var(--ui-contrast-rgb), 0.07);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.invite-preview-error {
-  margin-bottom: 0;
-}
-
-.invite-rules-loading {
-  padding: 16px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--text-muted);
-  border-radius: 12px;
-  border: 1px dashed rgba(var(--ui-contrast-rgb), 0.1);
-}
-
-.invite-rules-section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 14px;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-  background: color-mix(in srgb, var(--bg-input) 30%, transparent);
-}
-
-.invite-rules-header {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.invite-rules-eyebrow {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.invite-rules-count {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.invite-rules-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  max-height: 240px;
-  overflow-y: auto;
-}
-
-.invite-rule-item {
-  display: flex;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.15);
-  align-items: flex-start;
-}
-
-.invite-rule-number {
-  flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--accent-primary) 20%, transparent);
-  color: var(--text-primary);
-  font-size: 11px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 1px;
-}
-
-.invite-rule-text {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-primary);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.invite-rules-accept {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent-primary) 20%, transparent);
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--text-primary);
-}
-
-.invite-rules-accept input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--accent-primary);
-  cursor: pointer;
-}
-
-.invite-preview-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-/* The second invite action ("Sign in" beside "Create account") is a full-size outlined button,
-   as readable as the first, not a faded secondary one. */
-.invite-preview-actions .btn-secondary {
-  width: 100%;
-  padding: 12px;
-  margin-top: 0;
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  border: 1px solid var(--input-border);
-  border-radius: var(--border-radius-sm);
-  font-family: var(--font-primary);
-  font-size: 15px;
-  font-weight: 650;
-  opacity: 1;
-}
-
-.invite-preview-actions .btn-secondary:hover {
-  background: var(--bg-surface-hover);
-  border-color: var(--text-secondary);
-}
-
 .auth-notice {
   background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent-primary) 32%, transparent);
@@ -711,4 +505,414 @@
   margin-bottom: 16px;
   color: var(--text-danger);
   font-size: 13px;
+}
+
+/* ─── Sign in and sign up: the form, with the product beside it on wide windows ─── */
+.auth-page .form-group label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.auth-page .form-group input {
+  border-radius: 10px;
+}
+
+.auth-page :is(.auth-btn, .auth-btn-google) {
+  border-radius: 10px;
+}
+
+.auth-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.auth-head .auth-landing-link {
+  margin: 0;
+}
+
+.auth-head .auth-logo,
+.auth-card-register .auth-head .auth-logo {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+}
+
+.auth-card .auth-head h1 {
+  margin: 0;
+  font-size: 22px;
+  text-align: left;
+}
+
+.auth-head + p {
+  text-align: left;
+}
+
+.auth-single {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  width: 100%;
+  margin: auto 0;
+}
+
+.auth-split {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  width: min(980px, 100%);
+  margin: auto 0;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-high);
+}
+
+.auth-split:has(.auth-card-register) {
+  grid-template-columns: minmax(0, 1fr) 560px;
+  width: min(1120px, 100%);
+}
+
+.auth-split .auth-card {
+  align-self: center;
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* First in the picture, second for keyboards and screen readers: the form is why people come. */
+.auth-intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  order: -1;
+  min-width: 0;
+  padding: 32px;
+  background: color-mix(in srgb, var(--accent-primary) 9%, var(--bg-primary));
+}
+
+.auth-intro img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-high);
+}
+
+.auth-intro p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.auth-intro .auth-intro__title {
+  margin: 24px 0 8px;
+  color: var(--text-primary);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 28px;
+}
+
+/* ─── Invite page ─── */
+.invite-card {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  width: min(780px, 100%);
+  min-height: 340px;
+  max-height: 100%;
+  margin: auto 0;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-high);
+}
+
+.invite-server {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 28px 24px;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+  isolation: isolate;
+}
+
+.invite-server__glow {
+  position: absolute;
+  z-index: -2;
+  inset: -30%;
+  width: 160%;
+  height: 160%;
+  object-fit: cover;
+  filter: blur(36px);
+}
+
+/* Dark enough that white text reads on a white picture too. */
+.invite-server::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(170deg, rgba(18, 18, 44, 0.6), rgba(18, 18, 44, 0.78));
+  content: '';
+}
+
+.invite-server__picture {
+  display: grid;
+  flex: none;
+  width: 88px;
+  height: 88px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  border-radius: 24px;
+  font-size: 34px;
+  font-weight: 700;
+  place-items: center;
+}
+
+.invite-server__picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.invite-server :is(h1, strong) {
+  max-width: 100%;
+  margin: 0;
+  color: #fff;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 30px;
+  overflow-wrap: anywhere;
+}
+
+.invite-server p {
+  max-width: 100%;
+  min-height: 0;
+  margin: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.invite-server__members {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.invite-card__side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  padding: 28px;
+}
+
+.invite-card__side h2,
+.invite-rules-header h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.invite-card__words p {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.invite-card__side .auth-error {
+  margin: 0;
+}
+
+.invite-rules-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.invite-rules-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.invite-rules-count {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* A long list scrolls by itself, so the agreement and the buttons stay in view. */
+.invite-rules-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.invite-rule-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 0;
+}
+
+.invite-rule-item + .invite-rule-item {
+  border-top: 1px solid var(--border-color);
+}
+
+.invite-rule-number {
+  display: grid;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgba(var(--ui-contrast-rgb), 0.09);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  place-items: center;
+}
+
+.invite-rule-text {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.invite-rules-accept {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.invite-rules-accept input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+/* In the "Join a Server" window the rules share the height with the link field. */
+.modal .invite-rules-section {
+  margin-bottom: 16px;
+}
+
+.modal .invite-rules-list {
+  max-height: 240px;
+}
+
+.invite-actions {
+  display: flex;
+  flex: none;
+  gap: 10px;
+}
+
+.invite-actions > button {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.invite-actions > .auth-btn {
+  flex: 1;
+}
+
+/* As readable as the first button: "Sign in" is for most people the one to press. */
+.invite-actions > .btn-secondary {
+  background: transparent;
+  border: 1px solid var(--input-border);
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.invite-actions > .btn-secondary:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--text-secondary);
+}
+
+.invite-actions.is-stacked {
+  flex-direction: column;
+}
+
+.invite-actions.is-stacked > button {
+  flex: none;
+  width: 100%;
+}
+
+@media (max-width: 700px) {
+  .invite-card {
+    flex: 0 0 auto;
+    grid-template-columns: minmax(0, 1fr);
+    width: min(420px, 100%);
+    min-height: 0;
+    max-height: none;
+  }
+
+  .invite-server {
+    padding: 22px 20px;
+  }
+
+  .invite-server__picture {
+    width: 72px;
+    height: 72px;
+    margin-bottom: 4px;
+    border-radius: 20px;
+    font-size: 28px;
+  }
+
+  .invite-card__side {
+    padding: 20px;
+  }
 }

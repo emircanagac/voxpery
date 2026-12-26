@@ -12,6 +12,7 @@ import { useToastStore } from '../../../stores/toast'
 import type { Server } from '../../../types'
 import AutoGrowTextarea from '../../AutoGrowTextarea'
 import Menu, { MenuItem, type MenuAnchor } from '../../Menu'
+import InviteServer from '../../InviteServer'
 import ProfileAvatarEditor from '../../ProfileAvatarEditor'
 import ServerPicture from '../../ServerPicture'
 import { SettingsBox, SettingsButton, SettingsError } from '../SettingsParts'
@@ -193,10 +194,10 @@ function ServerProfileForm({ server, memberCount }: Props) {
         )}
       </SettingsBox>
       <SettingsBox title={t('Preview on the invite page')} className="server-invite-preview">
-        <ServerPicture server={{ ...server, icon_url: iconUrl ?? undefined }} className="server-invite-preview__icon" />
-        <strong>{name.trim() || server.name}</strong>
-        {description.trim() && <p>{description.trim()}</p>}
-        <MemberCount count={memberCount} />
+        <InviteServer
+          server={{ id: server.id, name: name.trim() || server.name, icon_url: iconUrl ?? undefined, description: description.trim(), member_count: memberCount }}
+          name={<strong>{name.trim() || server.name}</strong>}
+        />
       </SettingsBox>
     </div>
   )

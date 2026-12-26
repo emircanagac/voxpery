@@ -1164,8 +1164,7 @@ textarea.settings-input {
 }
 
 .settings-window__server,
-.server-profile-icon,
-.server-invite-preview__icon {
+.server-profile-icon {
   display: grid;
   flex: none;
   width: var(--server-picture-size);
@@ -1181,13 +1180,6 @@ textarea.settings-input {
 
 .settings-window__server {
   --server-picture-size: 36px;
-}
-
-:is(.settings-window__server, .server-profile-icon, .server-invite-preview__icon) img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .settings-column {
@@ -1566,43 +1558,13 @@ textarea.settings-input {
   overflow-wrap: anywhere;
 }
 
-.server-profile-card p,
-.server-invite-preview p {
+.server-profile-card p {
   margin: 0;
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 18px;
   overflow-wrap: anywhere;
   white-space: pre-line;
-}
-
-.server-invite-preview {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 18px;
-  text-align: center;
-}
-
-.server-invite-preview > .settings-box__head {
-  align-self: stretch;
-  box-sizing: border-box;
-}
-
-.server-invite-preview > :is(strong, p) {
-  max-width: 100%;
-  padding: 0 16px;
-  box-sizing: border-box;
-}
-
-.server-invite-preview > strong {
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-
-.server-invite-preview__icon {
-  --server-picture-size: 64px;
 }
 
 .server-invite-link {
@@ -2522,4 +2484,28 @@ textarea.settings-input {
   .settings-switch::after {
     transition: none;
   }
+}
+
+/* The invite page's own panel, as a visitor sees it. */
+.server-invite-preview {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.server-invite-preview .invite-server {
+  padding: 22px 16px;
+}
+
+.server-invite-preview .invite-server__picture {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 4px;
+  border-radius: 18px;
+  font-size: 26px;
+}
+
+.server-invite-preview .invite-server strong {
+  font-size: 18px;
+  line-height: 24px;
 }
