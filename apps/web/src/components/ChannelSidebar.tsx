@@ -145,7 +145,7 @@ export default function ChannelSidebar({
                 {activeServer ? (
                     <ServerHeaderMenu
                         key={activeServer.id}
-                        serverName={activeServer.name}
+                        server={activeServer}
                         inviteLink={inviteLink}
                         onOpenServerSettings={onOpenServerSettings}
                     />

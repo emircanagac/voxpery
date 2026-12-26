@@ -218,6 +218,23 @@
   object-fit: cover;
 }
 
+.menu-server-picture {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  overflow: hidden;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 700;
+  place-items: center;
+}
+
+.menu-server-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .person-menu {
   width: 248px;
 }

@@ -66,6 +66,7 @@ import GroupDmSettingsDialog from '../components/GroupDmSettingsDialog'
 import ModalSurface from '../components/ModalSurface'
 import ConversationMenu from './ConversationMenu'
 import HomeSocialContent from './HomeSocialContent'
+import { DELETED_PEER_ID } from './homeSocialModel'
 import { withoutMessage, withUpdatedMessage, type ReplyTarget } from '../messageReplies'
 import { applyProfileFields } from '../knownProfiles'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
@@ -79,8 +80,6 @@ type UiDmMessage = CachedDmMessage
 
 /** Older pages (50 messages each) loaded at most when jumping to a direct message search result. */
 const DM_PAGE_SIZE = 50
-/** Sent as `peer_id` when the other person deleted their account. */
-const DELETED_PEER_ID = '00000000-0000-0000-0000-000000000000'
 
 export default function HomePage({ isMessagesView = true }: { isMessagesView?: boolean }) {
   const { token, user } = useAuthStore()

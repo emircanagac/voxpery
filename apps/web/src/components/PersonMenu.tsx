@@ -17,6 +17,7 @@ import { presenceLabel } from '../pages/homeSocialModel'
 import type { MenuAnchor } from '../useViewportMenu'
 import { getRemotePlaybackVolume, readRemotePlaybackVolumes, remoteVoiceVolumeLimit, saveVoiceVolume, setVoiceMutedForMe } from '../webrtc/remotePlaybackVolume'
 import AvatarImage from './AvatarImage'
+import InviteToServerItem from './InviteToServerItem'
 import Menu, { MenuGroup, MenuHeader, MenuItem, MenuSeparator, MenuTile, MenuTiles, Submenu } from './Menu'
 import type { PersonDialog } from './PersonDialogs'
 
@@ -220,6 +221,7 @@ export default function PersonMenu({ target, onMessage, onAddFriend, onDialog }:
       {!friend && !requestPending && (
         <MenuItem icon={<UserPlus size={16} />} onSelect={() => onAddFriend(username)}>{t('Add friend')}</MenuItem>
       )}
+      {friend && !serverId && <InviteToServerItem userId={userId} username={username} />}
       {moderatesVoice ? (
         <>
           <MenuSeparator />

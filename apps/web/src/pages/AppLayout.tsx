@@ -45,7 +45,7 @@ import { replyTo, withoutMessage, type ReplyTarget } from '../messageReplies'
 import { countMessageCharacters, hasVisibleText, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { createSecureId } from '../secureId'
 import { ROUTES } from '../routes'
-import { resolveInviteBaseUrl } from '../inviteLinks'
+import { serverInviteLink } from '../serverInvites'
 import { handleAppLayoutEvent } from './appLayoutEvents'
 import type { UiMessage } from './appLayoutModel'
 import { MESSAGE_PAGE_SIZE, REPORT_REASONS, PERM_MANAGE_SERVER, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
@@ -311,7 +311,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     // ─── Data Fetching ─────────────────────────
     // Use user (not token) so web works: on web token is null and auth is via httpOnly cookie.
     const isLoggedIn = !!user
-    const inviteBaseUrl = resolveInviteBaseUrl()
 
     useEffect(() => {
         if (!isLoggedIn) {
@@ -1430,7 +1429,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         || (servers.length > 0 && !activeServerId)
         || (!!activeServerId && channels.length > 0 && !hasResolvedActiveChannel)
     )
-    const activeServerInviteLink = activeServer ? `${inviteBaseUrl}/invite/${activeServer.invite_code}` : ''
+    const activeServerInviteLink = activeServer ? serverInviteLink(activeServer) : ''
     const isSoloServer = !!activeServer && members.length <= 1
     const activePerms = activeServerId ? myServerPermissions[activeServerId] ?? 0 : 0
     const activeChannelForPerms = activeChannelId ? channels.find((c) => c.id === activeChannelId) : null

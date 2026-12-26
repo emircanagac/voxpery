@@ -2,20 +2,23 @@ import { t } from '../i18n'
 import { ChevronDown, Copy, Settings2, UserPlus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { buttonAnchor } from '../menuAnchor'
+import type { Server } from '../types'
+import InviteFriends from './InviteFriends'
 import Menu, { MenuItem, type MenuAnchor } from './Menu'
 
 type View = 'closed' | 'menu' | 'invite'
 
 /** Server name button in the channel sidebar header, with Invite People and Server Settings. */
 export default function ServerHeaderMenu({
-    serverName,
+    server,
     inviteLink,
     onOpenServerSettings,
 }: {
-    serverName: string
+    server: Pick<Server, 'id' | 'name' | 'invite_code'>
     inviteLink?: string
     onOpenServerSettings?: () => void
 }) {
+    const serverName = server.name
     const [view, setView] = useState<View>('closed')
     const [anchor, setAnchor] = useState<MenuAnchor | null>(null)
     const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
@@ -128,6 +131,7 @@ export default function ServerHeaderMenu({
                         {copyState === 'copied' && t('Invite link copied to your clipboard.')}
                         {copyState === 'failed' && t('Could not copy automatically. Select the link and copy it.')}
                     </p>
+                    <InviteFriends server={server} />
                 </div>
             )}
         </div>

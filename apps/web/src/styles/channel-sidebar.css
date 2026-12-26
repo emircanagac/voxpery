@@ -148,6 +148,86 @@
   display: none;
 }
 
+.invite-friends {
+  margin-top: 14px;
+}
+
+.invite-friends h3 {
+  margin: 0 0 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.invite-friends ul {
+  max-height: min(280px, 40dvh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.invite-friends li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+}
+
+.invite-friends .home-member-avatar {
+  width: 28px;
+  height: 28px;
+  box-shadow: none;
+  font-size: 12px;
+}
+
+.invite-friends__copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.invite-friends__copy > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.invite-friends__copy > small {
+  color: var(--text-danger);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.invite-friends .btn {
+  width: auto;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.invite-friends__sent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 6px;
+  color: var(--text-success);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.invite-friends > p {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
 .channel-header-title {
   flex: 1;
   min-width: 0;
