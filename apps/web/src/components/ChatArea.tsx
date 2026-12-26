@@ -4,7 +4,7 @@ import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutE
 import { createPortal } from 'react-dom'
 import { AtSign, Hash, MessageSquare, Search, Users, Star } from 'lucide-react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
-import type { Attachment, MessageReply } from '../types'
+import type { MessageReply } from '../types'
 import type { GifOption } from '../emoji'
 import type { MessageWithAuthor, Channel } from '../api'
 import AvatarImage from './AvatarImage'
@@ -23,8 +23,8 @@ import { pointerAnchor } from '../menuAnchor'
 import type { MenuAnchor } from '../useViewportMenu'
 import { getFavoriteGifs, toggleFavoriteGif, getLastExpressionMode } from '../expressionPreferences'
 import { countMessageCharacters, hasVisibleText, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
-import { AttachmentLink } from './MessageAttachments'
-import { getAttachmentIdentity } from './chatAttachmentCache'
+import ImageGallery, { type OpenImage } from './ImageGallery'
+import MessageAttachments from './MessageAttachments'
 import type { UiMessage } from './chatMessageLayout'
 import MessageReplyQuote from './MessageReplyQuote'
 import LinkPreviewCards from './LinkPreviewCards'
@@ -359,6 +359,8 @@ export default function ChatArea({
     const [mentionQuery, setMentionQuery] = useState('')
     const [mentionActiveIndex, setMentionActiveIndex] = useState(0)
     const [clickedLink, setClickedLink] = useState<string | null>(null)
+    /** The picture in the viewer; `pinned` when it was opened from the pinned panel. */
+    const [openedImage, setOpenedImage] = useState<(OpenImage & { pinned?: boolean }) | null>(null)
     const [messageMenu, setMessageMenu] = useState<{ messageId: string; anchor: MenuAnchor } | null>(null)
     const selectionBeforePressRef = useRef(false)
     const clickedLinkDialogRef = useRef<HTMLDivElement | null>(null)
@@ -1302,6 +1304,9 @@ export default function ChatArea({
         return d.toLocaleDateString(getLocaleTag(), { month: 'short', day: 'numeric', year: 'numeric' }) + ' ' + formatTime(dateStr)
     }
 
+    const openImage = useCallback((image: OpenImage | null) => setOpenedImage(image), [])
+    const openPinnedImage = useCallback((image: OpenImage | null) => setOpenedImage(image && { ...image, pinned: true }), [])
+
     const formatPinnedDate = (dateStr: string) => {
         const d = new Date(dateStr)
         const today = new Date()
@@ -2117,6 +2122,7 @@ export default function ChatArea({
               applySearchFilter={applySearchFilter}
               closeSearch={closeSearch}
               formatPinnedDate={formatPinnedDate}
+              onOpenImage={openPinnedImage}
               headerActions={headerActions}
               isDm={isDm}
               isGroupDm={isGroupDm}
@@ -2393,15 +2399,7 @@ export default function ChatArea({
                                                     </div>
                                                 )
                                             })()}
-                                            {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
-                                                <div className="dm-attachments">
-                                                    {msg.attachments.map((att: Attachment, i: number) => {
-                                                        return (
-                                                            <AttachmentLink key={`${getAttachmentIdentity(att)}-${i}`} attachment={att} index={i} />
-                                                        )
-                                                    })}
-                                                </div>
-                                            )}
+                                            <MessageAttachments messageId={msg.id} attachments={msg.attachments} onOpenImage={openImage} />
                                             {editingMessageId !== msg.id && (
                                                 <LinkPreviewCards
                                                     previews={msg.link_previews}
@@ -2492,6 +2490,13 @@ export default function ChatArea({
               useCompactMobileTimestamp={useCompactMobileTimestamp}
               userReadingHistoryRef={userReadingHistoryRef}
               userScrollIntentUntilRef={userScrollIntentUntilRef}
+            />
+            <ImageGallery
+                messages={openedImage?.pinned ? pinnedMessages : messages}
+                opened={openedImage}
+                onOpen={openedImage?.pinned ? openPinnedImage : openImage}
+                place={isGroupDm || isVoiceChat ? activeChannel.name : isDm ? undefined : `#${activeChannel.name}`}
+                formatDate={formatDate}
             />
             {reactionPickerMessageId && reactionPickerPosition && onToggleReaction && createPortal(
                 <div

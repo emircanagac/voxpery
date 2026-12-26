@@ -5,18 +5,19 @@ import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { messagePreviewText } from '../replyPreview'
 import AvatarImage from './AvatarImage'
 import { extractEmbeddedMediaMarkdown } from './chatMessageLayout'
-import { getAttachmentIdentity } from './chatAttachmentCache'
 import InlineMediaImage from './InlineMediaImage'
-import { AttachmentLink } from './MessageAttachments'
+import type { OpenImage } from './ImageGallery'
+import MessageAttachments from './MessageAttachments'
 
 /** One message in the pinned panel, laid out like a message of the conversation. */
-export default function PinnedMessage({ message, date, isLoading, disabled, onGoToMessage, onUnpin }: {
+export default function PinnedMessage({ message, date, isLoading, disabled, onGoToMessage, onOpenImage, onUnpin }: {
     message: Message
     date: string
     /** The message is being loaded to go to it. */
     isLoading: boolean
     disabled: boolean
     onGoToMessage: () => void
+    onOpenImage: (image: OpenImage) => void
     onUnpin?: () => void
 }) {
     const readableTextColor = useReadableTextColor()
@@ -62,13 +63,7 @@ export default function PinnedMessage({ message, date, isLoading, disabled, onGo
                 {gifUrls.map((url, index) => (
                     <InlineMediaImage key={`${url}-${index}`} src={url} alt={t('GIF preview')} className="chat-inline-gif" />
                 ))}
-                {Array.isArray(attachments) && attachments.length > 0 && (
-                    <div className="dm-attachments">
-                        {attachments.map((attachment, index) => (
-                            <AttachmentLink key={`${getAttachmentIdentity(attachment)}-${index}`} attachment={attachment} index={index} />
-                        ))}
-                    </div>
-                )}
+                <MessageAttachments messageId={message.id} attachments={attachments} onOpenImage={onOpenImage} />
             </div>
         </li>
     )

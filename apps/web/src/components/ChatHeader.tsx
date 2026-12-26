@@ -2,6 +2,7 @@ import { t } from '../i18n'
 import type { Message } from '../api'
 import type { ReactNode } from 'react'
 import type { Channel } from '../types'
+import type { OpenImage } from './ImageGallery'
 import PinnedMessage from './PinnedMessage'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { AtSign, Hash, X, Search, ChevronLeft, Pin, Users } from 'lucide-react'
@@ -18,6 +19,7 @@ interface ChatHeaderProps {
   memberPanelOpen: boolean | undefined
   onGoToPinnedMessage: ((messageId: string) => void) | undefined
   onOpenChannelList: (() => void) | undefined
+  onOpenImage: (image: OpenImage) => void
   /** Set for the chat of a voice channel, which is a panel beside it. */
   onCloseVoiceChat?: () => void
   /** Name of the phone back button that opens the channel or direct message list. */
@@ -54,6 +56,7 @@ export default function ChatHeader({
   memberPanelOpen,
   onGoToPinnedMessage,
   onOpenChannelList,
+  onOpenImage,
   onCloseVoiceChat,
   channelListLabel = t('Open channel list'),
   onOpenMemberSheet,
@@ -216,6 +219,7 @@ export default function ChatHeader({
                                           message={m}
                                           date={formatPinnedDate(m.created_at)}
                                           isLoading={pinnedJumpLoadingId === m.id}
+                                          onOpenImage={onOpenImage}
                                           disabled={pinnedJumpLoadingId !== null}
                                           onGoToMessage={() => {
                                               setPinnedOpen(false)

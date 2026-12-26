@@ -87,8 +87,10 @@ for (const width of [1920, 320]) {
     const close = dialog.getByRole('button', { name: 'Close image preview' })
     await expect(close).toBeFocused()
     for (const key of ['Tab', 'Shift+Tab']) {
-      await page.keyboard.press(key)
-      await expect(close).toBeFocused()
+      for (let step = 0; step < 4; step++) {
+        await page.keyboard.press(key)
+        expect(await dialog.evaluate(element => element.contains(document.activeElement))).toBe(true)
+      }
     }
     await expect(page.locator('#root')).toHaveAttribute('inert', '')
     await page.keyboard.press('Escape')

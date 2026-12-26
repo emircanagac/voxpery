@@ -1,10 +1,11 @@
 import { t } from '../i18n'
 import { useEffect, useState } from 'react'
-import { Check, CircleAlert, FileArchive, FileText, Image, LoaderCircle, RotateCcw, X } from 'lucide-react'
+import { Check, CircleAlert, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import { resolveAttachmentUrl } from '../api'
 import type { DraftAttachmentItem } from '../draftAttachments'
 import { fileSize } from '../fileSize'
 import { useAuthStore } from '../stores/auth'
+import { AttachmentFileIcon } from './AttachmentFileRow'
 
 type Props = {
   attachment: DraftAttachmentItem
@@ -47,14 +48,13 @@ export default function DraftAttachmentCard({ attachment, onRemove, onRetry }: P
 
   const uploading = uploadStatus === 'uploading'
   const failed = uploadStatus === 'failed'
-  const FileIcon = canPreview ? Image : /zip|compressed|archive/i.test(type) ? FileArchive : FileText
 
   return (
     <div className={`dm-draft-attachment is-${uploadStatus}`} role="group" aria-label={t('Attachment {{name}}', { name })}>
       <div className="dm-draft-attachment-preview">
         {preview && !previewFailed
           ? <img src={preview} alt={t('Preview of {{name}}', { name })} draggable={false} onError={() => setPreviewFailed(true)} />
-          : <FileIcon size={36} aria-hidden="true" />}
+          : <AttachmentFileIcon type={type} name={name} size={36} />}
       </div>
       <div className="dm-draft-attachment-controls">
         {failed && onRetry && !refused && <button type="button" onClick={onRetry} aria-label={t('Retry upload of {{name}}', { name })} title={t('Retry upload')}><RotateCcw size={16} aria-hidden="true" /></button>}

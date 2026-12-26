@@ -220,35 +220,9 @@
   color: var(--text-secondary);
 }
 
-/* Image preview chrome follows the selected palette; only the media remains neutral. */
-.chat-image-preview-backdrop {
-  background: var(--overlay-backdrop);
-}
-
+/* The picture viewer follows the selected palette, a little transparent over the conversation. */
 .chat-image-preview-modal {
-  border-color: rgba(var(--ui-contrast-rgb), 0.12);
-  background: var(--bg-popover);
-  box-shadow: var(--shadow-high);
-}
-
-.chat-image-preview-toolbar {
-  border-color: rgba(var(--ui-contrast-rgb), 0.1);
-}
-
-.chat-image-preview-stage,
-.chat-image-preview-image {
-  background: var(--bg-chat);
-}
-
-.chat-image-preview-close {
-  border-color: rgba(var(--ui-contrast-rgb), 0.12);
-  background: rgba(var(--ui-contrast-rgb), 0.06);
-  color: var(--text-secondary);
-}
-
-.chat-image-preview-close:hover {
-  background: rgba(var(--ui-contrast-rgb), 0.1);
-  color: var(--text-primary);
+  background: color-mix(in srgb, var(--bg-chat) 94%, transparent);
 }
 
 .server-welcome-guide__copy h2,

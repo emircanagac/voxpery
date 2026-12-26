@@ -1,12 +1,11 @@
 import { useCallback, useState } from 'react'
-import { Download, FileMusic, Film, LoaderCircle, Play } from 'lucide-react'
+import { Film, LoaderCircle, Play } from 'lucide-react'
 import { attachmentApi } from '../api'
-import { fileSize } from '../fileSize'
-import { downloadStateText, useAttachmentDownload } from '../hooks/useAttachmentDownload'
 import { t } from '../i18n'
 import { mediaRemoved, mediaStarted, type MediaKind } from '../mediaPlayback'
 import { useAuthStore } from '../stores/auth'
 import type { Attachment } from '../types'
+import AttachmentFileRow from './AttachmentFileRow'
 
 type Playback =
   | { step: 'idle' | 'loading' | 'unreachable' | 'unplayable' }
@@ -19,7 +18,6 @@ type Playback =
 export default function AttachmentPlayer({ attachment, kind }: { attachment: Attachment; kind: MediaKind }) {
   const token = useAuthStore((s) => s.token)
   const [playback, setPlayback] = useState<Playback>({ step: 'idle' })
-  const { downloadState, startDownload } = useAttachmentDownload(attachment)
   const id = attachment.id ?? ''
   const name = attachment.name || (kind === 'video' ? t('Video') : t('Sound'))
 
@@ -50,9 +48,9 @@ export default function AttachmentPlayer({ attachment, kind }: { attachment: Att
       setPlayback({ step: failure === MediaError.MEDIA_ERR_NETWORK ? 'unreachable' : 'unplayable' })
     },
   }
-  const status = playback.step === 'unreachable' ? t('Could not load. Press play to try again.')
+  const problem = playback.step === 'unreachable' ? t('Could not load. Press play to try again.')
     : playback.step === 'unplayable' ? t('This file cannot be played here. You can download it.')
-      : downloadStateText(downloadState)
+      : undefined
 
   return (
     <div className={`attachment-player is-${kind}`} role="group" aria-label={name}>
@@ -75,25 +73,7 @@ export default function AttachmentPlayer({ attachment, kind }: { attachment: Att
           </>
         )}
       </div>
-      <div className="attachment-player__bar">
-        {kind === 'video' ? <Film size={16} aria-hidden="true" /> : <FileMusic size={16} aria-hidden="true" />}
-        <span className="attachment-player__text">
-          <span className="attachment-player__name" title={name}>{name}</span>
-          <span className="attachment-player__detail" role="status">
-            {status ?? (attachment.size ? fileSize(attachment.size) : '')}
-          </span>
-        </span>
-        <button
-          type="button"
-          className="attachment-player__download"
-          aria-label={t('Download {{name}}', { name })}
-          title={t('Download')}
-          disabled={downloadState === 'loading'}
-          onClick={() => void startDownload()}
-        >
-          <Download size={16} aria-hidden="true" />
-        </button>
-      </div>
+      <AttachmentFileRow attachment={attachment} name={name} note={problem} />
     </div>
   )
 }

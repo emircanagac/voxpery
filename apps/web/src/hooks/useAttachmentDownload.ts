@@ -29,6 +29,7 @@ export function useAttachmentDownload(attachment: Attachment) {
     const startDownload = async () => {
         if (downloadBusyRef.current) return
         downloadBusyRef.current = true
+        if (downloadCooldownRef.current) clearTimeout(downloadCooldownRef.current)
         setDownloadState('loading')
         try {
             const url = await resolveAttachmentUrl(attachment.url, token ?? null, {
@@ -46,6 +47,8 @@ export function useAttachmentDownload(attachment: Attachment) {
             setDownloadState('started')
             downloadCooldownRef.current = setTimeout(() => {
                 downloadBusyRef.current = false
+                // Read by now; the size of the file comes back.
+                downloadCooldownRef.current = setTimeout(() => setDownloadState('idle'), 3000)
             }, 2000)
         } catch {
             downloadBusyRef.current = false

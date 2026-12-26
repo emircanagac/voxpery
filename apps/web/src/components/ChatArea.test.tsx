@@ -1007,13 +1007,14 @@ describe('ChatArea regressions', () => {
           url: 'https://cdn.example.test/archive.zip',
           type: 'application/zip',
           name: 'archive.zip',
+          size: 2048,
         }],
       }],
     })
 
-    const link = await screen.findByRole('link', { name: 'archive.zip' })
-    expect(link).toHaveAttribute('download', 'archive.zip')
-    expect(link).not.toHaveAttribute('target')
+    expect(await screen.findByRole('group', { name: 'archive.zip' })).toHaveTextContent('ZIP · 2.0 KB')
+    expect(screen.getByRole('button', { name: 'Download archive.zip' })).toBeEnabled()
+    expect(screen.queryByRole('link', { name: /archive/ })).not.toBeInTheDocument()
   })
 
   it('never displays the raw signed URL before an attachment resolves', async () => {
@@ -1093,14 +1094,13 @@ describe('ChatArea regressions', () => {
       }],
     })
 
-    const link = await screen.findByRole('link', { name: 'desktop.zip' })
+    const link = await screen.findByRole('button', { name: 'Download desktop.zip' })
     expect(resolve).not.toHaveBeenCalled()
     fireEvent.click(link)
     fireEvent.click(link)
     await screen.findByText('Download started')
     expect(resolve).toHaveBeenCalledTimes(1)
     expect(download).toHaveBeenCalledTimes(1)
-    expect(link).toHaveAttribute('download', 'desktop.zip')
   })
 
   it('shows failed downloads and allows retrying', async () => {
@@ -1112,7 +1112,7 @@ describe('ChatArea regressions', () => {
       ...message('archive-retry', 'archive', 0),
       attachments: [{ url: 'https://api.example.test/retry.zip', type: 'application/zip', name: 'retry.zip' }],
     }] })
-    const link = await screen.findByRole('link', { name: 'retry.zip' })
+    const link = await screen.findByRole('button', { name: 'Download retry.zip' })
     fireEvent.click(link)
     await screen.findByText('Download failed. Click to retry.')
     fireEvent.click(link)

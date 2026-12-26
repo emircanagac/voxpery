@@ -87,8 +87,8 @@ test('a video plays in its place, loads nothing before that and only one file pl
   const clip = page.getByRole('group', { name: 'clutch-round.webm' })
   await expect(clip).toContainText('KB')
   await expect(clip.locator('video')).toHaveCount(0)
-  // A format this browser cannot play keeps its download link.
-  await expect(page.locator('[data-message-id="old"]').getByRole('link', { name: 'old.avi' })).toBeVisible()
+  // A format this browser cannot play can still be downloaded.
+  await expect(page.locator('[data-message-id="old"]').getByRole('button', { name: 'Download old.avi' })).toBeVisible()
   expect(requests).toEqual([])
 
   await clip.scrollIntoViewIfNeeded()

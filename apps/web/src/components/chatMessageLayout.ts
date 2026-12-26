@@ -51,9 +51,9 @@ export const MESSAGE_ROW_SIZE_METRICS: Record<MessageTextSize, { desktop: { grou
 /** The answered message above a reply: name, one line of text and its margins. */
 export const ESTIMATED_REPLY_QUOTE_PX = 56
 
-export const ESTIMATED_ATTACHMENT_ROW_PX = 36
 /** The boxes of social.css with their gap. */
-const PLAYER_ROW_PX = { video: 290, audio: 104, none: 0 }
+const FILE_ROW_PX = 72
+const PLAYER_ROW_PX = { video: 312, audio: 126 }
 
 export const ESTIMATED_MEDIA_ROW_PX = 228
 
@@ -151,13 +151,11 @@ export function estimateEmbeddedMediaHeight(content: string) {
 
 export function estimateAttachmentHeight(attachments?: Attachment[]): number {
     if (!Array.isArray(attachments) || attachments.length === 0) return 0
-    const files = attachments.filter((attachment) => !playableKind(attachment))
-    if (files.length < attachments.length) {
-        return attachments.reduce((height, attachment) => height + PLAYER_ROW_PX[playableKind(attachment) ?? 'none'], estimateAttachmentHeight(files))
-    }
-    const hasImage = attachments.some(isImageAttachment)
-    if (hasImage) return ESTIMATED_MEDIA_ROW_PX
-    return ESTIMATED_ATTACHMENT_ROW_PX * Math.ceil(attachments.length / 2)
+    const imageRow = attachments.some(isImageAttachment) ? ESTIMATED_MEDIA_ROW_PX : 0
+    return attachments.filter((attachment) => !isImageAttachment(attachment)).reduce((height, attachment) => {
+        const media = playableKind(attachment)
+        return height + (media ? PLAYER_ROW_PX[media] : FILE_ROW_PX)
+    }, imageRow)
 }
 
 /** Parses "> @username: quote\n\nreply" into { replyUsername, replyQuote, replyBody } or null. */

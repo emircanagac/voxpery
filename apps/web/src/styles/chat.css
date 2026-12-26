@@ -747,11 +747,6 @@
   margin-top: 6px;
 }
 
-.chat-header-pinned-item .dm-attachment-link {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
 .chat-header-pinned-item-actions {
   display: flex;
   gap: 2px;
