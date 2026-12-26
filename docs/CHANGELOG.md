@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
 - Self-hosting: the optional ClamAV scanner no longer doubles its memory to about 2 GB while it updates its signatures once a day. Files uploaded meanwhile wait. The server now gives the scanner up to 90 seconds per file (`ATTACHMENTS_CLAMAV_TIMEOUT_MS`), which large archives need.
+- Screen sharing: viewers on a slower connection now get 720p instead of 360p; a share never gets smaller than that.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".
@@ -31,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Self-hosting: `db_restore.sh` restores a backup from before an upgrade; it used to stop halfway and leave a damaged database. A backup that does not load no longer touches the live database.
 - Windows app: the share bar's window is kept and reused instead of being destroyed after each share, which could freeze or close the app.
 - Voice: with noise suppression on, words are no longer cut or muffled, most of all on headsets while someone else talks, and quiet voices are as loud as others.
+- Screen shares and cameras return to full quality within seconds after a short connection problem, on either side, instead of staying blurry for up to a minute; the tile says whose connection is weak meanwhile.
+- Screen sharing on a slow upload switches to a smooth 720p instead of a blocky, stuttering 1080p.
 
 ## [1.0.0] - 2026-12-24
 

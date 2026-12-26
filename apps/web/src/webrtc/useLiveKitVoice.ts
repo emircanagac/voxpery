@@ -5,13 +5,14 @@ import {
   BackupCodecPolicy,
   ConnectionError,
   ConnectionErrorReason,
+  ConnectionQuality,
   DisconnectReason,
   isBrowserSupported,
   LocalAudioTrack,
   RemoteParticipant,
+  RemoteVideoTrack,
   Room,
   RoomEvent,
-  ScreenSharePresets,
   setLogLevel,
   Track,
   VideoPreset,
@@ -36,7 +37,9 @@ import {
 } from './hooks/useAudioEngine'
 import { shouldUseLightweightMobileVoicePipeline } from './mobileVoicePipeline'
 import { useLocalMedia, type ScreenShareCaptureResult } from './hooks/useLocalMedia'
-import { watchShareBandwidth } from './screenShareBandwidth'
+import { readCaptureSize, type CaptureSize } from './captureSize'
+import { watchUploadBandwidth } from './uploadBandwidth'
+import { createRemoteVideoRecovery, type LoweredVideoCause, type RemoteVideo } from './remoteVideoRecovery'
 import { watchShareFrameDrops } from './screenShareFrameDrops'
 import { storeScreenShareQuality, type ScreenShareQuality } from './screenShareQuality'
 import { forgetVoiceCall, rememberVoiceCall, takeAbandonedVoiceCall, VOICE_CALL_BEAT_MS } from './abandonedVoiceCall'
@@ -74,6 +77,7 @@ import {
   setRemoteMicrophoneTrackPlaybackMuted,
   WINDOW_SHARE_TRACK_NAME,
   type RemoteMediaKind,
+  remoteVideoKey,
 } from './remoteMediaControls'
 import { reportObservabilityEvent } from '../observability'
 import { associateLiveKitVideoTrack } from './livekitVideoAttachment'
@@ -248,16 +252,39 @@ export interface ScreenShareStartResult {
   audioPublished: boolean
 }
 
-const SCREEN_SHARE_MOTION_360P = new VideoPreset(640, 360, 1_000_000, 30)
+/** What a viewer on a slower line gets of a share. */
+const SCREEN_SHARE_720P = { width: 1280, height: 720, maxBitrate: 1_500_000, maxFramerate: 30 }
 
-/** The 360p layer next to the full picture: 30 fps for a 60 fps share, 15 fps otherwise. */
-function screenShareSmallLayer(maxFramerate: number): VideoPreset {
-  return maxFramerate >= 50 ? SCREEN_SHARE_MOTION_360P : ScreenSharePresets.h360fps15
+/** How much a capture shrinks to fit 1280x720 (720x1280 for a portrait one); never enlarged. */
+function screenShareSmallLayerScale({ width, height }: CaptureSize): number {
+  return Math.max(
+    1,
+    Math.max(width, height) / SCREEN_SHARE_720P.width,
+    Math.min(width, height) / SCREEN_SHARE_720P.height,
+  )
+}
+
+/**
+ * The second layer of a share, or none. It fits 720p at 30 fps: a share never gets smaller than
+ * that for anyone, a line too slow for it freezes the picture. A 60 fps share that is 720p itself
+ * gets a layer of the same size at half the frames. A window hardly larger than 720p (or smaller)
+ * at 30 fps goes out alone, since a second layer would save nothing.
+ */
+export function screenShareSmallLayer(capture: CaptureSize, maxFramerate: number): VideoPreset | null {
+  const scale = screenShareSmallLayerScale(capture)
+  const is720p60 = maxFramerate >= 50 && Math.max(capture.width, capture.height) >= SCREEN_SHARE_720P.width * 0.9
+  if (scale < 1.2 && !is720p60) return null
+  return new VideoPreset(
+    Math.round(capture.width / scale),
+    Math.round(capture.height / scale),
+    SCREEN_SHARE_720P.maxBitrate,
+    SCREEN_SHARE_720P.maxFramerate,
+  )
 }
 
 /**
  * Sets a running share's sender to a new quality without publishing it again: the full layer gets
- * the new bitrate and frame rate cap, the small layer stays 360p for the new capture size (sized
+ * the new bitrate and frame rate cap, the small layer stays 720p for the new capture size (sized
  * the way LiveKit sizes it on publish). LiveKit orders the layers from small to full and its
  * dynacast only switches them on and off, so these values stay. On Firefox, which cannot switch a
  * layer off, LiveKit parks an unwatched layer at a tiny size instead (`keepInactiveLayers`): that
@@ -266,19 +293,17 @@ function screenShareSmallLayer(maxFramerate: number): VideoPreset {
 export function applyScreenShareSenderEncoding(
   encodings: RTCRtpEncodingParameters[],
   encoding: Pick<ScreenShareEncoding, 'maxBitrate' | 'maxFramerate'>,
-  capture: { width: number; height: number },
+  capture: CaptureSize,
   { keepInactiveLayers = false }: { keepInactiveLayers?: boolean } = {},
 ): RTCRtpEncodingParameters[] {
-  const small = screenShareSmallLayer(encoding.maxFramerate)
-  const smallFramerate = Math.min(encoding.maxFramerate, small.encoding.maxFramerate ?? encoding.maxFramerate)
   return encodings.map((item, index) => {
     if (keepInactiveLayers && item.active === false) return item
     if (index === encodings.length - 1) return { ...item, maxBitrate: encoding.maxBitrate, maxFramerate: encoding.maxFramerate }
     return {
       ...item,
-      scaleResolutionDownBy: Math.max(1, Math.min(capture.width, capture.height) / Math.min(small.width, small.height)),
-      maxBitrate: small.encoding.maxBitrate,
-      maxFramerate: smallFramerate,
+      scaleResolutionDownBy: screenShareSmallLayerScale(capture),
+      maxBitrate: SCREEN_SHARE_720P.maxBitrate,
+      maxFramerate: Math.min(encoding.maxFramerate, SCREEN_SHARE_720P.maxFramerate),
     }
   })
 }
@@ -306,15 +331,17 @@ export function getCameraPublishOptions(codec: VideoCodec = getPreferredCameraCo
 }
 
 /**
- * Every share goes out in two layers: the full picture and a 360p one. Viewers get the one that
- * fits their tile and connection, and dynacast stops a layer nobody watches. VP9 sends one L1T3
- * stream per layer; where the browser or the LiveKit server cannot, LiveKit sends a single one.
+ * A share goes out in two layers: the full picture and a 720p one (see `screenShareSmallLayer`).
+ * Viewers get the one that fits their tile and connection, and dynacast stops a layer nobody
+ * watches. VP9 sends one L1T3 stream per layer; where the browser or the LiveKit server cannot,
+ * LiveKit sends a single one.
  */
 export function getScreenSharePublishOptions(
   encoding: ScreenShareEncoding,
   codec: VideoCodec = getPreferredScreenShareCodec(),
-  isWindow = false,
+  { isWindow = false, capture = { width: 1920, height: 1080 } }: { isWindow?: boolean; capture?: CaptureSize } = {},
 ): TrackPublishOptions {
+  const smallLayer = screenShareSmallLayer(capture, encoding.maxFramerate)
   const usesSvc = codec === 'vp9' || codec === 'av1'
   return {
     source: Track.Source.ScreenShare,
@@ -323,7 +350,7 @@ export function getScreenSharePublishOptions(
       maxBitrate: encoding.maxBitrate,
       maxFramerate: encoding.maxFramerate,
     },
-    screenShareSimulcastLayers: [screenShareSmallLayer(encoding.maxFramerate)],
+    screenShareSimulcastLayers: smallLayer ? [smallLayer] : [],
     degradationPreference: encoding.degradationPreference,
     videoCodec: codec,
     // Viewers that cannot decode the codec (such as a browser built without H.264) get VP8. The
@@ -333,7 +360,7 @@ export function getScreenSharePublishOptions(
     // cheaper VP8 for everyone instead.
     backupCodecPolicy: codec === 'h264' ? BackupCodecPolicy.SIMULCAST : undefined,
     scalabilityMode: usesSvc ? 'L1T3' : undefined,
-    simulcast: true,
+    simulcast: smallLayer !== null,
   }
 }
 
@@ -379,6 +406,50 @@ export function remoteScreenPicture(
   if (!publication.track.mediaStreamTrack.muted) return 'playing'
   // Adaptive stream pauses a video that is not on screen, so nothing is due to arrive.
   return publication.isEnabled ? 'waiting' : 'paused'
+}
+
+/** The parts of LiveKit's publication that only its own code reads and writes. */
+type PublicationInternals = {
+  videoDimensionsAdaptiveStream?: { width: number; height: number }
+  requestedDisabled?: boolean
+}
+
+/** A video that may be brought back to full quality (remoteVideoRecovery.ts), or null when it has one layer or is not shown. */
+export function toRecoverableVideo(publication: RemoteTrackPublication, participant: Participant): RemoteVideo | null {
+  const kind = remoteMediaKindForSource(publication.source)
+  const track = publication.videoTrack
+  if (!kind || !(track instanceof RemoteVideoTrack) || publication.isMuted || !publication.isEnabled) return null
+  if ((publication.trackInfo?.layers.length ?? 0) < 2) return null
+  const internals = publication as unknown as PublicationInternals
+  return {
+    key: remoteVideoKey(participant.identity, kind),
+    layerScales: (full) => kind === 'screen' ? [screenShareSmallLayerScale(full), 1] : [4, 2, 1],
+    readPicture: async () => {
+      const stats = await track.getReceiverStats()
+      return {
+        received: stats?.frameWidth && stats.frameHeight ? { width: stats.frameWidth, height: stats.frameHeight } : null,
+        published: publication.dimensions ?? null,
+        tile: internals.videoDimensionsAdaptiveStream,
+        paused: track.streamState === Track.StreamState.Paused,
+      }
+    },
+    isSenderLineWeak: () => isLineWeak(participant.connectionQuality),
+    refresh: () => {
+      publication.setEnabled(false)
+      setTimeout(() => {
+        if (!publication.isDesired) return
+        // `setEnabled(true)` would end adaptive stream's own pausing of a video that is not on screen.
+        internals.requestedDisabled = undefined
+        publication.emitTrackUpdate()
+      }, VIDEO_REFRESH_MS)
+    },
+  }
+}
+
+const VIDEO_REFRESH_MS = 300
+
+function isLineWeak(quality: ConnectionQuality): boolean {
+  return quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost
 }
 
 export function remoteMediaKindForSource(source: Track.Source): RemoteMediaKind | null {
@@ -517,6 +588,8 @@ export interface UseLiveKitVoiceState {
   watchedRemoteScreenPeerIds: Set<PeerId>
   /** Watched screen shares whose picture did not arrive, even after the subscription was renewed. */
   stalledRemoteScreenPeerIds: Set<PeerId>
+  /** Shares and cameras (`remoteVideoKey`) that come in a lower quality for now, and whose line causes it. */
+  loweredRemoteVideos: Map<string, LoweredVideoCause>
   /** How long the last successful join took, in milliseconds, while that call lasts. */
   lastJoinMs: number | null
   lastError: string | null
@@ -603,9 +676,12 @@ export function useLiveKitVoice() {
   const [remoteScreenTrackIds, setRemoteScreenTrackIds] = useState<Set<string>>(new Set())
   const [watchedRemoteScreenPeerIds, setWatchedRemoteScreenPeerIds] = useState<Set<PeerId>>(() => new Set())
   const [stalledRemoteScreenPeerIds, setStalledRemoteScreenPeerIds] = useState<Set<PeerId>>(() => new Set())
+  const [hasRemoteVideo, setHasRemoteVideo] = useState(false)
+  const [loweredRemoteVideos, setLoweredRemoteVideos] = useState<Map<string, LoweredVideoCause>>(() => new Map())
   const bumpRemote = () => {
     setRemoteStreamsVersion((v) => v + 1)
     setRemoteScreenTrackIds(new Set(remoteScreenTrackIdsRef.current))
+    setHasRemoteVideo([...remoteStreamsRef.current.values()].some((stream) => stream.getVideoTracks().length > 0))
   }
   const setRemoteMicrophonePlaybackMuted = useCallback((muted: boolean) => {
     remoteMicrophonePlaybackMutedRef.current = muted
@@ -685,6 +761,23 @@ export function useLiveKitVoice() {
       if (remoteScreenWatchdogRef.current === watchdog) remoteScreenWatchdogRef.current = null
     }
   }, [retryRemotePublicationSubscription])
+  useEffect(() => {
+    if (!hasRemoteVideo) return
+    const recovery = createRemoteVideoRecovery({
+      listVideos: () => {
+        const room = roomRef.current
+        if (room?.state !== 'connected' || document.visibilityState === 'hidden') return []
+        return [...room.remoteParticipants.values()].flatMap((participant) => (
+          [...participant.videoTrackPublications.values()]
+            .map((publication) => toRecoverableVideo(publication, participant))
+            .filter((video) => video !== null)
+        ))
+      },
+      isOwnLineWeak: () => isLineWeak(roomRef.current?.localParticipant.connectionQuality ?? ConnectionQuality.Unknown),
+      onLoweredChange: setLoweredRemoteVideos,
+    })
+    return () => recovery.stop()
+  }, [hasRemoteVideo])
   const retryRemoteScreenShare = useCallback((peerId: string) => {
     remoteScreenWatchdogRef.current?.retry(peerId)
   }, [])
@@ -1443,10 +1536,6 @@ export function useLiveKitVoice() {
           red: true,
           forceStereo: false,
           screenShareEncoding: getScreenShareEncoding(),
-          screenShareSimulcastLayers: [
-            ScreenSharePresets.h360fps15,
-            ScreenSharePresets.h720fps30,
-          ],
           videoEncoding: { maxBitrate: 3_000_000, maxFramerate: 30 },
         },
       })
@@ -2183,6 +2272,7 @@ export function useLiveKitVoice() {
     let publishedCodec: string | undefined
     let publishedScalabilityMode: string | undefined
     let publishedWithSimulcast = false
+    let publishedCapture: CaptureSize | undefined
 
     try {
       for (const track of tracks) {
@@ -2193,8 +2283,12 @@ export function useLiveKitVoice() {
         if (track.kind === 'audio' && 'contentHint' in track) {
           try { track.contentHint = 'music' } catch { /* ignore */ }
         }
+        if (screenVideo) publishedCapture = await readCaptureSize(track)
         const options: TrackPublishOptions = screenVideo
-          ? getScreenSharePublishOptions(screenVideo, undefined, track.getSettings().displaySurface === 'window')
+          ? getScreenSharePublishOptions(screenVideo, undefined, {
+            isWindow: track.getSettings().displaySurface === 'window',
+            capture: publishedCapture,
+          })
           : getScreenShareAudioPublishOptions()
         if (track.kind === 'video') {
           publishedCodec = options.videoCodec
@@ -2254,7 +2348,7 @@ export function useLiveKitVoice() {
         publishOptions: (codec) => getScreenSharePublishOptions(
           getScreenShareEncoding(),
           codec,
-          videoTrack.getSettings().displaySurface === 'window',
+          { isWindow: videoTrack.getSettings().displaySurface === 'window', capture: publishedCapture },
         ),
         onFailed: stopScreenShare,
       }).then(({ encoder, codec, options }) => {
@@ -2281,7 +2375,8 @@ export function useLiveKitVoice() {
       })
     }
     if (videoTrack) {
-      void watchShareBandwidth(
+      void watchUploadBandwidth(
+        'screen',
         () => room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.videoTrack?.sender,
         () => screenShareRunRef.current === shareRun && roomRef.current === room && videoTrack.readyState === 'live',
       )
@@ -2323,20 +2418,19 @@ export function useLiveKitVoice() {
     if (!track) return
     const { profile, constraintsApplied } = await applyScreenShareTrackProfile(track.mediaStreamTrack)
     const encoding = getScreenShareEncoding()
+    // The capture takes a moment to change its size.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const capture = await readCaptureSize(track.mediaStreamTrack)
     if (track.publishOptions) {
+      const smallLayer = screenShareSmallLayer(capture, encoding.maxFramerate)
       track.publishOptions = {
         ...track.publishOptions,
         screenShareEncoding: { maxBitrate: encoding.maxBitrate, maxFramerate: encoding.maxFramerate },
-        screenShareSimulcastLayers: [screenShareSmallLayer(encoding.maxFramerate)],
+        screenShareSimulcastLayers: smallLayer ? [smallLayer] : [],
       }
     }
     const sender = track.sender
     if (sender) {
-      const settings = track.mediaStreamTrack.getSettings()
-      const capture = {
-        width: settings.width ?? (profile.resolution === '720p' ? 1280 : 1920),
-        height: settings.height ?? (profile.resolution === '720p' ? 720 : 1080),
-      }
       const keepInactiveLayers = typeof navigator !== 'undefined' && /firefox/i.test(navigator.userAgent)
       // A dynacast layer switch may change the parameters meanwhile: read them again and retry once.
       for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -2388,6 +2482,11 @@ export function useLiveKitVoice() {
       track.stop()
       throw err
     }
+    void watchUploadBandwidth(
+      'camera',
+      () => room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack?.sender,
+      () => cameraRunRef.current === cameraRun && roomRef.current === room,
+    )
     if (cameraOptions.videoCodec === 'h264') {
       void replaceSoftwareH264Video({
         room,
@@ -2746,6 +2845,7 @@ export function useLiveKitVoice() {
     remoteScreenTrackIds,
     watchedRemoteScreenPeerIds,
     stalledRemoteScreenPeerIds,
+    loweredRemoteVideos,
     lastJoinMs,
     lastError,
     livekit: {

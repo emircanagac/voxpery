@@ -3,13 +3,14 @@ import type { UseLiveKitVoiceState } from '../webrtc/useLiveKitVoice'
 import { attachRemoteVideoElement } from '../webrtc/livekitVideoAttachment'
 import type { User } from '../types'
 import type { MemberInfo } from '../api/contracts'
-import { isScreenShareAudioTrack, isWindowShareTrack, type RemoteMediaKind } from '../webrtc/remoteMediaControls'
+import { isScreenShareAudioTrack, isWindowShareTrack, remoteVideoKey, type RemoteMediaKind } from '../webrtc/remoteMediaControls'
 import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type MouseEvent as ReactMouseEvent, type SetStateAction } from 'react'
 import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, RotateCw, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
 import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
 import VoiceMediaPreview from './VoiceMediaPreview'
 import { resolveAvatarUrl } from '../api'
 import StreamPictureNotice, { PausedStreamPreview } from './StreamPictureNotice'
+import LoweredQualityNotice from './LoweredQualityNotice'
 import ScreenShareQualityMenu from './ScreenShareQualityMenu'
 import { screenShareAudioSupported } from '../webrtc/screenShareAudioSupport'
 import { VoiceStageCameraRing, VoiceStageParticipantTile } from './VoiceSpeaking'
@@ -510,6 +511,9 @@ export default function VoiceStage({
                 )}
                 {showTheaterStrip && theaterStreamKey !== theaterKey && (
                   <button type="button" className="screen-share-strip-focus" aria-label={kind === 'screen' ? t("Focus {{owner}}'s screen share", { owner }) : t("Focus {{owner}}'s camera", { owner })} onClick={() => toggleTheaterStream(theaterKey)} />
+                )}
+                {!pending && (!showTheaterStrip || theaterStreamKey === theaterKey) && (
+                  <LoweredQualityNotice cause={state.loweredRemoteVideos.get(remoteVideoKey(peerId, kind))} owner={owner} />
                 )}
                 <div className="screen-share-info-overlay">{mediaOwnerAvatar(peerId, true)}<span className="screen-share-info-text">{kind === 'camera' ? owner : `${label} · ${owner}`}</span></div>
                 {kind === 'screen' && <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(peerId)} members={members} />}

@@ -22,7 +22,7 @@ export type ShareFrames = {
   captured: number
   /** Frames of the full layer encoded so far. */
   encoded: number
-  /** The computer is too slow, or the line leaves the full layer nothing (`screenShareBandwidth.ts`). */
+  /** The computer is too slow, or the line leaves the full layer nothing (`uploadBandwidth.ts`). */
   heldBack: boolean
 }
 

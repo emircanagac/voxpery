@@ -662,6 +662,34 @@
   bottom: 8px;
 }
 
+/* A watched stream or camera that is blurry for now. In the corner, so the picture stays in view. */
+.voice-stage-quality-notice {
+  position: absolute;
+  top: 44px;
+  left: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  max-width: calc(100% - 16px);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #f4d58a;
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.voice-stage-quality-notice[hidden] {
+  display: none;
+}
+
+.voice-stage-quality-notice svg {
+  flex-shrink: 0;
+}
+
 .screen-share-stage--strip .voice-stage-picture-notice span {
   display: none;
 }

@@ -198,6 +198,7 @@ function voiceState(overrides?: Record<string, unknown>): UseLiveKitVoiceState {
     remoteScreenTrackIds: new Set<string>(),
     watchedRemoteScreenPeerIds: new Set<string>(),
     stalledRemoteScreenPeerIds: new Set<string>(),
+    loweredRemoteVideos: new Map(),
     lastJoinMs: null,
     lastError: null,
     livekit: {

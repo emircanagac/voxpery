@@ -99,3 +99,8 @@ export function shouldUseDirectRemoteAudioPlayback(
     || audioTrackCount === 0
     || playbackVolumeFactor <= 1
 }
+
+/** Names the share or camera of a peer, such as in `loweredRemoteVideos`. */
+export function remoteVideoKey(peerId: string, kind: RemoteMediaKind): string {
+  return `${peerId}:${kind}`
+}
