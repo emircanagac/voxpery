@@ -603,7 +603,7 @@ test.describe('mocked mobile web smoke', () => {
     await member.press('Enter')
     const profile = page.getByRole('dialog', { name: 'Friend 01' })
     await expect(profile).toBeVisible()
-    await expect(profile.locator('.member-profile-avatar')).toHaveCSS('width', '64px')
+    await expect(profile.locator('.member-profile-avatar')).toHaveCSS('width', '88px')
     await expectNoHorizontalOverflow(profile)
     await page.keyboard.press('Escape')
     await expect(profile).toHaveCount(0)

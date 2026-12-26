@@ -95,11 +95,11 @@ describe('MemberSidebar profile interaction', () => {
 
     expect(screen.getByRole('dialog', { name: 'admin' })).toBeVisible()
     expect(screen.getByText('Building a thoughtful community.')).toBeVisible()
-    expect(screen.getByText('Member since')).toBeVisible()
+    expect(screen.getByText('On Voxpery since')).toBeVisible()
     expect(screen.getByText('Joined server')).toBeVisible()
     expect(screen.queryByText('Server Profile')).not.toBeInTheDocument()
     expect(screen.queryByText('No custom roles.')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Send DM' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Message' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Add friend' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Close profile' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

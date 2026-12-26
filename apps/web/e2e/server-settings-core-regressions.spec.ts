@@ -554,7 +554,7 @@ async function readSettingsThemeSnapshot(modal: import('@playwright/test').Locat
 
 async function readMemberProfileThemeSnapshot(popout: import('@playwright/test').Locator) {
   return popout.evaluate((element) => {
-    const section = element.querySelector('.member-profile-section')
+    const section = element.querySelector('.member-profile-note')
     const badge = element.querySelector('.member-profile-badge')
     if (!section || !badge) throw new Error('Missing member profile theme target')
 

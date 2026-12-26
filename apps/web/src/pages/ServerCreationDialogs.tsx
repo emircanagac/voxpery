@@ -1,4 +1,5 @@
 import { hasVisibleText } from '../messageLength'
+import AutoGrowTextarea from '../components/AutoGrowTextarea'
 import { t } from '../i18n'
 import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import InviteRules from '../components/InviteRules'
@@ -297,7 +298,7 @@ export default function ServerCreationDialogs({
                             </div>
                             <div className="form-group">
                                 <label htmlFor="server-creation-dialogs-description-2">{t('Description (optional)')}</label>
-                                <textarea id="server-creation-dialogs-description-2"
+                                <AutoGrowTextarea id="server-creation-dialogs-description-2"
                                     value={createChannelDescription}
                                     onChange={(e) => setCreateChannelDescription(e.target.value)}
                                     placeholder={t('What is this channel for?')}
@@ -361,7 +362,7 @@ export default function ServerCreationDialogs({
                         </div>
                         <div className="form-group">
                             <label htmlFor="server-creation-dialogs-description-3">{t('Description')}</label>
-                            <textarea id="server-creation-dialogs-description-3"
+                            <AutoGrowTextarea id="server-creation-dialogs-description-3"
                                 value={renameChannelDescription}
                                 onChange={(e) => setRenameChannelDescription(e.target.value)}
                                 placeholder={t('What is this channel for?')}

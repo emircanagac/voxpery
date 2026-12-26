@@ -1456,189 +1456,11 @@
   padding: 10px;
 }
 
-.member-profile-dialog-overlay {
-  z-index: 10020;
-}
-
-.member-profile-dialog {
-  position: relative;
-  width: min(420px, calc(100vw - 32px));
-  max-height: min(640px, calc(100dvh - 32px));
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: var(--member-profile-padding);
-  border-radius: 8px;
-  --member-profile-padding: 24px;
-  --member-profile-surface: color-mix(in srgb, var(--accent-primary) 8%, var(--bg-popover));
-}
-
-.member-profile-banner {
-  margin: calc(-1 * var(--member-profile-padding)) calc(-1 * var(--member-profile-padding)) 0;
-  aspect-ratio: 3;
-  background: var(--bg-tertiary);
-}
-
-.member-profile-banner img,
 .user-profile-preview-banner img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-/* The close button stays readable on any picture. */
-.member-profile-dialog.has-banner .member-profile-dialog-close {
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
-}
-
-.member-profile-dialog .member-profile-header {
-  gap: 16px;
-  margin-bottom: 16px;
-  padding-right: 24px;
-}
-
-.member-profile-dialog .member-profile-avatar {
-  width: 64px;
-  height: 64px;
-  flex-shrink: 0;
-  font-size: 26px;
-}
-
-/* With a banner the photo sits half on it, in a ring of the card's own color, above the name. */
-.member-profile-dialog.has-banner {
-  background: var(--member-profile-surface);
-}
-
-.member-profile-dialog.has-banner .member-profile-header {
-  display: block;
-  position: relative;
-  margin-top: -40px;
-  padding-right: 0;
-}
-
-.member-profile-dialog.has-banner .member-profile-avatar {
-  width: 80px;
-  height: 80px;
-  margin-bottom: 12px;
-  font-size: 32px;
-  box-shadow: 0 0 0 5px var(--member-profile-surface);
-}
-
-.member-profile-dialog .member-profile-username {
-  font-size: 22px;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-.member-profile-dialog .member-profile-status {
-  margin-top: 6px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--text-secondary);
-  letter-spacing: 0;
-}
-
-.member-profile-dialog .member-profile-badges {
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-.member-profile-dialog .member-profile-badges:empty {
-  display: none;
-}
-
-.member-profile-dialog .member-profile-badge {
-  max-width: 100%;
-  padding: 4px 8px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.member-profile-dialog .member-profile-actions {
-  flex-wrap: wrap;
-  margin-bottom: 0;
-}
-
-.member-profile-dialog .member-profile-action {
-  min-height: 38px;
-  padding: 8px 12px;
-  font-size: 13px;
-}
-
-:is(.member-profile-dialog, .dm-peer) .member-profile-section {
-  margin-top: 16px;
-  padding: 16px 0 0;
-  border: 0;
-  border-top: var(--border-subtle);
-  border-radius: 0;
-  background: transparent;
-}
-
-:is(.member-profile-dialog, .dm-peer) .member-profile-section-title {
-  display: block;
-  margin-bottom: 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0;
-}
-
-.member-profile-dialog .member-profile-about {
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.member-profile-dialog .member-profile-dates {
-  margin-top: 16px;
-  padding-top: 16px;
-  gap: 16px;
-  border-top: var(--border-subtle);
-}
-
-.member-profile-dialog .member-profile-date {
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.member-profile-dialog .member-profile-date span {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.member-profile-dialog .member-profile-date strong {
-  font-size: 13px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 560px) {
-  .member-profile-dialog {
-    --member-profile-padding: 18px;
-  }
-}
-
-.member-profile-dialog-close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-secondary);
-  background: transparent;
-  cursor: pointer;
-}
-
-.member-profile-dialog-close:hover,
-.member-profile-dialog-close:focus-visible {
-  color: var(--text-primary);
-  background: rgba(var(--ui-contrast-rgb), 0.1);
 }
 
 .server-settings-option-group__title {
@@ -1923,7 +1745,7 @@
     color: var(--text-primary);
     font-size: 13px;
     line-height: 1.5;
-    resize: vertical;
+    max-height: 200px;
     font-family: inherit;
 }
 

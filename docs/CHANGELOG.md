@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
 - Self-hosting: the optional ClamAV scanner no longer doubles its memory to about 2 GB while it updates its signatures once a day. Files uploaded meanwhile wait. The server now gives the scanner up to 90 seconds per file (`ATTACHMENTS_CLAMAV_TIMEOUT_MS`), which large archives need.
 - Screen sharing: viewers on a slower connection now get 720p instead of 360p; a share never gets smaller than that.
+- Profile card: the photo, name, status and buttons share the top, roles, dates and your note follow without extra headings, and the whole card fits a small laptop without scrolling.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".
@@ -37,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Screen sharing on a slow upload switches to a smooth 720p instead of a blocky, stuttering 1080p.
 - Windows app: the taskbar button shows a dot while there are unread messages.
 - Desktop app: a person's volume above 100% is now really louder. On phones, which cannot amplify a voice, the slider ends at 100%.
+- Text boxes such as the private note, kick reasons and channel descriptions can no longer be dragged over the page; they grow with the text up to a limit.
 
 ## [1.0.0] - 2026-12-24
 

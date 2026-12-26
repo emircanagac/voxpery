@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import AutoGrowTextarea from '../components/AutoGrowTextarea'
 import { tRich } from '../i18nRich'
 import type { Server } from '../types'
 import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } from 'react'
@@ -247,7 +248,7 @@ export default function ServerConfirmDialogs({
                         </div>
                         <div className="form-group">
                             <label htmlFor="server-confirm-dialogs-extra-details">{t('Extra details (optional)')}</label>
-                            <textarea id="server-confirm-dialogs-extra-details"
+                            <AutoGrowTextarea id="server-confirm-dialogs-extra-details"
                                 value={reportDetails}
                                 onChange={(e) => setReportDetails(e.target.value)}
                                 rows={4}

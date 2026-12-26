@@ -1,0 +1,344 @@
+/* The profile card, and the parts of it that the direct message panel shows too. */
+.member-profile-dialog-overlay {
+  z-index: 10020;
+}
+
+.member-profile-dialog {
+  --member-profile-surface: color-mix(in srgb, var(--accent-primary) 8%, var(--bg-popover));
+  --member-profile-padding: 20px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.14);
+  border-radius: 14px;
+  background: var(--member-profile-surface);
+  box-shadow: var(--shadow-high);
+}
+
+/* The top stays in place; in a low window what is below it scrolls. */
+.member-profile-top {
+  flex-shrink: 0;
+}
+
+.member-profile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 2px var(--member-profile-padding) var(--member-profile-padding);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.member-profile-body:empty {
+  padding-top: 0;
+}
+
+.member-profile-body > * {
+  flex-shrink: 0;
+}
+
+.member-profile-banner {
+  aspect-ratio: 3;
+  background: var(--bg-tertiary);
+}
+
+.member-profile-banner.is-plain {
+  aspect-ratio: auto;
+  height: 72px;
+  background: linear-gradient(100deg,
+    color-mix(in srgb, var(--accent-primary) 48%, var(--member-profile-surface)),
+    color-mix(in srgb, var(--accent-primary) 16%, var(--member-profile-surface)));
+}
+
+.member-profile-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The name and the buttons share a line while they fit; then the buttons take the next one. */
+.member-profile-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 0 var(--member-profile-padding) 12px;
+}
+
+.member-profile-identity {
+  display: flex;
+  flex: 1000 1 auto;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.member-profile-avatar {
+  --avatar-ring: var(--member-profile-surface);
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  margin-top: -34px;
+  border-radius: 50%;
+  background: var(--accent-gradient);
+  color: var(--accent-gradient-text);
+  font-size: 34px;
+  font-weight: 700;
+}
+
+.member-profile-dialog .member-profile-avatar {
+  box-shadow: 0 0 0 5px var(--member-profile-surface);
+}
+
+.member-profile-dialog .member-profile-avatar::after {
+  right: 3px;
+  bottom: 3px;
+  width: 22px;
+  height: 22px;
+  border-width: 4px;
+}
+
+.member-profile-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.member-profile-meta {
+  min-width: 0;
+  padding-top: 10px;
+}
+
+.member-profile-username {
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.member-profile-status {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.member-profile-status-message {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.member-profile-actions {
+  display: flex;
+  flex: 1 0 auto;
+  gap: 8px;
+}
+
+.member-profile-action {
+  display: inline-flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  border-radius: 9px;
+}
+
+.member-profile-action.is-icon {
+  flex: 0 0 38px;
+  padding: 0;
+}
+
+.member-profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member-profile-badge {
+  max-width: 100%;
+  padding: 3px 9px;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.2);
+  border-radius: 999px;
+  background: rgba(var(--ui-contrast-rgb), 0.06);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.member-profile-badge.is-owner {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--text-owner);
+}
+
+.member-profile-about {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.member-profile-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.member-profile-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.member-profile-date strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.member-profile-section {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: var(--border-subtle);
+}
+
+.member-profile-section-title {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.member-profile-note-input {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  max-height: 102px;
+  padding: 6px 8px;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.16);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.member-profile-note-hint {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+/* In the card the whole box is the field: heading and hint on one line, the text under them. */
+.member-profile-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 12px;
+  padding: 8px 12px 6px;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.16);
+  border-radius: 10px;
+  background: var(--bg-input);
+}
+
+.member-profile-note:focus-within {
+  border-color: var(--accent-border-strong);
+}
+
+.member-profile-note .member-profile-section-title {
+  margin: 0;
+  line-height: 18px;
+}
+
+.member-profile-note .member-profile-note-hint {
+  grid-area: 1 / 2;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: right;
+}
+
+.member-profile-note-hint svg {
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+
+.member-profile-note .member-profile-note-input {
+  grid-column: 1 / -1;
+  min-height: 0;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  font-size: 14px;
+}
+
+/* The close button stays readable on any picture. */
+.member-profile-dialog-close {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  cursor: pointer;
+}
+
+.member-profile-dialog-close:hover,
+.member-profile-dialog-close:focus-visible {
+  background: rgba(0, 0, 0, 0.8);
+}
+
+@media (max-width: 560px) {
+  .member-profile-dialog {
+    --member-profile-padding: 18px;
+  }
+}
+
+@media (max-height: 480px) {
+  .member-profile-banner,
+  .member-profile-banner.is-plain {
+    aspect-ratio: auto;
+    height: 56px;
+  }
+}
+
+/* Too low for a fixed top: the whole card scrolls. */
+@media (max-height: 340px) {
+  .member-profile-dialog {
+    display: block;
+    overflow-y: auto;
+  }
+}

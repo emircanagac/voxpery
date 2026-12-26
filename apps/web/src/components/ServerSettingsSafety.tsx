@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import AutoGrowTextarea from './AutoGrowTextarea'
 import { tRich } from '../i18nRich'
 import { useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -427,7 +428,7 @@ export default function ServerSettingsSafety({
                                 </div>
                                 <div className="form-group">
                                     <label htmlFor="report-timeout-reason">{t('Reason')}</label>
-                                    <textarea
+                                    <AutoGrowTextarea
                                         id="report-timeout-reason"
                                         value={reportAction.reason}
                                         maxLength={500}

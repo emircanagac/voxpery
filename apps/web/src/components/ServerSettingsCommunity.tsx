@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import AutoGrowTextarea from './AutoGrowTextarea'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import ModalSurface from './ModalSurface'
@@ -129,7 +130,7 @@ export default function ServerSettingsCommunity({
                                 <div className="server-rule-item__number">{index + 1}</div>
                                 {editingRuleId === rule.id ? (
                                     <div className="server-rule-item__edit">
-                                        <textarea
+                                        <AutoGrowTextarea
                                             value={editingRuleText}
                                             aria-label={t('Edit rule')}
                                             onChange={(event) => onEditingRuleTextChange(event.target.value)}
@@ -187,7 +188,7 @@ export default function ServerSettingsCommunity({
                         ))}
                     </div>
                     <div className="server-rules-add">
-                        <textarea
+                        <AutoGrowTextarea
                             value={newRuleText}
                             onChange={(event) => onNewRuleTextChange(event.target.value)}
                             className="server-rule-textarea"

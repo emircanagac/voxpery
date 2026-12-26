@@ -1,4 +1,5 @@
 import type { StatusMessage } from '../types'
+import AutoGrowTextarea from './AutoGrowTextarea'
 import { t } from '../i18n'
 import { tRich } from '../i18nRich'
 import { useShallow } from 'zustand/react/shallow'
@@ -1052,7 +1053,7 @@ export default function MemberSidebar({
                         </p>
                         <div className="form-group">
                             <label htmlFor="member-kick-reason">{t('Reason')}</label>
-                            <textarea
+                            <AutoGrowTextarea
                                 id="member-kick-reason"
                                 value={kickConfirm.reason}
                                 maxLength={500}
@@ -1085,7 +1086,7 @@ export default function MemberSidebar({
                         </p>
                         <div className="form-group">
                             <label htmlFor="member-ban-reason">{t('Reason')}</label>
-                            <textarea
+                            <AutoGrowTextarea
                                 id="member-ban-reason"
                                 value={banConfirm.reason}
                                 maxLength={500}
@@ -1131,7 +1132,7 @@ export default function MemberSidebar({
                         </div>
                         <div className="form-group">
                             <label htmlFor="member-timeout-reason">{t('Reason')}</label>
-                            <textarea
+                            <AutoGrowTextarea
                                 id="member-timeout-reason"
                                 value={timeoutConfirm.reason}
                                 maxLength={500}

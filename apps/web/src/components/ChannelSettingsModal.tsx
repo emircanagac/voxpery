@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import AutoGrowTextarea from './AutoGrowTextarea'
 import { tRich } from '../i18nRich'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -355,7 +356,7 @@ export default function ChannelSettingsModal({
                                         </div>
                                         <div className="form-group">
                                             <label htmlFor="channel-settings-modal-description">{t('Description')}</label>
-                                            <textarea id="channel-settings-modal-description"
+                                            <AutoGrowTextarea id="channel-settings-modal-description"
                                                 value={description}
                                                 onChange={e => setDescription(e.target.value)}
                                                 placeholder={t('What is this channel for?')}

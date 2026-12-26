@@ -388,7 +388,7 @@ describe('HomePage friends list', () => {
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'View profile (@cilo)' }))
     expect(screen.getByRole('dialog', { name: 'cilo' })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Send DM' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Message' })).toBeVisible()
   })
 
   it('shows a toast when opening a DM fails', async () => {

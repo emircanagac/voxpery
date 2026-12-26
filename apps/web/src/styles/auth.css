@@ -169,8 +169,8 @@
 .form-group textarea {
   width: 100%;
   min-height: 76px;
+  max-height: 200px;
   padding: 10px 12px;
-  resize: vertical;
   background: var(--bg-input);
   border: 1px solid var(--input-border);
   border-radius: var(--border-radius-sm);

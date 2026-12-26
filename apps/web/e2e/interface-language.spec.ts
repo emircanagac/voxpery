@@ -65,7 +65,7 @@ test.describe('interface language', () => {
     await page.keyboard.press('Escape')
 
     await page.locator('.member-item', { hasText: 'Friend 01' }).click()
-    await expect(page.locator('.member-profile-status')).toHaveText('ÇEVRİMİÇİ')
+    await expect(page.locator('.member-profile-status')).toHaveText('Çevrimiçi')
     await page.keyboard.press('Escape')
 
     await page.getByTitle('Kanal oluştur').first().click()

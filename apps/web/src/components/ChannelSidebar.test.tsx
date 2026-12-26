@@ -488,7 +488,7 @@ describe('ChannelSidebar voice media presence', () => {
 
         expect(screen.getByRole('dialog', { name: remoteMember.username })).toBeVisible()
         expect(screen.getByText('Here for voice nights.')).toBeVisible()
-        fireEvent.click(screen.getByRole('button', { name: 'Send DM' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Message' }))
         expect(onOpenDirectMessage).toHaveBeenCalledWith(remoteMember.user_id)
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })

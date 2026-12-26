@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import AutoGrowTextarea from './AutoGrowTextarea'
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Hash, Mic } from 'lucide-react'
 import type { Channel, ServerOnboardingGuide, UpdateServerOnboardingGuideRequest } from '../api'
@@ -103,7 +104,7 @@ export default function ServerSettingsOnboarding({
 
                     <div className="form-group">
                         <label htmlFor="server-settings-onboarding-intro-text">{t('Intro text')}</label>
-                        <textarea id="server-settings-onboarding-intro-text"
+                        <AutoGrowTextarea id="server-settings-onboarding-intro-text"
                             value={body}
                             onChange={(event) => setBody(event.target.value)}
                             maxLength={1000}
