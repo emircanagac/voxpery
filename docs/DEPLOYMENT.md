@@ -10,7 +10,7 @@ This repository now supports a **full Docker Compose deployment**:
 
 ## Prerequisites
 
-- Docker Engine + Docker Compose v2
+- Docker Engine 25 or newer + Docker Compose v2.23.1 or newer (the health checks use `start_interval`; an older version refuses to start the stack)
 - A copied `.env` file from `.env.example`
 - A 64-bit Linux server, x86-64 (amd64) or ARM (arm64): release images are published for both. The optional ClamAV scanner (`security` profile) has no ARM image and runs only on x86-64.
 - Memory, measured on voxpery.com with `docker stats`: about 250 MB for the whole stack while idle and about 350 MB with five people in voice calls, without ClamAV. ClamAV adds about 1 GB. Leave room for the operating system, so 1 GB of RAM is a comfortable minimum without ClamAV and 2 GB with it. The method and numbers per container are in [Resource Usage](RESOURCE_USAGE.md).
@@ -22,7 +22,8 @@ behind a bundled reverse proxy (Caddy) that obtains and renews TLS certificates 
 
 You need:
 
-- A Linux server with a public IPv4 address, Docker Engine and a current Docker Compose v2.
+- A Linux server with a public IPv4 address, Docker Engine 25 or newer and a current Docker
+  Compose v2.
 - Three DNS `A` records pointing at that server, for example `chat.example.com` (the address
   people open), `api.example.com` and `livekit.example.com`. Keep all three under the same
   domain, as in this example, so the sign-in cookie set by the API is sent from the web app.
@@ -293,7 +294,7 @@ The backend is ready for multiple instances for REST traffic and cross-instance 
 - Redis is required for JWT blacklist checks, distributed rate limits, and the WebSocket event bus.
 - The bundled Redis runs with `--maxmemory ${REDIS_MAXMEMORY:-512mb}` and `--maxmemory-policy noeviction`: when full it rejects new writes instead of evicting keys, so revoked tokens and sessions are never dropped silently. An external Redis should use a memory cap and `noeviction` as well.
 - The bundled Redis keeps an append-only file (`--appendonly yes --appendfsync everysec`), so a crash loses at most the last second of sign-outs and rate-limit state. `scripts/ops/redis_start.sh` starts it; on the first start after updating from 0.5.x it converts the existing snapshot once, which takes a few seconds, and Redis does not start if that conversion fails. An external Redis should enable the append-only file as well.
-- `server` and `web` report their health to Docker (`/health` and `/healthz`), `docker compose ps` shows both as `healthy`, and `web` starts once `server` is healthy.
+- `server` and `web` report their health to Docker (`/health` and `/healthz`), `docker compose ps` shows both as `healthy`, and `web` starts once `server` is healthy. While a container starts it is checked every 2 seconds, afterwards once a minute, so one that stops answering shows as `unhealthy` after about 3 minutes. `scripts/ops/stack_healthcheck.sh` asks the services directly and notices at once.
 - WebSocket broadcast events are bridged through Redis Pub/Sub so clients connected to different backend instances receive message, server, channel, member, profile, presence, friend, and DM notifications.
 - Active WebSocket socket handles remain process-local. This is expected; each instance only writes to the sockets it owns.
 - Presence and voice state are shared between instances through Redis, so `/ws` needs no sticky routing. Each instance writes a snapshot every 10 seconds; one that stops writing for 35 seconds is treated as gone and its sessions are cleared.
