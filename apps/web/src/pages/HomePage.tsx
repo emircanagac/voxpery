@@ -1,4 +1,5 @@
 import type { StatusMessage } from '../types'
+import SkeletonRows from '../components/Skeleton'
 import { t } from '../i18n'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -1260,11 +1261,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           </button>
         </div>
         {showSocialBootstrapLoading ? (
-          <div className="home-sidebar-skeleton" aria-hidden="true">
-            <div className="home-sidebar-skeleton-row" />
-            <div className="home-sidebar-skeleton-row" />
-            <div className="home-sidebar-skeleton-row short" />
-          </div>
+          <SkeletonRows kind="dm" count={6} />
         ) : dmChannels.length === 0 ? (
           <div className="home-empty-row home-empty-row--sidebar">
             {t('No DMs yet')}

@@ -1,6 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { ChevronLeft, Search, Send, UserPlus, Users, X } from 'lucide-react'
 import type { Friend, User } from '../../api/contracts'
+import SkeletonRows from '../Skeleton'
 import { formatBadgeCount } from '../../formatUnreadBadgeCount'
 import { isActiveFriend, type FriendsFilter } from '../../friendsList'
 import { useCompactLayout } from '../../hooks/useCompactLayout'
@@ -127,13 +128,7 @@ function FriendsView({ user, friends, shownFriends, loading, searching, clearSea
   clearSearch: () => void
 }) {
   if (loading) {
-    return (
-      <div className="home-list-skeleton" aria-hidden="true">
-        <div className="home-list-skeleton-row" />
-        <div className="home-list-skeleton-row" />
-        <div className="home-list-skeleton-row" />
-      </div>
-    )
+    return <SkeletonRows kind="friend" count={6} title />
   }
   if (shownFriends.length > 0) return <FriendList friends={shownFriends} openingPeerId={openingPeerId} onMessage={onMessage} />
   if (searching) {

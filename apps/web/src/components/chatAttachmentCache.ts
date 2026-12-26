@@ -1,5 +1,6 @@
 import type { Attachment } from '../types'
 import { getApiBase } from '../api/client'
+import { ATTACHMENT_IMAGE_SIZE_STORAGE_KEY, forgetOnSignOut } from '../localSessionData'
 
 /** Signed attachment URL resolution and decoded-image caches shared by message attachments. */
 export function isImageAttachment(attachment: Attachment): boolean {
@@ -50,7 +51,6 @@ export type AttachmentImageSize = { width: number; height: number }
 export const ATTACHMENT_IMAGE_MAX_WIDTH_PX = 320
 export const ATTACHMENT_IMAGE_MAX_HEIGHT_PX = 220
 
-const ATTACHMENT_IMAGE_SIZE_STORAGE_KEY = 'voxpery-attachment-image-sizes'
 export const MAX_ATTACHMENT_IMAGE_SIZE_ENTRIES = 300
 const ATTACHMENT_IMAGE_SIZE_SAVE_DELAY_MS = 1000
 
@@ -150,6 +150,8 @@ export function clearAttachmentCaches() {
         localStorage.removeItem(ATTACHMENT_IMAGE_SIZE_STORAGE_KEY)
     } catch { /* Storage may be unavailable; there is then nothing to clear. */ }
 }
+
+forgetOnSignOut(clearAttachmentCaches)
 
 export function defaultAttachmentResolution(sourceUrl: string, cacheKey: string): AttachmentResolutionState {
     return {

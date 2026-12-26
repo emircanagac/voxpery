@@ -62,7 +62,7 @@ test.describe('mocked auth and account regressions', () => {
     await page.goto('/social')
     for (let reload = 0; reload < 3; reload++) {
       await expect(page.getByRole('group', { name: 'Join voice' })).toBeVisible()
-      await expect(page.getByText('Checking legal documents...')).toHaveCount(0)
+      await expect(page.locator('.app-skeleton')).toHaveCount(0)
       expect(calls.filter(path => path === '/api/auth/session')).toHaveLength(reload + 1)
       expect(calls.filter(path => ['/api/auth/me', '/api/auth/legal-consent'].includes(path))).toHaveLength(0)
       if (reload < 2) await page.reload()

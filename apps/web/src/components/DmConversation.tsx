@@ -1,4 +1,5 @@
 import type { HistoryView } from '../hooks/useHistoryWindow'
+import { SkeletonConversation } from './Skeleton'
 import { t } from '../i18n'
 import type { Dispatch, FormEvent, SetStateAction } from 'react'
 import type { NavigateFunction } from 'react-router'
@@ -130,13 +131,7 @@ export default function DmConversation(props: DmConversationProps) {
   const dmChannel = activeDmChannelId ? storeDmChannels.find((c) => c.id === activeDmChannelId) : null
   if (showSocialBootstrapLoading) {
     return (
-      <div className="home-dm-chat">
-        <div className="home-list-skeleton" aria-hidden="true" style={{ padding: 24 }}>
-          <div className="home-list-skeleton-row" />
-          <div className="home-list-skeleton-row" />
-          <div className="home-list-skeleton-row" />
-        </div>
-      </div>
+      <SkeletonConversation />
     )
   }
   if (!dmChannel) {

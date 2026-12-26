@@ -279,39 +279,6 @@
   background: rgba(var(--ui-contrast-rgb), 0.02);
 }
 
-.channel-sidebar-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 6px 4px 0;
-}
-
-.channel-sidebar-skeleton-row,
-.chat-loading-bubble {
-  position: relative;
-  overflow: hidden;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--bg-panel-2) 88%, #ffffff 12%);
-}
-
-.channel-sidebar-skeleton-row::after,
-.chat-loading-bubble::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(var(--ui-contrast-rgb), 0.18), transparent);
-  animation: socialSkeletonShimmer 1.2s ease-in-out infinite;
-}
-
-.channel-sidebar-skeleton-row {
-  height: 34px;
-}
-
-.channel-sidebar-skeleton-row.short {
-  width: 68%;
-}
-
 .channel-category {
   padding: 10px 16px 2px;
   font-size: 11px;

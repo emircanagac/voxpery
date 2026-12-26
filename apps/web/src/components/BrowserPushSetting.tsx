@@ -4,7 +4,8 @@ import { BellRing } from 'lucide-react'
 import type { ToastItem } from '../stores/toast'
 import { SettingsRow, SettingsSwitch } from './settings/SettingsParts'
 import { useFeatureStore } from '../stores/features'
-import { browserPushEnabled, disableBrowserPush, enableBrowserPush, webPushSupported } from '../webPush'
+import { disableBrowserPush, webPushSupported } from '../webPush'
+import { browserPushEnabled, enableBrowserPush } from '../webPushSubscribe'
 
 /**
  * Settings row for notifications while no Voxpery tab is open. Shown only when the server has

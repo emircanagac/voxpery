@@ -2,7 +2,8 @@ import { act, createEvent, fireEvent, render, screen } from '@testing-library/re
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useToastStore } from '../stores/toast'
-import { ignoreStrayFileDrops, useFileDrop } from './useFileDrop'
+import { ignoreStrayFileDrops } from '../strayFileDrops'
+import { useFileDrop } from './useFileDrop'
 
 ignoreStrayFileDrops()
 

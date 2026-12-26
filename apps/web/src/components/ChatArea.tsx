@@ -1,4 +1,5 @@
 import { getLocaleTag, t } from '../i18n'
+import SkeletonRows, { SkeletonConversation } from './Skeleton'
 import { formatDay } from '../dateFormat'
 import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -2074,48 +2075,41 @@ export default function ChatArea({
     }
 
     if (!activeChannel) {
+        if (loading) return <SkeletonConversation />
         return (
             <div className="chat-area">
-                {loading ? (
-                    <div className="chat-loading-state chat-loading-state--centered" aria-hidden="true">
-                        <div className="chat-loading-bubble" />
-                        <div className="chat-loading-bubble short" />
-                        <div className="chat-loading-bubble" />
-                    </div>
-                ) : (
-                    <div className="core-landing">
-                        <h2>{t('Welcome to Voxpery')}</h2>
-                        <p>{t('Simple communication focused on what matters most.')}</p>
-                        {!!emptyStateActions?.length && (
-                            <div className="core-landing-actions">
-                                {emptyStateActions.map((action) => (
-                                    <button
-                                        key={action.label}
-                                        type="button"
-                                        className={`home-onboarding-btn ${action.variant === 'secondary' ? 'home-onboarding-btn--secondary' : ''}`}
-                                        onClick={action.onClick}
-                                    >
-                                        {action.label}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                        <div className="core-pillars">
-                            <div className="core-pillar">
-                                <div className="core-pillar-title">{t('Messaging')}</div>
-                                <div className="core-pillar-desc">{t('Fast channel chat and direct conversation flow.')}</div>
-                            </div>
-                            <div className="core-pillar">
-                                <div className="core-pillar-title">{t('Voice Chat')}</div>
-                                <div className="core-pillar-desc">{t('Low-latency voice with clean controls.')}</div>
-                            </div>
-                            <div className="core-pillar">
-                                <div className="core-pillar-title">{t('Screen Sharing')}</div>
-                                <div className="core-pillar-desc">{t('Share your screen in voice rooms when needed.')}</div>
-                            </div>
+                <div className="core-landing">
+                    <h2>{t('Welcome to Voxpery')}</h2>
+                    <p>{t('Simple communication focused on what matters most.')}</p>
+                    {!!emptyStateActions?.length && (
+                        <div className="core-landing-actions">
+                            {emptyStateActions.map((action) => (
+                                <button
+                                    key={action.label}
+                                    type="button"
+                                    className={`home-onboarding-btn ${action.variant === 'secondary' ? 'home-onboarding-btn--secondary' : ''}`}
+                                    onClick={action.onClick}
+                                >
+                                    {action.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    <div className="core-pillars">
+                        <div className="core-pillar">
+                            <div className="core-pillar-title">{t('Messaging')}</div>
+                            <div className="core-pillar-desc">{t('Fast channel chat and direct conversation flow.')}</div>
+                        </div>
+                        <div className="core-pillar">
+                            <div className="core-pillar-title">{t('Voice Chat')}</div>
+                            <div className="core-pillar-desc">{t('Low-latency voice with clean controls.')}</div>
+                        </div>
+                        <div className="core-pillar">
+                            <div className="core-pillar-title">{t('Screen Sharing')}</div>
+                            <div className="core-pillar-desc">{t('Share your screen in voice rooms when needed.')}</div>
                         </div>
                     </div>
-                )}
+                </div>
             </div>
         )
     }
@@ -2204,11 +2198,7 @@ export default function ChatArea({
                 {/* The keys matter: the virtualizer writes the list height into its own element, which
                     React must not reuse for the other states. */}
                 {loading ? (
-                    <div key="loading" className="chat-loading-state" aria-hidden="true">
-                        <div className="chat-loading-bubble" />
-                        <div className="chat-loading-bubble short" />
-                        <div className="chat-loading-bubble" />
-                    </div>
+                    <SkeletonRows key="loading" kind="message" count={8} />
                 ) : messages.length === 0 && isSearching ? (
                     <div key="no-results" className="welcome-screen" role="status">
                         <Search size={32} aria-hidden />

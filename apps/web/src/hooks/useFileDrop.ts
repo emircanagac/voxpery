@@ -1,28 +1,7 @@
 import { useEffect, useEffectEvent, useState, type RefObject } from 'react'
 import { t } from '../i18n'
 import { useToastStore } from '../stores/toast'
-
-// A picture of the page itself also counts as a file to the browser while it is dragged.
-let draggingOwnContent = false
-
-function carriesFiles(event: DragEvent): boolean {
-  return !draggingOwnContent && Array.from(event.dataTransfer?.types ?? []).includes('Files')
-}
-
-/** Keeps the browser from leaving the app to open a file dropped where nothing takes it. */
-export function ignoreStrayFileDrops(): void {
-  window.addEventListener('dragstart', () => { draggingOwnContent = true }, true)
-  window.addEventListener('dragend', () => { draggingOwnContent = false }, true)
-  const ignore = (event: DragEvent) => {
-    if (event.defaultPrevented || !carriesFiles(event)) return
-    // A file field takes dropped files by itself.
-    if (event.target instanceof HTMLInputElement && event.target.type === 'file') return
-    event.preventDefault()
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
-  }
-  window.addEventListener('dragover', ignore)
-  window.addEventListener('drop', ignore)
-}
+import { carriesFiles } from '../strayFileDrops'
 
 /** The dropped files without folders, which have no content of their own to send. */
 function droppedFiles(transfer: DataTransfer): { files: File[]; folders: number } {

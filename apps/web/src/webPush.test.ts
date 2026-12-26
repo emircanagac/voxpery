@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiFetch } from './api/client'
-import { applicationServerKey, browserPushEnabled, disableBrowserPush, enableBrowserPush, webPushSupported } from './webPush'
+import { disableBrowserPush, webPushSupported } from './webPush'
+import { applicationServerKey, browserPushEnabled, enableBrowserPush } from './webPushSubscribe'
 
 vi.mock('./api/client', () => ({ apiFetch: vi.fn() }))
 vi.mock('./secureStorage', () => ({ isTauri: vi.fn(() => false) }))

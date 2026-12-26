@@ -544,7 +544,7 @@ test.describe('mocked core UI smoke', () => {
       .map((el) => `${el.className || el.tagName}: "${el.textContent?.trim()}" ${el.clientHeight}px`))
     for (const path of ['/social', '/servers']) {
       await page.goto(path)
-      await page.locator('.user-panel').first().waitFor()
+      await page.locator('.user-panel .user-name').first().waitFor()
       expect(await tightLabels(), path).toEqual([])
     }
   })

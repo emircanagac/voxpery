@@ -11,12 +11,12 @@ import { isTauri } from './secureStorage'
 import ToastViewport from './components/ToastViewport'
 import ErrorBoundary from './components/ErrorBoundary'
 import ConnectionGate from './components/ConnectionGate'
+import AppLoading from './components/AppLoading'
 import GlobalLoading from './components/GlobalLoading'
 import { clearLocalSessionData } from './localSessionData'
 import { ROUTES } from './routes'
 import { useSocketStore } from './stores/socket'
 import { useFeatureStore } from './stores/features'
-import { createDesktopOAuthDeepLinkHandler, registerDesktopOAuthDeepLinks, setDesktopSignInCodeHandler } from './desktopOAuth'
 import { configureObservability, reportObservabilityEvent } from './observability'
 import { THEME_CHANGED_EVENT, applyThemeForPath } from './theme'
 import { rememberExpiredSession, safeRedirectPath } from './authRedirect'
@@ -170,24 +170,28 @@ function App() {
   useEffect(() => {
     if (isDesktopApp) {
       let disposeDeepLinks: (() => void) | undefined
+      let clearSignInCodeHandler: (() => void) | undefined
       let disposed = false
-      const handleDeepLinkUrl = createDesktopOAuthDeepLinkHandler({
-        getCodeVerifier: getStoredDesktopOAuthVerifier,
-        clearCodeVerifier: clearStoredDesktopOAuthVerifier,
-        exchangeCode: authApi.exchangeDesktopOAuthCode,
-        setAuth: async (authToken, authUser) => {
-          await useAuthStore.getState().setAuth(authToken, authUser)
-          useAppStore.getState().setActiveDmChannelId(null)
-          setPersistedSocialView('friends')
-        },
-        navigate: (path) => navigateRef.current(path, { replace: true }),
-        isAuthenticated: () => Boolean(useAuthStore.getState().user),
-        onError: (error) => console.error('Desktop OAuth return failed:', error),
-        onObservabilityEvent: reportObservabilityEvent,
-      })
-      setDesktopSignInCodeHandler(handleDeepLinkUrl)
-
       const bootstrapDesktopSession = async () => {
+        const oauth = await import('./desktopOAuth')
+        if (disposed) return
+        const handleDeepLinkUrl = oauth.createDesktopOAuthDeepLinkHandler({
+          getCodeVerifier: getStoredDesktopOAuthVerifier,
+          clearCodeVerifier: clearStoredDesktopOAuthVerifier,
+          exchangeCode: authApi.exchangeDesktopOAuthCode,
+          setAuth: async (authToken, authUser) => {
+            await useAuthStore.getState().setAuth(authToken, authUser)
+            useAppStore.getState().setActiveDmChannelId(null)
+            setPersistedSocialView('friends')
+          },
+          navigate: (path) => navigateRef.current(path, { replace: true }),
+          isAuthenticated: () => Boolean(useAuthStore.getState().user),
+          onError: (error) => console.error('Desktop OAuth return failed:', error),
+          onObservabilityEvent: reportObservabilityEvent,
+        })
+        oauth.setDesktopSignInCodeHandler(handleDeepLinkUrl)
+        clearSignInCodeHandler = () => oauth.setDesktopSignInCodeHandler(null)
+
         const phase = useAuthStore.getState().sessionState
         if (phase === 'idle' || phase === 'loading') await restoreSession()
         if (disposed) return
@@ -196,7 +200,7 @@ function App() {
           import('@tauri-apps/api/event'),
           import('@tauri-apps/api/core'),
         ])
-        const cleanup = await registerDesktopOAuthDeepLinks(
+        const cleanup = await oauth.registerDesktopOAuthDeepLinks(
           {
             getCurrent: deepLink.getCurrent,
             getPending: () => core.invoke<string[]>('desktop_take_pending_deep_links'),
@@ -225,15 +229,15 @@ function App() {
       return () => {
         disposed = true
         disposeDeepLinks?.()
-        setDesktopSignInCodeHandler(null)
+        clearSignInCodeHandler?.()
       }
     }
   }, [isDesktopApp, restoreSession])
 
   // A remembered profile on / means the visitor is about to be sent into the app; show the
-  // loading card rather than the landing page while the session is checked.
+  // app's own layout rather than the landing page while the session is checked.
   if (restoring && (!publicRoute || (location.pathname === ROUTES.landing && user))) {
-    return <GlobalLoading label={t('Loading…')} description={t('Please wait.')} />
+    return user ? <AppLoading /> : <GlobalLoading label={t('Loading…')} description={t('Please wait.')} />
   }
 
   if (sessionState === 'error' && (!publicRoute || isDesktopApp)) {
@@ -281,7 +285,7 @@ function App() {
   return (
     <ErrorBoundary>
       <RnnoisePreloadOnInteraction />
-      <Suspense fallback={<GlobalLoading label={t('Loading…')} description={t('Please wait.')} />}>
+      <Suspense fallback={<AppLoading />}>
         <Routes>
           <Route path={ROUTES.privacy} element={<LegalPage />} />
           <Route path={ROUTES.terms} element={<LegalPage />} />

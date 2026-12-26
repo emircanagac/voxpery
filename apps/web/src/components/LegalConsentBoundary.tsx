@@ -9,7 +9,7 @@ import {
 } from '../api'
 import { useAuthStore } from '../stores/auth'
 import EmailVerificationGate from './EmailVerificationGate'
-import GlobalLoading from './GlobalLoading'
+import AppLoading from './AppLoading'
 import LegalAcknowledgements from './LegalAcknowledgements'
 
 export default function LegalConsentBoundary() {
@@ -77,7 +77,7 @@ function LegalConsentGate() {
   }, [status?.required])
 
   if (loading) {
-    return <GlobalLoading label={t('Checking legal documents...')} description={t('Please wait.')} />
+    return <AppLoading />
   }
 
   if (error || !status) {

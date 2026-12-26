@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import SkeletonRows from './Skeleton'
 import { CheckCheck, ChevronDown, FolderPlus, Hash, HeadphoneOff, Link2, Lock, MessageSquare, MicOff, Pencil, Plus, Radio, Trash2, Video, Volume2, VolumeX } from 'lucide-react'
 import { useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { copyChannelLink, markChannelAsRead } from '../channelActions'
@@ -171,11 +172,10 @@ export default function ChannelSidebar({
                 }}
             >
                 {loading ? (
-                    <div className="channel-sidebar-skeleton" aria-hidden="true">
-                        <div className="channel-sidebar-skeleton-row" />
-                        <div className="channel-sidebar-skeleton-row" />
-                        <div className="channel-sidebar-skeleton-row short" />
-                    </div>
+                    <>
+                        <SkeletonRows kind="channel" count={5} title />
+                        <SkeletonRows kind="channel" count={3} title />
+                    </>
                 ) : visibleChannels.length === 0 && (
                     <div className="channel-empty-state">
                         {t('No channels yet.')}
