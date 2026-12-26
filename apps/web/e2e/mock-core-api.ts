@@ -1,4 +1,4 @@
-import type { Page, Request, Route } from '@playwright/test'
+import { expect, type Page, type Request, type Route } from '@playwright/test'
 import type {
   BlockedUser,
   Channel,
@@ -1736,6 +1736,12 @@ async function json(route: Route, body: unknown, status = 200) {
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/** Waits for the app itself. Until it is ready, its layout with empty places shows the same class names. */
+export async function waitForApp(page: Page): Promise<void> {
+  await expect(page.locator('main#app-content')).toBeVisible()
+  await expect(page.locator('.app-skeleton')).toHaveCount(0)
 }
 
 /**

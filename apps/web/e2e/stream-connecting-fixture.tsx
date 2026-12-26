@@ -72,7 +72,7 @@ function Stage({ track }: { track: MediaStreamTrack }) {
   const props = {
     avatarParticipants: [],
     channelParticipants: [],
-    getScreenShareViewerIds: () => [],
+    getViewerIds: () => [],
     isRemoteMediaHidden: () => false,
     localFallbackTileCount: 0,
     mediaOwnerAvatar: () => <span />,

@@ -1005,6 +1005,7 @@ test.describe('mocked core UI smoke', () => {
     await page.getByRole('menuitem', { name: 'Delete message' }).click()
     const confirmModal = page.getByRole('dialog', { name: 'Delete this message?' })
     await confirmModal.getByRole('button', { name: 'Delete message' }).click()
+    await expect(confirmModal).toBeHidden()
     await expect(page.getByText('Edited local note')).toBeHidden()
     await expect.poll(() => state.messagesByChannelId[general.id].some((message) => message.id === 'own-message')).toBe(false)
   })

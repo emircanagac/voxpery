@@ -6,6 +6,7 @@ import {
   buildServerMessage,
   createMockCoreState,
   installMockCoreApi,
+  waitForApp,
 } from './mock-core-api'
 
 const PERM_VIEW_CHANNEL = 1 << 0
@@ -247,8 +248,9 @@ test.describe('mocked channel permission regressions', () => {
     await installMockCoreApi(page, state)
     await page.setViewportSize({ width: 1366, height: 768 })
     await page.goto('/servers')
+    await waitForApp(page)
 
-    const scroller = page.locator('.chat-messages')
+    const scroller = page.locator('.chat-messages-virtual')
     const lastRow = page.locator('[data-message-id="reaction-bottom-last"]')
     await expect(lastRow).toBeVisible()
     await scroller.evaluate((element) => {
@@ -291,7 +293,7 @@ test.describe('mocked channel permission regressions', () => {
     await page.setViewportSize({ width: 1366, height: 768 })
     await page.goto('/servers')
 
-    const scroller = page.locator('.chat-messages')
+    const scroller = page.locator('.chat-messages-virtual')
     await expect.poll(() => scroller.evaluate((element) => (
       element.scrollHeight - element.clientHeight
     ))).toBeGreaterThan(200)
@@ -382,6 +384,7 @@ test.describe('mocked channel permission regressions', () => {
     await page.getByRole('menuitem', { name: 'Delete message' }).click()
     await page.getByRole('dialog', { name: 'Delete this message?' }).getByRole('button', { name: 'Delete message' }).click()
 
+    await expect(page.getByRole('dialog', { name: 'Delete this message?' })).toBeHidden()
     await expect(page.getByText('Moderator managed message')).toBeHidden()
     expect(state.messagesByChannelId[general.id].some((message) => message.id === 'moderated-message')).toBe(false)
   })

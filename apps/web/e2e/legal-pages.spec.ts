@@ -9,7 +9,7 @@ const legalPages = [
 
 test.describe('public landing and comparison', () => {
   for (const authenticated of [false, true]) {
-    test(`keeps the complete landing in a desktop viewport (signed in: ${authenticated})`, async ({ page }) => {
+    test(`shows the start of the landing in a desktop viewport (signed in: ${authenticated})`, async ({ page }) => {
       await installMockCoreApi(page, createMockCoreState({ authenticated }))
       for (const viewport of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 }, { width: 1024, height: 768 }]) {
         await page.setViewportSize(viewport)
@@ -17,10 +17,11 @@ test.describe('public landing and comparison', () => {
         const host = page.locator('.about-page')
         const image = page.getByRole('img', { name: 'Voxpery voice channel interface' })
         await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-        await expect.poll(() => host.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
-        await expect(page.getByRole('link', { name: 'Terms of Service', exact: true })).toBeInViewport()
+        // What Voxpery is and how to get it needs no scrolling; the reasons and steps come below.
         await expect(page.getByRole('link', { name: /Download/ })).toBeInViewport()
         await expect(image).toBeInViewport()
+        await page.getByRole('link', { name: 'Terms of Service', exact: true }).scrollIntoViewIfNeeded()
+        await expect(page.getByRole('link', { name: 'Terms of Service', exact: true })).toBeInViewport()
         expect(await host.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
         await page.getByRole('link', { name: 'Compare', exact: true }).click()
         await expect(page.getByRole('region', { name: 'Voxpery advantages' })).toBeInViewport()
@@ -66,7 +67,7 @@ test.describe('public landing and comparison', () => {
     await expect(page).toHaveTitle("Voxpery | Your group's own voice and chat server")
     await expect(page.getByRole('link', { name: 'Login' })).toHaveAttribute('href', '/login')
     await expect(page.getByRole('link', { name: /use voxpery in browser/i })).toHaveAttribute('href', '/register')
-    await expect(page.getByRole('link', { name: 'Source' })).toHaveAttribute('href', 'https://github.com/emircanagac/voxpery')
+    await expect(page.getByRole('link', { name: 'Source', exact: true })).toHaveAttribute('href', 'https://github.com/emircanagac/voxpery')
     await page.goto('/about')
 
     await expect(page.getByRole('heading', { name: 'Voxpery', level: 1 })).toBeVisible()

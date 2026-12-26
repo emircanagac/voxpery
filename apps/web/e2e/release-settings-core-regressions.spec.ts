@@ -7,6 +7,7 @@ import {
   buildServerMessage,
   createMockCoreState,
   installMockCoreApi,
+  waitForApp,
 } from './mock-core-api'
 import { openSettingsSection } from './settings-navigation'
 
@@ -185,6 +186,7 @@ test.describe('mocked release and settings regressions', () => {
     for (const width of [640, 520]) {
       await page.setViewportSize({ width, height: 680 })
       await page.goto('/social')
+      await waitForApp(page)
       const controls = page.locator('.shell-topbar .window-controls')
       for (const name of ['Minimize', 'Maximize', 'Close']) {
         const button = controls.getByRole('button', { name })
@@ -861,10 +863,12 @@ test.describe('mocked release and settings regressions', () => {
     await page.addInitScript(() => localStorage.setItem('voxpery-panel-widths', JSON.stringify({ left: 360, right: 360 })))
     await page.setViewportSize({ width: 1920, height: 1080 })
     await page.goto('/social')
+    await waitForApp(page)
     await expect(page.locator('.sidebar-resizer')).toHaveCount(0)
     await expect(page.locator('.social-sidebar')).toHaveCSS('width', '240px')
     await expect(page.locator('.home-side')).toHaveCSS('width', '240px')
     await page.reload()
+    await waitForApp(page)
     await expect(page.locator('.social-sidebar')).toHaveCSS('width', '240px')
     await page.setViewportSize({ width: 619, height: 600 })
     await expect.poll(() => page.locator('.home-main').evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(350)

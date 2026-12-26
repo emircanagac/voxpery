@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { buildCoreChannels, buildCoreMembers, buildCoreServer, createMockCoreState, installMockCoreApi } from './mock-core-api'
+import { buildCoreChannels, buildCoreMembers, buildCoreServer, createMockCoreState, installMockCoreApi, waitForApp } from './mock-core-api'
 
 // A moderator moves this member from one voice channel to another. The real move rejoins through
 // LiveKit, which the mocked environment has none of, so the join is stubbed to succeed.
@@ -15,7 +15,7 @@ async function setup(page: Page) {
     membersByServerId: { [server.id]: buildCoreMembers() },
   }))
   await page.goto('/servers')
-  await expect(page.locator('.shell-topbar')).toBeVisible()
+  await waitForApp(page)
   return { source, destination, text }
 }
 

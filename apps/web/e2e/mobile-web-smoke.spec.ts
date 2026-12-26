@@ -12,6 +12,7 @@ import {
   dropMockSocketServer,
   installMockCoreApi,
   restoreMockSocketServer,
+  waitForApp,
 } from './mock-core-api'
 import { openSettingsSection } from './settings-navigation'
 
@@ -120,6 +121,8 @@ test.describe('mocked mobile web smoke', () => {
         await page.keyboard.press('Escape')
         await expect(settings).toHaveCount(0)
         await expect(opener).toBeFocused()
+        // Closing takes its step out of the history; loading a page before that would be cut short.
+        await expect.poll(() => page.evaluate(() => (history.state as { voxperyLayer?: number } | null)?.voxperyLayer ?? 0)).toBe(0)
       }
     }
     await page.setViewportSize({ width: 1920, height: 1080 })
@@ -139,6 +142,7 @@ test.describe('mocked mobile web smoke', () => {
       await page.setViewportSize(viewport)
       for (const route of ['/social', '/servers']) {
         await page.goto(route)
+        await waitForApp(page)
         if (route === '/servers' && viewport.width !== 800) await page.getByRole('button', { name: 'Open channel list', exact: true }).click()
         const dock = (await page.locator('.left-bottom-panel').boundingBox())!
         const button = page.getByRole('button', { name: 'Add a server', exact: true })

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createMockCoreState, installMockCoreApi } from './mock-core-api'
+import { createMockCoreState, installMockCoreApi, waitForApp } from './mock-core-api'
 
 // Exercise the production component and CSS with a generated video, not a real RTC connection.
 for (const viewport of [{ width: 1920, height: 1080 }, { width: 320, height: 568 }]) {
@@ -215,7 +215,7 @@ for (const viewport of [{ width: 1920, height: 1080 }, { width: 390, height: 844
     await installMockCoreApi(page, createMockCoreState())
     await page.setViewportSize(viewport)
     await page.goto('/social')
-    await expect(page.locator('.home-main')).toBeVisible()
+    await waitForApp(page)
     await page.evaluate(async () => {
       const hidden = document.createElement('div')
       hidden.className = 'unified-content'

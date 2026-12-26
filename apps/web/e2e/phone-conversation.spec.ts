@@ -70,7 +70,13 @@ test.describe('conversations on a phone', () => {
     const openDm = page.getByRole('button', { name: 'Open DM with Friend 01', exact: true })
     await openDm.tap()
     await expect(page.getByRole('textbox', { name: 'Message @Friend 01' })).toBeVisible()
+    // The step back gets its place in the history right after the conversation shows.
+    await expect.poll(() => page.evaluate(() => (history.state as { voxperyLayer?: number }).voxperyLayer)).toBe(1)
     await page.goBack()
+    await expect(openDm).toBeVisible()
+    // One more leaves the conversation for good instead of opening it again.
+    await page.goBack()
+    await expect(page).toHaveURL(/\/social$/)
     await expect(openDm).toBeVisible()
   })
 
