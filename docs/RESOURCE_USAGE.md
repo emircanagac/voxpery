@@ -8,7 +8,7 @@ voxpery.com runs the Docker Compose stack from this repository on one Hetzner cl
 
 ## Method
 
-Memory and CPU per container were read with `docker stats --no-stream` on the production server on 2026-11-21, with the release that was current then. The later total below was read the same way.
+Memory and CPU per container were read with `docker stats --no-stream` on the production server on 2026-11-21, with the release that was current then. The later totals below were read the same way.
 
 ## Results
 
@@ -19,6 +19,7 @@ Memory and CPU per container were read with `docker stats --no-stream` on the pr
 | Five people in voice (four in one channel, one in another) | 134 MB | 132 MB | 69 MB | 9 MB | 6 MB | about 350 MB |
 
 - On 2026-12-24, with v1.0.0 and four people in voice, the whole stack without ClamAV used about 180 MB.
+- On 2026-12-26, about five minutes after the update to v1.1.0, it used about 215 MB: server 26 MB, PostgreSQL 125 MB, LiveKit 52 MB, Redis 8 MB and web 5 MB. The server had just started, so expect it to grow with use.
 - CPU stayed below 1% per container while idle and peaked at about 10% for LiveKit with five people in voice.
 - The optional ClamAV file scanner (`security` profile) used about 1 GB on its own, about 80% of the stack's memory. While it loaded new signatures once a day it took up to 2 GB; since v1.1.0 it stays at about 1 GB. It runs only on x86-64.
 - Screen sharing was not part of this measurement. LiveKit forwards video without decoding it, so it mostly adds network traffic rather than server CPU; this has not been measured yet.
