@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { createMockCoreState, installMockCoreApi } from './mock-core-api'
+import { createMockCoreState, installMockCoreApi, waitForApp } from './mock-core-api'
 
 export async function verifyGoogleLoginReturns(page: Page) {
   const state = createMockCoreState({ authenticated: false,
@@ -34,5 +34,7 @@ export async function verifyGoogleLoginReturns(page: Page) {
   await page.goto(defaultUrl.searchParams.get('redirect')!)
   await expect(page).toHaveURL(/\/servers$/)
   await expect(page.getByRole('link', { name: 'Continue with Google' })).toHaveCount(0)
+  // The loading layout has a top bar of its own.
+  await waitForApp(page)
   await expect(page.locator('.shell-topbar')).toBeVisible()
 }
