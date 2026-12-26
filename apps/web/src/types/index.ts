@@ -190,7 +190,13 @@ export interface WsEventDataMap {
         server_id: string | null;
         watching: boolean;
     };
-    CameraViewerUpdate: WsEventDataMap['ScreenShareViewerUpdate'];
+    CameraViewerUpdate: {
+        viewer_id: string;
+        publisher_id: string;
+        channel_id: string;
+        server_id: string | null;
+        watching: boolean;
+    };
     UserUpdated: { user: { id: string; username: string; avatar_url: string | null; banner_url: string | null; about_me?: string; status: string; status_message: StatusMessage | null } };
     Pong: { sent_at_ms: number };
 }
