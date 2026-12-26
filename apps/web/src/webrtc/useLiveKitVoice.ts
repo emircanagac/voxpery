@@ -451,6 +451,15 @@ export function toRecoverableVideo(publication: RemoteTrackPublication, particip
 
 const VIDEO_REFRESH_MS = 300
 
+/**
+ * While deafened, the server keeps other people's microphones to itself instead of sending what
+ * nobody hears. The subscription stays, so the sound is back at once.
+ */
+function syncMicrophoneDownload(publication: RemoteTrackPublication, deafened: boolean) {
+  if (publication.source !== Track.Source.Microphone || !publication.isDesired) return
+  if (publication.isEnabled === deafened) publication.setEnabled(!deafened)
+}
+
 function isLineWeak(quality: ConnectionQuality): boolean {
   return quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost
 }
@@ -689,6 +698,9 @@ export function useLiveKitVoice() {
   const setRemoteMicrophonePlaybackMuted = useCallback((muted: boolean) => {
     remoteMicrophonePlaybackMutedRef.current = muted
     setRemoteMicrophoneStreamsPlaybackMuted(remoteStreamsRef.current.values(), muted)
+    roomRef.current?.remoteParticipants.forEach((participant) => {
+      participant.trackPublications.forEach((publication) => syncMicrophoneDownload(publication, muted))
+    })
   }, [])
 
   const [roomState, setRoomState] = useState('disconnected')
@@ -728,6 +740,7 @@ export function useLiveKitVoice() {
     if (publication.isDesired !== shouldSubscribe) {
       publication.setSubscribed(shouldSubscribe)
     }
+    syncMicrophoneDownload(publication, remoteMicrophonePlaybackMutedRef.current)
   }, [isRemoteVideoInView, remoteMediaSubscriptionKey])
 
   const retryRemotePublicationSubscription = useCallback((
@@ -1072,7 +1085,7 @@ export function useLiveKitVoice() {
     } finally {
       micPublishInFlightRef.current = false
     }
-  }, [buildMicSendTrack, getInputVolumeFactor, getMicrophoneStream, mobileOptimizedVoice, refreshLocalStreams, setLocalMicMuted, startLocalSpeakingMonitor, userId])
+  }, [buildMicSendTrack, getInputVolumeFactor, getMicrophoneStream, refreshLocalStreams, setLocalMicMuted, startLocalSpeakingMonitor, userId])
 
   useEffect(() => useAppStore.subscribe((state, previous) => {
     if (!userId) return

@@ -75,6 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The browser pages for signing up and signing in from the desktop app now look like Voxpery, fit wide screens and phones, follow the dark or light setting of the system and come in English or Turkish.
 - The app now opens in its own layout. Grey places in the size of the real rows stand where channels, messages, members, friends and direct messages will appear, instead of a loading card and moving bars.
 - Voice uses less than half the internet: a speaker's microphone goes out at 48 kbit/s instead of 96 (about 90 instead of 200 kbit/s with its protection against lost packets). Everything the microphone sends fits in it; the sound of screen shares keeps its higher quality.
+- While you are deafened, the voices of others are no longer downloaded, so their speaking lights stay off until you undeafen.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".
