@@ -175,10 +175,13 @@ export function createRemoteTrackMuteChangeHandler({
   }
 }
 
-export function getMicrophonePublishOptions(mobileOptimized = false): TrackPublishOptions {
+/** Speech: the microphone chain already cuts everything above 7.6 kHz, which 48 kbit/s carries whole. */
+const MICROPHONE_AUDIO_PRESET = AudioPresets.music
+
+export function getMicrophonePublishOptions(): TrackPublishOptions {
   return {
     source: Track.Source.Microphone,
-    audioPreset: mobileOptimized ? AudioPresets.music : AudioPresets.musicHighQuality,
+    audioPreset: MICROPHONE_AUDIO_PRESET,
     dtx: true,
     red: true,
     forceStereo: false,
@@ -1058,7 +1061,7 @@ export function useLiveKitVoice() {
       if (roomRef.current !== room || !joinedChannelIdRef.current) return
       track.enabled = !desiredMicMutedRef.current
       if (rawMicTrackRef.current) rawMicTrackRef.current.enabled = !desiredMicMutedRef.current
-      const publication = await room.localParticipant.publishTrack(track, getMicrophonePublishOptions(mobileOptimizedVoice))
+      const publication = await room.localParticipant.publishTrack(track, getMicrophonePublishOptions())
       localAudioTrackRef.current = publication.track as LocalAudioTrack
       refreshLocalStreams()
       startLocalSpeakingMonitor(vadStreamRef.current)
@@ -1560,7 +1563,7 @@ export function useLiveKitVoice() {
         },
         dynacast: true,
         publishDefaults: {
-          audioPreset: mobileOptimizedVoice ? AudioPresets.music : AudioPresets.musicHighQuality,
+          audioPreset: MICROPHONE_AUDIO_PRESET,
           dtx: true,
           red: true,
           forceStereo: false,
@@ -1917,7 +1920,7 @@ export function useLiveKitVoice() {
       // Publish the track directly to LiveKit.
       unpublishedMicTrackRef.current = publishTrack
       if (publishAllowed && publishTrack) {
-        const pub = await room.localParticipant.publishTrack(publishTrack, getMicrophonePublishOptions(mobileOptimizedVoice))
+        const pub = await room.localParticipant.publishTrack(publishTrack, getMicrophonePublishOptions())
         ensureCurrentJoin()
         micPublished = true
         localAudioTrackRef.current = pub.track as LocalAudioTrack
@@ -1936,7 +1939,7 @@ export function useLiveKitVoice() {
           dynacast: true,
           microphonePublished: micPublished,
           microphoneSource,
-          microphoneAudioPreset: mobileOptimizedVoice ? 'music' : 'musicHighQuality',
+          microphoneAudioPreset: 'music',
           microphoneDtx: true,
           microphoneRed: true,
           microphoneForceStereo: false,
@@ -2036,7 +2039,7 @@ export function useLiveKitVoice() {
         useAppStore.getState().setVoiceJoinStage(null)
       }
     }
-    }, [applyLocalMicSettings, buildMicSendTrack, cleanupLocalMedia, clearScreenRepublishTimer, closePeer, destroyRnnoise, forgetWatchedScreen, getAudioContext, getMicrophoneStream, getScreenShareEncoding, getInputVolumeFactor, mobileOptimizedVoice, playRemoteMediaStartCue, playVoiceCue, publishModeratedMicrophone, recoverForegroundVoice, refreshLocalStreams, rememberExistingRemoteMedia, remoteMediaSubscriptionKey, removeRemoteTrack, restartRemoteSpeakingMonitor, retryRemotePublicationSubscription, scheduleRemoteMediaStopCue, send, setLocalMicMuted, startLocalSpeakingMonitor, stopLocalSpeakingMonitor, syncParticipantMediaState, syncRemotePublicationSubscription, syncRemoteSubscriptions, token, updateRoomStats, userId, voiceMode])
+    }, [applyLocalMicSettings, buildMicSendTrack, cleanupLocalMedia, clearScreenRepublishTimer, closePeer, destroyRnnoise, forgetWatchedScreen, getAudioContext, getMicrophoneStream, getScreenShareEncoding, getInputVolumeFactor, playRemoteMediaStartCue, playVoiceCue, publishModeratedMicrophone, recoverForegroundVoice, refreshLocalStreams, rememberExistingRemoteMedia, remoteMediaSubscriptionKey, removeRemoteTrack, restartRemoteSpeakingMonitor, retryRemotePublicationSubscription, scheduleRemoteMediaStopCue, send, setLocalMicMuted, startLocalSpeakingMonitor, stopLocalSpeakingMonitor, syncParticipantMediaState, syncRemotePublicationSubscription, syncRemoteSubscriptions, token, updateRoomStats, userId, voiceMode])
 
   // `skipServerLeave` is for a session another tab or device took over: the account stays in
   // voice there, so this device neither ends the session nor removes itself from the channel.

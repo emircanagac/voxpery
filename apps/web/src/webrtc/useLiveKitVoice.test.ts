@@ -33,18 +33,8 @@ import { isScreenShareAudioTrack } from './remoteMediaControls'
 import { useAppStore } from '../stores/app'
 
 describe('microphone publish options', () => {
-  it('uses a high-quality mono Opus profile with resilience enabled', () => {
+  it('uses a mono Opus profile for speech with resilience enabled', () => {
     expect(getMicrophonePublishOptions()).toMatchObject({
-      source: Track.Source.Microphone,
-      audioPreset: AudioPresets.musicHighQuality,
-      dtx: true,
-      red: true,
-      forceStereo: false,
-    })
-  })
-
-  it('uses a resilient mono Opus profile on mobile runtimes', () => {
-    expect(getMicrophonePublishOptions(true)).toMatchObject({
       source: Track.Source.Microphone,
       audioPreset: AudioPresets.music,
       dtx: true,

@@ -63,7 +63,7 @@ export interface VoiceLivekitDiagnostics {
   dynacast?: boolean
   microphonePublished?: boolean
   microphoneSource?: 'processed-webaudio' | 'browser-native'
-  microphoneAudioPreset?: 'music' | 'musicHighQuality'
+  microphoneAudioPreset?: 'music'
   microphoneDtx?: boolean
   microphoneRed?: boolean
   microphoneForceStereo?: boolean

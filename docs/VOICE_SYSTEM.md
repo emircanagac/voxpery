@@ -192,8 +192,7 @@ Room.localParticipant.publishTrack
   - While the microphone is muted (by the user or the server), RNNoise passes audio through instead of denoising silence; it stays loaded, so unmuting needs no model load.
   - Browser identity never bypasses noise suppression. If Web Audio is unavailable before publication, Voxpery uses the browser-native capture track; it does not replace a healthy processed sender based on a browser-local analyser reading.
   - Built-in input profiles are authoritative for activation mode and suppression, while explicit push-to-talk remains available through the custom profile.
-  - The selected microphone track is published with LiveKit's high-quality mono Opus preset.
-  - Mobile web/PWA clients use the resilient 48 kbps mono Opus preset. Desktop clients keep the 96 kbps preset; both retain RED and DTX so unstable mobile uplinks do not have to carry the desktop bitrate.
+  - The selected microphone track is published as mono Opus at 48 kbit/s on every device (`MICROPHONE_AUDIO_PRESET`). The microphone chain already cuts everything above 7.6 kHz, so a higher rate carries nothing more. With RED a speaker sends about 90 kbit/s.
   - DTX remains enabled to avoid sending unnecessary silence, and RED remains enabled for packet-loss resilience.
   - Stereo is forced off for microphone audio so bitrate stays focused on voice clarity rather than duplicate channels.
   - If the raw capture track ends or the operating-system default input changes during a call, Voxpery re-captures the preferred/default device and atomically replaces the existing LiveKit sender track. The working publication remains in place until the replacement is ready.
