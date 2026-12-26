@@ -48,11 +48,10 @@ function pine(x, y, height, fill) {
   return `<path d="${d}" fill="${fill}"/>`
 }
 
-const hudText = (x, y, size, text, extra = '') =>
-  `<text x="${x}" y="${y}" font-family="Inter, 'Segoe UI', sans-serif" font-size="${size}" font-weight="700" fill="#fff" ${extra}>${text}</text>`
-
-/** The co-op game kai shares. `squad` is [[name, drawing id, health 0-1], ...]. */
-export function gameScene(squad) {
+/** The co-op game kai shares: only the scene, because game panels looked like parts of the app. `squad` holds drawing ids. */
+export function gameScene(squad, time = 0) {
+  // `time` (seconds) moves the fire, the party and the fireflies; 0 is the still picture.
+  const wave = (speed, phase = 0) => Math.sin(time * speed + phase) - Math.sin(phase)
   const next = random(11)
   const layers = [
     [ridge(5, 640, 210), '#c8698a', 0.75],
@@ -81,37 +80,25 @@ export function gameScene(squad) {
     grass += `<path d="M${x} ${y} q${4 - next() * 8} -16 ${8 - next() * 16} -${20 + next() * 18}" stroke="#2b1f49" stroke-width="3" fill="none"/>`
   }
   const fireflies = Array.from({ length: 34 }, () =>
-    `<circle cx="${next() * 1920}" cy="${620 + next() * 400}" r="${2 + next() * 3}" fill="#ffe7a3" opacity="${0.4 + next() * 0.6}"/>`).join('')
+    `<circle cx="${next() * 1920 + time * 22}" cy="${620 + next() * 400 - time * 14}" r="${2 + next() * 3}" fill="#ffe7a3" opacity="${0.4 + next() * 0.6}"/>`).join('')
   const stars = Array.from({ length: 90 }, () =>
     `<circle cx="${next() * 1920}" cy="${next() * 330}" r="${0.8 + next() * 1.7}" fill="#fff" opacity="${0.25 + next() * 0.6}"/>`).join('')
   const birds = [[560, 300, 1], [622, 334, 0.8], [505, 345, 0.7], [690, 296, 0.6]].map(([x, y, scale]) =>
     `<path d="M0 0 q12 -14 24 0 q12 -14 24 0" transform="translate(${x} ${y}) scale(${scale})" stroke="#4a2a5e" stroke-width="4" fill="none" stroke-linecap="round"/>`).join('')
 
   // The party around a campfire on the ridge.
-  const party = squad.map(([, id], index) => {
+  const party = squad.map((id, index) => {
     const x = [640, 805, 1085, 1240][index]
-    const y = [772, 742, 716, 706][index]
+    const y = [772, 742, 716, 706][index] - (time ? Math.abs(Math.sin(time * 4.2 + index * 1.1)) * 20 : 0)
     return `<ellipse cx="${x + 72}" cy="${y + 158}" rx="66" ry="12" fill="#0d0820" opacity=".55"/>`
       + `<path d="M${x + 30} ${y + 158} Q${x + 28} ${y + 98} ${x + 72} ${y + 96} Q${x + 116} ${y + 98} ${x + 114} ${y + 158}Z" fill="${['#c2553f', '#2f7f78', '#4a62b8', '#a8873b'][index]}"/>`
       + figure(id, x, y - 22, 144)
   }).join('')
   const fire = '<ellipse cx="1020" cy="880" rx="330" ry="150" fill="url(#fireglow)"/>'
     + '<path d="M978 884 l84 -20 M978 864 l84 20" stroke="#5a3626" stroke-width="13" stroke-linecap="round"/>'
+    + `<g transform="translate(1020 880) scale(${1 + wave(11) * 0.08} ${1 + wave(8, 1) * 0.16}) translate(-1020 -880)">`
     + '<path d="M1020 786 Q1062 832 1046 860 Q1036 878 1020 878 Q1002 878 994 860 Q982 834 1006 816 Q1010 828 1018 830 Q1026 812 1020 786Z" fill="#ff8a3c"/>'
-    + '<path d="M1021 826 Q1041 850 1033 866 Q1027 876 1020 876 Q1010 876 1007 864 Q1004 850 1021 826Z" fill="#ffe08a"/>'
-
-  const bars = squad.map(([name, id, health], index) => {
-    const y = 700 + index * 60
-    return `<svg x="48" y="${y}" width="46" height="46" viewBox="0 0 128 128"><clipPath id="face${index}"><circle cx="64" cy="64" r="64"/></clipPath><g clip-path="url(#face${index})">${AVATAR_DRAWINGS[id].replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g></svg>`
-      + hudText(108, y + 19, 20, name)
-      + `<rect x="108" y="${y + 28}" width="190" height="11" rx="5.5" fill="#000" opacity=".5"/><rect x="108" y="${y + 28}" width="${190 * health}" height="11" rx="5.5" fill="${health < 0.4 ? '#ff6b5f' : '#5fe0a0'}"/>`
-  }).join('')
-  const map = '<g transform="translate(1756 262)"><circle r="112" fill="#160f2c" opacity=".72"/><clipPath id="map"><circle r="104"/></clipPath><g clip-path="url(#map)">'
-    + '<path d="M-110 30 Q-40 -30 10 10 T120 -20 V120 H-110Z" fill="#3f5d6b" opacity=".8"/><path d="M-110 70 Q-20 20 40 60 T120 50 V120 H-110Z" fill="#4f7f6a" opacity=".8"/>'
-    + '<path d="M-60 96 Q-20 40 0 0 T54 -70" stroke="#ffe7a3" stroke-width="5" stroke-dasharray="10 9" fill="none"/></g>'
-    + '<circle r="108" fill="none" stroke="#fff" stroke-width="4" opacity=".85"/><path d="M0 -15 L11 13 L0 6 L-11 13Z" fill="#fff"/><circle cx="54" cy="-70" r="10" fill="#ff8a3c" stroke="#fff" stroke-width="3"/></g>'
-  const quest = '<rect x="48" y="118" width="404" height="112" rx="16" fill="#160f2c" opacity=".62"/>'
-    + hudText(72, 160, 21, 'CAMP AT THE RIDGE', 'letter-spacing="1.5" fill-opacity=".75"') + hudText(72, 202, 27, 'Keep the fire going  2/3')
+    + '<path d="M1021 826 Q1041 850 1033 866 Q1027 876 1020 876 Q1010 876 1007 864 Q1004 850 1021 826Z" fill="#ffe08a"/></g>'
 
   return svg(1920, 1080, `<defs>
     ${gradient('sky', [[0, '#241a4d'], [0.3, '#6a3278'], [0.52, '#d9607d'], [0.68, '#ffb072'], [1, '#ffd79a']])}
@@ -120,11 +107,11 @@ export function gameScene(squad) {
     ${glow('sun', '#fff0c2', 0.95)}${glow('fireglow', '#ff9a4a', 0.6)}</defs>
     <rect width="1920" height="1080" fill="url(#sky)"/>${stars}
     <circle cx="1180" cy="560" r="430" fill="url(#sun)"/><circle cx="1180" cy="560" r="120" fill="#fff3cf"/>
-    ${birds}${mountains}${front}<path d="${ground}" fill="url(#land)"/>${grass}${fire}${party}${fireflies}${bars}${map}${quest}`)
+    ${birds}${mountains}${front}<path d="${ground}" fill="url(#land)"/>${grass}${fire}${party}${fireflies}`)
 }
 
 /** What a member's camera shows: their drawing in a lit room, wearing headphones. */
-export function cameraScene(id, { wall, light, shirt, prop }) {
+export function cameraScene(id, { wall, light, shirt, prop }, lift = 0) {
   const props = {
     shelf: '<rect x="820" y="190" width="330" height="14" rx="4" fill="#0006"/>' + [['#e8a14c', 26, 110], ['#d9675f', 30, 126], ['#6fb7a8', 24, 96], ['#8f7ee0', 34, 118], ['#f1dcbc', 22, 104]].reduce(([out, x], [fill, width, height]) =>
       [`${out}<rect x="${x}" y="${190 - height}" width="${width}" height="${height}" rx="3" fill="${fill}"/>`, x + width + 6], ['', 850])[0]
@@ -135,11 +122,11 @@ export function cameraScene(id, { wall, light, shirt, prop }) {
   }
   return svg(1280, 720, `<defs>${gradient('wall', wall.map((color, index) => [index, color]))}${glow('light', light, 0.75)}</defs>
     <rect width="1280" height="720" fill="url(#wall)"/>${props[prop]}<circle cx="640" cy="330" r="560" fill="url(#light)"/>
-    <path d="M330 720 Q330 560 520 540 H760 Q950 560 950 720Z" fill="${shirt}"/><path d="M540 540 Q640 610 740 540 L722 520 H558Z" fill="#0003"/>
+    <g transform="translate(0 ${-lift})"><path d="M330 720 V780 H950 V720Z" fill="${shirt}"/><path d="M330 720 Q330 560 520 540 H760 Q950 560 950 720Z" fill="${shirt}"/><path d="M540 540 Q640 610 740 540 L722 520 H558Z" fill="#0003"/>
     ${figure(id, 340, 20, 600)}
     <path d="M438 372 Q420 120 640 112 Q860 120 842 372" fill="none" stroke="#1c2036" stroke-width="26" stroke-linecap="round"/>
     <rect x="404" y="318" width="62" height="122" rx="30" fill="#262c49"/><rect x="814" y="318" width="62" height="122" rx="30" fill="#262c49"/>
-    <path d="M436 430 Q440 540 548 548" stroke="#1c2036" stroke-width="12" fill="none"/><rect x="540" y="534" width="50" height="26" rx="13" fill="#262c49"/>`)
+    <path d="M436 430 Q440 540 548 548" stroke="#1c2036" stroke-width="12" fill="none"/><rect x="540" y="534" width="50" height="26" rx="13" fill="#262c49"/></g>`)
 }
 
 const icon = (from, to, body) => svg(256, 256, `<defs>${gradient('bg', [[0, from], [1, to]])}</defs><rect width="256" height="256" fill="url(#bg)"/>${body}`)

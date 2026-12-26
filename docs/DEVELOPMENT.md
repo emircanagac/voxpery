@@ -204,7 +204,15 @@ The specs in `e2e/` use a mock API. Tests marked `@core` run on every change (`t
 npm run product-shot
 ```
 
-The command starts the server and the web app, creates test accounts with drawn cameras and a drawn game, joins them to a voice channel and replaces both files; `npm run product-shot -- <file>` saves the picture there instead. It needs a running LiveKit on port 7880 with its key in `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`, an empty PostgreSQL database in `PRODUCT_SHOT_DATABASE_URL` (the account names are fixed, so create a new one for each run) and a throwaway Redis database in `PRODUCT_SHOT_REDIS_URL`. If a button or its name changed, adjust the steps at the end of `scripts/product-shots/shoot.mjs`; the drawings are in `art.mjs`.
+The command starts the server and the web app, creates test accounts with drawn cameras and a drawn game, joins them to a voice channel and replaces both files; `npm run product-shot -- <file>` saves the picture there instead. It needs a running LiveKit on port 7880 with its key in `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`, an empty PostgreSQL database in `PRODUCT_SHOT_DATABASE_URL` (the account names are fixed, so create a new one for each run) and a throwaway Redis database in `PRODUCT_SHOT_REDIS_URL`. `VITE_APP_VERSION` sets the version shown next to the logo, `PRODUCT_SHOT_BROWSER` another Chromium. If a button or its name changed, adjust the steps in `scripts/product-shots/shoot.mjs`; the accounts and the server are in `stage.mjs`, the drawings in `art.mjs`.
+
+The silent, looping demo film shows the same people chatting, joining a voice channel and watching a shared screen. With the same requirements, plus `ffmpeg` and the Inter font on the computer:
+
+```bash
+npm run product-demo -- <output folder>
+```
+
+It writes `voxpery-demo.mp4`, `voxpery-demo.gif` and a first picture, `voxpery-demo.jpg`. The app in it is real; the shared game and the cameras are drawn over the videos picture by picture, so the film says nothing about stream quality. Its steps are in `demo-steps.mjs`; captions, zoom and timing in `demo-render.mjs`. To change only those, keep the pictures of one run with `PRODUCT_DEMO_FRAMES=<folder>` and run `node scripts/product-shots/demo-render.mjs <folder> <output folder>`.
 
 Appearance changes must follow the semantic token and startup rules in [THEMING.md](THEMING.md).
 
