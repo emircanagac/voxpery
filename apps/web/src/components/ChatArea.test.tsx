@@ -231,19 +231,35 @@ describe('ChatArea regressions', () => {
   })
 
   it('opens invite links of this instance in the app and keeps the warning for other links', () => {
-    const onOpenInviteLink = vi.fn()
+    const onOpenAppLink = vi.fn()
     const inviteUrl = `${window.location.origin}/invite/core-guild`
     renderChatArea({
       messages: [message('message-1', `join us ${inviteUrl} or read https://example.com/docs`, 0)],
-      onOpenInviteLink,
+      onOpenAppLink,
     })
     fireEvent.click(screen.getByText(inviteUrl))
-    expect(onOpenInviteLink).toHaveBeenCalledWith('core-guild')
+    expect(onOpenAppLink).toHaveBeenCalledWith('/invite/core-guild')
     expect(screen.queryByRole('dialog', { name: 'External Link Warning' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByText('https://example.com/docs'))
     expect(screen.getByRole('dialog', { name: 'External Link Warning' })).toBeInTheDocument()
-    expect(onOpenInviteLink).toHaveBeenCalledTimes(1)
+    expect(onOpenAppLink).toHaveBeenCalledTimes(1)
+  })
+
+  it('names a linked channel the reader knows and opens it in the app', () => {
+    const onOpenAppLink = vi.fn()
+    useAppStore.setState({
+      servers: [{ id: 's1', name: 'Campfire' }] as never,
+      channelsByServerId: { s1: [{ id: 'c1', server_id: 's1', name: 'Lounge', channel_type: 'voice' }] as never },
+    })
+    renderChatArea({
+      messages: [message('message-1', `join me ${window.location.origin}/servers/s1/c1 or ${window.location.origin}/servers/s1/hidden`, 0)],
+      onOpenAppLink,
+    })
+    fireEvent.click(screen.getByRole('link', { name: 'Campfire › Lounge' }))
+    fireEvent.click(screen.getByRole('link', { name: `${window.location.origin}/servers/s1/hidden` }))
+    expect(onOpenAppLink.mock.calls).toEqual([['/servers/s1/c1'], ['/servers/s1/hidden']])
+    expect(screen.queryByRole('dialog', { name: 'External Link Warning' })).not.toBeInTheDocument()
   })
 
   it('separates loading and empty search results from an empty conversation', () => {

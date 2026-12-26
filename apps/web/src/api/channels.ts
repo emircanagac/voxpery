@@ -16,6 +16,10 @@ export const channelApi = {
             token,
         }),
 
+    /** The ids of the user's friends who could come to the channel. */
+    friends: (channelId: string, token: AuthToken) =>
+        apiFetch<string[]>(`/api/channels/${channelId}/friends`, { token }),
+
     delete: (channelId: string, token: AuthToken) =>
         apiFetch<void>(`/api/channels/${channelId}`, { method: 'DELETE', token }),
 

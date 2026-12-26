@@ -13,6 +13,7 @@ import { NARROW_LAYOUT_MEDIA_QUERY } from '../layout'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import type { DraftAttachmentItem } from '../draftAttachments'
 import { openExternalUrl } from '../openExternalUrl'
+import { ROUTES } from '../routes'
 import { parseInviteLinkCode } from '../inviteLinks'
 import EmojiPicker from './EmojiPicker'
 import InlineMediaImage from './InlineMediaImage'
@@ -27,6 +28,7 @@ import { getAttachmentIdentity } from './chatAttachmentCache'
 import type { UiMessage } from './chatMessageLayout'
 import MessageReplyQuote from './MessageReplyQuote'
 import LinkPreviewCards from './LinkPreviewCards'
+import LinkText from './LinkText'
 import type { ReplyTarget } from '../messageReplies'
 import { captureVisibleMessageAnchor, estimateMessageRowHeight, extractEmbeddedMediaMarkdown, getEmojiOnlyCount, isMessageGroupedAt, parseReplyContent } from './chatMessageLayout'
 import { ReactionButton } from './MessageReactionButton'
@@ -42,7 +44,7 @@ import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatCo
 import ChatHeader from './ChatHeader'
 import { focusMessageComposerSoon } from '../messageComposerFocus'
 import { copyToClipboard } from '../channelActions'
-import { conversationLink } from '../conversationPaths'
+import { conversationLink, conversationPath, parseConversationLink } from '../conversationPaths'
 import { useToastStore } from '../stores/toast'
 import { currentMessageTextSize } from '../messageTextSize'
 
@@ -169,7 +171,8 @@ interface ChatAreaProps {
     onCloseVoiceChat?: () => void
     channelListLabel?: string
     /** Opens an invite link of this Voxpery instance inside the app instead of a browser. */
-    onOpenInviteLink?: (inviteCode: string) => void
+    /** Opens an invite or a channel of this instance, given its path. */
+    onOpenAppLink?: (path: string) => void
     unreadDividerCount?: number
     loading?: boolean
     topContent?: ReactNode
@@ -247,7 +250,7 @@ export default function ChatArea({
     onOpenChannelList,
     onCloseVoiceChat,
     channelListLabel,
-    onOpenInviteLink,
+    onOpenAppLink,
     unreadDividerCount = 0,
     loading = false,
     topContent,
@@ -360,12 +363,15 @@ export default function ChatArea({
     const selectionBeforePressRef = useRef(false)
     const clickedLinkDialogRef = useRef<HTMLDivElement | null>(null)
     const clickedLinkTriggerRef = useRef<HTMLElement | null>(null)
-    /** Invites of this instance open in the app; every other address is confirmed first. */
+    /** Invites and channels of this instance open in the app; every other address is confirmed first. */
     const openMessageLink = (link: string, trigger: HTMLElement) => {
-        const inviteCode = onOpenInviteLink ? parseInviteLinkCode(link) : null
-        if (inviteCode && onOpenInviteLink) {
-            onOpenInviteLink(inviteCode)
-            return
+        if (onOpenAppLink) {
+            const inviteCode = parseInviteLinkCode(link)
+            const conversation = inviteCode ? null : parseConversationLink(link)
+            if (inviteCode || conversation) {
+                onOpenAppLink(conversation ? conversationPath(conversation) : ROUTES.invite(inviteCode!))
+                return
+            }
         }
         clickedLinkTriggerRef.current = trigger
         setClickedLink(link)
@@ -1951,7 +1957,7 @@ export default function ChatArea({
                             // A browser opens a middle click in a new tab; the desktop app has none.
                             onAuxClick={(e) => { if (isTauri() && e.button === 1) openLink(e) }}
                         >
-                            {link}
+                            <LinkText link={link} />
                         </a>
                         {part.slice(link.length)}
                     </Fragment>

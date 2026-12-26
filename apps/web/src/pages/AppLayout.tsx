@@ -2260,7 +2260,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onCloseVoiceChat={voiceChatOpen ? () => setOpenVoiceChat(null) : undefined}
                 onOpenMemberSheet={isMobileViewport ? () => setShowMobileMemberSheet(true) : toggleMemberPanel}
                 memberPanelOpen={isMobileViewport ? undefined : isMemberListOpen}
-                onOpenInviteLink={(code) => navigate(ROUTES.invite(code))}
+                onOpenAppLink={(path) => navigate(path)}
                 onOpenChannelList={isMobileViewport && activeServerId ? () => setMobileSidebarPanel('channels') : undefined}
                 emptyStateDescription={activeServer
                     ? isSoloServer

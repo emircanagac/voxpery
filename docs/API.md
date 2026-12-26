@@ -279,6 +279,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
   - Moving the channel to a category whose role overrides differ from its current category changes its permissions, so that move is owner only (`403` otherwise). Moves between categories with identical overrides, including two categories without any, stay open to channel managers.
 - `DELETE /api/channels/:channel_id` (requires `MANAGE_CHANNELS` at channel scope)
 - `PATCH /api/channels/reorder`
+- `GET /api/channels/:channel_id/friends`: the ids of the caller's friends who are in the server and could come to the channel (they see it and, for a voice channel, may join it). `404` when the caller cannot see the channel.
 - `GET /api/channels/:channel_id/overrides` (requires `MANAGE_CHANNELS` at channel scope)
 - `PUT /api/channels/:channel_id/overrides/:role_id` (owner only; body `{ "allow": 0, "deny": 0 }` with channel-scoped bits)
 - `DELETE /api/channels/:channel_id/overrides/:role_id` (owner only)

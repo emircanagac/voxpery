@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every voice channel has its own chat, to the right of the pictures (full screen on phones). It can be read and written without joining voice; unread messages show on the channel and on the chat button. "Send messages", "Manage messages" and "Manage pins" can be set for voice channels too.
 - Search a whole server, not only the open channel, and only messages of the last day, week, month or year. Results name their channel and open there; channels you cannot see are never searched.
 - Voice channels: "Tell me when someone joins" in the menu of a voice channel shows a card with a "Join" button, plays the notification sound and, with Voxpery in the background or closed, sends a notification. Off by default, and quiet while you are in voice, in Do Not Disturb or have muted the server or the channel.
+- Alone in a voice channel, you can now invite online friends to it with one click, or copy the server's invite link.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
@@ -51,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Search results show photos and name colors and mark the searched word, and the whole result can be clicked. People and files are chosen with buttons; typing `from:` and `has:attachment` still works.
 - A window snapped to half of the screen keeps the desktop layout: from 900 pixels with the member list, from 620 pixels with the member list opening over the chat. The phone layout now starts below 620 pixels.
 - Touch tablets show the button with the actions of a message at every size.
+- Links to a channel or message of the same Voxpery now show the channel's name and open inside the app, without the external link warning.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

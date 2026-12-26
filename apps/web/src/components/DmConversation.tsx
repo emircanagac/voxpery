@@ -9,7 +9,6 @@ import type { MessageSearchOptions } from './MessageSearchPanel'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useAppStore } from '../stores/app'
 import OnboardingCard from './OnboardingCard'
-import { ROUTES } from '../routes'
 import { replyTo, type ReplyTarget } from '../messageReplies'
 import { setPersistedSocialView, type SocialView } from '../socialView'
 import type { FriendsFilter } from '../friendsList'
@@ -269,7 +268,7 @@ export default function DmConversation(props: DmConversationProps) {
       searchScopeLabel={t('this conversation')}
       onGoToSearchResult={(messageId) => { void goToDmSearchResult(messageId) }}
       searchJumpingMessageId={dmSearchJumpLoadingId}
-      onOpenInviteLink={(code) => navigate(ROUTES.invite(code))}
+      onOpenAppLink={(path) => navigate(path)}
     />
   )
 }

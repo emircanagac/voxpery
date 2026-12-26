@@ -12,7 +12,7 @@ use crate::{
     middleware::auth::{require_auth_and_current_legal_consent, Claims},
     models::Channel,
     services::audit,
-    services::permissions::{self, Permissions},
+    services::permissions::{self, Permissions, ServerPermissionSnapshot},
     services::rate_limit::enforce_rate_limit,
     services::voice_revoke,
     ws::WsEvent,
@@ -47,6 +47,7 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         )
         .route("/{channel_id}", delete(delete_channel))
         .route("/{channel_id}", patch(rename_channel))
+        .route("/{channel_id}/friends", get(list_channel_friends))
         .route("/{channel_id}/overrides", get(list_channel_overrides))
         .route(
             "/{channel_id}/overrides/{role_id}",
@@ -540,6 +541,50 @@ fn override_audit_details(
     });
     details[scope_key] = serde_json::json!(scope_name);
     details
+}
+
+/// GET /api/channels/:channel_id/friends — which of the caller's friends could come here: members
+/// of the server who see the channel and, for a voice channel, may join it.
+async fn list_channel_friends(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path(channel_id): Path<Uuid>,
+) -> Result<Json<Vec<Uuid>>, AppError> {
+    let not_found = || AppError::NotFound("Channel not found".into());
+    let (server_id, channel_type): (Uuid, String) =
+        sqlx::query_as("SELECT server_id, channel_type FROM channels WHERE id = $1")
+            .bind(channel_id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or_else(not_found)?;
+    let snapshot = ServerPermissionSnapshot::load(&state.db, server_id, None).await?;
+    let sees = |user_id: Uuid, needed: Permissions| {
+        snapshot
+            .channel_permissions(channel_id, user_id)
+            .contains(needed)
+    };
+    if !sees(claims.sub, Permissions::VIEW_SERVER) {
+        return Err(not_found());
+    }
+    let needed = if channel_type == "voice" {
+        Permissions::VIEW_SERVER | Permissions::CONNECT_VOICE
+    } else {
+        Permissions::VIEW_SERVER
+    };
+    let mut friends: Vec<Uuid> = sqlx::query_scalar(
+        r#"SELECT sm.user_id
+           FROM friendships f
+           INNER JOIN server_members sm
+             ON sm.user_id = CASE WHEN f.user_a = $1 THEN f.user_b ELSE f.user_a END
+            AND sm.server_id = $2
+           WHERE f.user_a = $1 OR f.user_b = $1"#,
+    )
+    .bind(claims.sub)
+    .bind(server_id)
+    .fetch_all(&state.db)
+    .await?;
+    friends.retain(|friend_id| sees(*friend_id, needed));
+    Ok(Json(friends))
 }
 
 /// GET /api/channels/:channel_id/overrides — list role overrides for a channel.

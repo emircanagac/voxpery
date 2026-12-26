@@ -1472,6 +1472,84 @@ async fn roles_and_channel_overrides_flow() {
 }
 
 #[tokio::test]
+async fn channel_friends_are_the_friends_who_could_come() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (auth, user_id, _) = register_named_user(&mut app, "comeowner").await;
+    let (friend_auth, friend_id, _) = register_named_user(&mut app, "comefriend").await;
+    let (barred_auth, barred_id, _) = register_named_user(&mut app, "comebarred").await;
+    let (member_auth, _, _) = register_named_user(&mut app, "comemember").await;
+    let (stranger_auth, elsewhere_id, _) = register_named_user(&mut app, "comeelse").await;
+    let (server_id, _, invite_code) =
+        create_server_with_default_text_channel(&mut app, &state, &auth, "Who could come").await;
+    for member in [&friend_auth, &barred_auth, &member_auth] {
+        let (status, _) = api_json(
+            &mut app,
+            "POST",
+            "/api/servers/join",
+            member,
+            Some(json!({ "invite_code": invite_code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    for friend in [friend_id, barred_id, elsewhere_id] {
+        befriend(&state, user_id, friend).await;
+    }
+    let voice_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO channels (server_id, name, channel_type, position) VALUES ($1, 'Lounge', 'voice', 5) RETURNING id",
+    )
+    .bind(server_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let path = format!("/api/channels/{voice_id}/friends");
+
+    // Members who are no friends, and friends who are not here, are left out.
+    let (status, mut friends) = api_json(&mut app, "GET", &path, &auth, None).await;
+    assert_eq!(status, StatusCode::OK, "{friends}");
+    let mut expected = vec![friend_id.to_string(), barred_id.to_string()];
+    expected.sort();
+    friends
+        .as_array_mut()
+        .unwrap()
+        .sort_by_key(|id| id.to_string());
+    assert_eq!(friends, json!(expected));
+
+    // So is one who may not join the channel, or may not even see it.
+    let role_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO server_roles (server_id, name, permissions, position) VALUES ($1, 'Quiet', 0, 2) RETURNING id",
+    )
+    .bind(server_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO server_member_roles (server_id, user_id, role_id) VALUES ($1, $2, $3)",
+    )
+    .bind(server_id)
+    .bind(barred_id)
+    .bind(role_id)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    for denied in [1_i64 << 10, 1] {
+        put_channel_override_row(&state, voice_id, role_id, 0, denied).await;
+        let (_, friends) = api_json(&mut app, "GET", &path, &auth, None).await;
+        assert_eq!(friends, json!([friend_id]));
+    }
+
+    // Who cannot see the channel learns nothing about it.
+    for outsider in [&barred_auth, &stranger_auth] {
+        let (status, _) = api_json(&mut app, "GET", &path, outsider, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+}
+
+#[tokio::test]
 async fn category_override_enforces_view_send_and_voice_access() {
     let Some(_) = test_db_url() else {
         eprintln!("SKIP: DATABASE_URL not set");

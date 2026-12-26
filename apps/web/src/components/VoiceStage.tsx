@@ -7,6 +7,7 @@ import { isScreenShareAudioTrack, isWindowShareTrack, remoteVideoKey, type Remot
 import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type MouseEvent as ReactMouseEvent, type SetStateAction } from 'react'
 import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, PictureInPicture2, RotateCw, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
 import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
+import VoiceAlone from './VoiceAlone'
 import VoiceMediaPreview from './VoiceMediaPreview'
 import { resolveAvatarUrl } from '../api'
 import StreamPictureNotice, { PausedStreamPreview } from './StreamPictureNotice'
@@ -133,6 +134,8 @@ function ScreenShareViewerAvatars({
 }
 
 interface VoiceStageProps {
+  /** The channel the user is in with nobody else and without a camera or a share. */
+  aloneInChannelId: string | null
   attachCameraPreviewElement: (video: HTMLVideoElement | null) => void
   attachScreenPreviewElement: (video: HTMLVideoElement | null) => void
   avatarParticipants: MemberInfo[]
@@ -204,6 +207,7 @@ interface VoiceStageProps {
 }
 
 export default function VoiceStage({
+  aloneInChannelId,
   attachCameraPreviewElement,
   attachScreenPreviewElement,
   avatarParticipants,
@@ -275,6 +279,29 @@ export default function VoiceStage({
     event.preventDefault()
     const { activeServerId, voiceStateServerIds } = useAppStore.getState()
     openPersonMenu({ ...person, role: '' }, { serverId: voiceStateServerIds[person.user_id] ?? activeServerId, inVoice: true }, pointerAnchor(event))
+  }
+
+  if (showVoiceStage && aloneInChannelId) {
+    return (
+      <div
+        ref={setStageElement}
+        className="screen-share-stage screen-share-stage--alone"
+        data-participant-count={1}
+        onContextMenu={openTilePersonMenu}
+      >
+        <VoiceAlone channelId={aloneInChannelId}>
+          <VoiceStageParticipantTile
+            userId={user?.id}
+            isLocal
+            quiet={muted || deafened || serverMuted || serverDeafened}
+            avatarUrl={user?.avatar_url}
+            initial={localInitial}
+            name={user?.username ?? t('You')}
+            statusLine={<VoiceStageStatusLine status={voiceStageStatus({ muted, deafened, serverMuted, serverDeafened })} />}
+          />
+        </VoiceAlone>
+      </div>
+    )
   }
 
   return (

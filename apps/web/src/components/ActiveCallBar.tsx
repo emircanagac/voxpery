@@ -1665,6 +1665,10 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     + visibleRemoteMediaEntries.length
     + remoteMediaPlaceholdersToRender.length
     + remoteScreenSharePlaceholders.length
+  const aloneInChannelId = totalStageTiles === 1
+    && (showLocalFallbackTile || avatarParticipants[0]?.user_id === user?.id)
+    ? currentVoiceChannelId
+    : null
   const showTheaterStrip = hasTheaterFocus && theaterStripVisible
   const stripTile = isMobileViewport ? THEATER_STRIP_TILE_MOBILE : THEATER_STRIP_TILE
   // The strip is a single line; tiles that do not fit are summed up in a "+N" tile.
@@ -1895,6 +1899,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             />
           )}
           <VoiceStage
+            aloneInChannelId={aloneInChannelId}
             attachCameraPreviewElement={attachCameraPreviewElement}
             attachScreenPreviewElement={attachScreenPreviewElement}
             avatarParticipants={avatarParticipants}
