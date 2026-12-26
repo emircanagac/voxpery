@@ -472,8 +472,9 @@
   padding-inline: 10px;
 }
 
-.status-message-emoji-panel {
-  margin-bottom: 16px;
+.status-message-fields {
+  display: grid;
+  gap: 10px;
 }
 
 .status-message-emoji-panel .chat-emoji-picker.compact {

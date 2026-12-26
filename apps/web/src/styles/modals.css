@@ -142,62 +142,6 @@
   width: min(420px, calc(100vw - 40px));
 }
 
-/* Create channel: modern type selector (text / voice) */
-.channel-type-selector {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: 6px;
-}
-
-.channel-type-option {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 12px 10px;
-  border-radius: 12px;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.12);
-  background: var(--bg-input);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
-  text-align: center;
-}
-
-.channel-type-option:hover {
-  border-color: rgba(var(--ui-contrast-rgb), 0.15);
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
-}
-
-.channel-type-option--selected {
-  border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
-  color: var(--text-primary);
-}
-
-.channel-type-option--selected:hover {
-  border-color: var(--accent-primary-hover);
-  background: color-mix(in srgb, var(--accent-primary) 24%, transparent);
-}
-
-.channel-type-option .channel-type-option__label {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.channel-type-option .channel-type-option__desc {
-  font-size: 11px;
-  opacity: 0.85;
-}
-
-.channel-type-option svg {
-  width: 20px;
-  height: 20px;
-}
-
-/* Create channel / category modal action buttons: flatter + cleaner */
 .modal.modal-create-channel .modal-actions {
   margin-top: 16px;
   gap: 10px;

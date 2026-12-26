@@ -764,7 +764,7 @@ test.describe('mocked release and settings regressions', () => {
     await dialog.getByRole('button', { name: 'Choose an emoji' }).click()
     await dialog.locator('.chat-emoji-item').first().click()
     await expect(input).toHaveValue(/^In a match .+/)
-    await dialog.getByLabel('Clear after').selectOption('30m')
+    await dialog.getByRole('radio', { name: '30 minutes' }).click()
     await dialog.getByRole('button', { name: 'Save' }).click()
     await expect(dialog).toHaveCount(0)
     expect(saved[0].status_duration_secs).toBe(1800)

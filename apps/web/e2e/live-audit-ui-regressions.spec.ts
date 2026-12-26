@@ -158,7 +158,7 @@ test('disables empty and whitespace-only server forms without changing valid sub
   await installMockCoreApi(page, createMockCoreState())
   await page.goto('/social')
   for (const form of [
-    { name: 'Create a server', dialog: 'Create a Server', placeholder: 'My Awesome Server', action: 'Create' },
+    { name: 'Create a server', dialog: 'Create your server', placeholder: 'My Awesome Server', action: 'Create server' },
     { name: 'Join with an invite', dialog: 'Join a Server', placeholder: 'Paste an invite link or short code', action: 'Join' },
   ]) {
     await page.getByRole('button', { name: 'Add a server', exact: true }).click()

@@ -11,7 +11,7 @@ import { useAppStore } from '../stores/app'
 import { usePeopleStore } from '../stores/people'
 import { useSocketStore } from '../stores/socket'
 import { listInviteRules } from '../api/inviteRules'
-import { serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type ServerRule, type ServerOnboardingGuide, type WsEvent } from '../api'
+import { serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type Server, type ServerRule, type ServerOnboardingGuide, type WsEvent } from '../api'
 import ServerSidebar from '../components/ServerSidebar'
 import ChannelSidebar from '../components/ChannelSidebar'
 import { useDialogFocus } from '../hooks/useDialogFocus'
@@ -52,9 +52,12 @@ import { ROUTES } from '../routes'
 import { serverInviteLink } from '../serverInvites'
 import { handleAppLayoutEvent } from './appLayoutEvents'
 import type { UiMessage } from './appLayoutModel'
-import { MESSAGE_PAGE_SIZE, REPORT_REASONS, PERM_MANAGE_SERVER, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
+import { MESSAGE_PAGE_SIZE, PERM_MANAGE_SERVER, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
 import { notificationApi } from '../api/notifications'
 import { useConversationUrl } from './useConversationUrl'
+import CreateChannelDialog from './CreateChannelDialog'
+import CreateServerDialog from './CreateServerDialog'
+import ReportDialog, { type ReportTarget } from './ReportDialog'
 import ServerCreationDialogs from './ServerCreationDialogs'
 import ServerConfirmDialogs from './ServerConfirmDialogs'
 
@@ -153,14 +156,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [editingContent, setEditingContent] = useState('')
     const [editingReplyQuotePart, setEditingReplyQuotePart] = useState<string | null>(null)
     const [emptyInviteCopied, setEmptyInviteCopied] = useState(false)
-    const [newServerName, setNewServerName] = useState('')
-    const [newServerDescription, setNewServerDescription] = useState('')
     const [inviteCode, setInviteCode] = useState('')
     // The rules found for an invite pasted into the join dialog; they must be accepted before joining.
     const [joinRules, setJoinRules] = useState<{ code: string; rules: ServerRule[]; accepted: boolean } | null>(null)
     const [isJoiningServer, setIsJoiningServer] = useState(false)
-    const [createServerError, setCreateServerError] = useState<string | null>(null)
-    const [isCreatingServer, setIsCreatingServer] = useState(false)
     const [joinServerError, setJoinServerError] = useState<string | null>(null)
     const isMobileViewport = useCompactLayout()
     // Compact or not, there is no room for a right column.
@@ -190,13 +189,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [chatChannelId, user?.id])
     // Where the settings of the open server are; null when they are closed.
     const [serverSettings, setServerSettings] = useState<{ serverId: string; place: ServerSettingsPlace | null } | null>(null)
-    const [showCreateChannel, setShowCreateChannel] = useState(false)
+    // The window for a new channel, with the category whose plus opened it.
+    const [createChannel, setCreateChannel] = useState<{ category?: string } | null>(null)
     const [showCreateCategory, setShowCreateCategory] = useState(false)
-    const [createChannelName, setCreateChannelName] = useState('')
-    const [createChannelType, setCreateChannelType] = useState<'text' | 'voice'>('text')
-    const [createChannelCategory, setCreateChannelCategory] = useState('')
-    const [createChannelDescription, setCreateChannelDescription] = useState('')
-    const [createChannelError, setCreateChannelError] = useState<string | null>(null)
     const [createCategoryName, setCreateCategoryName] = useState('')
     const [createCategoryError, setCreateCategoryError] = useState<string | null>(null)
     const [channelCategoriesByServerId, setChannelCategoriesByServerId] = useState<Record<string, string[]>>({})
@@ -248,16 +243,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [activeOnboardingGuide, setActiveOnboardingGuide] = useState<ServerOnboardingGuide | null>(null)
     const onboardingGuideCacheRef = useRef<Record<string, ServerOnboardingGuide>>({})
     const [welcomeGuideDismissed, setWelcomeGuideDismissed] = useState(false)
-    const [reportTarget, setReportTarget] = useState<{
-        kind: 'user' | 'message'
-        userId: string
-        username: string
-        messageId?: string
-        messageContent?: string
-    } | null>(null)
-    const [reportReason, setReportReason] = useState<(typeof REPORT_REASONS)[number]['value']>('spam')
-    const [reportDetails, setReportDetails] = useState('')
-    const [reportSubmitting, setReportSubmitting] = useState(false)
+    const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
     const allKnownChannelIds = useMemo(() => {
         const seen = new Set<string>()
         for (const channel of channels) seen.add(channel.id)
@@ -273,8 +259,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const activeServerIdRef = useRef(activeServerId)
     const channelServerMapRef = useRef<Record<string, string>>({})
     const tokenRef = useRef(token)
-    const createServerInFlightRef = useRef(false)
-    const createServerRequestIdRef = useRef<string | null>(null)
     const serverDialogRef = useRef<HTMLFormElement | null>(null)
     const serverDialogTriggerRef = useRef<HTMLElement | null>(null)
     const serverSettingsReturnFocusRef = useRef<HTMLElement | null>(null)
@@ -309,7 +293,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     })
     const { close: closeHistoryWindow, isHistorical, jump: jumpInHistory, noteArrival, noteDeleted, returnToLatest, shown: shownMessages } = historyWindow
 
-    useDialogFocus(serverDialogRef, showCreateServer || showJoinServer, serverDialogTriggerRef)
+    useDialogFocus(serverDialogRef, showJoinServer, serverDialogTriggerRef)
 
     useEffect(() => { activeChannelIdRef.current = activeChannelId }, [activeChannelId])
     useEffect(() => { chatChannelIdRef.current = chatChannelId }, [chatChannelId])
@@ -1303,37 +1287,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setEditingReplyQuotePart(null)
     }, [])
 
-    const handleCreateServer = async (e: FormEvent) => {
-        e.preventDefault()
-        if (createServerInFlightRef.current) return
-        setCreateServerError(null)
-        if (!hasVisibleText(newServerName) || !isLoggedIn) return
-        createServerInFlightRef.current = true
-        setIsCreatingServer(true)
-        const requestId = createServerRequestIdRef.current ?? createSecureId()
-        createServerRequestIdRef.current = requestId
-        try {
-            const server = await serverApi.create(
-                newServerName,
-                newServerDescription.trim() || undefined,
-                token,
-                requestId,
-            )
-            const allServers = await serverApi.list(token)
-            setServers(allServers)
-            setActiveServer(server.id)
-            if (!isViewActive) navigate(ROUTES.servers)
-            setNewServerName('')
-            setNewServerDescription('')
-            createServerRequestIdRef.current = null
-            setShowCreateServer(false)
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : t('Failed to create server.')
-            setCreateServerError(message)
-        } finally {
-            createServerInFlightRef.current = false
-            setIsCreatingServer(false)
-        }
+    const showNewServer = async (server: Server) => {
+        setServers(await serverApi.list(token).catch(() => [...useAppStore.getState().servers, server]))
+        setActiveServer(server.id)
+        if (!isViewActive) navigate(ROUTES.servers)
     }
 
     const handleJoinServer = async (e: FormEvent) => {
@@ -1367,10 +1324,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     const openCreateModal = (trigger?: HTMLElement) => {
         serverDialogTriggerRef.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
-        createServerInFlightRef.current = false
-        createServerRequestIdRef.current = null
-        setIsCreatingServer(false)
-        setCreateServerError(null)
         setShowCreateServer(true)
     }
     const openJoinModal = (trigger?: HTMLElement) => {
@@ -1382,7 +1335,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     if (!showJoinServer && joinRules) setJoinRules(null)
 
     useEffect(() => {
-        if (!showCreateServer && !showJoinServer) return
+        if (!showJoinServer) return
         const dialog = serverDialogRef.current
         const trigger = serverDialogTriggerRef.current
             ?? externalServerDialogTriggerRef?.current
@@ -1391,15 +1344,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             if (event.key === 'Escape') {
                 event.preventDefault()
                 event.stopPropagation()
-                if (showCreateServer && createServerInFlightRef.current) return
-                if (showCreateServer) {
-                    setShowCreateServer(false)
-                    setCreateServerError(null)
-                    createServerRequestIdRef.current = null
-                } else {
-                    setShowJoinServer(false)
-                    setJoinServerError(null)
-                }
+                setShowJoinServer(false)
+                setJoinServerError(null)
                 return
             }
             if (event.key !== 'Tab' || !dialog) return
@@ -1433,7 +1379,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 if (trigger?.isConnected) trigger.focus()
             })
         }
-    }, [externalServerDialogTriggerRef, setShowCreateServer, setShowJoinServer, showCreateServer, showJoinServer])
+    }, [externalServerDialogTriggerRef, setShowJoinServer, showJoinServer])
     const openServerSettings = (serverId: string, place: ServerSettingsPlace | null = null) => {
         serverSettingsReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
         if (activeServerId !== serverId) setActiveServer(serverId)
@@ -1508,13 +1454,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [activeServerInviteLink, pushToast])
 
     const openUserReport = useCallback((target: { user_id: string; username: string }) => {
-        setReportTarget({
-            kind: 'user',
-            userId: target.user_id,
-            username: target.username,
-        })
-        setReportReason('spam')
-        setReportDetails('')
+        setReportTarget({ userId: target.user_id, username: target.username })
     }, [])
 
     // The person menu opens from many places; it asks here what the viewer may do in this server.
@@ -1539,70 +1479,15 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const openMessageReport = useCallback((target: { id: string; author?: { user_id?: string; username?: string }; content: string }) => {
         if (!target.author?.user_id) return
         setReportTarget({
-            kind: 'message',
             userId: target.author.user_id,
             username: target.author.username ?? t('Unknown user'),
-            messageId: target.id,
-            messageContent: target.content,
+            message: { id: target.id, content: target.content },
         })
-        setReportReason('spam')
-        setReportDetails('')
     }, [])
-
-    const closeReportDialog = useCallback(() => {
-        if (reportSubmitting) return
-        setReportTarget(null)
-        setReportReason('spam')
-        setReportDetails('')
-    }, [reportSubmitting])
-
-    const handleSubmitReport = useCallback(async () => {
-        if (!reportTarget || !activeServerId) return
-        setReportSubmitting(true)
-        try {
-            if (reportTarget.kind === 'user') {
-                await serverApi.reportUser(
-                    activeServerId,
-                    reportTarget.userId,
-                    reportReason,
-                    reportDetails.trim() || null,
-                    token,
-                )
-            } else if (reportTarget.messageId) {
-                await serverApi.reportMessage(
-                    activeServerId,
-                    reportTarget.messageId,
-                    reportReason,
-                    reportDetails.trim() || null,
-                    token,
-                )
-            }
-            pushToast({
-                level: 'info',
-                title: t('Report submitted'),
-                message: reportTarget.kind === 'message'
-                    ? t('The message was reported to the server moderators.')
-                    : t('The user was reported to the server moderators.'),
-            })
-            setReportTarget(null)
-            setReportReason('spam')
-            setReportDetails('')
-        } catch (err) {
-            pushToast({
-                level: 'error',
-                title: t('Report failed'),
-                message: err instanceof Error ? err.message : t('Could not submit report.'),
-            })
-        } finally {
-            setReportSubmitting(false)
-        }
-    }, [activeServerId, pushToast, reportDetails, reportReason, reportTarget, token])
 
     useEffect(() => {
         if (
-            !showCreateChannel
-            && !showCreateCategory
-            && !showCreateServer
+            !showCreateCategory
             && !showJoinServer
             && !showRenameChannel
             && !showRenameCategory
@@ -1638,12 +1523,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 setRenameChannelId(null)
                 return
             }
-            if (showCreateChannel) {
-                setShowCreateChannel(false)
-                setCreateChannelError(null)
-                setCreateChannelCategory('')
-                return
-            }
             if (showCreateCategory) {
                 setShowCreateCategory(false)
                 setCreateCategoryError(null)
@@ -1652,11 +1531,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             if (showJoinServer) {
                 setShowJoinServer(false)
                 setJoinServerError(null)
-                return
-            }
-            if (showCreateServer) {
-                setShowCreateServer(false)
-                setCreateServerError(null)
             }
         }
         window.addEventListener('keydown', onKeyDown)
@@ -1664,16 +1538,13 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             window.removeEventListener('keydown', onKeyDown)
         }
     }, [
-        showCreateChannel,
         showCreateCategory,
-        showCreateServer,
         showJoinServer,
         showRenameChannel,
         showRenameCategory,
         deleteMessageConfirmId,
         deleteChannelConfirm,
         deleteCategoryConfirm,
-        setShowCreateServer,
         setShowJoinServer,
     ])
 
@@ -1691,7 +1562,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         .map((c) => c.trim())
                         .filter((c): c is string => !!c),
                 ),
-            ).sort((a, b) => a.localeCompare(b)),
+            ),
         [channels, channelCategories],
     )
     const welcomeGuideNode = activeServer && activeOnboardingGuide && shouldShowServerWelcomeGuide({
@@ -1716,66 +1587,28 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         />
     ) : undefined
 
-    const handleCreateChannel = async (e: FormEvent) => {
-        e.preventDefault()
-        if (!isLoggedIn || !activeServerId || !createChannelName.trim()) return
-        const validationError = validateChannelNameInput(createChannelName)
-        if (validationError) {
-            setCreateChannelError(validationError)
-            return
-        }
-        const normalizedCategory = createChannelCategory.trim() || 'GENERAL'
-        const categoryValidation = validateCategoryNameInput(normalizedCategory)
-        if (categoryValidation) {
-            setCreateChannelError(categoryValidation)
-            return
-        }
-        const descriptionValidation = validateChannelDescriptionInput(createChannelDescription)
-        if (descriptionValidation) {
-            setCreateChannelError(descriptionValidation)
-            return
-        }
-        setCreateChannelError(null)
-        try {
-            const created = await channelApi.create(
-                activeServerId,
-                createChannelName.trim(),
-                createChannelType,
-                token,
-                normalizedCategory,
-                createChannelDescription.trim() || undefined,
-            )
-            const chs = await serverApi.channels(activeServerId, token)
-            setChannels(chs)
-            setChannelsForServer(activeServerId, chs)
-            const categories = await channelApi.listCategories(activeServerId, token)
-            setChannelCategoriesForServer(activeServerId, categories.map((c) => c.name))
-            setChannelServerMap((prev) => {
-                const next = { ...prev }
-                for (const ch of chs) next[ch.id] = ch.server_id
-                return next
-            })
-            setShowCreateChannel(false)
-            // A new text channel opens right away; a voice channel is not joined or opened.
-            if (created.channel_type === 'text') setActiveChannel(created.id)
-            setCreateChannelName('')
-            setCreateChannelType('text')
-            setCreateChannelCategory('')
-            setCreateChannelDescription('')
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : t('Failed to create channel.')
-            setCreateChannelError(message)
-        }
+    const showNewChannel = async (created: Channel) => {
+        const { server_id: serverId } = created
+        const [chs, categories] = await Promise.all([
+            serverApi.channels(serverId, token).catch(() => [...channels, created]),
+            channelApi.listCategories(serverId, token).then((list) => list.map((c) => c.name), () => null),
+        ])
+        setChannelsForServer(serverId, chs)
+        if (categories) setChannelCategoriesForServer(serverId, categories)
+        if (useAppStore.getState().activeServerId !== serverId) return
+        setChannels(chs)
+        setChannelServerMap((prev) => {
+            const next = { ...prev }
+            for (const ch of chs) next[ch.id] = ch.server_id
+            return next
+        })
+        // A new text channel opens right away; a voice channel is not joined or opened.
+        if (created.channel_type === 'text') setActiveChannel(created.id)
     }
 
     const openCreateChannelModal = (category?: string) => {
         returnFocusToServerMenu()
-        setCreateChannelError(null)
-        setCreateChannelName('')
-        setCreateChannelType('text')
-        setCreateChannelCategory(category ?? '')
-        setCreateChannelDescription('')
-        setShowCreateChannel(true)
+        setCreateChannel({ category })
     }
 
     const openCreateCategoryModal = () => {
@@ -2321,62 +2154,62 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 <>
                     <ServerCreationDialogs
                       activeServerId={activeServerId}
-                      channelCategorySuggestions={channelCategorySuggestions}
                       channelDialogReturnFocusRef={channelDialogReturnFocusRef}
                       createCategoryError={createCategoryError}
                       createCategoryName={createCategoryName}
-                      createChannelCategory={createChannelCategory}
-                      createChannelDescription={createChannelDescription}
-                      createChannelError={createChannelError}
-                      createChannelName={createChannelName}
-                      createChannelType={createChannelType}
-                      createServerError={createServerError}
-                      createServerRequestIdRef={createServerRequestIdRef}
                       handleCreateCategory={handleCreateCategory}
-                      handleCreateChannel={handleCreateChannel}
-                      handleCreateServer={handleCreateServer}
                       handleJoinServer={handleJoinServer}
                       handleRenameChannel={handleRenameChannel}
                       inviteCode={inviteCode}
-                      isCreatingServer={isCreatingServer}
                       isJoiningServer={isJoiningServer}
                       isMobileViewport={isMobileViewport}
                       joinRules={joinRules}
                       joinServerError={joinServerError}
-                      newServerDescription={newServerDescription}
-                      newServerName={newServerName}
                       renameChannelDescription={renameChannelDescription}
                       renameChannelError={renameChannelError}
                       renameChannelName={renameChannelName}
                       serverDialogRef={serverDialogRef}
                       setCreateCategoryError={setCreateCategoryError}
                       setCreateCategoryName={setCreateCategoryName}
-                      setCreateChannelCategory={setCreateChannelCategory}
-                      setCreateChannelDescription={setCreateChannelDescription}
-                      setCreateChannelError={setCreateChannelError}
-                      setCreateChannelName={setCreateChannelName}
-                      setCreateChannelType={setCreateChannelType}
-                      setCreateServerError={setCreateServerError}
                       setInviteCode={setInviteCode}
                       setJoinRules={setJoinRules}
                       setJoinServerError={setJoinServerError}
-                      setNewServerDescription={setNewServerDescription}
-                      setNewServerName={setNewServerName}
                       setRenameChannelDescription={setRenameChannelDescription}
                       setRenameChannelError={setRenameChannelError}
                       setRenameChannelId={setRenameChannelId}
                       setRenameChannelName={setRenameChannelName}
                       setShowCreateCategory={setShowCreateCategory}
-                      setShowCreateChannel={setShowCreateChannel}
-                      setShowCreateServer={setShowCreateServer}
                       setShowJoinServer={setShowJoinServer}
                       setShowRenameChannel={setShowRenameChannel}
                       showCreateCategory={showCreateCategory}
-                      showCreateChannel={showCreateChannel}
-                      showCreateServer={showCreateServer}
                       showJoinServer={showJoinServer}
                       showRenameChannel={showRenameChannel}
                     />
+
+                    {showCreateServer && (
+                        <CreateServerDialog
+                            returnFocusRef={externalServerDialogTriggerRef ?? serverDialogTriggerRef}
+                            onCreated={showNewServer}
+                            onClose={() => {
+                                setShowCreateServer(false)
+                                if (externalServerDialogTriggerRef) externalServerDialogTriggerRef.current = null
+                            }}
+                        />
+                    )}
+                    {createChannel && activeServer && (
+                        <CreateChannelDialog
+                            serverId={activeServer.id}
+                            serverName={activeServer.name}
+                            categories={channelCategorySuggestions}
+                            category={createChannel.category}
+                            returnFocusRef={channelDialogReturnFocusRef}
+                            onCreated={showNewChannel}
+                            onClose={() => setCreateChannel(null)}
+                        />
+                    )}
+                    {reportTarget && activeServerId && (
+                        <ReportDialog serverId={activeServerId} target={reportTarget} onClose={() => setReportTarget(null)} />
+                    )}
 
                     {activeServer && serverSettings?.serverId === activeServer.id && (
                         <ServerSettingsWindow
@@ -2408,7 +2241,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       channelDialogReturnFocusRef={channelDialogReturnFocusRef}
                       channelSettingsTarget={channelSettingsTarget}
                       channels={channels}
-                      closeReportDialog={closeReportDialog}
                       deleteCategoryConfirm={deleteCategoryConfirm}
                       deleteCategoryError={deleteCategoryError}
                       deleteChannelConfirm={deleteChannelConfirm}
@@ -2416,15 +2248,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       handleDeleteChannel={handleDeleteChannel}
                       handleDeleteMessage={handleDeleteMessage}
                       handleRenameCategory={handleRenameCategory}
-                      handleSubmitReport={handleSubmitReport}
                       isActiveServerOwner={isActiveServerOwner}
                       isMobileViewport={isMobileViewport}
                       renameCategoryError={renameCategoryError}
                       renameCategoryName={renameCategoryName}
-                      reportDetails={reportDetails}
-                      reportReason={reportReason}
-                      reportSubmitting={reportSubmitting}
-                      reportTarget={reportTarget}
                       resolveDeleteCategoryMoveTarget={resolveDeleteCategoryMoveTarget}
                       setCategoryPermissionsTarget={setCategoryPermissionsTarget}
                       setChannelCategoriesForServer={setChannelCategoriesForServer}
@@ -2438,8 +2265,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       setRenameCategoryError={setRenameCategoryError}
                       setRenameCategoryFrom={setRenameCategoryFrom}
                       setRenameCategoryName={setRenameCategoryName}
-                      setReportDetails={setReportDetails}
-                      setReportReason={setReportReason}
                       setShowRenameCategory={setShowRenameCategory}
                       showRenameCategory={showRenameCategory}
                       token={token}

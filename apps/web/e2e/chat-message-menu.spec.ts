@@ -144,9 +144,9 @@ test.describe('message menu', () => {
     await page.goto('/servers')
 
     await page.getByRole('button', { name: 'Create channel in GENERAL' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Create Channel' })
+    const dialog = page.getByRole('dialog', { name: 'Create a channel' })
     await dialog.getByPlaceholder('e.g. general').fill('fresh-ideas')
-    await dialog.getByRole('button', { name: 'Create Channel' }).click()
+    await dialog.getByRole('button', { name: 'Create channel' }).click()
     await expect(page.getByRole('textbox', { name: 'Message #fresh-ideas' })).toBeVisible()
   })
 })

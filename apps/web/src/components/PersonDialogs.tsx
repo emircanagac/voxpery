@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { friendApi, serverApi, type Friend, type ServerRole } from '../api'
 import { t } from '../i18n'
-import { tRich } from '../i18nRich'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
-import AutoGrowTextarea from './AutoGrowTextarea'
 import ModalSurface from './ModalSurface'
+import ModerationDialog, { type ModerationKind } from './ModerationDialog'
 
 type MemberDialog = { kind: 'roles' | 'kick' | 'ban' | 'timeout'; serverId: string; userId: string; username: string }
 export type PersonDialog = MemberDialog | { kind: 'remove-friend'; friend: Friend }
@@ -39,84 +38,34 @@ function toastError(title: string, error: unknown, fallback: string) {
   useToastStore.getState().pushToast({ level: 'error', title, message: error instanceof Error ? error.message : fallback })
 }
 
-function moderationTexts(kind: 'kick' | 'ban' | 'timeout') {
-  if (kind === 'kick') return {
-    title: t('Kick member'), action: t('Kick user'), failed: t('Kick failed'), fallback: t('Could not kick member.'),
-    text: (name: string) => tRich('Kick {{name}}? They will be removed from the server.', { name: <strong>{name}</strong> }),
-  }
-  if (kind === 'ban') return {
-    title: t('Ban member'), action: t('Ban user'), failed: t('Ban failed'), fallback: t('Could not ban member.'),
-    text: (name: string) => tRich('Ban {{name}}? They will be removed and blocked from rejoining.', { name: <strong>{name}</strong> }),
-  }
-  return {
-    title: t('Timeout member'), action: t('Timeout user'), failed: t('Timeout failed'), fallback: t('Could not timeout member.'),
-    text: (name: string) => tRich('Timeout {{name}} from sending messages and talking in voice. If they are in a voice channel, they are disconnected.', { name: <strong>{name}</strong> }),
-  }
-}
-
 function Moderate({ dialog, onClose }: DialogProps<MemberDialog>) {
   const { serverId, userId, username } = dialog
-  const kind = dialog.kind as 'kick' | 'ban' | 'timeout'
-  const texts = moderationTexts(kind)
-  const [reason, setReason] = useState('')
-  const [minutes, setMinutes] = useState(60)
+  const kind = dialog.kind as ModerationKind
 
-  const confirm = async () => {
+  const confirm = async (reason: string, minutes: number) => {
     const { token } = useAuthStore.getState()
     try {
       if (kind === 'timeout') {
-        await serverApi.timeoutMember(serverId, userId, token, { duration_minutes: minutes, reason: reason.trim() || null })
+        await serverApi.timeoutMember(serverId, userId, token, { duration_minutes: minutes, reason: reason || null })
         useToastStore.getState().pushToast({
           level: 'info',
           title: t('Member timed out'),
           message: t('They cannot send messages or join voice until the timeout expires.'),
         })
-        onClose()
-        return
+        return null
       }
-      onClose()
-      if (kind === 'kick') await serverApi.kickMember(serverId, userId, token, reason.trim() || undefined)
-      else await serverApi.banMember(serverId, userId, token, reason.trim() || undefined)
-      await refreshMembers(serverId)
+      if (kind === 'kick') await serverApi.kickMember(serverId, userId, token, reason || undefined)
+      else await serverApi.banMember(serverId, userId, token, reason || undefined)
     } catch (error) {
-      toastError(texts.failed, error, texts.fallback)
+      const fallback = kind === 'timeout' ? t('Could not timeout member.') : kind === 'kick' ? t('Could not kick member.') : t('Could not ban member.')
+      return error instanceof Error ? t(error.message) : fallback
     }
+    // Done; the server tells the list as well when this reload fails.
+    await refreshMembers(serverId).catch(() => {})
+    return null
   }
 
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <ModalSurface name={texts.title} className="modal confirm-modal" onClick={(event) => event.stopPropagation()} onEscape={onClose}>
-        <h2>{texts.title}</h2>
-        <p className="person-dialog-text">{texts.text(username)}</p>
-        {kind === 'timeout' && (
-          <div className="form-group">
-            <label htmlFor="member-timeout-duration">{t('Duration')}</label>
-            <select id="member-timeout-duration" value={minutes} onChange={(event) => setMinutes(Number(event.target.value))}>
-              <option value={5}>{t('5 minutes')}</option>
-              <option value={60}>{t('1 hour')}</option>
-              <option value={1440}>{t('24 hours')}</option>
-              <option value={10080}>{t('7 days')}</option>
-            </select>
-          </div>
-        )}
-        <div className="form-group">
-          <label htmlFor="member-moderation-reason">{t('Reason')}</label>
-          <AutoGrowTextarea
-            id="member-moderation-reason"
-            value={reason}
-            maxLength={500}
-            rows={3}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder={t('Optional moderation note')}
-          />
-        </div>
-        <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>{t('Cancel')}</button>
-          <button type="button" className="btn btn-danger" onClick={() => void confirm()}>{texts.action}</button>
-        </div>
-      </ModalSurface>
-    </div>
-  )
+  return <ModerationDialog kind={kind} serverId={serverId} member={{ userId, username }} onConfirm={confirm} onClose={onClose} />
 }
 
 function ManageRoles({ dialog, onClose }: DialogProps<MemberDialog>) {

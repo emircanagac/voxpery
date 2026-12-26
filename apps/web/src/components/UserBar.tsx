@@ -1317,8 +1317,9 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
           ))}
         </Menu>
       )}
-      {showStatusMessageDialog && (
+      {showStatusMessageDialog && user && (
         <StatusMessageDialog
+          person={user}
           current={user?.status_message}
           onSave={updateStatusMessage}
           onRemove={removeStatusMessage}

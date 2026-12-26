@@ -1,14 +1,12 @@
 import { t } from '../i18n'
-import AutoGrowTextarea from '../components/AutoGrowTextarea'
 import { tRich } from '../i18nRich'
 import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import { serverApi, channelApi, type Channel } from '../api'
 import CategorySettingsWindow from '../components/settings/channel/CategorySettingsWindow'
 import ChannelSettingsWindow from '../components/settings/channel/ChannelSettingsWindow'
 import ModalSurface from '../components/ModalSurface'
-import { CATEGORY_NAME_MAX, REPORT_REASONS } from './appLayoutModel'
+import { CATEGORY_NAME_MAX } from './appLayoutModel'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
-import { messagePreviewText } from '../replyPreview'
 
 export interface ServerConfirmDialogsProps {
     activeServerId: string | null
@@ -16,7 +14,6 @@ export interface ServerConfirmDialogsProps {
     channelDialogReturnFocusRef: RefObject<HTMLElement | null>
     channelSettingsTarget: Channel | null
     channels: Channel[]
-    closeReportDialog: () => void
     deleteCategoryConfirm: string | null
     deleteCategoryError: string | null
     deleteChannelConfirm: Channel | null
@@ -24,15 +21,10 @@ export interface ServerConfirmDialogsProps {
     handleDeleteChannel: (channel: Channel) => Promise<void>
     handleDeleteMessage: (messageId: string) => Promise<void>
     handleRenameCategory: (e: FormEvent) => Promise<void>
-    handleSubmitReport: () => Promise<void>
     isActiveServerOwner: boolean
     isMobileViewport: boolean
     renameCategoryError: string | null
     renameCategoryName: string
-    reportDetails: string
-    reportReason: "spam" | "harassment" | "inappropriate_content" | "impersonation" | "other"
-    reportSubmitting: boolean
-    reportTarget: { kind: "user" | "message"; userId: string; username: string; messageId?: string; messageContent?: string; } | null
     resolveDeleteCategoryMoveTarget: (categoryName: string) => string | null
     setCategoryPermissionsTarget: Dispatch<SetStateAction<string | null>>
     setChannelCategoriesForServer: (serverId: string, categories: string[]) => void
@@ -46,8 +38,6 @@ export interface ServerConfirmDialogsProps {
     setRenameCategoryError: Dispatch<SetStateAction<string | null>>
     setRenameCategoryFrom: Dispatch<SetStateAction<string | null>>
     setRenameCategoryName: Dispatch<SetStateAction<string>>
-    setReportDetails: Dispatch<SetStateAction<string>>
-    setReportReason: Dispatch<SetStateAction<"spam" | "harassment" | "inappropriate_content" | "impersonation" | "other">>
     setShowRenameCategory: Dispatch<SetStateAction<boolean>>
     showRenameCategory: boolean
     token: string | null
@@ -60,7 +50,6 @@ export default function ServerConfirmDialogs({
     channelDialogReturnFocusRef,
     channelSettingsTarget,
     channels,
-    closeReportDialog,
     deleteCategoryConfirm,
     deleteCategoryError,
     deleteChannelConfirm,
@@ -68,15 +57,10 @@ export default function ServerConfirmDialogs({
     handleDeleteChannel,
     handleDeleteMessage,
     handleRenameCategory,
-    handleSubmitReport,
     isActiveServerOwner,
     isMobileViewport,
     renameCategoryError,
     renameCategoryName,
-    reportDetails,
-    reportReason,
-    reportSubmitting,
-    reportTarget,
     resolveDeleteCategoryMoveTarget,
     setCategoryPermissionsTarget,
     setChannelCategoriesForServer,
@@ -90,8 +74,6 @@ export default function ServerConfirmDialogs({
     setRenameCategoryError,
     setRenameCategoryFrom,
     setRenameCategoryName,
-    setReportDetails,
-    setReportReason,
     setShowRenameCategory,
     showRenameCategory,
     token,
@@ -99,56 +81,6 @@ export default function ServerConfirmDialogs({
     useComposerFocusAfterClose(!!deleteMessageConfirmId)
     return (
         <>
-            {reportTarget && (
-                <div className="modal-overlay" onClick={closeReportDialog}>
-                    <ModalSurface name={reportTarget.kind === 'message' ? 'Report message' : 'Report user'} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
-                        <h2>{reportTarget.kind === 'message' ? t('Report message') : t('Report user')}</h2>
-                        <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                            {reportTarget.kind === 'message'
-                                ? tRich('Report {{name}}’s message to the server moderators.', { name: <strong>{reportTarget.username}</strong> })
-                                : tRich('Report {{name}} to the server moderators.', { name: <strong>{reportTarget.username}</strong> })}
-                        </p>
-                        {reportTarget.kind === 'message' && reportTarget.messageContent && (
-                            <div className="server-report-excerpt" style={{ marginBottom: 16 }}>
-                                “{messagePreviewText(reportTarget.messageContent, 220)}”
-                            </div>
-                        )}
-                        <div className="form-group">
-                            <label htmlFor="server-confirm-dialogs-reason">{t('Reason')}</label>
-                            <select id="server-confirm-dialogs-reason"
-                                value={reportReason}
-                                onChange={(e) => setReportReason(e.target.value as (typeof REPORT_REASONS)[number]['value'])}
-                                disabled={reportSubmitting}
-                            >
-                                {REPORT_REASONS.map((reason) => (
-                                    <option key={reason.value} value={reason.value}>
-                                        {reason.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="form-group">
-                            <label htmlFor="server-confirm-dialogs-extra-details">{t('Extra details (optional)')}</label>
-                            <AutoGrowTextarea id="server-confirm-dialogs-extra-details"
-                                value={reportDetails}
-                                onChange={(e) => setReportDetails(e.target.value)}
-                                rows={4}
-                                maxLength={500}
-                                placeholder={t('Add a short note to help moderators understand the issue.')}
-                                disabled={reportSubmitting}
-                            />
-                        </div>
-                        <div className="modal-actions">
-                            <button type="button" className="btn btn-secondary" onClick={closeReportDialog} disabled={reportSubmitting}>
-                                {t('Cancel')}
-                            </button>
-                            <button type="button" className="btn btn-primary" onClick={() => void handleSubmitReport()} disabled={reportSubmitting}>
-                                {reportSubmitting ? t('Submitting...') : t('Submit report')}
-                            </button>
-                        </div>
-                    </ModalSurface>
-                </div>
-            )}
             {deleteMessageConfirmId && (
                 <div className="modal-overlay" onClick={() => setDeleteMessageConfirmId(null)}>
                     <ModalSurface name={t('Delete message')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>

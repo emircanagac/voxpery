@@ -11,8 +11,8 @@ import { REPORT_REASONS } from '../../../pages/appLayoutModel'
 import { messagePreviewText } from '../../../replyPreview'
 import { useAuthStore } from '../../../stores/auth'
 import { useToastStore } from '../../../stores/toast'
-import AutoGrowTextarea from '../../AutoGrowTextarea'
 import ConfirmDialog from '../../ConfirmDialog'
+import ModerationDialog from '../../ModerationDialog'
 import { SettingsBox, SettingsButton, SettingsError, SettingsFold, SettingsPhoto } from '../SettingsParts'
 import type { ServerReports as Reports } from './useServerReports'
 
@@ -63,11 +63,16 @@ export default function ServerReports({ serverId, reports, canListReports, canMo
     useToastStore.getState().pushToast({ level: 'info', title: t('Message deleted'), message: t('The reported message from {{reported_username}} is deleted.', { reported_username: report.reported_username }) })
     await reports.refresh()
   }, t('Failed to delete the message.'))
-  const timeOut = (report: ServerReportEntry, minutes: number, reason: string) => run(report.id, async () => {
-    await serverApi.timeoutMember(serverId, report.reported_user_id, token, { duration_minutes: minutes, reason: reason.trim() || null })
+  const timeOut = async (report: ServerReportEntry, reason: string, minutes: number) => {
+    try {
+      await serverApi.timeoutMember(serverId, report.reported_user_id, token, { duration_minutes: minutes, reason: reason || null })
+    } catch (cause) {
+      return t(messageOf(cause, t('Failed to timeout the member.')))
+    }
     useToastStore.getState().pushToast({ level: 'info', title: t('Member timed out'), message: t('{{reported_username}} cannot send messages or join voice until the timeout ends.', { reported_username: report.reported_username }) })
-    await loadTimeouts()
-  }, t('Failed to timeout the member.'))
+    await loadTimeouts().catch(() => {})
+    return null
+  }
 
   const open = reports.entries?.filter((entry) => entry.status === 'open')
   const resolved = reports.entries?.filter((entry) => entry.status !== 'open')
@@ -200,10 +205,12 @@ export default function ServerReports({ serverId, reports, canListReports, canMo
         </ConfirmDialog>
       )}
       {question?.kind === 'timeout' && (
-        <TimeoutDialog
-          name={question.report.reported_username}
-          onCancel={() => setQuestion(null)}
-          onConfirm={(minutes, reason) => { setQuestion(null); void timeOut(question.report, minutes, reason) }}
+        <ModerationDialog
+          kind="timeout"
+          serverId={serverId}
+          member={{ userId: question.report.reported_user_id, username: question.report.reported_username, avatarUrl: question.report.reported_avatar_url }}
+          onConfirm={(reason, minutes) => timeOut(question.report, reason, minutes)}
+          onClose={() => setQuestion(null)}
         />
       )}
     </>
@@ -262,28 +269,5 @@ function RaidRow({ entry }: { entry: RaidEventEntry }) {
         )}
       </div>
     </div>
-  )
-}
-
-function TimeoutDialog({ name, onCancel, onConfirm }: { name: string; onCancel: () => void; onConfirm: (minutes: number, reason: string) => void }) {
-  const [minutes, setMinutes] = useState(60)
-  const [reason, setReason] = useState('')
-  return (
-    <ConfirmDialog title={t('Timeout member')} confirmLabel={t('Time out')} onCancel={onCancel} onConfirm={() => onConfirm(minutes, reason)}>
-      <p>{tRich('Timeout {{name}} from sending messages and talking in voice.', { name: <strong>{name}</strong> })}</p>
-      <div className="form-group">
-        <label htmlFor="report-timeout-duration">{t('Duration')}</label>
-        <select id="report-timeout-duration" value={minutes} onChange={(event) => setMinutes(Number(event.target.value))}>
-          <option value={5}>{t('5 minutes')}</option>
-          <option value={60}>{t('1 hour')}</option>
-          <option value={1440}>{t('24 hours')}</option>
-          <option value={10080}>{t('7 days')}</option>
-        </select>
-      </div>
-      <div className="form-group">
-        <label htmlFor="report-timeout-reason">{t('Reason')}</label>
-        <AutoGrowTextarea id="report-timeout-reason" value={reason} maxLength={500} rows={3} placeholder={t('Optional moderation note')} onChange={(event) => setReason(event.target.value)} />
-      </div>
-    </ConfirmDialog>
   )
 }

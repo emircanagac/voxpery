@@ -306,8 +306,8 @@ test.describe('mocked invite and desktop runtime regressions', () => {
 
     await page.goto('/social')
     await chooseAddServer(page, 'Create a server')
-    await page.getByRole('textbox', { name: 'Server Name' }).fill('Fresh Guild')
-    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Server name' }).fill('Fresh Guild')
+    await page.getByRole('button', { name: 'Create server', exact: true }).click()
     await expect(page).toHaveURL(/\/servers/)
     await expect(page.locator('.channel-sidebar').getByText('Fresh Guild')).toBeVisible()
 

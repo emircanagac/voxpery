@@ -82,10 +82,12 @@ test.describe('mocked server settings UI regressions', () => {
 
     const create = page.getByRole('button', { name: 'Create channel in GENERAL', exact: true })
     await create.click()
-    const dialog = page.getByRole('dialog', { name: 'Create Channel', exact: true })
+    const dialog = page.getByRole('dialog', { name: 'Create a channel', exact: true })
     await expect(dialog.getByPlaceholder('e.g. general')).toBeFocused()
+    // The create button waits for a name.
+    await dialog.getByRole('button', { name: 'Close', exact: true }).focus()
     await page.keyboard.press('Shift+Tab')
-    await expect(dialog.getByRole('button', { name: 'Create Channel', exact: true })).toBeFocused()
+    await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(create).toBeFocused()
     const channel = page.locator('.channel-item', { hasText: channels[0].name }).first()

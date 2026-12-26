@@ -581,7 +581,7 @@ test.describe('mocked core UI smoke', () => {
     await messageInput.fill(content)
     await messageInput.press('Enter')
 
-    await expect(page.getByText(content)).toBeVisible()
+    await expect(page.locator('.message-content', { hasText: content })).toBeVisible()
     expect(state.dmMessagesByChannelId['dm-friend-01']?.some((message) => message.content === content)).toBe(true)
 
     await messageInput.fill('😀'.repeat(4001))
@@ -647,7 +647,7 @@ test.describe('mocked core UI smoke', () => {
     await messageInput.fill(content)
     await messageInput.press('Enter')
 
-    await expect(page.getByText(content)).toBeVisible()
+    await expect(page.locator('.message-content', { hasText: content })).toBeVisible()
     await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: content }), 55)
     expect(state.messagesByChannelId[general.id]?.some((message) => message.content === content)).toBe(true)
 
@@ -831,12 +831,12 @@ test.describe('mocked core UI smoke', () => {
     await page.goto('/servers')
     await page.getByRole('button', { name: 'Create channel in GENERAL' }).click()
 
-    const modal = page.locator('.modal-create-channel')
-    await expect(modal.getByRole('heading', { name: 'Create Channel' })).toBeVisible()
+    const modal = page.getByRole('dialog', { name: 'Create a channel' })
+    await expect(modal).toContainText('In ')
     await modal.getByPlaceholder('e.g. general').fill('raid-notes')
-    await expect(modal.locator('input[list="channel-category-suggestions"]')).toHaveValue('GENERAL')
-    await modal.getByPlaceholder('What is this channel for?').fill('Planning notes used by the smoke test.')
-    await modal.getByRole('button', { name: 'Create Channel' }).click()
+    await expect(modal.getByRole('button', { name: 'GENERAL', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await modal.getByLabel('What is it for?').fill('Planning notes used by the smoke test.')
+    await modal.getByRole('button', { name: 'Create channel' }).click()
 
     await expect(modal).toBeHidden()
     const createdChannel = state.channelsByServerId[server.id].find((channel) => channel.name === 'raid-notes')

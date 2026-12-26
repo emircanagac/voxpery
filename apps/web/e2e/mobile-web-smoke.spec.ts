@@ -142,7 +142,7 @@ test.describe('mocked mobile web smoke', () => {
         await expect(button).toBeInViewport({ ratio: 1 })
         const box = (await button.boundingBox())!
         expect(box.y + box.height).toBeLessThanOrEqual(dock.y)
-        for (const [action, dialog] of [['Create a server', 'Create a Server'], ['Join with an invite', 'Join a Server']]) {
+        for (const [action, dialog] of [['Create a server', 'Create your server'], ['Join with an invite', 'Join a Server']]) {
           await button.click()
           await expect(page.getByRole('menu', { name: 'Add a server' })).toBeInViewport({ ratio: 1 })
           await page.getByRole('menuitem', { name: action }).click()

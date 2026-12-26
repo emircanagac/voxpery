@@ -14,16 +14,10 @@ export const serverApi = {
         withCurrentMembers(() => apiFetch<ServerDetail>(`/api/servers/${serverId}`, { token })),
 
     create: (
-        name: string,
-        description: string | undefined,
+        server: { name: string; description?: string; icon_url?: string; client_request_id?: string },
         token: AuthToken,
-        clientRequestId?: string,
     ) =>
-        apiFetch<Server>('/api/servers', {
-            method: 'POST',
-            body: { name, description, client_request_id: clientRequestId },
-            token,
-        }),
+        apiFetch<Server>('/api/servers', { method: 'POST', body: server, token }),
 
     update: (
         serverId: string,

@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voice channels: "Tell me when someone joins" in the menu of a voice channel shows a card with a "Join" button, plays the notification sound and, with Voxpery in the background or closed, sends a notification. Off by default, and quiet while you are in voice, in Do Not Disturb or have muted the server or the channel.
 - Alone in a voice channel, you can now invite online friends to it with one click, or copy the server's invite link.
 - An open group shows its members on the right: who is online, who owns it, and buttons to add people and open its settings.
+- A new server can get its picture and description while it is created, with a preview of what invited friends see.
+- Ready status messages and a preview in the status message window.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
@@ -57,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A shared screen now stands large above the people in the voice channel, says who is sharing, and opens large when you start watching.
 - The share window explains each quality: Auto, Games and video, Text and work, Slow connection. The menu on your stream uses the same names.
 - The list of direct messages shows the newest message of each conversation and when it was written. Unread ones stand out.
+- The window for a new channel offers the existing categories as buttons, so a mistyped name no longer opens a second category.
+- Time out, kick, ban and report show who the action is about, offer ready reasons and say what will happen.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

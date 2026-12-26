@@ -155,3 +155,236 @@
     padding: 12px 18px;
   }
 }
+
+.form-dialog__quote {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid rgba(var(--ui-contrast-rgb), 0.24);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+
+.form-dialog__footer-start {
+  margin-right: auto !important;
+}
+
+.form-dialog__icon-input {
+  position: relative;
+}
+
+.form-dialog__icon-input svg {
+  position: absolute;
+  top: 50%;
+  left: 13px;
+  color: var(--text-secondary);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.form-dialog__icon-input input[type='text'] {
+  padding-left: 39px;
+}
+
+.form-dialog__field .chip-group + :is(input, textarea) {
+  margin-top: 9px;
+}
+
+.form-dialog .settings-cards--row .settings-cards__option:not(:has(strong)) {
+  justify-content: center;
+  min-height: 46px;
+  padding: 6px 8px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip-group__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 13px;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.16);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.chip-group__chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip-group__chip svg {
+  flex: none;
+}
+
+.chip-group__chip:hover {
+  background: rgba(var(--ui-contrast-rgb), 0.06);
+  color: var(--text-primary);
+}
+
+.chip-group__chip[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.person-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 15px;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
+  border-radius: 12px;
+  background: rgba(var(--ui-contrast-rgb), 0.04);
+}
+
+.person-card .home-member-avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 17px;
+}
+
+.person-card__copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.person-card__copy strong {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 21px;
+}
+
+.person-card :is(strong, .person-card__end small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-card small {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.person-card__end {
+  flex: none;
+  max-width: 45%;
+}
+
+.person-card__role {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(var(--ui-contrast-rgb), 0.08);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-card__role i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.create-server__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 208px;
+  gap: 22px;
+}
+
+.create-server__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.create-server__picture {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.create-server__picture .server-profile-icon {
+  --server-picture-size: 68px;
+}
+
+.create-server__picture strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.create-server__picture p {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.create-server__preview {
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
+  border-radius: 14px;
+}
+
+.create-server__preview h3 {
+  margin: 0;
+  padding: 11px 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.create-server__preview .invite-server {
+  flex: 1;
+  /* A long description scrolls here instead of making the window taller. */
+  max-height: 260px;
+}
+
+@media (max-width: 619px) {
+  .create-server__columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .form-dialog .settings-cards--row:has(> :nth-child(4)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form-dialog .settings-cards--row .settings-cards__option:has(strong) {
+    padding: 8px 10px;
+    gap: 9px;
+  }
+}
+
+.form-dialog .status-message-emoji {
+  border-radius: 10px;
+}
