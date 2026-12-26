@@ -78,7 +78,7 @@ test.describe('voice focus view', () => {
       await page.setViewportSize(viewport)
       await page.goto('/social')
       await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
-      const mobile = viewport.width < 960
+      const mobile = viewport.width < 620
 
       for (const tiles of [3, 30]) {
         const view = await mountFocusView(page, tiles, true, mobile)
@@ -108,7 +108,7 @@ test.describe('voice focus view', () => {
       await page.setViewportSize(viewport)
       await page.goto('/social')
       await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
-      await mountFocusView(page, 3, true, viewport.width < 960)
+      await mountFocusView(page, 3, true, viewport.width < 620)
 
       // The same markup VoiceStage renders for a stream the user does not watch yet.
       const result = await page.evaluate(() => {

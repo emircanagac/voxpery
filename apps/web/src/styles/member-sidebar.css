@@ -34,6 +34,20 @@
   display: none;
 }
 
+/* Without room for a right column the list opens over the chat, under the button that opened it. */
+@media (min-width: 620px) and (max-width: 899px) and (min-height: 500px) {
+  .member-sidebar:not(.member-sidebar--sheet) {
+    position: fixed;
+    top: calc(52px + var(--header-height));
+    right: 0;
+    bottom: 80px;
+    z-index: 75;
+    width: 240px;
+    max-height: none;
+    box-shadow: -12px 0 28px rgba(0, 0, 0, 0.28);
+  }
+}
+
 .chat-header-channels-btn {
   margin-left: -8px;
 }

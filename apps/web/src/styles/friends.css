@@ -150,7 +150,7 @@
 .friends-welcome__community button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
 .home-member-main:focus-visible { border-radius: 8px; outline: 2px solid var(--accent-primary); outline-offset: -2px; }
 
-@media (max-width: 959px) {
+@media (max-width: 619px), (max-width: 959px) and (max-height: 499px) {
   .home-main:not(.home-main-dm) .social-content--friends { padding: 12px 12px calc(12px + var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px)); gap: 12px; }
   .friends-page-title h1 { font-size: 20px; }
   .friends-tabs button { min-height: 36px; }
@@ -222,7 +222,7 @@ label.dm-picker-row { position: relative; }
 .dm-group-you { color: var(--text-muted); }
 .dm-group-owner { flex-shrink: 0; padding: 2px 6px; border-radius: 4px; background: rgba(var(--ui-contrast-rgb), 0.08); color: var(--text-secondary); font-size: 11px; font-weight: 600; }
 
-@media (max-width: 959px) {
+@media (max-width: 619px), (max-width: 959px) and (max-height: 499px) {
   .dm-picker-row { min-height: 52px; }
   .dm-picker-search { height: 42px; }
 }

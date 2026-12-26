@@ -2,7 +2,6 @@ import { getLocaleTag, t } from '../i18n'
 import { formatDay } from '../dateFormat'
 import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { COMPACT_LAYOUT_MAX_WIDTH } from '../layout'
 import { AtSign, Hash, MessageSquare, Search, Users, Star } from 'lucide-react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { Attachment, MessageReply } from '../types'
@@ -10,7 +9,8 @@ import type { GifOption } from '../emoji'
 import type { MessageWithAuthor, Channel } from '../api'
 import AvatarImage from './AvatarImage'
 import MessageSearchPanel, { type MessageSearchOptions } from './MessageSearchPanel'
-import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
+import { NARROW_LAYOUT_MEDIA_QUERY } from '../layout'
+import { useCompactLayout } from '../hooks/useCompactLayout'
 import type { DraftAttachmentItem } from '../draftAttachments'
 import { openExternalUrl } from '../openExternalUrl'
 import { parseInviteLinkCode } from '../inviteLinks'
@@ -263,9 +263,7 @@ export default function ChatArea({
     const [useCompactMobileTimestamp, setUseCompactMobileTimestamp] = useState(
         () => typeof window !== 'undefined' ? window.innerWidth <= 520 : false
     )
-    const [useMobileMessageLayout, setUseMobileMessageLayout] = useState(
-        () => typeof window !== 'undefined' ? window.innerWidth <= COMPACT_LAYOUT_MAX_WIDTH : false
-    )
+    const useMobileMessageLayout = useCompactLayout()
     const chatAreaRef = useRef<HTMLDivElement | null>(null)
     const messagesScrollRef = useRef<HTMLDivElement>(null)
     const virtualListSpacerRef = useRef<HTMLDivElement | null>(null)
@@ -1863,7 +1861,6 @@ export default function ChatArea({
         if (typeof window === 'undefined') return
         const onResize = () => {
             setUseCompactMobileTimestamp(window.innerWidth <= 520)
-            setUseMobileMessageLayout(window.innerWidth <= COMPACT_LAYOUT_MAX_WIDTH)
         }
         onResize()
         window.addEventListener('resize', onResize)
@@ -2158,7 +2155,7 @@ export default function ChatArea({
                     jumpingMessageId={searchJumpingMessageId}
                     onClose={closeSearch}
                     onGoToMessage={(message) => {
-                        if (window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches) closeSearch()
+                        if (window.matchMedia(NARROW_LAYOUT_MEDIA_QUERY).matches) closeSearch()
                         if (onGoToSearchResult) onGoToSearchResult(message.id, message.channel_id)
                         else scrollToMessageId(message.id)
                     }}

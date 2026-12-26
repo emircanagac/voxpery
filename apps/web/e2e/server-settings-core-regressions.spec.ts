@@ -46,7 +46,8 @@ async function openServerSettings(page: Page) {
 const openSection = (settings: Locator, name: string) => settings.locator('.settings-window__nav').getByRole('button', { name }).click()
 
 async function expectFlatSettings(modal: Locator) {
-  expect(await modal.evaluate(element => [element, ...element.querySelectorAll('*')].flatMap(node => {
+  // The preview shows the invite page, which has a glow of its own.
+  expect(await modal.evaluate(element => [element, ...element.querySelectorAll('*')].filter(node => !node.closest('.invite-server')).flatMap(node => {
     return ['', '::before', '::after'].map(pseudo => getComputedStyle(node, pseudo || null))
       .filter(style => /gradient\(/.test(style.backgroundImage) || style.backdropFilter !== 'none' || style.filter !== 'none')
       .map(() => node.className)

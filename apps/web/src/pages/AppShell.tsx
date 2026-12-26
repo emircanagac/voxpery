@@ -10,7 +10,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import ActiveCallBar from '../components/ActiveCallBar'
 import VoiceJoinCards from '../components/VoiceJoinCards'
-import { useCompactLayout } from '../hooks/useCompactLayout'
+import { useCompactLayout, useNarrowLayout } from '../hooks/useCompactLayout'
 import QuickSwitcher, { type QuickSwitcherItem } from '../components/QuickSwitcher'
 import { channelSwitcherItem, peopleSwitcherItems, serverSwitcherItem } from '../components/quickSwitcherItems'
 import KeyboardShortcutsDialog from '../components/KeyboardShortcutsDialog'
@@ -580,13 +580,14 @@ export default function AppShell() {
   const isFriendsOrDm =
     location.pathname === ROUTES.home || location.pathname === ROUTES.dm
   const isCompactLayout = useCompactLayout()
+  const isNarrowLayout = useNarrowLayout()
   const activeServerId = useAppStore((s) => s.activeServerId)
   const isServerView =
     location.pathname === ROUTES.servers || location.pathname.startsWith(`${ROUTES.servers}/`)
   const openVoiceChatId = useAppStore((s) => s.openVoiceChatId)
-  // On compact layouts the chat of a voice channel covers it; a watched stream then floats, as
+  // On narrow layouts the chat of a voice channel covers it; a watched stream then floats, as
   // it does over text channels.
-  const voiceChatCoversStage = isCompactLayout && !!activeChannelId && openVoiceChatId === activeChannelId
+  const voiceChatCoversStage = isNarrowLayout && !!activeChannelId && openVoiceChatId === activeChannelId
   const showVoiceStage = isServerView && !!activeChannelId && !voiceChatCoversStage
   const activeDm = useMemo(
     () => dmChannels.find((channel) => channel.id === activeDmChannelId) ?? null,
@@ -718,7 +719,7 @@ export default function AppShell() {
           idle={(
             <VoiceJoinCards
               viewedServerId={isServerView ? activeServerId : null}
-              friendsShownElsewhere={location.pathname === ROUTES.home && !isCompactLayout}
+              friendsShownElsewhere={location.pathname === ROUTES.home && !isNarrowLayout}
               isCompact={isCompactLayout}
             />
           )}

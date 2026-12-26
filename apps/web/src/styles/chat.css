@@ -288,14 +288,14 @@
   color: var(--text-primary);
 }
 
-@media (max-width: 959px) {
+@media (max-width: 619px), (max-width: 959px) and (max-height: 499px) {
   .chat-search-chip {
     min-height: 36px;
     padding-inline: 12px;
   }
 }
 
-@media (max-width: 959px) {
+@media (max-width: 899px), (max-width: 959px) and (max-height: 499px) {
   .chat-area.chat-area--search-panel > :not(.chat-header):not(.chat-search-panel) {
     margin-right: 0;
   }
@@ -353,6 +353,8 @@
 }
 
 .channel-description {
+  /* Shortened before the name of the channel is. */
+  flex-shrink: 1000;
   color: var(--text-muted);
   font-size: 12px;
   line-height: 1.2;

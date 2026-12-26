@@ -2,7 +2,8 @@ import { t } from '../i18n'
 import { useEffect, useState, useRef, useCallback, useMemo, type FormEvent, type RefObject } from 'react'
 import { markStartup } from '../startupTiming'
 import { createPortal } from 'react-dom'
-import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
+import { useCompactLayout, useNarrowLayout } from '../hooks/useCompactLayout'
+import { useMemberDrawer } from '../hooks/useMemberDrawer'
 import { useNavigate } from 'react-router'
 import { useAuthStore } from '../stores/auth'
 import { useShallow } from 'zustand/react/shallow'
@@ -161,15 +162,19 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [createServerError, setCreateServerError] = useState<string | null>(null)
     const [isCreatingServer, setIsCreatingServer] = useState(false)
     const [joinServerError, setJoinServerError] = useState<string | null>(null)
-    const [isMobileViewport, setIsMobileViewport] = useState(() =>
-        typeof window !== 'undefined' ? window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches : false,
-    )
+    const isMobileViewport = useCompactLayout()
+    // Compact or not, there is no room for a right column.
+    const isNarrowViewport = useNarrowLayout()
     // The channel whose messages are loaded, shown and marked read.
     const chatChannelId = shownChatChannelId({ activeChannelId, channelsByServerId, openVoiceChatId })
     const [memberPanelOpen, setMemberPanelOpenState] = useState(getMemberPanelOpen)
+    // In a narrow window the list opens over the chat for the moment; the choice for wide windows stays.
+    const memberDrawer = useMemberDrawer(isNarrowViewport && !isMobileViewport, activeChannelId)
+    const isMemberListOpen = isNarrowViewport ? memberDrawer.isOpen : memberPanelOpen
     const toggleMemberPanel = useCallback(() => {
-        setMemberPanelOpenState((open) => !open)
-    }, [])
+        if (isNarrowViewport) memberDrawer.toggle()
+        else setMemberPanelOpenState((open) => !open)
+    }, [isNarrowViewport, memberDrawer])
 
     useEffect(() => {
         setMemberPanelOpen(memberPanelOpen)
@@ -419,15 +424,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (!isLoggedIn) return
         friendApi.list(token).then(setFriends).catch(() => { })
     }, [isLoggedIn, token, setFriends])
-
-    useEffect(() => {
-        if (typeof window === 'undefined') return
-        const media = window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY)
-        const sync = () => setIsMobileViewport(media.matches)
-        sync()
-        media.addEventListener('change', sync)
-        return () => media.removeEventListener('change', sync)
-    }, [])
 
     useEffect(() => {
         if (!isMobileViewport) setShowMobileMemberSheet(false)
@@ -2151,7 +2147,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                     onClick={() => setMobileSidebarPanel('none')}
                 />
             )}
-            {activeChannel?.channel_type === 'voice' && !(isMobileViewport && voiceChatOpen) && (
+            {activeChannel?.channel_type === 'voice' && !(isNarrowViewport && voiceChatOpen) && (
                 <VoiceChannelView
                     channel={activeChannel}
                     currentUserId={user?.id ?? null}
@@ -2165,7 +2161,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                             if (!memberPanelOpen) toggleMemberPanel()
                         } else toggleMemberPanel()
                     }}
-                    memberPanelOpen={isMobileViewport ? undefined : memberPanelOpen && !voiceChatOpen}
+                    memberPanelOpen={isMobileViewport ? undefined : isMemberListOpen && !voiceChatOpen}
                     onOpenChannelList={isMobileViewport && activeServerId ? () => setMobileSidebarPanel('channels') : undefined}
                 />
             )}
@@ -2241,7 +2237,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         void handleJumpToPinnedMessage(messageId, 'search')
                         return
                     }
-                    keepSearchRef.current = !isMobileViewport
+                    keepSearchRef.current = !isNarrowViewport
                     openChannelChat(channelId)
                     setPendingMessageJump({ channelId, messageId })
                 }}
@@ -2263,7 +2259,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 showMemberSheetButton={!!activeServerId && !voiceChatOpen}
                 onCloseVoiceChat={voiceChatOpen ? () => setOpenVoiceChat(null) : undefined}
                 onOpenMemberSheet={isMobileViewport ? () => setShowMobileMemberSheet(true) : toggleMemberPanel}
-                memberPanelOpen={isMobileViewport ? undefined : memberPanelOpen}
+                memberPanelOpen={isMobileViewport ? undefined : isMemberListOpen}
                 onOpenInviteLink={(code) => navigate(ROUTES.invite(code))}
                 onOpenChannelList={isMobileViewport && activeServerId ? () => setMobileSidebarPanel('channels') : undefined}
                 emptyStateDescription={activeServer
@@ -2282,7 +2278,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 ] : undefined}
             />}
             <MemberSidebar
-                collapsed={!isMobileViewport && (!memberPanelOpen || voiceChatOpen)}
+                collapsed={!isMobileViewport && (!isMemberListOpen || voiceChatOpen)}
             />
             {showMobileMemberSheet && isMobileViewport && createPortal(
                 <>

@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The sign-in and sign-up pages show what Voxpery looks like beside the form on wide windows; phones load no picture.
 - The invite page fits the screen: the server is on the left in its own colors, and the rules scroll while the agreement and buttons stay in view.
 - Search results show photos and name colors and mark the searched word, and the whole result can be clicked. People and files are chosen with buttons; typing `from:` and `has:attachment` still works.
+- A window snapped to half of the screen keeps the desktop layout: from 900 pixels with the member list, from 620 pixels with the member list opening over the chat. The phone layout now starts below 620 pixels.
+- Touch tablets show the button with the actions of a message at every size.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

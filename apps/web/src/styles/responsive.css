@@ -32,7 +32,73 @@ textarea {
   color: var(--user-accent-contrast);
 }
 
-@media (max-width: 959px) {
+@media (max-width: 899px), (max-width: 959px) and (max-height: 499px) {
+  /* Three columns: the right one opens over the chat (the member list) or stays away. */
+  :root {
+    --member-sidebar-width: 0px;
+  }
+
+  .home-side,
+  .support-dock,
+  .unified-content-friends::after {
+    display: none;
+  }
+
+  /* While searching, the search field has the header to itself. */
+  .chat-header--searching > .channel-hash,
+  .chat-header--searching > .channel-header-copy,
+  .chat-header--searching .chat-header-pinned-wrap,
+  .chat-header--searching .chat-header-member-btn {
+    display: none;
+  }
+
+  .chat-header--searching .chat-header-right,
+  .chat-header--searching .chat-header-search-expanded {
+    flex: 1 1 0;
+    width: 100%;
+    max-width: none;
+  }
+
+  .chat-header--searching .chat-header-search-input {
+    flex: 1 1 0;
+    width: 100%;
+  }
+}
+
+/* With four columns and little to share, the search results take the place of the right one. */
+@media (min-width: 900px) and (max-width: 1099px) and (min-height: 500px) {
+  body:has(.chat-area--search-panel) :is(.member-sidebar, .home-side, .chat-header-member-btn) {
+    display: none;
+  }
+
+  .chat-area.chat-area--search-panel {
+    --chat-search-panel-width: min(360px, 45%);
+  }
+}
+
+/* Half a screen at 150%: the names give way last. */
+@media (min-width: 620px) and (max-width: 719px) and (min-height: 500px) {
+  .channel-description,
+  .channel-description-separator,
+  .active-call-title-btn .voice-room-picture {
+    display: none;
+  }
+
+  .callbar-overlay {
+    padding: 0 8px;
+  }
+
+  .active-call-bar {
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .active-call-title-btn {
+    padding-inline: 6px;
+  }
+}
+
+@media (max-width: 619px), (max-width: 959px) and (max-height: 499px) {
   /* On phones the reconnecting banner is a one-line row between the top bar and the page instead
      of floating over the channel header and the server column: it pushes the page down and
      covers nothing. Fixed panels placed under the header move down with it. */
@@ -67,29 +133,14 @@ textarea {
     text-overflow: ellipsis;
   }
 
-  :root {
-    --member-sidebar-width: 0px;
-  }
-
-  /* Hide member sidebar and right panel */
-  .member-sidebar,
-  .home-side {
-    display: none;
-  }
-
-  /* Hide right background strip on Friends page */
-  .unified-content-friends::after {
+  /* The member list is a sheet here. */
+  .member-sidebar {
     display: none;
   }
 
   /* Update left background strip width */
   .unified-content-friends::before {
     width: var(--channel-sidebar-width);
-  }
-
-  /* Screen share stage: no member sidebar on right */
-  .screen-share-stage {
-    right: var(--voice-stage-gap);
   }
 
   /* Topbar: truncate username */
@@ -104,8 +155,8 @@ textarea {
   }
 }
 
-/* Compact application layout: shared by narrow desktop windows and mobile. */
-@media (max-width: 959px) {
+/* Compact application layout: phones, upright and on their side, and windows as narrow as one. */
+@media (max-width: 619px), (max-width: 959px) and (max-height: 499px) {
   :root {
     --server-bar-width: 56px;
     --channel-sidebar-width: min(280px, calc(100vw - 88px));
@@ -338,25 +389,6 @@ textarea {
     min-width: 0;
     width: 72px;
     padding: 6px 7px;
-  }
-
-  .chat-header--searching > .channel-hash,
-  .chat-header--searching > .channel-header-copy,
-  .chat-header--searching .chat-header-pinned-wrap,
-  .chat-header--searching .chat-header-member-btn {
-    display: none;
-  }
-
-  .chat-header--searching .chat-header-right,
-  .chat-header--searching .chat-header-search-expanded {
-    flex: 1 1 0;
-    width: 100%;
-    max-width: none;
-  }
-
-  .chat-header--searching .chat-header-search-input {
-    flex: 1 1 0;
-    width: 100%;
   }
 
   .chat-header-search-help {
@@ -1088,60 +1120,6 @@ textarea {
     margin-left: 0;
   }
 
-  .message-inline-actions {
-    position: absolute;
-    top: 0;
-    right: 0;
-    margin-left: 0;
-    gap: 0;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border-radius: 7px;
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    transform: none;
-    opacity: 1;
-    z-index: 8;
-  }
-
-  .message.message-compact .message-inline-actions {
-    position: relative;
-    float: right;
-    top: auto;
-    right: auto;
-    margin-left: 8px;
-  }
-
-  .message-inline-action-btn {
-    padding: 4px;
-  }
-
-  .message-inline-actions > .message-inline-action-btn {
-    display: none;
-  }
-
-  .message-inline-actions-mobile-trigger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 0;
-    border-radius: 7px;
-    background: rgba(var(--ui-contrast-rgb), 0.04);
-    color: var(--text-muted);
-    cursor: pointer;
-  }
-
-  .message-inline-actions-mobile-trigger:hover,
-  .message-inline-actions-mobile-trigger[aria-expanded='true'] {
-    background: rgba(var(--ui-contrast-rgb), 0.1);
-    color: var(--text-primary);
-  }
-
   .chat-emoji-picker {
     width: calc(100vw - var(--server-bar-width) - 24px);
     max-width: calc(100vw - var(--server-bar-width) - 24px);
@@ -1230,11 +1208,69 @@ textarea {
 
 /* Compact server settings: every tab label stays readable without horizontal scrolling. */
 
-@media (max-width: 959px) {
+@media (max-width: 619px), (max-width: 959px) and (max-height: 499px) {
 
   .modal.dm-picker-modal,
   .modal.dm-group-settings-modal {
     max-width: min(440px, calc(100vw - 32px));
+  }
+}
+
+/* Without a pointer to hover with, the actions of a message are behind one button that always
+   shows. Same condition as in components/MessageInlineActions.tsx. */
+@media (max-width: 619px), (max-width: 959px) and (max-height: 499px), (hover: none) {
+  .message-inline-actions {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin-left: 0;
+    gap: 0;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 7px;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transform: none;
+    opacity: 1;
+    z-index: 8;
+  }
+
+  .message.message-compact .message-inline-actions {
+    position: relative;
+    float: right;
+    top: auto;
+    right: auto;
+    margin-left: 8px;
+  }
+
+  .message-inline-action-btn {
+    padding: 4px;
+  }
+
+  .message-inline-actions > .message-inline-action-btn {
+    display: none;
+  }
+
+  .message-inline-actions-mobile-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: rgba(var(--ui-contrast-rgb), 0.04);
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .message-inline-actions-mobile-trigger:hover,
+  .message-inline-actions-mobile-trigger[aria-expanded='true'] {
+    background: rgba(var(--ui-contrast-rgb), 0.1);
+    color: var(--text-primary);
   }
 }
 
@@ -1313,7 +1349,7 @@ textarea {
   }
 }
 
-@media (min-width: 960px) and (max-width: 1199px) {
+@media (min-width: 960px) and (max-width: 1199px), (min-width: 620px) and (max-width: 959px) and (min-height: 500px) {
   .shell-quick-switch-btn {
     width: min(320px, 30vw);
     max-width: min(320px, 30vw);
@@ -1325,7 +1361,7 @@ textarea {
 
 }
 
-@media (max-width: 959px) and (max-height: 760px) {
+@media (max-width: 619px) and (max-height: 760px), (max-width: 959px) and (max-height: 499px) {
   .screen-share-stage {
     top: calc(112px + var(--connection-banner-offset, 0px));
     bottom: calc(var(--mobile-bottom-dock-height) + 12px + env(safe-area-inset-bottom, 0px));

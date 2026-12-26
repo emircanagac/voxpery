@@ -3,7 +3,7 @@ import { PhoneOff, Mic, MicOff, Monitor, Headphones, HeadphoneOff, SwitchCamera 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isBrowserSupported } from 'livekit-client'
-import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
+import { COMPACT_LAYOUT_MEDIA_QUERY, NARROW_LAYOUT_MEDIA_QUERY } from '../layout'
 import FloatingScreenShare from './FloatingScreenShare'
 import StreamWindow from './StreamWindow'
 import { useStreamWindow } from '../hooks/useStreamWindow'
@@ -225,7 +225,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     setActiveServer(callChannel.server_id)
     setActiveChannel(callChannel.id)
     // On compact layouts the open chat would cover the call.
-    if (window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches) useAppStore.getState().setOpenVoiceChat(null)
+    if (window.matchMedia(NARROW_LAYOUT_MEDIA_QUERY).matches) useAppStore.getState().setOpenVoiceChat(null)
     navigate(ROUTES.servers)
   }
   const pushToast = useToastStore((s) => s.pushToast)

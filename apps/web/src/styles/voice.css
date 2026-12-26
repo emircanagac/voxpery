@@ -177,14 +177,14 @@
 }
 
 /* With the member list hidden, the voice stage uses the freed space like the chat does. */
-@media (min-width: 960px) {
+@media (min-width: 960px), (min-width: 620px) and (min-height: 500px) {
   body:has(.member-sidebar--collapsed) .screen-share-stage {
     right: var(--voice-stage-gap);
   }
 }
 
 /* The chat of the voice channel is where the member list was. */
-@media (min-width: 960px) {
+@media (min-width: 960px), (min-width: 900px) and (min-height: 500px) {
   body:has(.chat-area--voice-chat) .screen-share-stage {
     right: calc(var(--voice-chat-width) + var(--voice-stage-gap));
   }

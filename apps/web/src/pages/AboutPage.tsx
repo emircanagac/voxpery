@@ -7,7 +7,8 @@ import { releaseApi } from '../api/releases'
 import { detectDesktopPlatform, DESKTOP_PLATFORM_LABELS, type DesktopPlatform } from '../desktopPlatform'
 import { ROUTES } from '../routes'
 import { useAuthStore } from '../stores/auth'
-import { useCompactLayout } from '../hooks/useCompactLayout'
+import { useMediaQuery } from '../hooks/useMediaQuery'
+import { PUBLIC_SITE_COMPACT_QUERY } from '../layout'
 import productPreviewUrl from '../assets/voxpery.png?url'
 import { DEPLOY_URL, PublicSiteFooter, PublicSiteHeader, RELEASE_URL } from './PublicSiteChrome'
 import { usePublicPageMetadata } from './publicPageMetadata'
@@ -31,7 +32,7 @@ export default function AboutPage() {
     'Voice channels, screen sharing and chat for friend groups and small communities. Open source: use voxpery.com for free or run it on your own server with one command. A Discord alternative you control.',
   )
   const isAuthenticated = useAuthStore((state) => Boolean(state.user))
-  const isCompact = useCompactLayout()
+  const isCompact = useMediaQuery(PUBLIC_SITE_COMPACT_QUERY)
   const platform = useMemo(() => detectDesktopPlatform(), [])
   const [releaseTag, setReleaseTag] = useState<string | null>(null)
   const [releaseDate, setReleaseDate] = useState<string | null>(null)

@@ -57,7 +57,7 @@ for (const width of [1366, 390]) {
     const state = createMockCoreState({ servers: [server], channelsByServerId: { [server.id]: buildCoreChannels(server.id) }, friends: buildFriends(4) })
     await installMockCoreApi(page, state)
     await page.goto('/servers')
-    if (width < 960) await page.locator('.chat-header-channels-btn:visible').click()
+    if (width < 620) await page.locator('.chat-header-channels-btn:visible').click()
     await page.getByTitle('Server menu').click()
     await page.getByRole('menuitem', { name: 'Invite people' }).click()
     const panel = page.getByRole('dialog', { name: 'Invite people' })

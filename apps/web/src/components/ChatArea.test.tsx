@@ -6,6 +6,7 @@ import { useAppStore } from '../stores/app'
 import { MemoryRouter } from 'react-router'
 import ChatArea from './ChatArea'
 import PeopleHost from './PeopleHost'
+import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
 
 const scrollToIndex = vi.fn()
 const measureVirtualElement = vi.fn()
@@ -406,12 +407,14 @@ describe('ChatArea regressions', () => {
         author: { user_id: 'user-2', username: 'friend' },
       },
     ]
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })
+    const noMatch = window.matchMedia('')
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ ...noMatch, matches: query === COMPACT_LAYOUT_MEDIA_QUERY }))
 
     renderChatArea({ messages: rows })
 
     expect(estimateVirtualRow?.(1)).toBe(46)
     expect(estimateVirtualRow?.(2)).toBe(23)
+    matchMedia.mockImplementation(() => noMatch)
   })
 
   it('re-anchors switched channels to their latest rendered message', async () => {

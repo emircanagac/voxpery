@@ -124,8 +124,6 @@
 
 .social-sidebar {
   width: var(--channel-sidebar-width);
-  min-width: 220px;
-  /* prevent flex from shrinking below content; "Friends" / "Add Friend" must fit */
   flex-shrink: 0;
   background: var(--bg-surface);
   border-right: var(--border-subtle);
@@ -738,12 +736,7 @@
   white-space: nowrap;
 }
 
-@media (min-width: 701px) and (max-width: 959px) {
-  .unified-content-friends .home-side,
-  .unified-content-friends::after {
-    display: none;
-  }
-
+@media (min-width: 620px) and (max-width: 959px) {
   .home-main .chat-header-right {
     flex-shrink: 1;
     min-width: 0;

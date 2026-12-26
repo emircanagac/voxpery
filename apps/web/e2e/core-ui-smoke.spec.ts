@@ -147,11 +147,11 @@ test.describe('mocked core UI smoke', () => {
         expect(cardBox.x).toBeGreaterThanOrEqual(overlayBox.x)
         expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(overlayBox.x + overlayBox.width)
         expect(Math.abs(cardBox.x + cardBox.width / 2 - overlayBox.x - overlayBox.width / 2)).toBeLessThan(1)
-        expect(overlayBox.height).toBe(scenario.width < 960 ? 64 : 80)
+        expect(overlayBox.height).toBe(scenario.width < 620 ? 64 : 80)
       }
       await expectCard()
       const join = card.getByRole('button').first()
-      expect((await join.boundingBox())!.height).toBe(scenario.width < 960 ? 40 : 34)
+      expect((await join.boundingBox())!.height).toBe(scenario.width < 620 ? 40 : 34)
       await page.getByRole('link', { name: 'Social', exact: true }).click()
       await expectCard()
       await page.getByRole('button', { name: 'Open DM with Friend 01', exact: true }).click()
@@ -204,7 +204,7 @@ test.describe('mocked core UI smoke', () => {
         expect(box.y + box.height).toBeLessThanOrEqual(footerBox.y + footerBox.height)
         previousRight = box.x + box.width
       }
-      const target = width <= 360 ? '32px' : width <= 430 ? '40px' : width < 960 ? '44px' : '38px'
+      const target = width <= 360 ? '32px' : width <= 430 ? '40px' : width < 620 ? '44px' : '38px'
       await expect(frame.getByRole('button', { name: 'Mute microphone' })).toHaveCSS('width', target)
       // The ping replaces the server name without being cut off, even beside five buttons.
       const ping = frame.locator('.voice-place-ping')
@@ -457,14 +457,14 @@ test.describe('mocked core UI smoke', () => {
   test('preserves the corner links across the panel breakpoints', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState())
     for (const viewport of [
-      { width: 1024, height: 600 }, { width: 960, height: 600 }, { width: 959, height: 600 },
+      { width: 1024, height: 600 }, { width: 900, height: 600 }, { width: 899, height: 600 },
       { width: 800, height: 600 }, { width: 390, height: 844 }, { width: 320, height: 568 },
     ]) {
       await page.setViewportSize(viewport)
       await page.goto('/social')
       const panel = page.getByRole('complementary', { name: 'Voxpery information', includeHidden: true })
       const support = page.locator('.support-dock-support')
-      if (viewport.width >= 960) {
+      if (viewport.width >= 900) {
         await expect(panel).toHaveCSS('width', viewport.width >= 1024 ? '240px' : '200px')
         await expect(panel).toBeVisible()
         await expect(support).toBeInViewport()

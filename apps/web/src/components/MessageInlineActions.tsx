@@ -1,7 +1,8 @@
 import { t } from '../i18n'
 import { Fragment, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Copy, Edit3, Flag, Link2, MailOpen, MoreHorizontal, Pin, PinOff, Reply, Smile, Trash2 } from 'lucide-react'
-import { useCompactLayout } from '../hooks/useCompactLayout'
+import { useMediaQuery } from '../hooks/useMediaQuery'
+import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
 import { buttonAnchor } from '../menuAnchor'
 import Menu, { MenuItem, MenuSeparator, MenuTile, MenuTiles, type MenuAnchor } from './Menu'
 
@@ -69,7 +70,7 @@ export default function MessageInlineActions({
   children,
   containerRef,
 }: MessageInlineActionsProps) {
-  const compactLayout = useCompactLayout()
+  const oneButton = useMediaQuery(`${COMPACT_LAYOUT_MEDIA_QUERY}, (hover: none)`)
   const [ownAnchor, setOwnAnchor] = useState<MenuAnchor | null>(null)
   const anchor = contextAnchor ?? ownAnchor
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -84,8 +85,8 @@ export default function MessageInlineActions({
   }
 
   const menuActions: MenuAction[] = []
-  // Phones show no bar, and a right-click menu stands on its own.
-  if (compactLayout || contextAnchor) {
+  // Phones and tablets show no bar, and a right-click menu stands on its own.
+  if (oneButton || contextAnchor) {
     if (reactionAvailable) {
       menuActions.push({
         key: 'react', label: t('Add reaction'), icon: <Smile size={16} />,
@@ -165,7 +166,7 @@ export default function MessageInlineActions({
             setOwnAnchor(ownAnchor ? null : buttonAnchor(event, { side: 'above', align: 'end' }))
           }}
         >
-          <MoreHorizontal size={compactLayout ? 16 : 14} />
+          <MoreHorizontal size={oneButton ? 16 : 14} />
         </button>
       )}
       {anchor && (
