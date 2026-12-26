@@ -450,7 +450,7 @@
 
 /* A stream being connected says so there; only "Try again" stays, and stopping is in the tile. */
 .screen-share-stage--strip .voice-stage-hidden-media-tile:has(> .voice-stage-connecting-actions) .voice-stage-media-avatar,
-.screen-share-stage--strip .voice-stage-connecting-actions > :last-child {
+.screen-share-stage--strip .voice-stage-connecting-actions > :last-child:not(:only-child) {
   display: none;
 }
 

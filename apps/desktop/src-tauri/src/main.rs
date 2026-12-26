@@ -16,6 +16,8 @@ mod notifications;
 mod secure_storage;
 #[cfg(target_os = "windows")]
 mod share_bar;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+mod stream_window;
 mod tray;
 #[cfg(target_os = "windows")]
 mod webview_visibility;
@@ -383,7 +385,13 @@ fn main() {
             #[cfg(target_os = "windows")]
             share_bar::desktop_share_bar_ready,
             #[cfg(target_os = "windows")]
-            share_bar::desktop_share_bar_stop
+            share_bar::desktop_share_bar_stop,
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            stream_window::desktop_show_stream_window,
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            stream_window::desktop_pin_stream_window,
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            stream_window::desktop_hide_stream_window
         ]);
     #[cfg(target_os = "windows")]
     {
@@ -434,7 +442,7 @@ fn main() {
                 tauri_plugin_window_state::Builder::default()
                     .with_state_flags(window_state_flags())
                     // Not the screen share bar, which places itself.
-                    .with_filter(|label| label == "main")
+                    .with_filter(|label| label == "main" || label == "stream")
                     .build(),
             )
             .setup(|app| {
@@ -471,6 +479,12 @@ fn main() {
                 #[cfg(target_os = "windows")]
                 {
                     main_builder = main_builder.additional_browser_args(WEBVIEW2_ARGS);
+                }
+                #[cfg(any(target_os = "windows", target_os = "macos"))]
+                {
+                    let app_handle = app.handle().clone();
+                    main_builder = main_builder
+                        .on_new_window(move |url, features| stream_window::open(&app_handle, url, features));
                 }
                 if let Some(server) = custom {
                     main_builder = main_builder
@@ -603,8 +617,12 @@ fn main() {
                         // WebView2 does not notice a minimized window on its own (see
                         // webview_visibility.rs); minimizing and restoring arrive as resizes.
                         // The app ends with its last window.
-                        #[cfg(target_os = "windows")]
-                        WindowEvent::Destroyed => share_bar::destroy(&app_handle),
+                        #[cfg(any(target_os = "windows", target_os = "macos"))]
+                        WindowEvent::Destroyed => {
+                            #[cfg(target_os = "windows")]
+                            share_bar::destroy(&app_handle);
+                            stream_window::destroy(&app_handle);
+                        }
                         #[cfg(target_os = "windows")]
                         WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
                             webview_visibility::sync_with_window(&main_win_clone);

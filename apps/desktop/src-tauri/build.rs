@@ -31,6 +31,9 @@ fn main() {
                 "desktop_close_share_bar",
                 "desktop_share_bar_ready",
                 "desktop_share_bar_stop",
+                "desktop_show_stream_window",
+                "desktop_pin_stream_window",
+                "desktop_hide_stream_window",
             ])),
     )
     .expect("failed to run tauri-build");

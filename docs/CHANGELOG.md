@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Each server can have its own notification choice (all messages, mentions only or nothing), and servers, channels and conversations can be muted for 1, 8 or 24 hours. Both are the same on all your devices.
 - Direct messages and groups can be muted and marked as read from their menu; a muted conversation keeps its count but makes no sound.
 - Mark all channels of a server as read at once from its right-click menu.
+- Watch a stream in its own window that stays above other windows, for example over a game: use "Open in its own window" on the stream. Available in Chrome, Edge and new Firefox on a computer, and in the Windows and macOS apps, where staying on top can be turned off.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.

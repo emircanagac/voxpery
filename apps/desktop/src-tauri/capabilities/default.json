@@ -49,6 +49,9 @@
                 "allow-desktop-install-update-on-quit",
                 "allow-desktop-show-share-bar",
                 "allow-desktop-close-share-bar",
+                "allow-desktop-show-stream-window",
+                "allow-desktop-pin-stream-window",
+                "allow-desktop-hide-stream-window",
                 {
                     "identifier": "http:default",
                     "allow": [

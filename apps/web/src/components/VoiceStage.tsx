@@ -5,7 +5,7 @@ import type { User } from '../types'
 import type { MemberInfo } from '../api/contracts'
 import { isScreenShareAudioTrack, isWindowShareTrack, remoteVideoKey, type RemoteMediaKind } from '../webrtc/remoteMediaControls'
 import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type MouseEvent as ReactMouseEvent, type SetStateAction } from 'react'
-import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, RotateCw, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
+import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, PictureInPicture2, RotateCw, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
 import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
 import VoiceMediaPreview from './VoiceMediaPreview'
 import { resolveAvatarUrl } from '../api'
@@ -174,6 +174,11 @@ interface VoiceStageProps {
   setRemoteMediaHidden: (peerId: string, kind: RemoteMediaKind, hidden: boolean, label?: string) => void
   setRemoteMediaSubscribed: (peerId: string, kind: RemoteMediaKind, subscribed: boolean) => void
   retryRemoteScreenShare: (peerId: string) => void
+  /** Whose stream is shown in its own window instead of here. */
+  streamWindowPeerId: string | null
+  /** Undefined where no window can stay on top of other apps. */
+  onOpenStreamWindow?: (peerId: string) => void
+  onCloseStreamWindow: () => void
   setStageElement: Dispatch<SetStateAction<HTMLDivElement | null>>
   setTheaterStreamKey: Dispatch<SetStateAction<string | null>>
   setTheaterStripVisible: Dispatch<SetStateAction<boolean>>
@@ -238,6 +243,9 @@ export default function VoiceStage({
   setRemoteMediaHidden,
   setRemoteMediaSubscribed,
   retryRemoteScreenShare,
+  streamWindowPeerId,
+  onOpenStreamWindow,
+  onCloseStreamWindow,
   setStageElement,
   setTheaterStreamKey,
   setTheaterStripVisible,
@@ -495,6 +503,7 @@ export default function VoiceStage({
             const theaterKey = remoteTheaterKey(kind, peerId, track)
             const owner = remoteShareOwner(peerId)
             const isHidden = isRemoteMediaHidden(peerId, kind)
+            const inOwnWindow = kind === 'screen' && peerId === streamWindowPeerId
             if (kind === 'screen' && !watchedRemoteScreenPeerIds.has(peerId)) return null
             if (kind === 'camera' && isHidden) return null
             // The volume control appears only while the stream carries sound; the hook re-renders
@@ -512,10 +521,17 @@ export default function VoiceStage({
                 onMouseLeave={handleTileMouseLeave}
                 onDoubleClick={theaterStreamKey === theaterKey ? toggleTileFullscreen : undefined}
               >
-                <RemoteVideoTrack track={track} />
+                {inOwnWindow ? (
+                  <div className="voice-stage-connecting">
+                    <div className="voice-stage-hidden-media-title">{t('Shown in its own window')}</div>
+                    <div className="voice-stage-connecting-actions">
+                      <button type="button" className="voice-stage-hidden-media-show" onClick={onCloseStreamWindow}>{t('Show it here')}</button>
+                    </div>
+                  </div>
+                ) : <RemoteVideoTrack track={track} />}
                 {kind === 'camera' && <VoiceStageCameraRing userId={resolvePeerVolumeKey(peerId)} isLocal={false} quiet={effectiveDeafened} />}
-                {kind === 'screen' && !pending && <StreamPictureNotice key={track.id} own={false} isWindow={isWindowShareTrack(track)} />}
-                {pending && (
+                {kind === 'screen' && !pending && !inOwnWindow && <StreamPictureNotice key={track.id} own={false} isWindow={isWindowShareTrack(track)} />}
+                {pending && !inOwnWindow && (
                   <div className="voice-stage-connecting">
                     <ConnectingStream
                       owner={owner}
@@ -583,6 +599,17 @@ export default function VoiceStage({
                     >
                       <EyeOff size={16} />
                     </button>
+                    {kind === 'screen' && onOpenStreamWindow && !inOwnWindow && (
+                      <button
+                        type="button"
+                        className="screen-share-controls-btn"
+                        title={t('Open in its own window')}
+                        aria-label={t('Open {{owner}}\'s stream in its own window', { owner })}
+                        onClick={() => onOpenStreamWindow(peerId)}
+                      >
+                        <PictureInPicture2 size={16} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="screen-share-controls-btn screen-share-focus-btn"

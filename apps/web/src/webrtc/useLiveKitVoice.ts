@@ -698,9 +698,17 @@ export function useLiveKitVoice() {
     `${peerId}:${kind}`
   ), [])
 
+  /** Whose stream is shown in a window of its own, which stays in view while the page is hidden. */
+  const streamWindowPeerIdRef = useRef<string | null>(null)
+  const isRemoteVideoInView = useCallback((peerId: string, kind: RemoteMediaKind | null) => (
+    typeof document === 'undefined'
+    || document.visibilityState !== 'hidden'
+    || (kind === 'screen' && streamWindowPeerIdRef.current === peerId)
+  ), [])
+
   const syncRemotePublicationSubscription = useCallback((publication: RemoteTrackPublication, peerId: string) => {
-    const appVisible = typeof document === 'undefined' || document.visibilityState !== 'hidden'
     const mediaKind = remoteMediaKindForSource(publication.source)
+    const appVisible = isRemoteVideoInView(peerId, mediaKind)
     const userHidden = mediaKind
       ? userHiddenRemoteMediaKeysRef.current.has(remoteMediaSubscriptionKey(peerId, mediaKind))
       : false
@@ -717,7 +725,7 @@ export function useLiveKitVoice() {
     if (publication.isDesired !== shouldSubscribe) {
       publication.setSubscribed(shouldSubscribe)
     }
-  }, [remoteMediaSubscriptionKey])
+  }, [isRemoteVideoInView, remoteMediaSubscriptionKey])
 
   const retryRemotePublicationSubscription = useCallback((
     publication: RemoteTrackPublication,
@@ -744,7 +752,7 @@ export function useLiveKitVoice() {
     const watchdog = createRemoteScreenWatchdog({
       readPicture: (peerId) => {
         const video = screenPublications(peerId).find((publication) => publication.source === Track.Source.ScreenShare)
-        const appVisible = document.visibilityState !== 'hidden'
+        const appVisible = isRemoteVideoInView(peerId, 'screen')
         return remoteScreenPicture(video, appVisible && roomRef.current?.state === 'connected')
       },
       renew: (peerId) => {
@@ -760,15 +768,16 @@ export function useLiveKitVoice() {
       watchdog.stopAll()
       if (remoteScreenWatchdogRef.current === watchdog) remoteScreenWatchdogRef.current = null
     }
-  }, [retryRemotePublicationSubscription])
+  }, [isRemoteVideoInView, retryRemotePublicationSubscription])
   useEffect(() => {
     if (!hasRemoteVideo) return
     const recovery = createRemoteVideoRecovery({
       listVideos: () => {
         const room = roomRef.current
-        if (room?.state !== 'connected' || document.visibilityState === 'hidden') return []
+        if (room?.state !== 'connected') return []
         return [...room.remoteParticipants.values()].flatMap((participant) => (
           [...participant.videoTrackPublications.values()]
+            .filter((publication) => isRemoteVideoInView(participant.identity, remoteMediaKindForSource(publication.source)))
             .map((publication) => toRecoverableVideo(publication, participant))
             .filter((video) => video !== null)
         ))
@@ -777,7 +786,7 @@ export function useLiveKitVoice() {
       onLoweredChange: setLoweredRemoteVideos,
     })
     return () => recovery.stop()
-  }, [hasRemoteVideo])
+  }, [hasRemoteVideo, isRemoteVideoInView])
   /** What the media server last heard, whatever this device plays. */
   const isRemoteParticipantSpeaking = useCallback((peerId: string) => (
     roomRef.current?.remoteParticipants.get(peerId)?.isSpeaking === true
@@ -839,7 +848,7 @@ export function useLiveKitVoice() {
         return
       }
 
-      const appVisible = typeof document === 'undefined' || document.visibilityState !== 'hidden'
+      const appVisible = isRemoteVideoInView(peerId, kind)
       const shouldSubscribe = shouldSubscribeRemotePublication(
         publication.source,
         publication.kind,
@@ -852,7 +861,13 @@ export function useLiveKitVoice() {
       }
     })
     if (kind === 'screen' && subscribed) remoteScreenWatchdogRef.current?.watch(peerId)
-  }, [forgetWatchedScreen, remoteMediaSubscriptionKey, send])
+  }, [forgetWatchedScreen, isRemoteVideoInView, remoteMediaSubscriptionKey, send])
+
+  /** Keeps the video of this stream while the page is hidden; null: of none. */
+  const setStreamWindowPeerId = useCallback((peerId: string | null) => {
+    streamWindowPeerIdRef.current = peerId
+    if (roomRef.current) syncRemoteSubscriptions(roomRef.current)
+  }, [syncRemoteSubscriptions])
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -2880,6 +2895,7 @@ export function useLiveKitVoice() {
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
     retryRemoteScreenShare,
+    setStreamWindowPeerId,
     isRemoteParticipantSpeaking,
     playVoiceCue,
     networkProbe,

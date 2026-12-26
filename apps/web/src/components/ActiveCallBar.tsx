@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom'
 import { isBrowserSupported } from 'livekit-client'
 import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
 import FloatingScreenShare from './FloatingScreenShare'
+import StreamWindow from './StreamWindow'
+import { useStreamWindow } from '../hooks/useStreamWindow'
 import { useNavigate } from 'react-router'
 import { useLiveKitVoice } from '../webrtc/useLiveKitVoice'
 import { MicrophoneBlockedError } from '../webrtc/microphoneBlocked'
@@ -184,6 +186,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
     retryRemoteScreenShare,
+    setStreamWindowPeerId,
     isRemoteParticipantSpeaking,
     playVoiceCue,
     networkProbe,
@@ -908,18 +911,23 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       entry.kind === 'screen' && state.watchedRemoteScreenPeerIds.has(entry.peerId)
     ))
   ), [remoteVideoTrackEntries, state.watchedRemoteScreenPeerIds])
+  const streamWindow = useStreamWindow(state.watchedRemoteScreenPeerIds, setStreamWindowPeerId)
+  const streamWindowPeerId = streamWindow.shown?.peerId ?? null
+  const streamWindowEntry = remoteVideoTrackEntries.find((entry) => entry.kind === 'screen' && entry.peerId === streamWindowPeerId)
+  const streamWindowTitle = (peerId: string) => [remoteShareOwner(peerId), callChannel?.name].filter(Boolean).join(' · ')
   const miniPlayerEntry = useMemo(() => {
     if (isViewingVoiceChannel || fullscreenTileKey) return null
-    const focused = watchedRemoteScreenEntries.find((entry) => (
+    const entries = watchedRemoteScreenEntries.filter((entry) => entry.peerId !== streamWindowPeerId)
+    const focused = entries.find((entry) => (
       theaterStreamKey === remoteTheaterKey('screen', entry.peerId, entry.track)
     ))
     const candidate = focused
-      ?? watchedRemoteScreenEntries.find((entry) => !entry.pending)
-      ?? watchedRemoteScreenEntries[0]
+      ?? entries.find((entry) => !entry.pending)
+      ?? entries[0]
     if (!candidate) return null
     const key = remoteTheaterKey('screen', candidate.peerId, candidate.track)
     return dismissedMiniPlayerKeys.has(key) ? null : { ...candidate, key }
-  }, [dismissedMiniPlayerKeys, fullscreenTileKey, isViewingVoiceChannel, theaterStreamKey, watchedRemoteScreenEntries])
+  }, [dismissedMiniPlayerKeys, fullscreenTileKey, isViewingVoiceChannel, streamWindowPeerId, theaterStreamKey, watchedRemoteScreenEntries])
 
   useEffect(() => {
     const activeKeys = new Set(watchedRemoteScreenEntries.map((entry) => remoteTheaterKey('screen', entry.peerId, entry.track)))
@@ -1842,6 +1850,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             visible={!!miniPlayerEntry}
             owner={miniPlayerEntry ? remoteShareOwner(miniPlayerEntry.peerId) : ''}
             layoutKey={activeChannelId}
+            onOpenWindow={streamWindow.supported ? () => {
+              if (miniPlayerEntry) void streamWindow.open(miniPlayerEntry.peerId, streamWindowTitle(miniPlayerEntry.peerId))
+            } : undefined}
             onReturn={() => {
               if (!miniPlayerEntry) return
               setDismissedMiniPlayerKeys((current) => {
@@ -1866,6 +1877,21 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
               </span>
             )}
           </FloatingScreenShare>
+          {streamWindow.shown && (
+            <StreamWindow
+              opened={streamWindow.shown.opened}
+              title={streamWindowTitle(streamWindow.shown.peerId)}
+              track={streamWindowEntry?.track ?? null}
+              notice={streamWindowEntry && !streamWindowEntry.pending
+                ? null
+                : state.stalledRemoteScreenPeerIds.has(streamWindow.shown.peerId) ? t('The picture is not arriving') : t('Connecting to stream')}
+              onReturn={() => {
+                streamWindow.close(true)
+                goToVoiceChannel()
+              }}
+              onStop={() => setRemoteMediaSubscribed(streamWindow.shown!.peerId, 'screen', false)}
+            />
+          )}
           <VoiceStage
             attachCameraPreviewElement={attachCameraPreviewElement}
             attachScreenPreviewElement={attachScreenPreviewElement}
@@ -1906,6 +1932,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             setRemoteMediaHidden={setRemoteMediaHidden}
             setRemoteMediaSubscribed={setRemoteMediaSubscribed}
             retryRemoteScreenShare={retryRemoteScreenShare}
+            streamWindowPeerId={streamWindowPeerId}
+            onOpenStreamWindow={streamWindow.supported ? (peerId) => void streamWindow.open(peerId, streamWindowTitle(peerId)) : undefined}
+            onCloseStreamWindow={() => streamWindow.close()}
             setStageElement={setStageElement}
             setTheaterStreamKey={setTheaterStreamKey}
             setTheaterStripVisible={setTheaterStripVisible}

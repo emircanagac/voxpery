@@ -303,6 +303,20 @@ WebView2 shows its own "tauri.localhost is sharing your screen" bar and has no s
 
 Browsers and the macOS and Linux apps keep the bar or indicator of their own system.
 
+### A watched stream in its own window
+
+"Open in its own window", on the stream's tile and on the small floating preview, moves a watched stream to a separate window that stays above other windows (`src/webrtc/streamWindow.ts`, `src/hooks/useStreamWindow.ts`, `src/components/StreamWindow.tsx`). Voxpery then shows no second copy of the picture; the tile says where the stream is and can bring it back.
+
+| Where | How | Always on top |
+| --- | --- | --- |
+| Chrome and Edge on a computer, Firefox 151 and later | Document Picture-in-Picture | Always, the browser decides |
+| Windows and macOS desktop apps | An empty window of the app (`apps/desktop/src-tauri/src/stream_window.rs`) | On at first, can be turned off; the choice is remembered |
+| Safari, phones, the Linux desktop app | Not offered | |
+
+- The video is drawn in the new window by the same page, so the stream is received once and at the size of that window. The page tells LiveKit that the video is still on screen while Voxpery itself is hidden or minimized; otherwise adaptive streaming would pause it.
+- Closing the window, or "Return to Voxpery", brings the stream back. "Stop watching", leaving the channel and the end of the share close the window. A share that ends without notice is closed after the 5 s in which it may come back (`SCREEN_REPUBLISH_GRACE_MS`).
+- The desktop app hides this window and uses it again instead of destroying it, for the same reason as the share bar.
+
 ### Screen-share audio by system
 
 Whether a share can carry sound is up to the engine's own capture; Voxpery adds no native audio capture of its own.
