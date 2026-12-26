@@ -33,7 +33,7 @@ use crate::{
         moderation::{self, RaidEventEntry, ServerTimeoutEntry},
         permissions::{self, Permissions},
         rate_limit::enforce_rate_limit,
-        server_membership, voice_moderation, voice_revoke,
+        server_invites, server_membership, voice_moderation, voice_revoke,
     },
     ws::WsEvent,
     AppState,
@@ -54,6 +54,9 @@ use reports::*;
 #[path = "servers_onboarding.rs"]
 mod onboarding;
 use onboarding::*;
+#[path = "servers_invites.rs"]
+mod invites;
+use invites::*;
 #[path = "servers_ownership.rs"]
 mod ownership;
 use ownership::*;
@@ -92,6 +95,11 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
                     get(get_server).delete(delete_server).patch(update_server),
                 )
                 .route("/{server_id}/invite/rotate", post(rotate_invite))
+                .route(
+                    "/{server_id}/invites",
+                    get(list_invites).post(create_invite),
+                )
+                .route("/{server_id}/invites/{code}", delete(delete_invite))
                 .route("/{server_id}/roles", get(list_roles).post(create_role))
                 .route("/{server_id}/roles/reorder", patch(reorder_roles))
                 .route(
@@ -209,12 +217,13 @@ async fn get_invite_preview(
     }
 
     let mut preview = sqlx::query_as::<_, ServerInvitePreview>(
-        r#"SELECT s.id, s.name, s.icon_url, s.description, s.invite_code, COUNT(sm.user_id) AS member_count
+        r#"SELECT s.id, s.name, s.icon_url, s.description, $2::text AS invite_code, COUNT(sm.user_id) AS member_count
            FROM servers s
            LEFT JOIN server_members sm ON sm.server_id = s.id
-           WHERE s.invite_code = $1
-           GROUP BY s.id, s.name, s.icon_url, s.description, s.invite_code"#,
+           WHERE s.id = $1
+           GROUP BY s.id, s.name, s.icon_url, s.description"#,
     )
+    .bind(server_invites::resolve(&state.db, code).await?)
     .bind(code)
     .fetch_optional(&state.db)
     .await?
@@ -582,8 +591,8 @@ async fn join_server(
             "Invite code must be 1-32 characters".into(),
         ));
     }
-    let server = sqlx::query_as::<_, Server>("SELECT * FROM servers WHERE invite_code = $1")
-        .bind(invite_code)
+    let server = sqlx::query_as::<_, Server>("SELECT * FROM servers WHERE id = $1")
+        .bind(server_invites::resolve(&state.db, invite_code).await?)
         .fetch_optional(&state.db)
         .await?
         .ok_or(AppError::NotFound("Invalid invite code".into()))?;
@@ -596,6 +605,9 @@ async fn join_server(
         ));
     }
     let joined = server_membership::add_member(&mut tx, server.id, claims.sub).await?;
+    if joined {
+        server_invites::use_once(&mut tx, server.id, invite_code).await?;
+    }
     tx.commit().await?;
 
     if !joined {
@@ -942,7 +954,7 @@ async fn rotate_invite(
         let mut tx = state.db.begin().await?;
         let rotated = sqlx::query_as::<_, Server>(
             r#"UPDATE servers
-               SET invite_code = $1
+               SET invite_code = $1, invite_uses = 0
                WHERE id = $2 AND invite_code <> $3
                RETURNING *"#,
         )

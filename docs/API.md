@@ -169,6 +169,11 @@ Notes:
   - Replaces the invite code and returns the server with the new one. The old code stops working at once for joining and for the invite preview; current members stay. The audit log records `invite_rotate` without either code, and members receive `ServerUpdated` and reload their server list for the new code.
   - Returns `403` for the official Voxpery community, whose `voxpery` code is fixed. Limited to 5 resets per user per hour (`429`).
   - Includes `icon_grant` when the server has an `icon_url`: an image proxy grant valid for that icon only, so visitors who are not signed in can see it.
+- `GET /api/servers/:server_id/invites` (requires `MANAGE_SERVER`): `{ invite_uses, invites: [{ code, created_at, expires_at, max_uses, uses }] }`. `invite_uses` counts the people who joined with the server's own code since it was last reset; `invites` are the links below that have not expired, newest first.
+- `POST /api/servers/:server_id/invites` (requires `MANAGE_SERVER`; body `{ "expires_in_minutes": 10080, "max_uses": 10 }`)
+  - Creates a link beside the server's own code. Either limit can be absent or `null`: up to 30 days and 1000 people otherwise. At most 25 open links per server and 30 creations per user per hour. `403` for the official Voxpery community.
+- `DELETE /api/servers/:server_id/invites/:code` (requires `MANAGE_SERVER`): the link stops working at once.
+  - Every endpoint that takes an invite code (join, preview, rules, registration in invite mode) accepts these links. An expired or used-up link gets `404` (`400` in registration) with that reason. A person counts once when they join; simultaneous joins never pass the limit. The audit log records `invite_create` and `invite_delete` without the code.
 - `GET /api/servers/invite/:invite_code/rules` (public; the invite code grants access to the rules shown before joining)
 - `GET /api/servers/:server_id/rules` (members only)
 - `POST /api/servers/:server_id/rules` (requires `MANAGE_SERVER`)
@@ -177,7 +182,7 @@ Notes:
   - `rule_text` is 1 to 1000 characters; without `position` a new rule goes to the end.
 - `POST /api/servers/:server_id/leave` (`403` for the owner, who transfers or deletes the server first)
 - `GET /api/servers/:server_id/ownership-transfer` (owner): the open offer `{ to_user_id, to_username, created_at, expires_at }`, or `null`.
-- `POST /api/servers/:server_id/ownership-transfer` (owner; body `{ "user_id": "...", "password": "..." }`): offers the server to a member for 7 days. An account without a password sends none and needs a sign-in at most 10 minutes old (`401 REAUTH_REQUIRED`). `409` while another offer is open; 5 attempts per hour.
+- `POST /api/servers/:server_id/ownership-transfer` (owner; body `{ "user_id": "...", "password": "..." }`): offers the server to a member for 7 days. An account without a password sends none and needs a sign-in at most 10 minutes old (`403 REAUTH_REQUIRED`). `409` while another offer is open; 5 attempts per hour.
 - `DELETE /api/servers/:server_id/ownership-transfer`: the owner withdraws the offer, or the member it was made to declines it.
 - `POST /api/servers/:server_id/ownership-transfer/accept` (that member): the server changes hands and the former owner stays as a regular member. `404` once the offer was closed, expired, or either side left the server.
 - `GET /api/servers/ownership-offers`: servers offered to the caller.

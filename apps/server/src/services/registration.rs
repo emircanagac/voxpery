@@ -16,7 +16,7 @@ use crate::{
             record_privacy_event,
         },
         rate_limit::enforce_rate_limit,
-        server_membership,
+        server_invites, server_membership,
     },
     AppState,
 };
@@ -67,10 +67,12 @@ impl RegistrationMode {
 }
 
 /// The outcome of the registration gate for one sign-up.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Admission {
     /// Server the new account joins because its invite admitted the sign-up.
     pub invited_server_id: Option<Uuid>,
+    /// The code of that invite; the new account counts as one of the people it admits.
+    pub invite_code: Option<String>,
 }
 
 /// The invite code in an in-app redirect such as `/invite/AbC123`, which is how the web and
@@ -103,22 +105,23 @@ pub async fn admit(
             let code = invite_code.map(str::trim).unwrap_or("");
             let code_is_usable =
                 !code.is_empty() && code.len() <= 32 && code != DEFAULT_SERVER_INVITE_CODE;
-            let server_id = if code_is_usable {
-                sqlx::query_scalar::<_, Uuid>("SELECT id FROM servers WHERE invite_code = $1")
-                    .bind(code)
-                    .fetch_optional(db)
-                    .await?
-            } else {
-                None
-            };
-            match server_id {
-                Some(server_id) => Ok(Admission {
-                    invited_server_id: Some(server_id),
-                }),
-                // A fixable input error: the person can come back with an invite.
-                None => Err(AppError::Validation(
+            // A fixable input error: the person can come back with an invite.
+            if !code_is_usable {
+                return Err(AppError::Validation(
                     REGISTRATION_INVITE_REQUIRED_MESSAGE.into(),
-                )),
+                ));
+            }
+            match server_invites::resolve(db, code).await {
+                Ok(server_id) => Ok(Admission {
+                    invited_server_id: Some(server_id),
+                    invite_code: Some(code.to_string()),
+                }),
+                Err(AppError::NotFound(message)) if message == "Invalid invite code" => Err(
+                    AppError::Validation(REGISTRATION_INVITE_REQUIRED_MESSAGE.into()),
+                ),
+                // An expired or used-up link says so.
+                Err(AppError::NotFound(message)) => Err(AppError::Validation(message)),
+                Err(error) => Err(error),
             }
         }
     }
@@ -441,6 +444,9 @@ async fn finish_new_account(
     if let Some(server_id) = admission.invited_server_id {
         server_membership::lock_membership(tx, server_id, user.id).await?;
         server_membership::add_member(tx, server_id, user.id).await?;
+        if let Some(code) = &admission.invite_code {
+            server_invites::use_once(tx, server_id, code).await?;
+        }
     }
     Ok(NewAccount {
         user,

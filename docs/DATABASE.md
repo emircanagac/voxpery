@@ -14,6 +14,7 @@ users
  |                       +--< server_roles --< server_member_roles
  |                       +--< server_channel_categories --< channel_category_role_overrides
 |                       +--< server_bans
+|                       +--< server_invites
 |                       +--- server_ownership_transfers
 |                       +--< server_reports
 |                       +--< server_automod_rules
@@ -241,6 +242,11 @@ Uniqueness (case-insensitive):
 - Voice moderation rows use `resource_id` for the target member and `channel_id` for the affected or destination voice channel. Move details preserve both source and destination channel names/IDs.
 - Retention: rows older than 180 days are deleted by a job that runs every 10 minutes, in batches of 5000 (`services::audit::purge_stale`, index `idx_audit_log_at`).
 - Quoted message text: `message_edit` rows hold `before_preview`/`after_preview` and `automod_message_block` rows hold `content_preview`/`matched_value` (up to 160 characters). The quote follows the message: deleting a message clears its edit rows in the same transaction, deleting an account clears the rows of its messages and its AutoMod rows before they move to the placeholder account, and the periodic job clears edit rows whose message went away with its channel or server. Migration `065` added the partial index `idx_audit_log_message_edit_resource` and cleared what was left from before.
+
+### `server_invites`
+
+- Links beside `servers.invite_code`: `code` (primary key), `server_id`, `created_by` (nullable), `created_at`, `expires_at` (nullable), `max_uses` (nullable), `uses`. Added in migration `074`, with `servers.invite_uses`, which counts joins with the server's own code since its last reset.
+- Expired links are deleted 30 days later by the periodic cleanup, so they can say that they expired until then.
 
 ### `server_ownership_transfers`
 

@@ -39,6 +39,8 @@ export default function InvitePage() {
     const [previewLoading, setPreviewLoading] = useState(true)
     // 'invalid': the server does not know the code; 'unreachable': the preview could not be loaded.
     const [previewError, setPreviewError] = useState<'invalid' | 'unreachable' | null>(null)
+    /** The server's reason when the link expired or was used up. */
+    const [refusal, setRefusal] = useState<string | null>(null)
     const [rules, setRules] = useState<ServerRule[]>([])
     const [rulesLoading, setRulesLoading] = useState(true)
     const [acceptedRules, setAcceptedRules] = useState(false)
@@ -66,6 +68,7 @@ export default function InvitePage() {
             })
             .catch((err: unknown) => {
                 setPreview(null)
+                setRefusal(err instanceof Error && err.message !== t('Invalid invite code') ? err.message : null)
                 setPreviewError(isServerConnectionError(err) ? 'unreachable' : 'invalid')
             })
             .finally(() => setPreviewLoading(false))
@@ -148,7 +151,7 @@ export default function InvitePage() {
         : previewError === 'unreachable'
             ? t('Could not reach the server. Check your connection and try again.')
             : previewError
-                ? t('This invite may have expired or been removed. Ask for a new link.')
+                ? refusal ?? t('This invite may have expired or been removed. Ask for a new link.')
                 : signedOut
                     ? registrationClosed
                         ? t('Sign in to join this server.')

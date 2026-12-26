@@ -172,6 +172,23 @@ export interface MemberInfo {
     voice_server_deafened?: boolean
 }
 
+/** An invite link beside the server's own one. */
+export interface ServerInvite {
+    code: string
+    created_at: string
+    /** `null`: it does not expire. */
+    expires_at: string | null
+    /** `null`: any number of people can join with it. */
+    max_uses: number | null
+    uses: number
+}
+
+export interface ServerInvites {
+    /** People who joined with the server's own link since it was last reset. */
+    invite_uses: number
+    invites: ServerInvite[]
+}
+
 /** The owner's open offer to hand the server over. */
 export interface OwnershipTransfer {
     to_user_id: string

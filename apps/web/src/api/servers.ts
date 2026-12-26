@@ -1,6 +1,6 @@
 import { apiFetch } from './client'
 import { withCurrentMembers } from '../memberProfiles'
-import type { AuditLogPage, AuditLogQuery, AuthToken, AutoModRule, AutoModTriggerType, Channel, MemberInfo, OwnershipOffer, OwnershipTransfer, RaidEventEntry, Server, ServerBanEntry, ServerDetail, ServerInvitePreview, ServerOnboardingGuide, ServerReportEntry, ServerRole, ServerRule, ServerTimeoutEntry, ServerVoiceRestrictionEntry, UpdateServerOnboardingGuideRequest } from './contracts'
+import type { AuditLogPage, AuditLogQuery, AuthToken, AutoModRule, AutoModTriggerType, Channel, MemberInfo, OwnershipOffer, OwnershipTransfer, RaidEventEntry, Server, ServerBanEntry, ServerDetail, ServerInvite, ServerInvitePreview, ServerInvites, ServerOnboardingGuide, ServerReportEntry, ServerRole, ServerRule, ServerTimeoutEntry, ServerVoiceRestrictionEntry, UpdateServerOnboardingGuideRequest } from './contracts'
 
 export const serverApi = {
     getInvitePreview: (inviteCode: string) =>
@@ -35,6 +35,16 @@ export const serverApi = {
     /** Replaces the invite code; the old link stops working at once. */
     rotateInvite: (serverId: string, token: AuthToken) =>
         apiFetch<Server>(`/api/servers/${serverId}/invite/rotate`, { method: 'POST', token }),
+
+    invites: (serverId: string, token: AuthToken) =>
+        apiFetch<ServerInvites>(`/api/servers/${serverId}/invites`, { token }),
+
+    /** `null` stands for no expiry and no limit. */
+    createInvite: (serverId: string, limits: { expires_in_minutes: number | null; max_uses: number | null }, token: AuthToken) =>
+        apiFetch<ServerInvite>(`/api/servers/${serverId}/invites`, { method: 'POST', body: limits, token }),
+
+    deleteInvite: (serverId: string, code: string, token: AuthToken) =>
+        apiFetch<void>(`/api/servers/${serverId}/invites/${encodeURIComponent(code)}`, { method: 'DELETE', token }),
 
     join: (inviteCode: string, token: AuthToken) =>
         apiFetch<Server>('/api/servers/join', { method: 'POST', body: { invite_code: inviteCode }, token }),

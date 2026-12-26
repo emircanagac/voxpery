@@ -248,6 +248,11 @@ async fn main() {
             {
                 tracing::warn!("Link preview cache cleanup failed: {error}");
             }
+            if let Err(error) =
+                voxpery_server::services::server_invites::purge_expired(&release_state.db).await
+            {
+                tracing::warn!("Expired invite link cleanup failed: {error}");
+            }
             match voxpery_server::services::audit::purge_stale(&release_state.db).await {
                 Ok((0, 0)) => {}
                 Ok((cleared, deleted)) => tracing::info!(

@@ -302,3 +302,40 @@ async fn invite_mode_refuses_an_invite_code_that_was_reset() {
     let user_id = Uuid::parse_str(auth["user"]["id"].as_str().unwrap()).unwrap();
     assert!(is_member(&state, server_id, user_id).await);
 }
+
+#[tokio::test]
+async fn a_limited_invite_link_admits_only_as_many_new_accounts() {
+    let (mut open_app, state) = setup_app().await;
+    let (email, username) = unique_account();
+    let (token, _) = register_user(&mut open_app, &email, &username, password()).await;
+    let auth = format!("Bearer {token}");
+    let (server_id, _, _) =
+        create_server_with_default_text_channel(&mut open_app, &state, &auth, "Limited").await;
+    let (status, invite) = api_json(
+        &mut open_app,
+        "POST",
+        &format!("/api/servers/{server_id}/invites"),
+        &auth,
+        Some(json!({ "max_uses": 1, "expires_in_minutes": 1440 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{invite}");
+
+    let (mut app, state) = setup_app_with_registration_mode(RegistrationMode::Invite, false).await;
+    let (first_email, first_name) = unique_account();
+    let (second_email, second_name) = unique_account();
+    let request = |email: &str, name: &str| {
+        let mut body = registration_body(email, name, password());
+        body["invite_code"] = invite["code"].clone();
+        register_request(&body)
+    };
+    let (status, body) = oneshot(&mut app, request(&first_email, &first_name)).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let account: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let user_id = account["user"]["id"].as_str().unwrap().parse().unwrap();
+    assert!(is_member(&state, server_id, user_id).await);
+
+    let (status, body) = oneshot(&mut app, request(&second_email, &second_name)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(String::from_utf8_lossy(&body).contains("as many people"));
+}

@@ -8,6 +8,7 @@
 mod attachments;
 mod auth;
 mod direct_messages;
+mod invites;
 mod messages;
 mod moderation;
 mod ownership;

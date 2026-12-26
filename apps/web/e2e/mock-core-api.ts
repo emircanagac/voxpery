@@ -14,6 +14,7 @@ import type {
   Server,
   ServerBanEntry,
   ServerInvitePreview,
+  ServerInvites,
   ServerOnboardingGuide,
   ServerReportEntry,
   ServerRole,
@@ -40,6 +41,7 @@ export interface MockCoreState {
   dmMessagesByChannelId: Record<string, MessageWithAuthor[]>
   servers: Server[]
   inviteServersByCode: Record<string, Server>
+  invitesByServerId: Record<string, ServerInvites>
   /** Servers offered to the signed-in user, and the open offer of a server they own. */
   ownershipOffers: OwnershipOffer[]
   ownershipTransferByServerId: Record<string, OwnershipTransfer | null>
@@ -356,6 +358,7 @@ export function createMockCoreState(overrides: Partial<MockCoreState> = {}): Moc
     dmMessagesByChannelId: {},
     servers: [],
     inviteServersByCode: {},
+    invitesByServerId: {},
     ownershipOffers: [],
     ownershipTransferByServerId: {},
     serverPermissionsByServerId: {},
@@ -792,6 +795,27 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
     const rotated = { ...target, invite_code: `${target.invite_code}-rotated` }
     state.servers = state.servers.map((item) => (item.id === rotated.id ? rotated : item))
     await json(route, rotated)
+    return
+  }
+
+  const invitesMatch = pathname.match(/^\/api\/servers\/([^/]+)\/invites(?:\/([^/]+))?$/)
+  if (invitesMatch) {
+    const list = state.invitesByServerId[invitesMatch[1]] ??= { invite_uses: 0, invites: [] }
+    if (method === 'POST') {
+      const body = parseJsonBody<{ expires_in_minutes?: number | null; max_uses?: number | null }>(request)
+      const invite = {
+        code: `limited-${list.invites.length + 1}`,
+        created_at: new Date().toISOString(),
+        expires_at: body.expires_in_minutes ? new Date(Date.now() + body.expires_in_minutes * 60_000).toISOString() : null,
+        max_uses: body.max_uses ?? null,
+        uses: 0,
+      }
+      list.invites = [invite, ...list.invites]
+      await json(route, invite)
+      return
+    }
+    if (method === 'DELETE') list.invites = list.invites.filter((invite) => invite.code !== invitesMatch[2])
+    await json(route, list)
     return
   }
 

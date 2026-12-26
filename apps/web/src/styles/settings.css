@@ -1617,6 +1617,77 @@ textarea.settings-input {
   background: var(--bg-input);
 }
 
+.server-limited-invites {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--border-color);
+}
+
+.server-limited-invites h5 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.server-limited-invites__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.server-limited-invites__form > label {
+  display: grid;
+  flex: 1 1 140px;
+  gap: 5px;
+  max-width: 200px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.server-limited-invites ul {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border-color);
+  list-style: none;
+}
+
+.server-limited-invites li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 9px 0;
+}
+
+.server-limited-invites li + li {
+  border-top: 1px solid var(--border-color);
+}
+
+.server-limited-invites li:last-child {
+  padding-bottom: 0;
+}
+
+.server-limited-invites code {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-limited-invites li > span {
+  margin-right: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .server-invite-link > svg {
   flex: none;
   color: var(--text-secondary);

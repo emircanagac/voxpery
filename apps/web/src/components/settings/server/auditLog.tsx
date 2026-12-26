@@ -58,6 +58,8 @@ export const AUDIT_ACTIONS: { value: string; label: string; icon: LucideIcon; to
   { value: 'raid_new_account_join_burst', label: t('Raid alerts: rapid new-account joins'), icon: Siren, tone: 'bad' },
   { value: 'server_update', label: t('Server: settings'), icon: Settings2, tone: 'plain' },
   { value: 'invite_rotate', label: t('Server: reset invite link'), icon: Link2, tone: 'plain' },
+  { value: 'invite_create', label: t('Server: create invite link'), icon: Link2, tone: 'good' },
+  { value: 'invite_delete', label: t('Server: remove invite link'), icon: Link2, tone: 'bad' },
   { value: 'ownership_offer', label: t('Ownership: offer'), icon: Crown, tone: 'people' },
   { value: 'ownership_offer_withdraw', label: t('Ownership: withdraw offer'), icon: Crown, tone: 'plain' },
   { value: 'ownership_offer_decline', label: t('Ownership: decline offer'), icon: Crown, tone: 'plain' },
@@ -98,6 +100,8 @@ const TIMEOUT_LABELS: Record<number, string> = {
   1440: t('24 hours'),
   10080: t('7 days'),
 }
+
+const durationText = (minutes: number) => TIMEOUT_LABELS[minutes] ?? t('{{count}} minutes', { count: minutes })
 
 function textOf(details: Details, key: string) {
   const value = details?.[key]
@@ -147,7 +151,7 @@ export function auditText(entry: AuditLogEntry, actorName: string, targetName: s
     case 'member_timeout_create': {
       const minutes = details?.duration_minutes
       if (typeof minutes !== 'number') return say(tRich('{{actor}} timed out {{member}}', who))
-      return say(tRich('{{actor}} timed out {{member}} for {{duration}}', { ...who, duration: TIMEOUT_LABELS[minutes] ?? t('{{count}} minutes', { count: minutes }) }))
+      return say(tRich('{{actor}} timed out {{member}} for {{duration}}', { ...who, duration: durationText(minutes) }))
     }
     case 'member_timeout_clear': return say(tRich('{{actor}} ended the timeout of {{member}}', who))
     case 'member_role_change': return say(tRich('{{actor}} changed the roles of {{member}}', who))
@@ -240,6 +244,15 @@ export function auditText(entry: AuditLogEntry, actorName: string, targetName: s
     case 'automod_rule_delete': return say(tRich('{{actor}} deleted the filter {{name}}', { ...who, name: bold(named(), t('Unknown rule')) }))
     case 'server_update': return say(tRich('{{actor}} updated the server settings', who))
     case 'invite_rotate': return say(tRich('{{actor}} reset the invite link', who))
+    case 'invite_create': {
+      const minutes = details?.expires_in_minutes
+      const limit = details?.max_uses
+      return say(tRich('{{actor}} created an invite link', who), joined([
+        typeof minutes === 'number' && t('expires after {{duration}}', { duration: durationText(minutes) }),
+        typeof limit === 'number' && (limit === 1 ? t('for {{count}} person', { count: limit }) : t('for {{count}} people', { count: limit })),
+      ]))
+    }
+    case 'invite_delete': return say(tRich('{{actor}} removed an invite link', who))
     case 'ownership_offer': return say(tRich('{{actor}} offered the server to {{member}}', who))
     case 'ownership_offer_withdraw': return say(tRich('{{actor}} withdrew the offer of the server to {{member}}', who))
     case 'ownership_offer_decline': return say(tRich('{{actor}} declined to own the server', who))

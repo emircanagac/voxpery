@@ -26,6 +26,7 @@ pub mod rate_limit;
 pub mod redact;
 pub mod registration;
 pub mod replies;
+pub mod server_invites;
 pub mod server_membership;
 pub mod shared_redis;
 pub mod shutdown;

@@ -3,13 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Server } from '../../../types'
 import ServerInviteBox from './ServerInviteBox'
 
-const rotateInvite = vi.hoisted(() => vi.fn())
-vi.mock('../../../api', async (original) => ({ ...await original<object>(), serverApi: { rotateInvite } }))
+const { rotateInvite, invites } = vi.hoisted(() => ({ rotateInvite: vi.fn(), invites: vi.fn() }))
+vi.mock('../../../api', async (original) => ({ ...await original<object>(), serverApi: { rotateInvite, invites } }))
 
 const server = { id: 'server-1', name: 'Den', invite_code: 'old-code', owner_id: 'owner' } as Server
 
 describe('ServerInviteBox', () => {
-  beforeEach(() => rotateInvite.mockReset())
+  beforeEach(() => {
+    rotateInvite.mockReset()
+    invites.mockReset().mockResolvedValue({ invite_uses: 0, invites: [] })
+  })
 
   it('asks before resetting, and Escape cancels only the question', async () => {
     const closeSettings = vi.fn()
