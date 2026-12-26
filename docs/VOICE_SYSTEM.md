@@ -145,6 +145,8 @@ Room.localParticipant.publishTrack
 ### Noise Suppression
 
 - **RNNoise WASM**: ML-based denoiser (Mozilla-grade, open source)
+  - Two builds with the same model: our own with WebAssembly SIMD (`src/webrtc/rnnoise-simd/`, made by `apps/web/rnnoise/build.sh`), which needs about 0.27 ms for 10 ms of sound where the other one, `@shiguredo/rnnoise-wasm`, needs 0.88 ms (Node on one Linux machine), and that package for browsers without SIMD. Both pass the speech test (`npm run test:voice`) with the same numbers
+  - Its files (3.6 MB) are fetched when a computer user points at a voice channel or joins one, and only with noise suppression on. Their names carry a hash of their content, so an update that does not change them downloads nothing again
   - Implemented via `@shiguredo/rnnoise-wasm` v2025.1.5 (maintained by Shiguredo, Japanese Jitsi infrastructure company)
   - Runs inside an `AudioWorkletNode` for low-latency realtime processing
   - Lazy-loaded on first enable (~4.8 MB WASM, 3.1 MB gzipped) -> separate chunk in Vite build

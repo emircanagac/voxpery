@@ -11,7 +11,7 @@ import { useAuthStore } from '../stores/auth'
 import { useRevealActiveItem } from '../hooks/useRevealActiveItem'
 import { useAppStore } from '../stores/app'
 import type { Channel } from '../api'
-import { preloadRnnoiseWorklet } from '../webrtc/rnnoise'
+import { preloadRnnoise } from '../webrtc/rnnoise'
 import { prewarmVoiceConnection } from '../webrtc/voiceConnectionPrewarm'
 import { formatBadgeCount } from '../formatUnreadBadgeCount'
 import VoiceChannelDuration from './VoiceChannelDuration'
@@ -338,7 +338,7 @@ export default function ChannelSidebar({
                                             aria-disabled={isVoiceLocked}
                                             onMouseEnter={() => {
                                                 if (ch.channel_type !== 'voice' || isVoiceLocked) return
-                                                preloadRnnoiseWorklet()
+                                                preloadRnnoise()
                                                 prewarmVoiceConnection()
                                             }}
                                             title={isVoiceLocked ? t('You don\'t have permission to connect to this voice channel.') : undefined}

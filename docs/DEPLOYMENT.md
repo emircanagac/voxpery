@@ -494,8 +494,7 @@ version for both the top-bar badge and `/version.json`. Deployment tags take
 precedence over this fallback.
 
 The web container requires release entry points (`/`, `/index.html`, `/sw.js`,
-and `/version.json`) and the stable RNNoise worklet URL to be revalidated on
-every normal reload. Fingerprinted `/assets/` files are cached for one year
+and `/version.json`) to be revalidated on every normal reload. Fingerprinted `/assets/` files are cached for one year
 because a new
 build produces new URLs. Do not override the entry-point headers with a CDN
 browser-cache rule: the release smoke workflow verifies that the app shell,
@@ -514,13 +513,12 @@ worker's cache is named after the build (`public/sw.js`, stamped by
 when it takes over. The desktop app carries its files and is not affected.
 
 For Cloudflare, set Browser Cache TTL to `Respect existing headers` and do not
-apply an Edge Cache TTL override to `/`, `/index.html`, `/sw.js`,
-`/version.json`, or `/assets/rnnoise-worklet.js`. A broad four-hour Browser
+apply an Edge Cache TTL override to `/`, `/index.html`, `/sw.js`, or
+`/version.json`. A broad four-hour Browser
 Cache TTL rule, for
 example, replaces the origin's revalidation header with `max-age=14400` and
 causes the post-deploy cache smoke to fail. Fingerprinted `/assets/*` files may
-keep a long-lived edge/browser cache rule, except for the stable RNNoise worklet
-path above.
+keep a long-lived edge/browser cache rule.
 
 ## 8) Backups
 

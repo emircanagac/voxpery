@@ -60,8 +60,6 @@ function validateNginx(path, { production }) {
   requireLocationText(label, config, '= /index.html', 'try_files $uri =404;')
   requireLocationText(label, config, '= /sw.js', 'expires -1;')
   requireLocationText(label, config, '= /sw.js', 'try_files $uri =404;')
-  requireLocationText(label, config, '= /assets/rnnoise-worklet.js', 'expires -1;')
-  requireLocationText(label, config, '= /assets/rnnoise-worklet.js', 'try_files $uri =404;')
   requireLocationText(label, config, '^~ /assets/', 'expires 1y;')
   requireLocationText(label, config, '^~ /assets/', 'try_files $uri =404;')
   requireLocationText(label, config, '/', 'expires -1;')

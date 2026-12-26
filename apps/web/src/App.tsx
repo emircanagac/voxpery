@@ -284,7 +284,6 @@ function App() {
 
   return (
     <ErrorBoundary>
-      <RnnoisePreloadOnInteraction />
       <Suspense fallback={<AppLoading />}>
         <Routes>
           <Route path={ROUTES.privacy} element={<LegalPage />} />
@@ -318,30 +317,6 @@ function App() {
       <ToastViewport />
     </ErrorBoundary>
   )
-}
-
-/** Preload RNNoise worklet on first user interaction to shorten first voice join. */
-function RnnoisePreloadOnInteraction() {
-  const done = useRef(false)
-  useEffect(() => {
-    if (done.current) return
-    const run = () => {
-      if (done.current) return
-      done.current = true
-      void import('./webrtc/rnnoise')
-        .then(({ preloadRnnoiseWorklet }) => preloadRnnoiseWorklet())
-        .catch(() => {})
-      document.removeEventListener('click', run)
-      document.removeEventListener('keydown', run)
-    }
-    document.addEventListener('click', run, { once: true, capture: true })
-    document.addEventListener('keydown', run, { once: true, capture: true })
-    return () => {
-      document.removeEventListener('click', run)
-      document.removeEventListener('keydown', run)
-    }
-  }, [])
-  return null
 }
 
 export default App

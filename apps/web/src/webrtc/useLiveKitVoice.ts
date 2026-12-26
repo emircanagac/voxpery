@@ -82,6 +82,7 @@ import {
 import { reportObservabilityEvent } from '../observability'
 import { associateLiveKitVideoTrack } from './livekitVideoAttachment'
 import { createRemoteScreenWatchdog, type RemoteScreenPicture, type RemoteScreenWatchdog } from './remoteScreenWatchdog'
+import { preloadRnnoise } from './rnnoise'
 import { MicrophoneBlockedError } from './microphoneBlocked'
 import { isServerConnectionError } from '../connectionError'
 import { LEAVE_VOICE_FOR_EXIT_EVENT, type LeaveVoiceForExitDetail } from '../voiceExit'
@@ -2179,6 +2180,7 @@ export function useLiveKitVoice() {
   // the failed attempt released the microphone, so the retry captures it again. Leaving or
   // starting another join in the meantime cancels the retry.
   const joinVoice = useCallback(async (channelId: string, options?: { preflightStream?: MediaStream; listenOnly?: boolean }) => {
+    if (!options?.listenOnly) preloadRnnoise()
     const generation = joinAttemptRef.current
     try {
       await runWatchedJoinAttempt(channelId, { ...options, willRetryConnectionFailure: true })

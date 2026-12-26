@@ -87,7 +87,7 @@ The production candidate should not be meaningfully worse than local Docker with
 - Browser + version.
 - Microphone device name.
 - `window.__VOXPERY_VOICE_DIAGNOSTICS__`.
-- Whether the request for `/assets/rnnoise-worklet.js` came from network or service worker cache.
+- Which files under `/assets/rnnoise-*` were requested, and whether they came from the network or the browser's cache.
 - Whether the test used browser, installed PWA, or desktop app.
 
 After the smoke test, remove the opt-in flag:

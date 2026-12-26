@@ -76,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The app now opens in its own layout. Grey places in the size of the real rows stand where channels, messages, members, friends and direct messages will appear, instead of a loading card and moving bars.
 - Voice uses less than half the internet: a speaker's microphone goes out at 48 kbit/s instead of 96 (about 90 instead of 200 kbit/s with its protection against lost packets). Everything the microphone sends fits in it; the sound of screen shares keeps its higher quality.
 - While you are deafened, the voices of others are no longer downloaded, so their speaking lights stay off until you undeafen.
+- Noise suppression needs about a third of the processor time it did, with the same sound, so a voice call uses noticeably less. Its files are downloaded only by people who join voice with noise suppression on, and not again with every update.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

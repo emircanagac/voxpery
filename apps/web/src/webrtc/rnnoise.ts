@@ -9,21 +9,24 @@
  * Adds about 10 ms latency, which is imperceptible for voice chat.
  */
 
+import { isStoredNoiseSuppressionEnabled } from '../voiceDevices'
+import { shouldUseLightweightMobileVoicePipeline } from './mobileVoicePipeline'
+import simdWasmUrl from './rnnoise-simd/rnnoise-simd.wasm?url'
+import scalarWorkletUrl from './rnnoise-worklet-scalar.ts?worker&url'
+import type { RnnoiseCommand } from './rnnoise-worklet-processor'
+import simdWorkletUrl from './rnnoise-worklet-simd.ts?worker&url'
 import { updateVoiceDiagnostics, type RnnoiseRuntimeStatus } from './voiceDiagnostics'
 
-// Prod: define injects URL so main bundle has no worklet dependency. Dev: Vite serves from source.
-declare const __RNNOISE_PROCESSOR_URL__: string | undefined
-const processorUrl =
-  typeof __RNNOISE_PROCESSOR_URL__ !== 'undefined'
-    ? __RNNOISE_PROCESSOR_URL__
-    : (import.meta.env.DEV
-        ? new URL('./rnnoise-worklet-processor.ts', import.meta.url).href
-        : ((import.meta.env.BASE_URL ?? '/').replace(/\/$/, '') + '/assets/rnnoise-worklet.js'))
+/** The smallest function that uses SIMD; browsers without it refuse the module. */
+const SIMD_PROBE = Uint8Array.of(
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11,
+)
 
-/**
- * Tracks whether addModule has already been called for a given
- * AudioContext so we do not re-register the processor needlessly.
- */
+/** The SIMD build denoises about 3.5 times faster; the other one carries its WebAssembly inside the worklet. */
+const usesSimd = typeof WebAssembly !== 'undefined' && WebAssembly.validate(SIMD_PROBE)
+const processorUrl = usesSimd ? simdWorkletUrl : scalarWorkletUrl
+
+/** Tracks contexts that already have the processor, so it is not registered needlessly. */
 const registeredContexts = new WeakSet<BaseAudioContext>()
 
 async function ensureWorkletRegistered(ctx: BaseAudioContext): Promise<void> {
@@ -33,23 +36,25 @@ async function ensureWorkletRegistered(ctx: BaseAudioContext): Promise<void> {
   registeredContexts.add(ctx)
 }
 
+async function fetchFile(url: string): Promise<ArrayBuffer> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`RNNoise could not be loaded (${response.status})`)
+  return response.arrayBuffer()
+}
+
+const loadWasm = (): Promise<ArrayBuffer | undefined> => usesSimd ? fetchFile(simdWasmUrl) : Promise.resolve(undefined)
+
 let preloadStarted = false
 
 /**
- * Preload the worklet script (fetch + parse) so the first voice join is faster.
- * Call after a user gesture or on voice channel hover. Uses a temporary
- * AudioContext then closes it; the script is cached so the real join only pays
- * parse/compile cost. Idempotent: only runs once per page load.
+ * Brings RNNoise's files into the browser's cache when a voice join is likely or has started, so
+ * that the microphone does not wait for them. Does nothing for those who will not use them: phones,
+ * and people who turned noise suppression off.
  */
-export function preloadRnnoiseWorklet(): void {
-  if (preloadStarted) return
+export function preloadRnnoise(): void {
+  if (preloadStarted || shouldUseLightweightMobileVoicePipeline() || !isStoredNoiseSuppressionEnabled()) return
   preloadStarted = true
-  const AudioCtor = typeof window !== 'undefined' && (window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
-  if (!AudioCtor) return
-  const ctx = new AudioCtor()
-  ensureWorkletRegistered(ctx)
-    .then(() => ctx.close())
-    .catch(() => ctx.close())
+  Promise.all([fetchFile(processorUrl), loadWasm()]).catch(() => { preloadStarted = false })
 }
 
 export interface RnnoiseNode {
@@ -70,13 +75,15 @@ export interface RnnoiseNode {
  *
  * When `enabled` is false the node acts as a transparent passthrough.
  * While WASM is still loading it briefly outputs silence so raw background
- * noise does not leak before RNNoise is ready.
+ * noise does not leak before RNNoise is ready. The WebAssembly is loaded the
+ * first time noise suppression is on, and never while it stays off.
  */
 export async function createRnnoiseNode(
   ctx: BaseAudioContext,
   enabled: boolean,
 ): Promise<RnnoiseNode> {
-  await ensureWorkletRegistered(ctx)
+  const failure = (error: unknown) => error instanceof Error ? error : new Error('RNNoise could not be loaded')
+  const [firstWasm] = await Promise.all([enabled ? loadWasm().catch(failure) : undefined, ensureWorkletRegistered(ctx)])
 
   const node = new AudioWorkletNode(ctx, 'rnnoise-processor', {
     numberOfInputs: 1,
@@ -87,6 +94,7 @@ export async function createRnnoiseNode(
   })
 
   let destroyed = false
+  let loadStarted = false
   let status: RnnoiseRuntimeStatus = enabled ? 'loading' : 'disabled'
   let hasReadyProcessor = false
   let fallbackAfterTimeout = false
@@ -120,8 +128,25 @@ export async function createRnnoiseNode(
       hasReadyProcessor = true
       if (!fallbackAfterTimeout) setStatus('ready')
     } else if (data.type === 'load-failed' || data.type === 'process-failed') {
+      if (data.type === 'load-failed') loadStarted = false // tried again when switched on again
       setStatus('failed', data.message ?? 'RNNoise processor failed')
     }
+  }
+
+  const send = (command: RnnoiseCommand, transfer: Transferable[] = []) => node.port.postMessage(command, transfer)
+  const load = (wasm: ArrayBuffer | undefined | Error) => {
+    if (destroyed) return
+    if (wasm instanceof Error) {
+      loadStarted = false
+      send({ type: 'load-failed' })
+      setStatus('failed', wasm.message)
+    } else {
+      send({ type: 'load', wasm }, wasm ? [wasm] : [])
+    }
+  }
+  if (enabled) {
+    loadStarted = true
+    load(firstWasm)
   }
 
   node.onprocessorerror = () => {
@@ -148,7 +173,7 @@ export async function createRnnoiseNode(
         const timeout = window.setTimeout(() => {
           fallbackAfterTimeout = true
           setStatus('failed', `RNNoise did not become ready within ${timeoutMs}ms`)
-          node.port.postMessage({ type: 'set-enabled', enabled: false })
+          send({ type: 'set-enabled', enabled: false })
           finish('failed')
         }, timeoutMs)
         readyListeners.push(finish)
@@ -158,14 +183,18 @@ export async function createRnnoiseNode(
       if (!destroyed) {
         if (v) fallbackAfterTimeout = false
         setStatus(v ? (hasReadyProcessor ? 'ready' : 'loading') : 'disabled')
-        node.port.postMessage({ type: 'set-enabled', enabled: v })
+        send({ type: 'set-enabled', enabled: v })
+        if (v && !loadStarted) {
+          loadStarted = true
+          void loadWasm().catch(failure).then(load)
+        }
       }
     },
     destroy() {
       if (destroyed) return
       destroyed = true
       setStatus('disabled')
-      node.port.postMessage({ type: 'destroy' })
+      send({ type: 'destroy' })
       node.disconnect()
     },
   }

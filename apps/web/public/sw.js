@@ -28,7 +28,8 @@ function isCacheableStaticAsset(request) {
   if (request.mode === 'navigate') return false
   if (url.pathname.startsWith('/api/') || url.pathname === '/ws') return false
   if (url.pathname === '/' || url.pathname.endsWith('.html')) return false
-  if (url.pathname === '/assets/rnnoise-worklet.js') return false
+  // Several megabytes that the browser's own cache keeps across builds, while their content is the same.
+  if (url.pathname.startsWith('/assets/rnnoise-')) return false
 
   return (
     url.pathname.startsWith('/assets/') ||
