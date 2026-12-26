@@ -1155,7 +1155,7 @@ test.describe('mocked release and settings regressions', () => {
   })
 
   for (const theme of ['Dark', 'Light']) {
-    test(`outlines Social DM rows and Friends filters in ${theme}`, async ({ page }, testInfo) => {
+    test(`marks Social DM rows and outlines Friends filters in ${theme}`, async ({ page }, testInfo) => {
       const friend = buildFriends(1)[0]
       await installMockCoreApi(page, createMockCoreState({
         friends: [friend],
@@ -1173,18 +1173,20 @@ test.describe('mocked release and settings regressions', () => {
         return { width: style.borderTopWidth, color: style.borderTopColor }
       }
       await expect(row).toBeVisible()
-      const idleBorder = await row.evaluate(border)
-      expect(idleBorder.width).toBe('1px')
-      expect(idleBorder.color).not.toBe('rgba(0, 0, 0, 0)')
+      const fill = () => row.evaluate((element) => getComputedStyle(element).backgroundColor)
+      expect(await fill()).toBe('rgba(0, 0, 0, 0)')
       await row.hover()
-      expect((await row.evaluate(border)).color).not.toBe(idleBorder.color)
+      const hovered = await fill()
+      expect(hovered).not.toBe('rgba(0, 0, 0, 0)')
       const openDm = row.locator('.social-dm-open')
-      await openDm.focus()
+      await page.getByRole('button', { name: 'New direct message' }).focus()
+      await page.keyboard.press('Tab')
       await expect(openDm).toBeFocused()
-      expect((await row.evaluate(border)).color).not.toBe(idleBorder.color)
+      await expect(openDm).toHaveCSS('outline-style', 'solid')
       await page.locator('.home-page').screenshot({ path: testInfo.outputPath('social-outlines.png') })
       await openDm.press('Enter')
       await expect(row).toHaveClass(/active/)
+      expect(await fill()).not.toBe(hovered)
       const friendsNav = page.locator('.social-nav-item')
       const navBorder = await friendsNav.evaluate(border)
       expect(navBorder.width).toBe('1px')
@@ -1192,9 +1194,11 @@ test.describe('mocked release and settings regressions', () => {
       const sidebarBox = (await page.locator('.social-sidebar').boundingBox())!
       const rowBox = (await row.boundingBox())!
       const navBox = (await friendsNav.boundingBox())!
-      expect(rowBox.width).toBeCloseTo(navBox.width, 0)
-      expect(rowBox.x - sidebarBox.x).toBeGreaterThanOrEqual(16)
-      expect(sidebarBox.x + sidebarBox.width - rowBox.x - rowBox.width).toBeGreaterThanOrEqual(16)
+      // Rows reach a little past the outlined button above them, so their text has room.
+      expect(rowBox.x + rowBox.width / 2).toBeCloseTo(navBox.x + navBox.width / 2, 0)
+      expect(rowBox.width).toBeGreaterThan(navBox.width)
+      expect(rowBox.x - sidebarBox.x).toBeGreaterThanOrEqual(8)
+      expect(sidebarBox.x + sidebarBox.width - rowBox.x - rowBox.width).toBeGreaterThanOrEqual(8)
       await friendsNav.focus()
       await expect(friendsNav).toHaveCSS('outline-style', 'solid')
       await friendsNav.press('Enter')

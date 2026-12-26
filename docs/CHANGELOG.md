@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Links to a channel or message of the same Voxpery now show the channel's name and open inside the app, without the external link warning.
 - A shared screen now stands large above the people in the voice channel, says who is sharing, and opens large when you start watching.
 - The share window explains each quality: Auto, Games and video, Text and work, Slow connection. The menu on your stream uses the same names.
+- The list of direct messages shows the newest message of each conversation and when it was written. Unread ones stand out.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

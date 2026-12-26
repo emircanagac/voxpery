@@ -452,6 +452,7 @@ Web Push for direct messages, mentions and joins of chosen voice channels while 
 
 - `GET /api/dm/channels`
   - Returns visible DM channel metadata including `unread_count`, `last_message_at`, and the per-user `is_pinned` / `pinned_at` preference.
+  - `last_message` is the newest message as the list shows it, or `null`: `{ id, author_id, author, preview, attachment_type, attachment_count }`. `preview` is the start of its text (at most 120 characters, without quotes that earlier clients wrote; a GIF reads "GIF"), empty for a message of files only; `attachment_type` is the type of the first file. An edit (`MessageUpdated`) or a deletion (`MessageDeleted`) of that message changes it; after a deletion the client asks for the list again.
   - `peer_about_me` and `peer_account_created_at` describe the other person of a one-to-one DM. They are `null` unless that person is the caller's friend or shares a server with them.
   - Pinned conversations are returned first; pinned and unpinned groups are each ordered by latest message activity.
   - Channels hidden by the current user are excluded until explicitly reopened or a message newer than the hide action arrives.

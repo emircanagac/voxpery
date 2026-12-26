@@ -249,9 +249,9 @@ test.describe('mocked social friend UI regressions', () => {
       await expect(sidebar.getByRole('heading', { name: 'Recent', exact: true })).toBeVisible()
       const row = sidebar.locator('.social-dm-item').first()
       await expect(row).toHaveCSS('height', '56px')
-      await expect(row.locator('.social-dm-status')).toBeVisible()
-      await expect(row.locator('.social-dm-status')).toHaveCSS('font-size', '12px')
-      await expect(row.locator('.home-member-meta > div')).toHaveAttribute('title', channels[0].peer_username)
+      await expect(row.locator('.social-dm-line')).toBeVisible()
+      await expect(row.locator('.social-dm-line')).toHaveCSS('font-size', '12px')
+      await expect(row.locator('.social-dm-name')).toHaveAttribute('title', channels[0].peer_username)
       const avatarBeforeHover = await row.locator('.home-member-avatar').boundingBox()
       const hide = row.getByRole('button', { name: /^Hide DM with/ })
       if (width === 1920) {
@@ -274,7 +274,7 @@ test.describe('mocked social friend UI regressions', () => {
       await sidebar.screenshot({ path: testInfo.outputPath('social-dock.png') })
       await expect(sidebar.locator('.social-sidebar-title h2')).toHaveText('Direct Messages')
       await expect(sidebar.getByRole('button', { name: 'New direct message' })).toBeVisible()
-      await expect(row.locator('.social-dm-status')).toHaveText('Online')
+      await expect(row.locator('.social-dm-line')).toHaveText('Online')
       const header = (await sidebar.locator('.social-sidebar-header').boundingBox())!
       const friends = (await sidebar.getByRole('button', { name: 'Friends', exact: true }).boundingBox())!
       expect(friends.y - (header.y + header.height)).toBeGreaterThanOrEqual(8)

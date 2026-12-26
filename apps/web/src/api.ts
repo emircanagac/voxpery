@@ -13,6 +13,7 @@ export type {
     DataExportPayload,
     DeleteAccountPayload,
     DmChannel,
+    DmLastMessage,
     DmMember,
     DmReadState,
     EmailVerificationConfirmResponse,

@@ -23,7 +23,7 @@ use crate::{
         },
         message_content::{exceeds_message_limit, has_visible_text, MessageSource},
         rate_limit::{enforce_rate_limit, enforce_reaction_rate_limit},
-        replies::attach_replies,
+        replies::{attach_replies, reply_preview},
     },
     ws::WsEvent,
     AppState,
@@ -52,6 +52,8 @@ pub struct DmChannelInfo {
     #[sqlx(skip)]
     pub peer_account_created_at: Option<crate::timestamp::Timestamp>,
     pub last_message_at: Option<crate::timestamp::Timestamp>,
+    #[sqlx(default)]
+    pub last_message: Option<sqlx::types::Json<DmLastMessage>>,
     pub unread_count: i64,
     pub pinned_at: Option<crate::timestamp::Timestamp>,
     pub is_pinned: bool,
@@ -67,6 +69,51 @@ pub struct DmChannelInfo {
     /// Orders conversations that have no messages yet.
     #[sqlx(default)]
     pub created_at: Option<crate::timestamp::Timestamp>,
+}
+
+/// The line a conversation shows in the list.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DmLastMessage {
+    pub id: Uuid,
+    pub author_id: Uuid,
+    pub author: String,
+    /// The start of its text; empty for a message of files only.
+    #[serde(serialize_with = "serialize_preview")]
+    pub preview: String,
+    /// The type of the first file, such as `image/png`.
+    pub attachment_type: Option<String>,
+    pub attachment_count: i64,
+}
+
+fn serialize_preview<S: serde::Serializer>(text: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&reply_preview(text))
+}
+
+/// The newest message of the conversation `c`, as `last_message.message` and `.created_at`.
+macro_rules! last_message_join {
+    () => {
+        r#"
+             LEFT JOIN LATERAL (
+               SELECT m.created_at,
+                      jsonb_build_object(
+                        'id', m.id,
+                        'author_id', m.user_id,
+                        'author', author.username,
+                        'preview', LEFT(m.content, 1000),
+                        'attachment_type', files.list -> 0 ->> 'type',
+                        'attachment_count', jsonb_array_length(files.list)
+                      ) AS message
+               FROM dm_messages m
+               INNER JOIN users author ON author.id = m.user_id
+               CROSS JOIN LATERAL (
+                 SELECT CASE WHEN jsonb_typeof(m.attachments) = 'array'
+                             THEN m.attachments ELSE '[]'::jsonb END AS list
+               ) files
+               WHERE m.channel_id = c.id
+               ORDER BY m.created_at DESC
+               LIMIT 1
+             ) last_message ON TRUE"#
+    };
 }
 
 #[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
@@ -356,6 +403,7 @@ async fn list_dm_channels(
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<Vec<DmChannelInfo>>, AppError> {
     let rows = sqlx::query_as::<_, DmChannelInfo>(
+        concat!(
         r#"WITH channel_rows AS (
              SELECT c.id,
                     COALESCE(u.id, '00000000-0000-0000-0000-000000000000'::UUID) as peer_id,
@@ -369,13 +417,8 @@ async fn list_dm_channels(
                     self_m.hidden_at,
                     self_m.pinned_at,
                     c.created_at,
-                    (
-                      SELECT m.created_at
-                      FROM dm_messages m
-                      WHERE m.channel_id = c.id
-                      ORDER BY m.created_at DESC
-                      LIMIT 1
-                    ) as last_message_at,
+                    last_message.created_at as last_message_at,
+                    last_message.message as last_message,
                     (
                       SELECT COUNT(*)
                       FROM dm_messages m
@@ -388,6 +431,9 @@ async fn list_dm_channels(
              FROM dm_channels c
              INNER JOIN dm_channel_members self_m
                ON self_m.channel_id = c.id AND self_m.user_id = $1
+"#,
+        last_message_join!(),
+        r#"
              -- The other member is missing once they deleted their account; the conversation
              -- stays listed as "Deleted User" with this user's own messages.
              LEFT JOIN dm_channel_members peer_m
@@ -403,6 +449,7 @@ async fn list_dm_channels(
                   peer_status,
                   peer_status_message,
                   last_message_at,
+                  last_message,
                   unread_count,
                   pinned_at,
                   pinned_at IS NOT NULL AS is_pinned,
@@ -414,8 +461,8 @@ async fn list_dm_channels(
            ORDER BY pinned_at IS NULL ASC,
                     pinned_at DESC NULLS LAST,
                     COALESCE(last_message_at, created_at) DESC,
-                    id ASC"#,
-    )
+                    id ASC"#
+    ))
     .bind(claims.sub)
     .fetch_all(&state.db)
     .await?;
@@ -497,7 +544,7 @@ async fn load_group_dm_infos(
     user_id: Uuid,
     only_channel: Option<Uuid>,
 ) -> Result<Vec<DmChannelInfo>, AppError> {
-    let mut groups = sqlx::query_as::<_, DmChannelInfo>(
+    let mut groups = sqlx::query_as::<_, DmChannelInfo>(concat!(
         r#"WITH group_rows AS (
              SELECT c.id,
                     c.name,
@@ -505,13 +552,8 @@ async fn load_group_dm_infos(
                     c.created_at,
                     self_m.hidden_at,
                     self_m.pinned_at,
-                    (
-                      SELECT m.created_at
-                      FROM dm_messages m
-                      WHERE m.channel_id = c.id
-                      ORDER BY m.created_at DESC
-                      LIMIT 1
-                    ) as last_message_at,
+                    last_message.created_at as last_message_at,
+                    last_message.message as last_message,
                     (
                       SELECT COUNT(*)
                       FROM dm_messages m
@@ -524,6 +566,9 @@ async fn load_group_dm_infos(
              FROM dm_channels c
              INNER JOIN dm_channel_members self_m
                ON self_m.channel_id = c.id AND self_m.user_id = $1
+"#,
+        last_message_join!(),
+        r#"
              WHERE c.is_group
                AND ($2::uuid IS NULL OR c.id = $2)
            )
@@ -533,6 +578,7 @@ async fn load_group_dm_infos(
                   NULL::text AS peer_avatar_url,
                   'offline' AS peer_status,
                   last_message_at,
+                  last_message,
                   unread_count,
                   pinned_at,
                   pinned_at IS NOT NULL AS is_pinned,
@@ -544,8 +590,8 @@ async fn load_group_dm_infos(
            WHERE $2::uuid IS NOT NULL
               OR hidden_at IS NULL
               OR pinned_at IS NOT NULL
-              OR last_message_at > hidden_at"#,
-    )
+              OR last_message_at > hidden_at"#
+    ))
     .bind(user_id)
     .bind(only_channel)
     .fetch_all(&state.db)
@@ -777,7 +823,7 @@ async fn get_or_create_dm_channel(
     .execute(&mut *tx)
     .await?;
 
-    let info = sqlx::query_as::<_, DmChannelInfo>(
+    let info = sqlx::query_as::<_, DmChannelInfo>(concat!(
         r#"SELECT c.id,
                   u.id as peer_id,
                   u.username as peer_username,
@@ -785,13 +831,8 @@ async fn get_or_create_dm_channel(
                   public_banner_url(u.id, u.banner_version) as peer_banner_url,
                   u.status as peer_status,
                   public_status_message(u.status_text, u.status_expires_at) as peer_status_message,
-                  (
-                    SELECT m.created_at
-                    FROM dm_messages m
-                    WHERE m.channel_id = c.id
-                    ORDER BY m.created_at DESC
-                    LIMIT 1
-                  ) as last_message_at,
+                  last_message.created_at as last_message_at,
+                  last_message.message as last_message,
                   (
                     SELECT COUNT(*)
                     FROM dm_messages m
@@ -809,9 +850,12 @@ async fn get_or_create_dm_channel(
            INNER JOIN dm_channel_members peer_m
              ON peer_m.channel_id = c.id AND peer_m.user_id <> $1
            INNER JOIN users u ON u.id = peer_m.user_id
+"#,
+        last_message_join!(),
+        r#"
            WHERE c.id = $2
-           LIMIT 1"#,
-    )
+           LIMIT 1"#
+    ))
     .bind(claims.sub)
     .bind(channel_id)
     .fetch_one(&mut *tx)

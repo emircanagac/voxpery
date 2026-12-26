@@ -358,6 +358,7 @@ describe('AppShell social refresh', () => {
             channel_type: 'dm',
             message: {
               id: 'message-notification',
+              content: 'hello',
               created_at: '2026-08-14T12:00:00.000Z',
               author: { user_id: 'friend-1', username: 'friend' },
             },

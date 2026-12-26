@@ -256,6 +256,8 @@ export interface DmChannel {
     peer_about_me?: string | null
     peer_account_created_at?: string | null
     last_message_at: string | null
+    /** Servers older than v1.1.0 do not send it. */
+    last_message?: DmLastMessage | null
     unread_count: number
     pinned_at: string | null
     is_pinned: boolean
@@ -274,6 +276,18 @@ export interface DmMember {
     banner_url?: string | null
     status: string
     status_message?: StatusMessage | null
+}
+
+/** The newest message of a conversation, as its row in the list shows it. */
+export interface DmLastMessage {
+    id: string
+    author_id: string
+    author: string
+    /** The start of its text; empty for a message of files only. */
+    preview: string
+    /** The type of the first file, such as `image/png`. */
+    attachment_type: string | null
+    attachment_count: number
 }
 
 export interface DmReadState {

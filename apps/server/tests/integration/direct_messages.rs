@@ -1491,3 +1491,97 @@ async fn deleting_an_account_keeps_the_dm_as_deleted_user_and_notifies_contacts(
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }
+
+#[tokio::test]
+async fn the_conversation_list_shows_the_newest_message() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (auth, user_id, _) = register_named_user(&mut app, "lineowner").await;
+    let (friend_auth, friend_id, _) = register_named_user(&mut app, "linefriend").await;
+    let (third_auth, third_id, _) = register_named_user(&mut app, "linethird").await;
+    for other in [friend_id, third_id] {
+        befriend(&state, user_id, other).await;
+    }
+    let (_, dm) = api_json(
+        &mut app,
+        "POST",
+        &format!("/api/dm/channels/{friend_id}"),
+        &auth,
+        None,
+    )
+    .await;
+    assert_eq!(dm["last_message"], json!(null), "{dm}");
+    let (_, group) = api_json(
+        &mut app,
+        "POST",
+        "/api/dm/groups",
+        &auth,
+        Some(json!({ "member_ids": [friend_id, third_id] })),
+    )
+    .await;
+    let dm_path = format!("/api/dm/messages/{}", dm["id"].as_str().unwrap());
+    let group_path = format!("/api/dm/messages/{}", group["id"].as_str().unwrap());
+
+    let (_, first) = api_json(
+        &mut app,
+        "POST",
+        &dm_path,
+        &auth,
+        Some(json!({ "content": "see you on Friday" })),
+    )
+    .await;
+    let file_id = upload_text_file(&mut app, &friend_auth, "plan.txt", b"plan").await;
+    let (status, sent) = api_json(
+        &mut app,
+        "POST",
+        &dm_path,
+        &friend_auth,
+        Some(json!({ "content": "", "attachments": [{ "id": file_id }] })),
+    )
+    .await;
+    assert!(status.is_success(), "{sent}");
+    let (_, long) = api_json(
+        &mut app,
+        "POST",
+        &group_path,
+        &third_auth,
+        Some(json!({ "content": "x".repeat(400) })),
+    )
+    .await;
+
+    let last_messages = async |app: &mut axum::Router| {
+        let (_, list) = api_json(app, "GET", "/api/dm/channels", &auth, None).await;
+        let of = |id: &serde_json::Value| {
+            let channel = list.as_array().unwrap().iter().find(|c| c["id"] == *id);
+            channel.unwrap()["last_message"].clone()
+        };
+        (of(&dm["id"]), of(&group["id"]))
+    };
+    let (in_dm, in_group) = last_messages(&mut app).await;
+    assert_eq!(in_dm["id"], sent["id"]);
+    assert_eq!(in_dm["author_id"], json!(friend_id));
+    assert_eq!(in_dm["preview"], "");
+    assert_eq!(in_dm["attachment_type"], "text/plain");
+    assert_eq!(in_dm["attachment_count"], 1);
+    assert_eq!(in_group["id"], long["id"]);
+    assert_eq!(in_group["author"], long["author"]["username"]);
+    assert_eq!(in_group["preview"].as_str().unwrap().chars().count(), 120);
+
+    // A deleted message leaves nothing behind: the one before it is shown again.
+    let (status, _) = api_json(
+        &mut app,
+        "DELETE",
+        &format!("/api/dm/messages/item/{}", sent["id"].as_str().unwrap()),
+        &friend_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (in_dm, _) = last_messages(&mut app).await;
+    assert_eq!(in_dm["id"], first["id"]);
+    assert_eq!(in_dm["preview"], "see you on Friday");
+    assert_eq!(in_dm["attachment_count"], 0);
+}

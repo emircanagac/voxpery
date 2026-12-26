@@ -406,19 +406,6 @@ textarea {
     padding: 6px 8px;
   }
 
-  .social-dm-item {
-    min-height: 56px;
-    padding-top: 6px;
-    padding-bottom: 6px;
-  }
-
-  .social-dm-actions .home-member-action {
-    opacity: 1;
-    pointer-events: auto;
-    width: 32px;
-    height: 32px;
-  }
-
   .home-search {
     min-height: 40px;
   }

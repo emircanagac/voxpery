@@ -20,8 +20,9 @@ import WindowControls from '../components/WindowControls'
 import { useToastStore } from '../stores/toast'
 import { useBackgroundDesktopUpdate } from '../hooks/useBackgroundDesktopUpdate'
 import { useChannelSubscriptions } from '../hooks/useChannelSubscriptions'
-import { authApi, dmApi, friendApi, serverApi, type User } from '../api'
-import { touchDmChannelActivity, upsertDmChannel } from '../friendsList'
+import { authApi, dmApi, friendApi, serverApi, type MessageWithAuthor, type User } from '../api'
+import { upsertDmChannel } from '../friendsList'
+import { withEditedDmMessage, withNewDmMessage, withoutDmMessage } from '../dmLastMessage'
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
 import {
   isAppBackgrounded,
@@ -335,20 +336,23 @@ export default function AppShell() {
     }
   }, [onReconnect, syncSocial, userId])
 
-  // A message deleted before it was read takes its badge along. Which message a badge counts is
-  // only known on the server, so the counts are asked for again, once for a burst of deletions.
+  // A message deleted before it was read takes its badge along, and the row of its conversation
+  // shows the one before it. Both are only known on the server, so they are asked for again, once
+  // for a burst of deletions.
   useEffect(() => {
     if (!userId) return
     const timers: { channel?: number; dm?: number } = {}
     const unsubscribe = subscribe((event) => {
       if (event?.type !== 'MessageDeleted') return
-      const { dmUnread, serverUnreadByChannel } = useAppStore.getState()
+      const { dmUnread, serverUnreadByChannel, dmChannels: listed } = useAppStore.getState()
+      const remaining = withoutDmMessage(listed, event.data.message_id)
+      if (remaining !== listed) setDmChannels(remaining)
       const channelId = event.data.channel_id
       const reload = (kind: 'channel' | 'dm', load: () => Promise<unknown>) => {
         window.clearTimeout(timers[kind])
         timers[kind] = window.setTimeout(() => { load().catch(() => {}) }, DELETED_UNREAD_SYNC_DELAY_MS)
       }
-      if (dmUnread[channelId]) reload('dm', () => syncSocial(true) ?? Promise.resolve())
+      if (dmUnread[channelId] || remaining !== listed) reload('dm', () => syncSocial(true) ?? Promise.resolve())
       if (serverUnreadByChannel[channelId]) {
         reload('channel', () => loadNotificationState(token, () => {
           const openId = shownChatChannelId(useAppStore.getState())
@@ -362,7 +366,7 @@ export default function AppShell() {
       window.clearTimeout(timers.channel)
       window.clearTimeout(timers.dm)
     }
-  }, [subscribe, syncSocial, token, userId])
+  }, [setDmChannels, subscribe, syncSocial, token, userId])
 
   useChannelSubscriptions(dmChannelIds, isConnected, send)
 
@@ -477,14 +481,24 @@ export default function AppShell() {
           // Group DM created, renamed or its membership changed.
           void syncSocial(true)
         }
+        if (e?.type === 'MessageUpdated') {
+          const edited = (e.data as WsEventDataMap['MessageUpdated']).message
+          const listed = useAppStore.getState().dmChannels
+          const next = withEditedDmMessage(listed, edited)
+          if (next !== listed) setDmChannels(next)
+        }
         if (e?.type === 'NewMessage') {
-          const payload = e?.data as { channel_id?: string; channel_type?: string; message?: { id?: string; created_at?: string; author?: { user_id?: string; username?: string } } }
+          const payload = e?.data as { channel_id?: string; channel_type?: string; message?: MessageWithAuthor }
           const channelId = payload?.channel_id
           const channelType = payload?.channel_type
           const incomingMessage = payload?.message
           const authorId = incomingMessage?.author?.user_id
           if (!channelId || channelType !== 'dm') return
-          if (authorId && authorId === userId) return
+          if (authorId && authorId === userId) {
+            // Written here or on another device of the user: the row follows, nothing is unread.
+            if (incomingMessage) setDmChannels(withNewDmMessage(useAppStore.getState().dmChannels, channelId, incomingMessage))
+            return
+          }
 
           void (async () => {
             let currentChannels = useAppStore.getState().dmChannels
@@ -528,13 +542,11 @@ export default function AppShell() {
               unreadHandled = true
             }
 
-            const nextChannels = touchDmChannelActivity(
-              currentChannels,
-              channel.id,
-              incomingMessage?.created_at ?? new Date().toISOString(),
-            )
-            setDmChannels(nextChannels)
-            setDmChannelIds(nextChannels.map((c) => c.id))
+            if (incomingMessage) {
+              const nextChannels = withNewDmMessage(currentChannels, channel.id, incomingMessage)
+              setDmChannels(nextChannels)
+              setDmChannelIds(nextChannels.map((c) => c.id))
+            }
 
             const canAutoReadActiveDm =
               isSocialDmViewVisible(currentPathnameRef.current)

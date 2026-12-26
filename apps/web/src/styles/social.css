@@ -273,47 +273,170 @@
 }
 
 .social-dm-item {
-  width: calc(100% - 16px);
-  min-width: 0;
-  margin: 0 8px;
-  min-height: 56px;
-  box-sizing: border-box;
-  flex-shrink: 0;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.12);
-  background: rgba(var(--ui-contrast-rgb), 0.025);
-  color: var(--text-secondary);
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  text-align: left;
-  cursor: default;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 56px;
+  margin: 0;
+  border-radius: 10px;
+  color: var(--text-secondary);
+}
+
+.social-dm-item + .social-dm-item {
+  margin-top: 2px;
+}
+
+.social-dm-item:hover {
+  background: rgba(var(--ui-contrast-rgb), 0.06);
+}
+
+.social-dm-item.active {
+  background: var(--accent-soft);
 }
 
 .social-dm-open {
-  min-width: 0;
-  flex: 1 1 auto;
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  gap: 9px;
-  min-height: 42px;
-  padding: 0;
+  gap: 10px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 7px 8px;
   border: 0;
+  border-radius: inherit;
   background: transparent;
   color: inherit;
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
 .social-dm-open:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent-primary) 65%, transparent);
-  outline-offset: 2px;
-  border-radius: var(--border-radius-sm);
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
 }
 
-.social-dm-item+.social-dm-item {
-  margin-top: 5px;
+.social-dm-open .home-member-avatar {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+}
+
+.social-dm-copy {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.social-dm-top,
+.social-dm-bottom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.social-dm-name,
+.social-dm-line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.social-dm-name {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 19px;
+}
+
+.social-dm-line {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.social-dm-time {
+  flex: none;
+  font-size: 11.5px;
+  line-height: 18px;
+}
+
+.social-dm-item.is-unread .social-dm-line {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.social-dm-item.is-unread .social-dm-name {
+  font-weight: 700;
+}
+
+.social-dm-muted {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+
+/* Takes the place of the time and the count while the row is pointed at. */
+.social-dm-close {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--btn-secondary-border);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  place-items: center;
+}
+
+.social-dm-item .social-dm-close:hover {
+  border-color: color-mix(in srgb, var(--text-danger) 45%, var(--btn-secondary-border));
+  background: color-mix(in srgb, var(--text-danger) 12%, var(--bg-surface));
+  color: var(--text-danger);
+}
+
+.social-dm-close:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.social-dm-item:is(:hover, :has(:focus-visible)) .social-dm-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (min-width: 620px) {
+  .social-dm-item:is(:hover, :has(:focus-visible)) :is(.social-dm-time, .social-dm-unread, .social-dm-muted) {
+    visibility: hidden;
+  }
+}
+
+@media (hover: none), (max-width: 619px) {
+  .social-dm-item .social-dm-close {
+    position: static;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    margin-right: 8px;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
 }
 
 .social-dm-group-label {
@@ -328,51 +451,6 @@
 
 .social-sidebar-title+.social-dm-group-label {
   margin-top: 6px;
-}
-
-.social-dm-item:hover {
-  background: rgba(var(--ui-contrast-rgb), 0.06);
-  border-color: color-mix(in srgb, var(--text-secondary) 50%, transparent);
-  color: var(--text-primary);
-}
-
-.social-dm-item:focus-within {
-  border-color: var(--accent-primary);
-}
-
-.social-dm-item.active {
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent-primary) 65%, transparent);
-  box-shadow: inset 3px 0 0 var(--accent-primary);
-  color: var(--text-primary);
-}
-
-.social-dm-open .home-member-avatar {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
-  font-size: 14px;
-}
-
-.social-dm-open .home-member-meta {
-  min-width: 0;
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.social-dm-open .home-member-meta > .social-dm-status {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
-}
-
-.social-dm-item.active .home-member-meta {
-  font-weight: 600;
 }
 
 .social-content {
@@ -678,62 +756,6 @@
 .home-member-action.danger:hover {
   background: rgba(240, 71, 71, 0.15);
   border-color: rgba(240, 71, 71, 0.3);
-}
-
-.social-dm-actions {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: 0 0 auto;
-}
-
-.social-dm-muted {
-  display: inline-flex;
-  color: var(--text-muted);
-}
-
-.social-dm-actions .home-member-action {
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--btn-secondary-border);
-  border-radius: 6px;
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.social-dm-item:hover .home-member-action,
-.social-dm-item:focus-within .home-member-action {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.social-dm-actions .home-member-action:hover {
-  background: color-mix(in srgb, var(--text-danger) 12%, var(--bg-surface));
-  color: var(--text-danger);
-  border-color: color-mix(in srgb, var(--text-danger) 45%, var(--btn-secondary-border));
-}
-
-.social-dm-actions .home-member-action:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-@media (hover: none) {
-  .social-dm-actions .home-member-action {
-    opacity: 1;
-    pointer-events: auto;
-    width: 32px;
-    height: 32px;
-  }
-}
-
-.social-dm-open .home-member-meta>div {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @media (min-width: 620px) and (max-width: 959px) {

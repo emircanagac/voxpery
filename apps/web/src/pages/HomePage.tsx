@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
-import { BellOff, Clock3, MessageCircle, Pin, Plus, Users, X } from 'lucide-react'
+import { Clock3, MessageCircle, Pin, Plus, Users } from 'lucide-react'
 import {
   dmApi,
   friendApi,
@@ -12,11 +12,8 @@ import {
   type FriendRequest,
   type MessageWithAuthor,
 } from '../api'
-import AvatarImage from '../components/AvatarImage'
-import StatusMessageText from '../components/StatusMessageText'
 import SocialInfoPanel from '../components/SocialInfoPanel'
 import '../styles/friends.css'
-import type { StatusValue } from '../components/StatusIcon'
 import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../stores/auth'
 import { useMessageSearch } from '../hooks/useMessageSearch'
@@ -35,16 +32,16 @@ import {
   saveMessageDraft,
 } from '../messageDrafts'
 import { type SocialView, getPersistedSocialView, setPersistedSocialView } from '../socialView'
-import { formatBadgeCount } from '../formatUnreadBadgeCount'
 import { countMessageCharacters, hasVisibleText, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { ROUTES } from '../routes'
 import {
   type FriendsFilter,
   getVisibleFriendsForFilter,
   sortDmChannels,
-  touchDmChannelActivity,
   upsertDmChannel,
 } from '../friendsList'
+import { withNewDmMessage } from '../dmLastMessage'
+import DmListItem from './DmListItem'
 import {
   getCachedDmMessages,
   loadDmMessagesOnce,
@@ -1025,7 +1022,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       const msg = await enqueueMessageSend(`dm:${channelId}`, () => dmApi.sendMessage(channelId, bodyText, attachmentsToSend, token, clientId, answered?.id))
       clearDmUnread(channelId)
       setStoreDmChannels(
-        touchDmChannelActivity(useAppStore.getState().dmChannels, channelId, msg.created_at),
+        withNewDmMessage(useAppStore.getState().dmChannels, channelId, msg),
       )
       const applySentDm = (current: UiDmMessage[]) => {
         return reconcileConfirmedMessage(current, clientId, msg)
@@ -1297,23 +1294,21 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
               {channel.is_pinned && (index === 0 || !dmChannels[index - 1]?.is_pinned) && (
                 <h3 className="social-dm-group-label"><Pin size={12} aria-hidden="true" />{t('Pinned')}</h3>
               )}
-              {!channel.is_pinned && (index === 0 || dmChannels[index - 1]?.is_pinned) && (
+              {!channel.is_pinned && dmChannels[index - 1]?.is_pinned && (
                 <h3 className="social-dm-group-label"><Clock3 size={12} aria-hidden="true" />{t('Recent')}</h3>
               )}
-            <div
-              className={`social-dm-item ${view === 'dm' && activeDmChannelId === channel.id ? 'active' : ''}`}
-              onPointerEnter={() => prefetchDmConversation(channel.id)}
-              onContextMenu={(event) => {
-                event.preventDefault()
-                setSocialContextMenu({ channelId: channel.id, anchor: pointerAnchor(event) })
-              }}
-            >
-              <button
-                type="button"
-                className="social-dm-open"
-                onFocus={() => prefetchDmConversation(channel.id)}
-                onClick={(e) => {
-                  e.currentTarget.blur()
+              <DmListItem
+                channel={channel}
+                active={view === 'dm' && activeDmChannelId === channel.id}
+                unread={dmUnread[channel.id] ?? 0}
+                muted={mutedDmChannelIds.includes(channel.id)}
+                myUserId={user?.id}
+                onPrefetch={() => prefetchDmConversation(channel.id)}
+                onMenu={(event) => {
+                  event.preventDefault()
+                  setSocialContextMenu({ channelId: channel.id, anchor: pointerAnchor(event) })
+                }}
+                onOpen={() => {
                   const cached = cachedDmMessages(channel.id)
                   setDmMessages(cached ?? [])
                   setDmConversationReady(!!cached)
@@ -1324,44 +1319,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                   if (location.pathname !== ROUTES.dm) navigate(ROUTES.dm)
                   setMobileSidebarPanel('none')
                 }}
-                aria-label={channel.is_group ? t('Open group {{peer_username}}', { peer_username: channel.peer_username }) : t('Open DM with {{peer_username}}', { peer_username: channel.peer_username })}
-                aria-current={view === 'dm' && activeDmChannelId === channel.id ? 'page' : undefined}
-              >
-                <div className={channel.is_group ? 'home-member-avatar social-dm-group-avatar' : `home-member-avatar avatar-status-${(channel.peer_status ?? 'offline') as StatusValue}`}>
-                  {channel.is_group ? (
-                    <Users size={16} aria-hidden="true" />
-                  ) : channel.peer_avatar_url ? (
-                    <AvatarImage url={channel.peer_avatar_url} playOnHoverOf=".social-dm-item" />
-                  ) : (
-                    channel.peer_username.charAt(0).toUpperCase()
-                  )}
-                </div>
-                <div className="home-member-meta">
-                  <div title={channel.peer_username}>{channel.peer_username}</div>
-                  <span className="social-dm-status">{channel.is_group
-                    ? t('{{count}} members', { count: channel.members?.length ?? 0 })
-                    : <StatusMessageText
-                        message={channel.peer_status_message}
-                        fallback={channel.peer_status === 'online' ? t('Online') : channel.peer_status === 'dnd' ? t('Do Not Disturb') : t('Offline')}
-                      />}</span>
-                </div>
-              </button>
-              <div className="social-dm-actions">
-                {mutedDmChannelIds.includes(channel.id) && (
-                  <span className="social-dm-muted" role="img" aria-label={t('Muted conversation')} title={t('Muted conversation')}><BellOff size={13} aria-hidden="true" /></span>
-                )}
-                {(dmUnread[channel.id] ?? 0) > 0 && <span className="social-dm-unread">{formatBadgeCount(dmUnread[channel.id] ?? 0)}</span>}
-                <button
-                  type="button"
-                  className="home-member-action social-dm-close"
-                  title={t('Hide conversation')}
-                  aria-label={channel.is_group ? t('Hide group {{peer_username}}', { peer_username: channel.peer_username }) : t('Hide DM with {{peer_username}}', { peer_username: channel.peer_username })}
-                  onClick={() => void handleHideDmChannel(channel.id)}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
+                onHide={() => void handleHideDmChannel(channel.id)}
+              />
             </Fragment>
           ))
         )}
