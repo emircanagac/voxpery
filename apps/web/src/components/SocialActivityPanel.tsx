@@ -8,6 +8,8 @@ import { ROUTES } from '../routes'
 import { getSocialActivity, type SocialActivityEntry } from '../socialActivity'
 import { canJoinVoice } from '../voiceRooms'
 import { joinVoiceChannelInPlace } from './voiceChannelNavigation'
+import { pointerAnchor } from '../menuAnchor'
+import { FRIENDS_PLACE, openPersonMenu } from '../stores/people'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
@@ -52,7 +54,10 @@ export default function SocialActivityPanel() {
         {!connected ? t('Reconnecting to activity...') : t('Loading activity...')}
       </p> : activity.length > 0 ? <section aria-label={t('Friends in voice')}>
         <h3 className="social-activity-heading">{t('Friends in voice')}</h3>
-        {activity.map(entry => <div className="social-activity-row" key={entry.userId}>
+        {activity.map(entry => <div className="social-activity-row" key={entry.userId} onContextMenu={(event) => {
+          event.preventDefault()
+          openPersonMenu({ user_id: entry.userId, username: entry.username, avatar_url: entry.avatarUrl, status: 'online', role: '' }, FRIENDS_PLACE, pointerAnchor(event))
+        }}>
           <button type="button" className="social-activity-channel"
             aria-label={t('Open {{name}}, {{username}} in voice', { name: entry.channel.name, username: entry.username })} title={t('Open channel')} onClick={() => openChannel(entry)}>
             <ActivityAvatar entry={entry} />

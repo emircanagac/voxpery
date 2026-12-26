@@ -1,7 +1,6 @@
 import type { StatusMessage } from '../types'
 import { t } from '../i18n'
-import type { SocialContextMenu } from './homeSocialModel'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import { Clock3, MessageCircle, Pin, Plus, Users, X } from 'lucide-react'
@@ -10,7 +9,6 @@ import {
   friendApi,
   serverApi,
   type DmChannel,
-  type Friend,
   type FriendRequest,
   type MessageWithAuthor,
 } from '../api'
@@ -18,7 +16,6 @@ import AvatarImage from '../components/AvatarImage'
 import StatusMessageText from '../components/StatusMessageText'
 import SocialInfoPanel from '../components/SocialInfoPanel'
 import '../styles/friends.css'
-import useViewportMenu from '../useViewportMenu'
 import type { StatusValue } from '../components/StatusIcon'
 import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../stores/auth'
@@ -61,12 +58,13 @@ import {
   type DmNotificationAnchor,
 } from '../dmNotificationNavigation'
 import { createSecureId } from '../secureId'
-import MemberProfileDialog, { type MemberProfileMember } from '../components/MemberProfileDialog'
+import type { MenuAnchor } from '../components/Menu'
+import { pointerAnchor } from '../menuAnchor'
 import { groupDmApi } from '../api/groupDms'
 import DmFriendPicker, { MAX_GROUP_DM_MEMBERS } from '../components/DmFriendPicker'
 import GroupDmSettingsDialog from '../components/GroupDmSettingsDialog'
 import ModalSurface from '../components/ModalSurface'
-import HomeContextMenu from './HomeContextMenu'
+import ConversationMenu from './ConversationMenu'
 import HomeSocialContent from './HomeSocialContent'
 import { withoutMessage, withUpdatedMessage, type ReplyTarget } from '../messageReplies'
 import { applyProfileFields } from '../knownProfiles'
@@ -153,21 +151,19 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const sendingFriendRequestRef = useRef(false)
   const [pendingRequestIds, setPendingRequestIds] = useState<ReadonlySet<string>>(new Set())
   const pendingRequestIdsRef = useRef<ReadonlySet<string>>(pendingRequestIds)
-  const [removeFriendTarget, setRemoveFriendTarget] = useState<Friend | null>(null)
-  const [removingFriend, setRemovingFriend] = useState(false)
   const [openingDmPeerId, setOpeningDmPeerId] = useState<string | null>(null)
   const [newDmPickerOpen, setNewDmPickerOpen] = useState(false)
   const [groupDmDialog, setGroupDmDialog] = useState<{ kind: 'settings' | 'add'; channelId: string } | null>(null)
   const [groupDmBusy, setGroupDmBusy] = useState(false)
   const newDmButtonRef = useRef<HTMLButtonElement | null>(null)
   const [updatingDmPreferenceId, setUpdatingDmPreferenceId] = useState<string | null>(null)
-  const [socialContextMenu, setSocialContextMenu] = useState<SocialContextMenu | null>(null)
-  const [profileCard, setProfileCard] = useState<MemberProfileMember | null>(null)
+  const [socialContextMenu, setSocialContextMenu] = useState<{ channelId: string; anchor: MenuAnchor } | null>(null)
   const [pendingDmNotificationAnchor, setPendingDmNotificationAnchor] = useState<DmNotificationAnchor | null>(null)
   const pendingDmNotificationAnchorRef = useRef<DmNotificationAnchor | null>(null)
   const isMobileSocialSidebarOpen = mobileSidebarPanel === 'social'
   const friends = storeFriends
   const dmChannels = storeDmChannels
+  const menuChannel = socialContextMenu && dmChannels.find((channel) => channel.id === socialContextMenu.channelId)
   const showSocialBootstrapLoading = socialBootstrapLoading && !socialDataReady
 
   const openDirectMessage = useCallback(async (peerId: string) => {
@@ -338,11 +334,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const activeDmChannelIdRef = useRef(activeDmChannelId)
   const pendingDmMessageFingerprintsRef = useRef(new Set<string>())
   const dmMessagesRequestRef = useRef(0)
-  const socialContextMenuTriggerRef = useRef<HTMLElement | null>(null)
   const socialSidebarRef = useRef<HTMLElement | null>(null)
   const socialContentRef = useRef<HTMLDivElement | null>(null)
-  const { ref: socialMenuRef, style: socialMenuStyle } = useViewportMenu(socialContextMenu)
-
   useEffect(() => {
     setDmInput(readMessageDraft(userId, 'dm', activeDmChannelId))
   }, [activeDmChannelId, userId])
@@ -358,64 +351,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     pendingDmNotificationAnchorRef.current = null
     setPendingDmNotificationAnchor(null)
   }, [activeDmChannelId])
-
-  const closeSocialContextMenu = useCallback((restoreFocus = false) => {
-    // Before the menu goes away, so a dialog opened from it knows where to return the focus.
-    if (restoreFocus) socialContextMenuTriggerRef.current?.focus()
-    setSocialContextMenu(null)
-  }, [])
-
-  const openSocialContextMenu = useCallback((
-    event: ReactMouseEvent<HTMLElement>,
-    target: Omit<SocialContextMenu, 'x' | 'y'>,
-  ) => {
-    event.preventDefault()
-    const menuWidth = target.kind !== 'friend' ? 224 : 240
-    const pad = 8
-    const trigger = event.currentTarget.closest<HTMLElement>('.social-dm-item, .home-member-row') ?? event.currentTarget
-    const rect = trigger.getBoundingClientRect()
-    const sidebarRect = socialSidebarRef.current?.getBoundingClientRect()
-    const socialContentRect = socialContentRef.current?.getBoundingClientRect()
-    const menuContainerRect = target.kind !== 'friend' ? sidebarRect : socialContentRect
-    const shouldCenterInSidebar = target.kind !== 'friend' && !!sidebarRect
-    const shouldOpenFriendMenuLeft = target.kind === 'friend' && event.type === 'click'
-    const preferredX = shouldCenterInSidebar && sidebarRect
-      ? sidebarRect.left + (sidebarRect.width - menuWidth) / 2
-      : shouldOpenFriendMenuLeft
-        ? rect.right - menuWidth
-        : rect.left
-    const minX = menuContainerRect ? Math.max(pad, menuContainerRect.left + pad) : pad
-    const maxX = menuContainerRect
-      ? Math.min(window.innerWidth - menuWidth - pad, menuContainerRect.right - menuWidth - pad)
-      : window.innerWidth - menuWidth - pad
-    socialContextMenuTriggerRef.current = event.target instanceof HTMLElement ? event.target : event.currentTarget
-    setSocialContextMenu({
-      ...target,
-      x: Math.min(Math.max(preferredX, minX), Math.max(minX, maxX)),
-      y: rect.bottom + 4,
-      trigger,
-      horizontalBoundary: target.kind !== 'friend' ? socialSidebarRef.current : socialContentRef.current,
-    })
-  }, [])
-
-  useEffect(() => {
-    if (!socialContextMenu) return
-    const closeMenu = (event: Event) => {
-      if (event.target instanceof Node && socialMenuRef.current?.contains(event.target)) return
-      closeSocialContextMenu()
-    }
-    const closeMenuOnKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeSocialContextMenu(true)
-    }
-    window.addEventListener('click', closeMenu)
-    window.addEventListener('scroll', closeMenu, true)
-    window.addEventListener('keydown', closeMenuOnKey)
-    return () => {
-      window.removeEventListener('click', closeMenu)
-      window.removeEventListener('scroll', closeMenu, true)
-      window.removeEventListener('keydown', closeMenuOnKey)
-    }
-  }, [closeSocialContextMenu, socialContextMenu, socialMenuRef])
 
   const rememberDmMessages = useCallback((channelId: string, messages: UiDmMessage[]) => {
     dmMessagesByChannelRef.current[channelId] = messages
@@ -978,25 +913,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     refreshFriendRequests,
   )
 
-  const confirmRemoveFriend = async () => {
-    if (!user || !removeFriendTarget || removingFriend) return
-    setRemovingFriend(true)
-    try {
-      await friendApi.remove(removeFriendTarget.id, token)
-      const removedId = removeFriendTarget.id
-      setStoreFriends(useAppStore.getState().friends.filter((f) => f.id !== removedId))
-      setRemoveFriendTarget(null)
-    } catch (err) {
-      pushToast({
-        level: 'error',
-        title: t('Remove failed'),
-        message: err instanceof Error ? err.message : t('Could not remove friend.'),
-      })
-    } finally {
-      setRemovingFriend(false)
-    }
-  }
-
   const handleToggleDmPinned = useCallback(async (channelId: string, pinned: boolean) => {
     if (!user || updatingDmPreferenceId) return
     const previousChannels = useAppStore.getState().dmChannels
@@ -1026,7 +942,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const handleHideDmChannel = useCallback(async (channelId: string) => {
     const previousChannels = useAppStore.getState().dmChannels
     const nextChannels = previousChannels.filter((channel) => channel.id !== channelId)
-    setSocialContextMenu(null)
     setStoreDmChannels(nextChannels)
     setDmChannelIds(nextChannels.map((channel) => channel.id))
     if (activeDmChannelId === channelId) {
@@ -1387,14 +1302,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
               className={`social-dm-item ${view === 'dm' && activeDmChannelId === channel.id ? 'active' : ''}`}
               onPointerEnter={() => prefetchDmConversation(channel.id)}
               onContextMenu={(event) => {
-                openSocialContextMenu(event, {
-                  kind: channel.is_group ? 'group' : 'dm',
-                  channelId: channel.id,
-                  userId: channel.peer_id,
-                  username: channel.peer_username,
-                  avatarUrl: channel.peer_avatar_url,
-                  status: channel.peer_status,
-                })
+                event.preventDefault()
+                setSocialContextMenu({ channelId: channel.id, anchor: pointerAnchor(event) })
               }}
             >
               <button
@@ -1511,7 +1420,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           openAddFriend={openAddFriend}
           openMessageForFriend={openMessageForFriend}
           openOfficialCommunity={openOfficialCommunity}
-          openSocialContextMenu={openSocialContextMenu}
           openingDmPeerId={openingDmPeerId}
           pendingRequestIds={pendingRequestIds}
           rejectRequest={rejectRequest}
@@ -1532,7 +1440,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           setFriendsFilter={setFriendsFilter}
           setFriendsSearch={setFriendsSearch}
           setGroupDmDialog={setGroupDmDialog}
-          setProfileCard={setProfileCard}
           setReplyingToDm={setReplyingToDm}
           setView={setView}
           showSocialBootstrapLoading={showSocialBootstrapLoading}
@@ -1547,51 +1454,16 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         />
       </section>
 
-      <HomeContextMenu
-        closeSocialContextMenu={closeSocialContextMenu}
-        dmChannels={dmChannels}
-        friends={friends}
-        handleHideDmChannel={handleHideDmChannel}
-        handleToggleDmPinned={handleToggleDmPinned}
-        openDirectMessage={openDirectMessage}
-        openingDmPeerId={openingDmPeerId}
-        setGroupDmDialog={setGroupDmDialog}
-        setProfileCard={setProfileCard}
-        setRemoveFriendTarget={setRemoveFriendTarget}
-        socialContextMenu={socialContextMenu}
-        socialMenuRef={socialMenuRef}
-        socialMenuStyle={socialMenuStyle}
-        updatingDmPreferenceId={updatingDmPreferenceId}
-      />
-
-      {profileCard && createPortal(
-        <MemberProfileDialog
-          member={profileCard}
-          isServerOwner={false}
-          onClose={() => setProfileCard(null)}
-          actions={{
-            canSendDm: profileCard.user_id !== user?.id,
-            canAddFriend: profileCard.user_id !== user?.id && !friends.some((friend) => friend.id === profileCard.user_id),
-            onSendDm: () => {
-              setProfileCard(null)
-              void openDirectMessage(profileCard.user_id)
-            },
-            onAddFriend: () => {
-              if (profileCard.user_id === user?.id) return
-              void friendApi.sendRequest(profileCard.username, token)
-                .then(() => friendApi.list(token))
-                .then(setStoreFriends)
-                .catch((error: unknown) => {
-                  pushToast({
-                    level: 'error',
-                    title: t('Add friend failed'),
-                    message: error instanceof Error ? error.message : t('Could not send friend request.'),
-                  })
-                })
-            },
-          }}
-        />,
-        document.body,
+      {menuChannel && socialContextMenu && (
+        <ConversationMenu
+          channel={menuChannel}
+          anchor={socialContextMenu.anchor}
+          pinning={updatingDmPreferenceId === menuChannel.id}
+          onClose={() => setSocialContextMenu(null)}
+          onHide={(channelId) => { void handleHideDmChannel(channelId) }}
+          onPin={(channelId, pinned) => { void handleToggleDmPinned(channelId, pinned) }}
+          onGroupDialog={(kind) => setGroupDmDialog({ kind, channelId: menuChannel.id })}
+        />
       )}
 
       {newDmPickerOpen && (
@@ -1644,36 +1516,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           />
         )
       })()}
-
-      {removeFriendTarget && createPortal(
-        <div className="modal-overlay" onClick={() => !removingFriend && setRemoveFriendTarget(null)}>
-          <ModalSurface name={t('Remove friend')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => { if (!removingFriend) setRemoveFriendTarget(null) }}>
-            <h2>{t('Remove friend?')}</h2>
-            <p>
-              {t('This will remove {{username}} from your friends list.', { username: removeFriendTarget.username })}
-            </p>
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setRemoveFriendTarget(null)}
-                disabled={removingFriend}
-              >
-                {t('Cancel')}
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={confirmRemoveFriend}
-                disabled={removingFriend}
-              >
-                {removingFriend ? t('Removing…') : t('Remove')}
-              </button>
-            </div>
-          </ModalSurface>
-        </div>,
-        document.body
-      )}
 
       <SocialInfoPanel
         // Groups and deleted accounts have no one person to show.

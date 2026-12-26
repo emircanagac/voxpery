@@ -61,7 +61,7 @@ test('keeps server rows and create/join dialogs usable from the keyboard', async
   await channel.press('Shift+F10')
   const channelMenu = page.getByRole('menu', { name: 'Actions for announcements' })
   await expect(channelMenu).toBeVisible()
-  await expect(channelMenu.getByRole('menuitem').first()).toBeFocused()
+  await expect(channelMenu.getByRole('menuitem', { name: 'Mute channel' })).toBeFocused()
   await channelMenu.press('Escape')
   await expect(channel).toBeFocused()
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DmChannel, Friend, WsEvent } from '../api'
 import { ROUTES } from '../routes'
 import { useAppStore } from '../stores/app'
+import { usePeopleStore } from '../stores/people'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
@@ -13,6 +14,7 @@ import {
   resetMessageDraftCacheForTests,
   saveMessageDraft,
 } from '../messageDrafts'
+import PeopleHost from '../components/PeopleHost'
 import HomePage from './HomePage'
 
 const apiMocks = vi.hoisted(() => ({
@@ -162,6 +164,7 @@ function renderHomePage(initialEntry: InitialEntry = ROUTES.home) {
         <Route path={ROUTES.home} element={<HomePage />} />
         <Route path={ROUTES.dm} element={<HomePage />} />
       </Routes>
+      <PeopleHost />
     </MemoryRouter>,
   )
 }
@@ -169,6 +172,7 @@ function renderHomePage(initialEntry: InitialEntry = ROUTES.home) {
 describe('HomePage friends list', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    usePeopleStore.setState({ menu: null, profile: null })
     clearDmMessageCacheForTests()
     resetMessageDraftCacheForTests()
     localStorage.clear()
@@ -369,9 +373,9 @@ describe('HomePage friends list', () => {
 
     const menu = screen.getByRole('menu', { name: 'Actions for cilo' })
     expect(menu).toBeVisible()
-    expect(screen.getByRole('menuitem', { name: 'View profile (@cilo)' })).toBeVisible()
-    expect(screen.getByRole('menuitem', { name: 'Send message' })).toBeVisible()
-    expect(screen.getByRole('menuitem', { name: 'Remove friend' })).toBeVisible()
+    expect(screen.getByRole('menuitem', { name: 'Profile' })).toBeVisible()
+    expect(screen.getByRole('menuitem', { name: 'Message' })).toBeVisible()
+    expect(screen.getByRole('menuitem', { name: 'Remove friend…' })).toBeVisible()
   })
 
   it('opens a friend profile from the viewport-clamped Social context menu', async () => {
@@ -386,7 +390,7 @@ describe('HomePage friends list', () => {
     expect(Number.parseInt(menu.style.left, 10)).toBeLessThan(window.innerWidth)
     expect(Number.parseInt(menu.style.top, 10)).toBeLessThan(window.innerHeight)
 
-    fireEvent.click(screen.getByRole('menuitem', { name: 'View profile (@cilo)' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Profile' }))
     expect(screen.getByRole('dialog', { name: 'cilo' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Message' })).toBeVisible()
   })
@@ -433,7 +437,7 @@ describe('HomePage friends list', () => {
     const olderDmRow = (await screen.findByRole('button', { name: 'Open DM with older' })).closest('.social-dm-item')
     expect(olderDmRow).not.toBeNull()
     fireEvent.contextMenu(olderDmRow!)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Pin Conversation' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Pin conversation' }))
 
     await waitFor(() => {
       expect(apiMocks.updateDmChannelPreferences).toHaveBeenCalledWith(older.id, true, null)
@@ -444,7 +448,7 @@ describe('HomePage friends list', () => {
     const pinnedDmRow = screen.getByRole('button', { name: 'Open DM with older' }).closest('.social-dm-item')
     expect(pinnedDmRow).not.toBeNull()
     fireEvent.contextMenu(pinnedDmRow!)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Unpin Conversation' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unpin conversation' }))
 
     await waitFor(() => {
       expect(apiMocks.updateDmChannelPreferences).toHaveBeenLastCalledWith(older.id, false, null)
@@ -464,11 +468,11 @@ describe('HomePage friends list', () => {
     expect(dmRow).not.toBeNull()
     fireEvent.contextMenu(dmRow!)
 
-    expect(screen.getByRole('menuitem', { name: 'View profile (@cilo)' })).toHaveFocus()
+    expect(screen.getByRole('menuitem', { name: 'View profile' })).toHaveFocus()
     expect(screen.queryByRole('menuitem', { name: 'Open direct message' })).not.toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Pin Conversation' })).toBeVisible()
-    expect(screen.queryByRole('menuitem', { name: 'Remove friend' })).not.toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Close DM' })).toBeVisible()
+    expect(screen.getByRole('menuitem', { name: 'Pin conversation' })).toBeVisible()
+    expect(screen.queryByRole('menuitem', { name: 'Remove friend…' })).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Close conversation' })).toBeVisible()
   })
 
   it('shows cached social data without waiting for the server list refresh', async () => {

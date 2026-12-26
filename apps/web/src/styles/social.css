@@ -944,22 +944,6 @@
   white-space: nowrap;
 }
 
-.social-dm-context-menu {
-  width: min(224px, calc(100vw - 16px));
-  overflow-y: auto;
-}
-
-.social-dm-context-menu--friend {
-  width: min(240px, calc(100vw - 16px));
-}
-
-.social-context-action-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @media (min-width: 701px) and (max-width: 959px) {
   .unified-content-friends .home-side,
   .unified-content-friends::after {

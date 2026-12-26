@@ -14,6 +14,9 @@ import LoweredQualityNotice from './LoweredQualityNotice'
 import ScreenShareQualityMenu from './ScreenShareQualityMenu'
 import { screenShareAudioSupported } from '../webrtc/screenShareAudioSupport'
 import { VoiceStageCameraRing, VoiceStageParticipantTile } from './VoiceSpeaking'
+import { useAppStore } from '../stores/app'
+import { openPersonMenu } from '../stores/people'
+import { pointerAnchor } from '../menuAnchor'
 import type { ScreenShareQuality } from '../webrtc/screenShareQuality'
 import { DEFAULT_REMOTE_PLAYBACK_VOLUME, getRemotePlaybackVolume, normalizeRemoteScreenPlaybackVolume, readRemotePlaybackVolumes, readPreviousScreenPlaybackVolume, remotePlaybackVolumeKey, REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT, writePreviousScreenPlaybackVolume, writeRemotePlaybackVolumes } from '../webrtc/remotePlaybackVolume'
 
@@ -256,6 +259,16 @@ export default function VoiceStage({
   voiceControls,
   watchedRemoteScreenPeerIds,
 }: VoiceStageProps) {
+  /** A right-click on a person, their camera or their stream opens the menu of that person. */
+  const openTilePersonMenu = (event: ReactMouseEvent<HTMLElement>) => {
+    const personId = (event.target as HTMLElement).closest<HTMLElement>('[data-person-id]')?.dataset.personId
+    const person = channelParticipants.find((participant) => participant.user_id === personId)
+    if (!person) return
+    event.preventDefault()
+    const { activeServerId, voiceStateServerIds } = useAppStore.getState()
+    openPersonMenu({ ...person, role: '' }, { serverId: voiceStateServerIds[person.user_id] ?? activeServerId, inVoice: true }, pointerAnchor(event))
+  }
+
   return (
     <>
       {showVoiceStage && (
@@ -269,6 +282,7 @@ export default function VoiceStage({
           data-media-tile-count={totalStageTiles - avatarParticipants.length - localFallbackTileCount}
           data-theater-mode={hasTheaterFocus ? 'true' : undefined}
           style={stageStyle}
+          onContextMenu={openTilePersonMenu}
         >
           {avatarParticipants.map((p) => {
             const isLocal = p.user_id === user?.id
@@ -309,6 +323,7 @@ export default function VoiceStage({
           {state.cameraStream && (
             <VoiceMediaPreview
               kind="camera"
+              data-person-id={user?.id}
               className={`voice-stage-share-tile camera-preview${theaterStreamKey === 'local-camera' ? ' is-theater-focused' : ''}`}
               data-fullscreen-key="camera"
               onMouseMove={handleTileMouseMove}
@@ -359,7 +374,7 @@ export default function VoiceStage({
             </VoiceMediaPreview>
           )}
           {state.isScreenSharing && state.screenStream && (
-            <VoiceMediaPreview kind="screen" className={`voice-stage-share-tile${theaterStreamKey === 'local-screen' ? ' is-theater-focused' : ''}`} data-fullscreen-key="screen" onMouseMove={handleTileMouseMove} onMouseLeave={handleTileMouseLeave} onDoubleClick={theaterStreamKey === 'local-screen' ? toggleTileFullscreen : undefined}>
+            <VoiceMediaPreview kind="screen" data-person-id={user?.id} className={`voice-stage-share-tile${theaterStreamKey === 'local-screen' ? ' is-theater-focused' : ''}`} data-fullscreen-key="screen" onMouseMove={handleTileMouseMove} onMouseLeave={handleTileMouseLeave} onDoubleClick={theaterStreamKey === 'local-screen' ? toggleTileFullscreen : undefined}>
               {isScreenPreviewPaused ? (
                 <PausedStreamPreview
                   track={state.screenStream.getVideoTracks()[0] ?? null}
@@ -417,7 +432,7 @@ export default function VoiceStage({
           {remoteScreenSharePlaceholders.map((peerId) => {
             const isConnecting = watchedRemoteScreenPeerIds.has(peerId)
             return (
-              <div key={`screen-available-${peerId}`} className="voice-stage-hidden-media-tile voice-stage-share-tile">
+              <div key={`screen-available-${peerId}`} data-person-id={resolvePeerVolumeKey(peerId)} className="voice-stage-hidden-media-tile voice-stage-share-tile">
                 {mediaOwnerAvatar(peerId)}
                 {isConnecting ? (
                   <ConnectingStream
@@ -447,7 +462,7 @@ export default function VoiceStage({
             )
           })}
           {remoteMediaPlaceholdersToRender.map((placeholder) => (
-            <div key={`hidden-${placeholder.key}`} className="voice-stage-hidden-media-tile">
+            <div key={`hidden-${placeholder.key}`} data-person-id={resolvePeerVolumeKey(placeholder.peerId)} className="voice-stage-hidden-media-tile">
               {mediaOwnerAvatar(placeholder.peerId)}
               <div className="voice-stage-hidden-media-title">
                 {t('{{label}} hidden', { label: placeholder.label })}
@@ -490,6 +505,7 @@ export default function VoiceStage({
               <VoiceMediaPreview
                 key={tileKey}
                 kind={kind}
+                data-person-id={volumeKey}
                 className={`remote-screen-preview voice-stage-share-tile${theaterStreamKey === theaterKey ? ' is-theater-focused' : ''}`}
                 data-fullscreen-key={tileKey}
                 onMouseMove={handleTileMouseMove}

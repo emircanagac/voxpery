@@ -910,10 +910,6 @@ textarea {
     padding: 0 8px;
   }
 
-  .voice-rooms-menu-item {
-    min-height: 44px;
-  }
-
   .voice-rooms-start {
     height: 44px;
     padding: 0 10px;
@@ -1610,46 +1606,6 @@ textarea {
     color: var(--text-primary);
   }
 
-  .message-mobile-actions-menu {
-    position: fixed;
-    z-index: 3200;
-    display: flex;
-    flex-direction: column;
-    width: 176px;
-    max-width: calc(100vw - 16px);
-    padding: 4px;
-    border: var(--border-subtle);
-    border-radius: 8px;
-    background: var(--bg-popover);
-    box-shadow: var(--shadow-high);
-  }
-
-  .message-mobile-actions-menu button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    min-height: 34px;
-    padding: 6px 8px;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 12px;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .message-mobile-actions-menu button:hover {
-    background: rgba(var(--ui-contrast-rgb), 0.08);
-    color: var(--text-primary);
-  }
-
-  .message-mobile-actions-menu button.danger {
-    color: var(--text-danger);
-  }
-
   .chat-emoji-picker {
     width: calc(100vw - var(--server-bar-width) - 24px);
     max-width: calc(100vw - var(--server-bar-width) - 24px);
@@ -1674,71 +1630,6 @@ textarea {
 
   .chat-inline-sticker {
     max-height: 92px;
-  }
-
-  .user-status-popover {
-    left: 0;
-    right: auto;
-    bottom: calc(100% - 1px);
-    width: min(164px, calc(100vw - 132px));
-    border-radius: 10px;
-    z-index: 159;
-  }
-
-  .user-status-mobile-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 158;
-    border: none;
-    margin: 0;
-    padding: 0;
-    cursor: pointer;
-    background: rgba(3, 8, 20, 0.52);
-    -webkit-backdrop-filter: blur(1.5px);
-    backdrop-filter: blur(1.5px);
-  }
-
-  .user-status-popover--fixed {
-    position: fixed;
-    left: 12px !important;
-    right: 12px !important;
-    width: auto !important;
-    max-width: 320px;
-    margin: 0 auto;
-    bottom: calc(var(--mobile-bottom-dock-height) + 10px + env(safe-area-inset-bottom, 0px));
-    max-height: min(56vh, 340px);
-    overflow: auto;
-    overscroll-behavior: contain;
-    border-radius: 12px;
-    box-shadow: 0 14px 34px rgba(4, 8, 18, 0.52);
-    z-index: 160;
-  }
-
-  .user-status-popover-header {
-    display: none;
-  }
-
-  .user-status-list {
-    padding: 5px 4px 4px;
-  }
-
-  .user-status-option {
-    min-height: 30px;
-    gap: 6px;
-    padding: 4px 6px;
-  }
-
-  .user-status-option-icon {
-    width: 16px;
-  }
-
-  .user-status-option-meta {
-    min-width: 0;
-  }
-
-  .user-status-option-check {
-    font-size: 11px;
   }
 
   .confirm-modal {
@@ -1797,21 +1688,6 @@ textarea {
     min-height: 34px;
     padding: 7px 12px;
     font-size: 13px;
-  }
-
-  .user-status-option {
-    min-height: 32px;
-    gap: 7px;
-    padding: 4px 7px;
-    font-size: 12px;
-  }
-
-  .user-status-option-description {
-    display: none;
-  }
-
-  .user-status-option-label {
-    font-size: 12px;
   }
 
 }

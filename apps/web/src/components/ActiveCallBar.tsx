@@ -14,6 +14,7 @@ import { useWindowsShareBar } from '../hooks/useWindowsShareBar'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
+import { usePeopleStore } from '../stores/people'
 import { useToastStore } from '../stores/toast'
 import {
   applyPreferredAudioOutputDevice,
@@ -1468,11 +1469,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     playVoiceCue('screen-stop')
   }
   useWindowsShareBar(state.screenStream?.getVideoTracks()[0], stopSharing)
+  const ownVoiceMuted = muted || serverMuted || deafened || serverDeafened
+  const ownVoiceMuteLocked = serverMuted || serverDeafened || deafened || (!state.localStream && !state.microphoneUnavailable)
   useDesktopTrayVoice(state.joinedChannelId ? {
     channelName: callChannel?.name ?? t('Voice'),
-    muted: muted || serverMuted || deafened || serverDeafened,
+    muted: ownVoiceMuted,
     deafened: deafened || serverDeafened,
-    muteLocked: serverMuted || serverDeafened || deafened || (!state.localStream && !state.microphoneUnavailable),
+    muteLocked: ownVoiceMuteLocked,
     deafenLocked: serverDeafened,
   } : null, { mute: toggleMute, deafen: toggleDeafen, leave: leaveCall })
 
@@ -1519,6 +1522,29 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     }
     setShowCameraConfirm(true)
   }
+
+  const ownVoiceActions = { toggleMute, toggleDeafen, toggleCamera: handleCamera, leave: leaveCall }
+  const ownVoiceActionsRef = useRef(ownVoiceActions)
+  useEffect(() => { ownVoiceActionsRef.current = ownVoiceActions })
+  const ownCameraOn = !!state.cameraStream
+  // The viewer's own menu in the channel list shows and changes the same state as this bar.
+  useEffect(() => {
+    usePeopleStore.setState({
+      ownVoice: state.joinedChannelId ? {
+        channelId: state.joinedChannelId,
+        muted: ownVoiceMuted,
+        deafened: deafened || serverDeafened,
+        muteLocked: ownVoiceMuteLocked,
+        deafenLocked: serverDeafened,
+        cameraOn: ownCameraOn,
+        toggleMute: () => ownVoiceActionsRef.current.toggleMute(),
+        toggleDeafen: () => ownVoiceActionsRef.current.toggleDeafen(),
+        toggleCamera: () => ownVoiceActionsRef.current.toggleCamera(),
+        leave: () => ownVoiceActionsRef.current.leave(),
+      } : null,
+    })
+  }, [deafened, ownCameraOn, ownVoiceMuteLocked, ownVoiceMuted, serverDeafened, state.joinedChannelId])
+  useEffect(() => () => usePeopleStore.setState({ ownVoice: null }), [])
 
   const handleSwitchCamera = async () => {
     if (isSwitchingCamera || !state.cameraStream || !state.canSwitchCamera) return

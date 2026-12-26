@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router'
 import { useAuthStore } from '../stores/auth'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
+import { usePeopleStore } from '../stores/people'
 import { useSocketStore } from '../stores/socket'
 import { listInviteRules } from '../api/inviteRules'
 import { resolveServerIconUrl, serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type ServerRole, type ServerRule, type AuditLogEntry, type ServerBanEntry, type ServerReportEntry, type ServerTimeoutEntry, type RaidEventEntry, type ServerOnboardingGuide, type UpdateServerOnboardingGuideRequest, type WsEvent } from '../api'
@@ -354,7 +355,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     })
     const { close: closeHistoryWindow, isHistorical, jump: jumpInHistory, noteArrival, noteDeleted, returnToLatest, shown: shownMessages } = historyWindow
 
-    useDialogFocus(serverDialogRef, showCreateServer || showJoinServer, undefined, serverDialogTriggerRef)
+    useDialogFocus(serverDialogRef, showCreateServer || showJoinServer, serverDialogTriggerRef)
 
     useEffect(() => { activeChannelIdRef.current = activeChannelId }, [activeChannelId])
     const isViewActiveRef = useRef(isViewActive)
@@ -500,7 +501,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const closeButton = document.querySelector<HTMLElement>('.mobile-member-sheet-close')
         closeButton?.focus()
         const onKeyDown = (event: KeyboardEvent) => {
-            if (document.querySelector('.member-profile-dialog, .member-context-menu')) return
+            if (document.querySelector('.member-profile-dialog, [data-menu-layer]')) return
             if (event.key === 'Escape') {
                 event.preventDefault()
                 setShowMobileMemberSheet(false)
@@ -1615,6 +1616,25 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setReportReason('spam')
         setReportDetails('')
     }, [])
+
+    // The person menu opens from many places; it asks here what the viewer may do in this server.
+    const canKickMembers = (activePerms & PERM_KICK_MEMBERS) === PERM_KICK_MEMBERS
+    const canTimeoutMembers = (activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES
+    useEffect(() => {
+        usePeopleStore.setState({
+            server: activeServerId ? {
+                serverId: activeServerId,
+                kick: canKickMembers,
+                ban: canBanMembers,
+                timeout: canTimeoutMembers,
+                mute: canMuteMembers,
+                deafen: canDeafenMembers,
+                move: canMoveMembers,
+                disconnect: canDisconnectMembers,
+                report: openUserReport,
+            } : null,
+        })
+    }, [activeServerId, canBanMembers, canDeafenMembers, canDisconnectMembers, canKickMembers, canMoveMembers, canMuteMembers, canTimeoutMembers, openUserReport])
 
     const openMessageReport = useCallback((target: { id: string; author?: { user_id?: string; username?: string }; content: string }) => {
         if (!target.author?.user_id) return
@@ -2932,10 +2952,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onMoveChannelToCategory={handleMoveChannelToCategory}
                 channelCategories={channelCategories}
                 canManageChannels={canManageChannels}
-                canMuteMembers={canMuteMembers}
-                canDeafenMembers={canDeafenMembers}
-                canMoveMembers={canMoveMembers}
-                canDisconnectMembers={canDisconnectMembers}
                 unreadByChannel={serverUnreadByChannel}
                 mentionByChannel={serverMentionsByChannel}
                 voiceControls={voiceControls}
@@ -2943,7 +2959,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onOpenChannelPermissions={isActiveServerOwner ? (channel) => setChannelSettingsTarget(channel) : undefined}
                 onDeleteChannel={(channel) => setDeleteChannelConfirm(channel)}
                 onReorderChannels={handleReorderChannels}
-                onOpenDirectMessage={(userId) => navigate(ROUTES.dm, { state: { openDmUserId: userId } })}
             />
             {mobileSidebarPanel === 'channels' && (
                 <button
@@ -3044,12 +3059,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 ] : undefined}
             />
             <MemberSidebar
-                canKickMembers={(activePerms & PERM_KICK_MEMBERS) === PERM_KICK_MEMBERS}
-                canBanMembers={canBanMembers}
-                canTimeoutMembers={(activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES}
-                canMuteMembers={canMuteMembers}
-                canDeafenMembers={canDeafenMembers}
-                onReportMember={openUserReport}
                 collapsed={!isMobileViewport && !memberPanelOpen}
             />
             {showMobileMemberSheet && isMobileViewport && createPortal(
@@ -3082,12 +3091,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                             </button>
                         </header>
                         <MemberSidebar
-                            canKickMembers={(activePerms & PERM_KICK_MEMBERS) === PERM_KICK_MEMBERS}
-                            canBanMembers={canBanMembers}
-                            canTimeoutMembers={(activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES}
-                            canMuteMembers={canMuteMembers}
-                            canDeafenMembers={canDeafenMembers}
-                            onReportMember={openUserReport}
                             variant="sheet"
                         />
                     </aside>

@@ -14,10 +14,13 @@ function stateWithImage() {
 }
 
 async function expectMenuNavigation(page: Page, menu: Locator) {
-  const actions = menu.locator('button:enabled:not([aria-disabled="true"])')
+  const actions = menu.locator('button:enabled:not([aria-disabled="true"]), input[type="range"]')
   const count = await actions.count()
   expect(count).toBeGreaterThan(1)
-  await actions.first().press('ArrowDown')
+  // A menu opened with the mouse takes the focus with the first arrow key.
+  await page.keyboard.press('Home')
+  await expect(actions.first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(actions.nth(1)).toBeFocused()
   await page.keyboard.press('End')
   await expect(actions.last()).toBeFocused()
@@ -27,8 +30,6 @@ async function expectMenuNavigation(page: Page, menu: Locator) {
   await expect(actions.last()).toBeFocused()
   await page.keyboard.press('Home')
   await expect(actions.first()).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(actions.nth(1)).toBeFocused()
 }
 
 for (const width of [1920, 390]) {

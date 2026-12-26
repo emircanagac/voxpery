@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { conversationPath, messageLink, parseConversationPath } from './conversationPaths'
+import { conversationPath, conversationLink, parseConversationPath } from './conversationPaths'
 
 const server = '11111111-1111-4111-8111-111111111111'
 const channel = '22222222-2222-4222-8222-222222222222'
@@ -9,7 +9,7 @@ describe('conversation paths', () => {
     it('builds channel and message addresses and links', () => {
         expect(conversationPath({ serverId: server, channelId: channel })).toBe(`/servers/${server}/${channel}`)
         expect(conversationPath({ serverId: server, channelId: channel, messageId: message })).toBe(`/servers/${server}/${channel}/${message}`)
-        expect(messageLink({ serverId: server, channelId: channel, messageId: message }, 'https://voxpery.com'))
+        expect(conversationLink({ serverId: server, channelId: channel, messageId: message }, 'https://voxpery.com'))
             .toBe(`https://voxpery.com/servers/${server}/${channel}/${message}`)
     })
 

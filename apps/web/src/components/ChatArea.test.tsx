@@ -5,6 +5,7 @@ import type { Channel } from '../api'
 import { useAppStore } from '../stores/app'
 import { MemoryRouter } from 'react-router'
 import ChatArea from './ChatArea'
+import PeopleHost from './PeopleHost'
 
 const scrollToIndex = vi.fn()
 const measureVirtualElement = vi.fn()
@@ -74,7 +75,7 @@ function setScrollableMetrics(el: HTMLDivElement | null) {
 
 function renderChatArea(overrides?: Partial<React.ComponentProps<typeof ChatArea>>) {
   return render(
-    <ChatArea
+    <><ChatArea
       activeChannel={channel('general', 'general')}
       messages={[message('message-1', 'hello', 0), message('message-2', 'latest', 1)]}
       draftAttachments={[]}
@@ -86,7 +87,7 @@ function renderChatArea(overrides?: Partial<React.ComponentProps<typeof ChatArea
       onRetryMessage={vi.fn()}
       onScrollRefReady={setScrollableMetrics}
       {...overrides}
-    />,
+    /><PeopleHost /></>,
     { wrapper: MemoryRouter },
   )
 }
@@ -1296,7 +1297,7 @@ describe('ChatArea regressions', () => {
       }],
       friends: [],
     })
-    renderChatArea()
+    renderChatArea({ activeChannel: { ...channel('general', 'general'), server_id: 'server-1' } })
     fireEvent.click(screen.getByRole('button', { name: `View profile for ${author.username}` }))
     const dialog = screen.getByRole('dialog', { name: author.username })
     expect(dialog).toHaveTextContent('Do Not Disturb')

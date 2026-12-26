@@ -16,8 +16,9 @@ import { parseInviteLinkCode } from '../inviteLinks'
 import EmojiPicker from './EmojiPicker'
 import InlineMediaImage from './InlineMediaImage'
 import MessageInlineActions from './MessageInlineActions'
-import { type MemberProfileMember } from './MemberProfileDialog'
-import MessageAuthorProfileDialog from './MessageAuthorProfileDialog'
+import { openPersonMenu, openProfile } from '../stores/people'
+import { pointerAnchor } from '../menuAnchor'
+import type { MenuAnchor } from '../useViewportMenu'
 import { getFavoriteGifs, toggleFavoriteGif, getLastExpressionMode } from '../expressionPreferences'
 import { countMessageCharacters, hasVisibleText, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
 import { AttachmentLink } from './MessageAttachments'
@@ -51,7 +52,8 @@ const VOICE_JOIN_STAGE_TEXT: Record<VoiceJoinStage, string> = {
 import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatComposer'
 import ChatHeader from './ChatHeader'
 import { focusMessageComposerSoon } from '../messageComposerFocus'
-import { messageLink } from '../conversationPaths'
+import { copyToClipboard } from '../channelActions'
+import { conversationLink } from '../conversationPaths'
 import { useToastStore } from '../stores/toast'
 import { currentMessageTextSize } from '../messageTextSize'
 
@@ -374,7 +376,8 @@ export default function ChatArea({
     const [mentionQuery, setMentionQuery] = useState('')
     const [mentionActiveIndex, setMentionActiveIndex] = useState(0)
     const [clickedLink, setClickedLink] = useState<string | null>(null)
-    const [profileCard, setProfileCard] = useState<MemberProfileMember | null>(null)
+    const [messageMenu, setMessageMenu] = useState<{ messageId: string; anchor: MenuAnchor } | null>(null)
+    const selectionBeforePressRef = useRef(false)
     const clickedLinkDialogRef = useRef<HTMLDivElement | null>(null)
     const clickedLinkTriggerRef = useRef<HTMLElement | null>(null)
     /** Invites of this instance open in the app; every other address is confirmed first. */
@@ -1506,12 +1509,30 @@ export default function ChatArea({
         }
     }
     const pushToast = useToastStore((state) => state.pushToast)
-    const copyToClipboard = (text: string, title: string) => {
-        const write = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('Clipboard unavailable'))
-        void write.then(
-            () => pushToast({ level: 'info', title, message: '' }),
-            () => pushToast({ level: 'error', title: t('Could not copy'), message: t('The clipboard is not available here.') }),
-        )
+    // A group has no single other person, so everyone there can still be written to directly.
+    const authorPlace = (userId: string) => isDm
+        ? { serverId: null, inDm: useAppStore.getState().dmChannels.some((channel) => channel.id === activeChannel?.id && !channel.is_group && channel.peer_id === userId) }
+        : { serverId: activeChannel?.server_id ?? null }
+
+    /** Names and pictures open the menu of the person, the rest of a message opens the message menu. */
+    const openMessageMenu = (event: ReactMouseEvent<HTMLElement>, message: UiMessage) => {
+        const target = event.target as HTMLElement
+        const mention = target.closest('.mention-pill:not(.mention-pill-all)')
+        const mentioned = mention && mentionUsers.find((user) => `@${user.username}`.toLowerCase() === mention.textContent?.toLowerCase())
+        const person = mentioned
+            ? { ...mentioned, role: '' }
+            : target.closest('.message-author, .message-avatar[role="button"]') ? { ...message.author, role: '' } : null
+        if (person) {
+            event.preventDefault()
+            openPersonMenu(person, authorPlace(person.user_id), pointerAnchor(event))
+            return
+        }
+        // Selected text, links, pictures and text boxes keep the browser's own menu.
+        if (message.clientId || selectionBeforePressRef.current || target.closest('a, img, video, audio, input, textarea, .message-inline-actions, .message-attachments')) return
+        event.preventDefault()
+        // On a Mac the right-click itself selects the word under the pointer.
+        window.getSelection()?.removeAllRanges()
+        setMessageMenu({ messageId: message.id, anchor: pointerAnchor(event) })
     }
     // The divider starts at the first message of someone else from the chosen one on, like the
     // unread count of the channel.
@@ -2253,6 +2274,7 @@ export default function ChatArea({
 
             <div
                 className="chat-messages chat-messages-virtual"
+                onPointerDownCapture={() => { selectionBeforePressRef.current = !(window.getSelection()?.isCollapsed ?? true) }}
                 ref={setMessagesScrollRef}
                 onWheel={handleWheelScrollIntent}
                 onPointerDown={handlePointerDownScrollIntent}
@@ -2360,9 +2382,15 @@ export default function ChatArea({
                                     onDelete={onDeleteMessage ? () => onDeleteMessage(msg.id) : undefined}
                                     onCopyText={messageCopyText(msg.content) ? () => copyToClipboard(messageCopyText(msg.content), t('Message text copied')) : undefined}
                                     onCopyLink={!isDm && activeChannel.server_id && !msg.clientId
-                                        ? () => copyToClipboard(messageLink({ serverId: activeChannel.server_id, channelId: activeChannel.id, messageId: msg.id }), t('Message link copied'))
+                                        ? () => copyToClipboard(conversationLink({ serverId: activeChannel.server_id, channelId: activeChannel.id, messageId: msg.id }), t('Message link copied'))
                                         : undefined}
                                     onMarkUnread={onMarkUnread && !msg.clientId ? () => markUnreadFrom(msg.id) : undefined}
+                                    contextAnchor={messageMenu?.messageId === msg.id ? messageMenu.anchor : null}
+                                    onContextMenuClose={() => setMessageMenu(null)}
+                                    onQuickReaction={onToggleReaction ? (emoji) => {
+                                        const reacted = !!msg.reactions?.find((reaction) => reaction.emoji === emoji)?.reacted
+                                        toggleReactionPreservingBottomAnchor(msg.id, emoji, reacted)
+                                    } : undefined}
                                 />
                             ) : null
                             const failedState = msg.clientStatus === 'failed' ? (
@@ -2373,6 +2401,7 @@ export default function ChatArea({
                                     key={msg.id}
                                     data-index={virtualRow.index}
                                     data-message-id={msg.id}
+                                    onContextMenu={(event) => openMessageMenu(event, msg)}
                                     ref={rowVirtualizer.measureElement}
                                     className={`virtual-list-item ${virtualRow.index === 0 ? 'virtual-list-item-first' : ''}`}
                                 >
@@ -2393,11 +2422,11 @@ export default function ChatArea({
                                             role={isGrouped ? undefined : 'button'}
                                             tabIndex={isGrouped ? undefined : 0}
                                             aria-label={isGrouped ? undefined : t('View profile for {{username}}', { username: msg.author.username })}
-                                            onClick={() => { if (!isGrouped) setProfileCard({ ...msg.author, role: '' }) }}
+                                            onClick={() => { if (!isGrouped) openProfile({ ...msg.author, role: '' }, authorPlace(msg.author.user_id)) }}
                                             onKeyDown={(event) => {
                                                 if (!isGrouped && (event.key === 'Enter' || event.key === ' ')) {
                                                     event.preventDefault()
-                                                    setProfileCard({ ...msg.author, role: '' })
+                                                    openProfile({ ...msg.author, role: '' }, authorPlace(msg.author.user_id))
                                                 }
                                             }}
                                         >
@@ -2416,7 +2445,7 @@ export default function ChatArea({
                                                     <button
                                                         type="button"
                                                         className="message-author"
-                                                        onClick={() => setProfileCard({ ...msg.author, role: '' })}
+                                                        onClick={() => openProfile({ ...msg.author, role: '' }, authorPlace(msg.author.user_id))}
                                                         style={msg.author.role_color ? { color: readableTextColor(msg.author.role_color) } : undefined}
                                                     >
                                                         {msg.author.username}
@@ -2617,10 +2646,6 @@ export default function ChatArea({
                     />
                 </div>,
                 document.body
-            )}
-            {profileCard && createPortal(
-                <MessageAuthorProfileDialog author={profileCard} isDm={isDm} onClose={() => setProfileCard(null)} />,
-                document.body,
             )}
             {clickedLink && createPortal(
                 <div className="modal-overlay" onClick={() => setClickedLink(null)}>

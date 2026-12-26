@@ -1,11 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Channel, Server, User } from '../types'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
-import { serverApi } from '../api'
 import MemberSidebar from './MemberSidebar'
+import PeopleHost from './PeopleHost'
 
 const localUser: User = {
   id: 'user-local',
@@ -66,11 +66,8 @@ describe('MemberSidebar profile interaction', () => {
   it('opens profiles with left click and preserves the context menu', () => {
     const { container } = render(
       <MemoryRouter>
-        <MemberSidebar
-          canKickMembers={false}
-          canBanMembers={false}
-          canTimeoutMembers={false}
-        />
+        <MemberSidebar />
+        <PeopleHost />
       </MemoryRouter>,
     )
 
@@ -91,7 +88,7 @@ describe('MemberSidebar profile interaction', () => {
     expect(memberSidebar).not.toContainElement(menu)
     fireEvent.scroll(menu)
     expect(menu).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'View profile (@admin)' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Profile' }))
 
     expect(screen.getByRole('dialog', { name: 'admin' })).toBeVisible()
     expect(screen.getByText('Building a thoughtful community.')).toBeVisible()
@@ -108,11 +105,8 @@ describe('MemberSidebar profile interaction', () => {
   it('opens member actions from the keyboard and restores row focus', () => {
     render(
       <MemoryRouter>
-        <MemberSidebar
-          canKickMembers={false}
-          canBanMembers={false}
-          canTimeoutMembers={false}
-        />
+        <MemberSidebar />
+        <PeopleHost />
       </MemoryRouter>,
     )
     const member = screen.getByRole('button', { name: 'View profile for admin' })
@@ -120,7 +114,7 @@ describe('MemberSidebar profile interaction', () => {
     fireEvent.keyDown(member, { key: 'ContextMenu' })
     const menu = screen.getByRole('menu', { name: 'Actions for admin' })
     expect(menu.querySelector('button')).toHaveFocus()
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     expect(menu).not.toBeInTheDocument()
     expect(member).toHaveFocus()
   })
@@ -139,7 +133,8 @@ describe('MemberSidebar search', () => {
     })
     render(
       <MemoryRouter>
-        <MemberSidebar canKickMembers={false} canBanMembers={false} canTimeoutMembers={false} />
+        <MemberSidebar />
+        <PeopleHost />
       </MemoryRouter>,
     )
   }
@@ -180,50 +175,7 @@ describe('MemberSidebar search', () => {
   })
 })
 
-describe('MemberSidebar moderation actions', () => {
-  it('offers kicking only members the server would let this user kick', () => {
-    const member = (user_id: string, username: string, highest_role_position: number) => ({
-      user_id,
-      username,
-      avatar_url: null,
-      role: 'member',
-      status: 'online',
-      role_color: null,
-      highest_role_position,
-    })
-    useAuthStore.setState({ token: 'token', user: localUser, loggingOut: false })
-    useAppStore.setState({
-      servers: [{ ...server, owner_id: 'owner-1' }],
-      activeServerId: server.id,
-      activeChannelId: voiceChannel.id,
-      channels: [voiceChannel],
-      members: [
-        { ...member('owner-1', 'founder', -1), role: 'owner' },
-        member(localUser.id, localUser.username, 5),
-        member('junior-1', 'junior', 10),
-        member('peer-1', 'peer', 5),
-        member('senior-1', 'senior', 2),
-      ],
-      friends: [],
-    })
-    render(
-      <MemoryRouter>
-        <MemberSidebar canKickMembers canBanMembers={false} canTimeoutMembers={false} />
-      </MemoryRouter>,
-    )
-    const kickOffered = (username: string) => {
-      fireEvent.contextMenu(screen.getByText(username).closest('.member-item')!, { clientX: 10, clientY: 10 })
-      const offered = screen.queryByRole('menuitem', { name: 'Kick user' }) !== null
-      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
-      return offered
-    }
-
-    expect(kickOffered('junior')).toBe(true)
-    expect(kickOffered('peer')).toBe(false)
-    expect(kickOffered('senior')).toBe(false)
-    expect(kickOffered('founder')).toBe(false)
-  })
-
+describe('MemberSidebar timeouts', () => {
   describe('timed-out members', () => {
     const timedOut = (until: string) => ({
       user_id: 'peer-1',
@@ -239,57 +191,6 @@ describe('MemberSidebar moderation actions', () => {
     afterEach(() => {
       vi.useRealTimers()
       vi.restoreAllMocks()
-    })
-
-    it('offers Remove timeout instead of a second timeout and clears it', async () => {
-      const clear = vi.spyOn(serverApi, 'clearMemberTimeout').mockResolvedValue(undefined)
-      useAuthStore.setState({ token: 'token', user: localUser, loggingOut: false })
-      useAppStore.setState({
-        servers: [server],
-        activeServerId: server.id,
-        activeChannelId: voiceChannel.id,
-        channels: [voiceChannel],
-        friends: [],
-        members: [
-          { user_id: localUser.id, username: localUser.username, avatar_url: null, role: 'owner', status: 'online', role_color: null },
-          timedOut(new Date(Date.now() + 60 * 60_000).toISOString()),
-        ],
-      })
-      render(
-        <MemoryRouter>
-          <MemberSidebar canKickMembers={false} canBanMembers={false} canTimeoutMembers />
-        </MemoryRouter>,
-      )
-      fireEvent.contextMenu(screen.getByText('muted').closest('.member-item')!, { clientX: 10, clientY: 10 })
-      expect(screen.queryByRole('menuitem', { name: 'Timeout user' })).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Remove timeout' }))
-      await waitFor(() => expect(clear).toHaveBeenCalledWith(server.id, 'peer-1', 'token'))
-    })
-
-    it('lifts a stored server mute and deafen from the member menu', async () => {
-      const clear = vi.spyOn(serverApi, 'clearMemberVoiceModeration')
-        .mockResolvedValue({ voice_server_muted: false, voice_server_deafened: false })
-      useAuthStore.setState({ token: 'token', user: localUser, loggingOut: false })
-      useAppStore.setState({
-        servers: [server],
-        activeServerId: server.id,
-        activeChannelId: voiceChannel.id,
-        channels: [voiceChannel],
-        friends: [],
-        members: [
-          { user_id: localUser.id, username: localUser.username, avatar_url: null, role: 'owner', status: 'online', role_color: null },
-          { ...timedOut(''), timed_out_until: null, username: 'quiet', voice_server_muted: true, voice_server_deafened: true },
-        ],
-      })
-      render(
-        <MemoryRouter>
-          <MemberSidebar canKickMembers={false} canBanMembers={false} canTimeoutMembers={false} />
-        </MemoryRouter>,
-      )
-      fireEvent.contextMenu(screen.getByText('quiet').closest('.member-item')!, { clientX: 10, clientY: 10 })
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Remove server mute and deafen' }))
-      await waitFor(() => expect(clear).toHaveBeenCalledWith(server.id, 'peer-1', { muted: true, deafened: true }, 'token'))
-      await waitFor(() => expect(useAppStore.getState().members.find((m) => m.user_id === 'peer-1')?.voice_server_muted).toBe(false))
     })
 
     it('drops the timeout badge when the timeout ends without another redraw', () => {
@@ -309,7 +210,7 @@ describe('MemberSidebar moderation actions', () => {
       })
       render(
         <MemoryRouter>
-          <MemberSidebar canKickMembers={false} canBanMembers={false} canTimeoutMembers />
+          <MemberSidebar />
         </MemoryRouter>,
       )
       expect(screen.getByRole('img', { name: /Timed out until/ })).toBeInTheDocument()

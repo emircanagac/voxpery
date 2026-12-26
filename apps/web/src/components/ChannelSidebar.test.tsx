@@ -4,7 +4,7 @@ import type { Channel, MemberInfo, Server } from '../api'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
-import { getRemotePlaybackVolume, readRemotePlaybackVolumes, writeRemotePlaybackVolumes } from '../webrtc/remotePlaybackVolume'
+import { usePeopleStore } from '../stores/people'
 import ChannelSidebar from './ChannelSidebar'
 
 const server: Server = {
@@ -22,13 +22,6 @@ const voiceChannel: Channel = {
     category: 'Voice',
     position: 0,
     my_permissions: 1 << 10,
-}
-
-const supportVoiceChannel: Channel = {
-    ...voiceChannel,
-    id: 'voice-2',
-    name: 'Support',
-    position: 1,
 }
 
 const remoteMember: MemberInfo = {
@@ -56,6 +49,7 @@ const localMember: MemberInfo = {
 
 describe('ChannelSidebar voice media presence', () => {
     beforeEach(() => {
+        usePeopleStore.setState({ menu: null })
         localStorage.clear()
         useAppStore.getState().resetSessionState()
         useAuthStore.setState({
@@ -193,7 +187,7 @@ describe('ChannelSidebar voice media presence', () => {
         expect(screen.queryByText(voiceChannel.name)).toBeNull()
     })
 
-    it('stores Discord-style user volume independently up to 200 percent', () => {
+    it('opens the menu of a participant with the pointer and with the keyboard', () => {
         useAppStore.setState({
             servers: [server],
             activeServerId: server.id,
@@ -202,295 +196,32 @@ describe('ChannelSidebar voice media presence', () => {
             voiceStates: { [remoteMember.user_id]: voiceChannel.id },
             voiceStateServerIds: { [remoteMember.user_id]: server.id },
         })
-
-        render(<ChannelSidebar channelCategories={['Voice']} />)
-        // Simulate a stream mute written after the sidebar captured its initial volume state.
-        writeRemotePlaybackVolumes({ 'screen:remote-1': 0 })
-        fireEvent.contextMenu(screen.getByText(remoteMember.username))
-
-        const slider = screen.getByRole('slider')
-        expect(slider).toHaveAttribute('max', '200')
-        fireEvent.change(slider, { target: { value: '200' } })
-
-        const volumes = readRemotePlaybackVolumes()
-        expect(getRemotePlaybackVolume(volumes, 'voice', remoteMember.user_id)).toBe(200)
-        expect(getRemotePlaybackVolume(volumes, 'screen', remoteMember.user_id)).toBe(0)
-    })
-
-    it('portals voice actions outside the sidebar and keeps internal scroll usable', () => {
-        useAppStore.setState({
-            servers: [server],
-            activeServerId: server.id,
-            channels: [voiceChannel],
-            members: [remoteMember],
-            voiceStates: { [remoteMember.user_id]: voiceChannel.id },
-            voiceStateServerIds: { [remoteMember.user_id]: server.id },
-        })
-
-        const { container } = render(<ChannelSidebar channelCategories={['Voice']} />)
-        const sidebar = container.querySelector('.channel-sidebar') as HTMLDivElement
-        fireEvent.contextMenu(screen.getByText(remoteMember.username), { clientX: 220, clientY: 80 })
-
-        const menu = screen.getByRole('group', { name: `Voice actions for ${remoteMember.username}` })
-        expect(menu.parentElement).toBe(document.body)
-        expect(sidebar).not.toContainElement(menu)
-        fireEvent.scroll(menu)
-        expect(menu).toBeInTheDocument()
-        fireEvent.scroll(sidebar)
-        expect(menu).not.toBeInTheDocument()
-    })
-
-    it('opens voice actions with keyboard and restores focus with Escape', () => {
-        useAppStore.setState({
-            servers: [server],
-            activeServerId: server.id,
-            channels: [voiceChannel],
-            members: [remoteMember],
-            voiceStates: { [remoteMember.user_id]: voiceChannel.id },
-            voiceStateServerIds: { [remoteMember.user_id]: server.id },
-        })
-
         render(<ChannelSidebar channelCategories={['Voice']} />)
         const participant = screen.getByRole('button', { name: `${remoteMember.username} in voice` })
-        participant.focus()
+        const place = { serverId: server.id, inVoice: true }
+
+        fireEvent.contextMenu(participant, { button: 2, clientX: 40, clientY: 80 })
+        const opened = usePeopleStore.getState().menu
+        expect(opened).toMatchObject({ ...place, member: { user_id: remoteMember.user_id }, anchor: { point: { x: 40, y: 80 } } })
+        expect(opened?.anchor.keyboard).toBeFalsy()
+
         fireEvent.keyDown(participant, { key: 'F10', shiftKey: true })
-        const menu = screen.getByRole('group', { name: `Voice actions for ${remoteMember.username}` })
-        expect(menu.querySelector('button')).toHaveFocus()
-        fireEvent.keyDown(window, { key: 'Escape' })
-        expect(menu).not.toBeInTheDocument()
-        expect(participant).toHaveFocus()
+        expect(usePeopleStore.getState().menu).toMatchObject({ ...place, anchor: { keyboard: true } })
+        expect(usePeopleStore.getState().menu?.anchor.trigger).toBe(participant)
     })
 
-    it('opens a direct message from a voice participant context menu', () => {
-        const onOpenDirectMessage = vi.fn()
-        useAppStore.setState({
-            servers: [server],
-            activeServerId: server.id,
-            channels: [voiceChannel],
-            members: [remoteMember],
-            voiceStates: { [remoteMember.user_id]: voiceChannel.id },
-            voiceStateServerIds: { [remoteMember.user_id]: server.id },
-        })
-
-        render(
-            <ChannelSidebar
-                channelCategories={['Voice']}
-                onOpenDirectMessage={onOpenDirectMessage}
-            />,
-        )
-
-        fireEvent.contextMenu(screen.getByText(remoteMember.username))
-        expect(screen.getByText('Member actions')).toBeInTheDocument()
-        expect(screen.getByText('Your playback')).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button', { name: 'Send direct message' }))
-        expect(onOpenDirectMessage).toHaveBeenCalledWith(remoteMember.user_id)
-    })
-
-    it('moves a voice participant through the permission-gated channel picker', () => {
-        const send = vi.fn()
-        useSocketStore.setState({ send })
-        useAppStore.setState({
-            servers: [server],
-            activeServerId: server.id,
-            channels: [voiceChannel, supportVoiceChannel],
-            members: [localMember, remoteMember],
-            voiceStates: { [remoteMember.user_id]: voiceChannel.id },
-            voiceStateServerIds: { [remoteMember.user_id]: server.id },
-        })
-
-        render(
-            <ChannelSidebar
-                channelCategories={['Voice']}
-                canMoveMembers
-            />,
-        )
-
-        fireEvent.contextMenu(screen.getByText(remoteMember.username))
-        const picker = screen.getByLabelText(`Move ${remoteMember.username} to voice channel`)
-        expect(picker.querySelector('option[value=""]')).toHaveAttribute('hidden')
-        fireEvent.change(
-            picker,
-            { target: { value: supportVoiceChannel.id } },
-        )
-
-        expect(send).toHaveBeenCalledWith('MoveVoiceMember', {
-            request_id: expect.any(String),
-            target_user_id: remoteMember.user_id,
-            channel_id: supportVoiceChannel.id,
-        })
-    })
-
-    it('shows permission-gated voice actions for an equal or higher role', () => {
-        useAppStore.setState({
-            servers: [server],
-            activeServerId: server.id,
-            channels: [voiceChannel, supportVoiceChannel],
-            members: [
-                localMember,
-                { ...remoteMember, highest_role_position: 0 },
-            ],
-            voiceStates: { [remoteMember.user_id]: voiceChannel.id },
-            voiceStateServerIds: { [remoteMember.user_id]: server.id },
-        })
-
-        render(
-            <ChannelSidebar
-                channelCategories={['Voice']}
-                canMuteMembers
-                canDeafenMembers
-                canMoveMembers
-                canDisconnectMembers
-            />,
-        )
-
-        fireEvent.contextMenu(screen.getByText(remoteMember.username))
-        expect(screen.getByText('Server moderation')).toBeInTheDocument()
-        expect(screen.getByLabelText(`Move ${remoteMember.username} to voice channel`)).toBeInTheDocument()
-        expect(screen.getByText('Mute member (server)')).toBeInTheDocument()
-        expect(screen.getByText('Deafen member (server)')).toBeInTheDocument()
-        expect(screen.getByText('Disconnect from voice')).toBeInTheDocument()
-    })
-
-    it('opens a safe self participant menu without moderation permissions', () => {
-        useAppStore.setState({
-            servers: [server],
-            activeServerId: server.id,
-            channels: [voiceChannel, supportVoiceChannel],
-            members: [localMember],
-            voiceStates: { [localMember.user_id]: voiceChannel.id },
-            voiceStateServerIds: { [localMember.user_id]: server.id },
-        })
-
-        render(<ChannelSidebar channelCategories={['Voice']} onOpenDirectMessage={vi.fn()} canMoveMembers canDisconnectMembers />)
-        fireEvent.contextMenu(screen.getByRole('button', { name: 'local-user in voice' }))
-
-        expect(screen.getByRole('group', { name: 'Voice actions for local-user' })).toBeVisible()
-        expect(screen.getByRole('button', { name: 'View profile (@local-user)' })).toBeVisible()
-        expect(screen.queryByText('Server moderation')).not.toBeInTheDocument()
-        expect(screen.queryByText('Your playback')).not.toBeInTheDocument()
-        expect(screen.queryByText('Send direct message')).not.toBeInTheDocument()
-        expect(screen.queryByText('Disconnect from voice')).not.toBeInTheDocument()
-        expect(screen.queryByLabelText('Move local-user to voice channel')).not.toBeInTheDocument()
-    })
-
-    it('offers only permitted release actions for the current participant', () => {
-        const send = vi.fn()
-        useSocketStore.setState({ send })
-        const voiceControls = {
-            [localMember.user_id]: {
-                muted: true, deafened: true, serverMuted: true, serverDeafened: true,
-                screenSharing: false, cameraOn: false,
-            },
+    it('gives every member a channel menu and the managing part only with permission', () => {
+        useAppStore.setState({ servers: [server], activeServerId: server.id, channels: [voiceChannel], activeChannelId: null })
+        const manage = { onRenameChannel: vi.fn(), onDeleteChannel: vi.fn() }
+        const { rerender } = render(<ChannelSidebar channelCategories={['Voice']} canManageChannels={false} {...manage} />)
+        const labels = () => {
+            fireEvent.contextMenu(screen.getByText(voiceChannel.name))
+            return screen.getAllByRole('menuitem').map((entry) => entry.textContent)
         }
-        useAppStore.setState({
-            servers: [server],
-            activeServerId: server.id,
-            channels: [voiceChannel, supportVoiceChannel],
-            members: [localMember],
-            voiceStates: { [localMember.user_id]: voiceChannel.id },
-            voiceStateServerIds: { [localMember.user_id]: server.id },
-        })
-
-        render(<ChannelSidebar channelCategories={['Voice']} voiceControls={voiceControls} canMuteMembers canDeafenMembers canMoveMembers canDisconnectMembers />)
-        const participant = screen.getByRole('button', { name: 'local-user in voice' })
-        fireEvent.contextMenu(participant)
-        expect(screen.getByRole('button', { name: 'Unmute member (server)' })).toBeVisible()
-        expect(screen.getByRole('button', { name: 'Undeafen member (server)' })).toBeVisible()
-        expect(screen.queryByText('Mute member (server)')).not.toBeInTheDocument()
-        expect(screen.queryByText('Deafen member (server)')).not.toBeInTheDocument()
-        expect(screen.queryByText('Disconnect from voice')).not.toBeInTheDocument()
-        expect(screen.queryByLabelText('Move local-user to voice channel')).not.toBeInTheDocument()
-
-        fireEvent.click(screen.getByRole('button', { name: 'Unmute member (server)' }))
-        expect(send).toHaveBeenCalledWith('SetVoiceControl', {
-            target_user_id: localMember.user_id,
-            muted: false, deafened: true, screen_sharing: false, camera_on: false,
-        })
-        fireEvent.contextMenu(participant)
-        fireEvent.click(screen.getByRole('button', { name: 'Undeafen member (server)' }))
-        expect(send).toHaveBeenCalledWith('SetVoiceControl', {
-            target_user_id: localMember.user_id,
-            muted: true, deafened: false, screen_sharing: false, camera_on: false,
-        })
-    })
-
-    it('opens and closes the self participant menu from the keyboard', () => {
-        useAppStore.setState({
-            servers: [server],
-            activeServerId: server.id,
-            channels: [voiceChannel],
-            members: [localMember],
-            voiceStates: { [localMember.user_id]: voiceChannel.id },
-            voiceStateServerIds: { [localMember.user_id]: server.id },
-        })
-
-        render(<ChannelSidebar channelCategories={['Voice']} />)
-        const participant = screen.getByRole('button', { name: 'local-user in voice' })
-        participant.focus()
-        fireEvent.keyDown(participant, { key: 'F10', shiftKey: true })
-        expect(screen.getByRole('group', { name: 'Voice actions for local-user' })).toBeVisible()
-        expect(screen.getByRole('button', { name: 'View profile (@local-user)' })).toHaveFocus()
-        fireEvent.keyDown(window, { key: 'Escape' })
-        expect(screen.queryByRole('group', { name: 'Voice actions for local-user' })).not.toBeInTheDocument()
-        expect(participant).toHaveFocus()
-        fireEvent.keyDown(participant, { key: 'ContextMenu' })
-        expect(screen.getByRole('group', { name: 'Voice actions for local-user' })).toBeVisible()
-    })
-
-    it('does not offer self-undeafen without deafen permission', () => {
-        const voiceControls = {
-            [localMember.user_id]: {
-                muted: true, deafened: true, serverMuted: true, serverDeafened: true,
-                screenSharing: false, cameraOn: false,
-            },
-        }
-        useAppStore.setState({
-            servers: [server],
-            activeServerId: server.id,
-            channels: [voiceChannel],
-            members: [localMember],
-            voiceStates: { [localMember.user_id]: voiceChannel.id },
-            voiceStateServerIds: { [localMember.user_id]: server.id },
-        })
-
-        render(<ChannelSidebar channelCategories={['Voice']} voiceControls={voiceControls} canMuteMembers />)
-        fireEvent.contextMenu(screen.getByRole('button', { name: 'local-user in voice' }))
-        expect(screen.getByRole('button', { name: 'Unmute member (server)' })).toBeVisible()
-        expect(screen.queryByRole('button', { name: 'Undeafen member (server)' })).not.toBeInTheDocument()
-    })
-
-    it('opens the shared profile dialog and its member actions from a voice participant context menu', () => {
-        const onOpenDirectMessage = vi.fn()
-        useAppStore.setState({
-            servers: [server],
-            activeServerId: server.id,
-            channels: [voiceChannel],
-            members: [remoteMember],
-            voiceStates: { [remoteMember.user_id]: voiceChannel.id },
-            voiceStateServerIds: { [remoteMember.user_id]: server.id },
-        })
-
-        render(
-            <ChannelSidebar
-                channelCategories={['Voice']}
-                onOpenDirectMessage={onOpenDirectMessage}
-            />,
-        )
-
-        fireEvent.contextMenu(screen.getByText(remoteMember.username))
-        const profileAction = screen.getByRole('button', { name: `View profile (@${remoteMember.username})` })
-        profileAction.focus()
-        fireEvent.keyDown(profileAction, { key: 'ArrowDown' })
-        expect(screen.getByRole('button', { name: 'Send direct message' })).toHaveFocus()
-        fireEvent.keyDown(document.activeElement!, { key: 'Home' })
-        expect(profileAction).toHaveFocus()
-        fireEvent.click(screen.getByRole('button', { name: `View profile (@${remoteMember.username})` }))
-
-        expect(screen.getByRole('dialog', { name: remoteMember.username })).toBeVisible()
-        expect(screen.getByText('Here for voice nights.')).toBeVisible()
-        fireEvent.click(screen.getByRole('button', { name: 'Message' }))
-        expect(onOpenDirectMessage).toHaveBeenCalledWith(remoteMember.user_id)
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+        expect(labels()).toEqual(['Copy channel link'])
+        rerender(<ChannelSidebar channelCategories={['Voice']} canManageChannels {...manage} />)
+        expect(labels()).toEqual(expect.arrayContaining(['Copy channel link', 'Edit channel', 'Delete channel…']))
+        expect(screen.getByRole('menuitem', { name: 'Delete channel…' })).toHaveClass('danger')
     })
 
     it('offers compact, permission-aware channel creation controls', () => {
@@ -517,14 +248,14 @@ describe('ChannelSidebar voice media presence', () => {
         const channelList = container.querySelector('.channel-list')
         expect(channelList).not.toBeNull()
         fireEvent.contextMenu(channelList!)
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Create Category' }))
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Create category' }))
         expect(onOpenCreateCategory).toHaveBeenCalledTimes(1)
 
         fireEvent.click(screen.getByRole('button', { name: 'Create channel in Voice' }))
         expect(onOpenCreateChannel).toHaveBeenCalledWith('Voice')
 
         fireEvent.contextMenu(screen.getByRole('button', { name: 'Voice' }))
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Create Channel' }))
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Create channel' }))
         expect(onOpenCreateChannel).toHaveBeenLastCalledWith('Voice')
     })
 
@@ -549,51 +280,4 @@ describe('ChannelSidebar voice media presence', () => {
         expect(screen.queryByRole('button', { name: 'Create channel in Voice' })).toBeNull()
     })
 
-    it('keeps channel and category context menus inside the viewport', () => {
-        const originalInnerWidth = window.innerWidth
-        const originalInnerHeight = window.innerHeight
-        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 320 })
-        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 240 })
-
-        useAppStore.setState({
-            servers: [server],
-            activeServerId: server.id,
-            channels: [voiceChannel],
-            activeChannelId: null,
-        })
-
-        const { container } = render(
-            <ChannelSidebar
-                channelCategories={['Voice']}
-                canManageChannels
-                onRenameChannel={vi.fn()}
-                onRenameCategory={vi.fn()}
-            />,
-        )
-        const sidebar = container.querySelector('.channel-sidebar') as HTMLDivElement
-        vi.spyOn(sidebar, 'getBoundingClientRect').mockReturnValue({
-            bottom: 900,
-            height: 900,
-            left: 0,
-            right: 245,
-            top: 0,
-            width: 245,
-            x: 0,
-            y: 0,
-            toJSON: () => ({}),
-        })
-
-        fireEvent.contextMenu(screen.getByText(voiceChannel.name), { clientX: 315, clientY: 235 })
-        let menu = container.querySelector('.channel-context-menu') as HTMLDivElement
-        expect(menu.style.left).toBe('29px')
-        expect(Number.parseInt(menu.style.top, 10)).toBeLessThan(235)
-
-        fireEvent.contextMenu(screen.getByRole('button', { name: 'Voice' }), { clientX: 315, clientY: 235 })
-        menu = container.querySelector('.channel-context-menu') as HTMLDivElement
-        expect(menu.style.left).toBe('29px')
-        expect(Number.parseInt(menu.style.top, 10)).toBeLessThan(235)
-
-        Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalInnerWidth })
-        Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight })
-    })
 })

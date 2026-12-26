@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
+import { useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import {
   ChevronsUpDown,
   Download,
@@ -93,12 +93,10 @@ export type UserSettingsWindowProps = {
   voiceDevicesUnlocking: boolean
   refreshVoiceDevices: (unlockLabels?: boolean) => Promise<void>
   microphoneAccessButtonLabel: string
-  inputDeviceTriggerRef: RefObject<HTMLButtonElement | null>
   currentInputDevice: VoiceDeviceOption
   voiceDevicesLoading: boolean
   voiceDevicesNeedAccess: boolean
-  toggleDeviceMenu: (menu: VoiceDeviceMenu) => void
-  outputDeviceTriggerRef: RefObject<HTMLButtonElement | null>
+  toggleDeviceMenu: (menu: VoiceDeviceMenu, event: ReactMouseEvent<HTMLElement>) => void
   currentOutputDevice: VoiceDeviceOption
   canSelectOutputDevice: boolean
   inputVolume: number
@@ -220,12 +218,10 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     voiceDevicesUnlocking,
     refreshVoiceDevices,
     microphoneAccessButtonLabel,
-    inputDeviceTriggerRef,
     currentInputDevice,
     voiceDevicesLoading,
     voiceDevicesNeedAccess,
     toggleDeviceMenu,
-    outputDeviceTriggerRef,
     currentOutputDevice,
     canSelectOutputDevice,
     inputVolume,
@@ -645,7 +641,6 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   </div>
                   <div className="user-setting-actions user-setting-actions--device">
                     <button
-                      ref={inputDeviceTriggerRef}
                       type="button"
                       className={`device-select-trigger ${openDeviceMenu === 'input' ? 'is-open' : ''}`}
                       aria-haspopup="listbox"
@@ -653,7 +648,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       aria-controls="settings-voice-device-menu"
                       title={currentInputDevice.fullLabel}
                       disabled={voiceDevicesLoading || voiceDevicesUnlocking || voiceDevicesNeedAccess}
-                      onClick={() => toggleDeviceMenu('input')}
+                      onClick={(event) => toggleDeviceMenu('input', event)}
                     >
                       <span className="device-select-trigger__label">{currentInputDevice.label}</span>
                       <ChevronsUpDown size={15} strokeWidth={1.9} />
@@ -666,7 +661,6 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                   </div>
                   <div className="user-setting-actions user-setting-actions--device">
                     <button
-                      ref={outputDeviceTriggerRef}
                       type="button"
                       className={`device-select-trigger ${openDeviceMenu === 'output' ? 'is-open' : ''}`}
                       aria-haspopup="listbox"
@@ -674,7 +668,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
                       aria-controls="settings-voice-device-menu"
                       title={currentOutputDevice.fullLabel}
                       disabled={voiceDevicesLoading || voiceDevicesUnlocking || voiceDevicesNeedAccess || !canSelectOutputDevice}
-                      onClick={() => toggleDeviceMenu('output')}
+                      onClick={(event) => toggleDeviceMenu('output', event)}
                     >
                       <span className="device-select-trigger__label">{currentOutputDevice.label}</span>
                       <ChevronsUpDown size={15} strokeWidth={1.9} />

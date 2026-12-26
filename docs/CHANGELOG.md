@@ -13,12 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Desktop app: a small local log file records crashes and freezes, to find their cause. It holds no messages or personal data and is never sent anywhere.
 - Settings > Voice & Microphone: Echo cancellation can be turned off, for headphone users whose voice is cut while others talk.
 - Desktop app: the tray icon shows whether you are in voice, speaking, muted or deafened, and its menu can mute, deafen and leave the call.
+- Right-click a message for its menu, with quick reactions on top; selected text, links and pictures keep the browser's menu.
+- Right-click a name or picture anywhere, such as in messages, mentions, the voice stage, Friend Activity or friend requests, for the menu of that person.
+- Mute one person in voice only for yourself, and control your own microphone, sound and camera from your name in the channel list.
+- Mark a channel as read and copy its link from its menu; voice channels now have a menu for every member.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
 - Self-hosting: the optional ClamAV scanner no longer doubles its memory to about 2 GB while it updates its signatures once a day. Files uploaded meanwhile wait. The server now gives the scanner up to 90 seconds per file (`ATTACHMENTS_CLAMAV_TIMEOUT_MS`), which large archives need.
 - Screen sharing: viewers on a slower connection now get 720p instead of 360p; a share never gets smaller than that.
 - Profile card: the photo, name, status and buttons share the top, roles, dates and your note follow without extra headings, and the whole card fits a small laptop without scrolling.
+- All menus share one new look and work the same way with the mouse, the keyboard and on phones.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".
@@ -39,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows app: the taskbar button shows a dot while there are unread messages.
 - Desktop app: a person's volume above 100% is now really louder. On phones, which cannot amplify a voice, the slider ends at 100%.
 - Text boxes such as the private note, kick reasons and channel descriptions can no longer be dragged over the page; they grow with the text up to a limit.
+- Copied message links in the desktop app now open on the web.
 
 ## [1.0.0] - 2026-12-24
 

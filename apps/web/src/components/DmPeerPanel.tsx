@@ -1,6 +1,9 @@
+import type { MouseEvent } from 'react'
 import { t } from '../i18n'
 import type { DmChannel } from '../api/contracts'
 import { formatDate } from '../dateFormat'
+import { pointerAnchor } from '../menuAnchor'
+import { openPersonMenu } from '../stores/people'
 import { useStatusMessageText } from '../statusMessage'
 import AvatarImage from './AvatarImage'
 import MemberNoteField from './MemberNoteField'
@@ -12,18 +15,25 @@ export default function DmPeerPanel({ channel }: { channel: DmChannel }) {
   const memberSince = channel.peer_account_created_at ? formatDate(channel.peer_account_created_at) : ''
   const status = channel.peer_status === 'online' || channel.peer_status === 'dnd' ? channel.peer_status : 'offline'
 
+  const openMenu = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault()
+    openPersonMenu({
+      user_id: channel.peer_id, username: channel.peer_username, avatar_url: channel.peer_avatar_url, status: channel.peer_status, role: '',
+    }, { serverId: null, inDm: true }, pointerAnchor(event))
+  }
+
   return (
     <section
       className={`dm-peer${channel.peer_banner_url ? ' has-banner' : ''}`}
       aria-label={t('Profile of {{username}}', { username: channel.peer_username })}
     >
       {channel.peer_banner_url && <div className="dm-peer-banner"><AvatarImage url={channel.peer_banner_url} playing /></div>}
-      <div className={`dm-peer-avatar avatar-status-${status}`} aria-hidden="true">
+      <div className={`dm-peer-avatar avatar-status-${status}`} aria-hidden="true" onContextMenu={openMenu}>
         {channel.peer_avatar_url
           ? <AvatarImage url={channel.peer_avatar_url} playing />
           : channel.peer_username.charAt(0).toUpperCase()}
       </div>
-      <h2 className="dm-peer-name">{channel.peer_username}</h2>
+      <h2 className="dm-peer-name" onContextMenu={openMenu}>{channel.peer_username}</h2>
       <div className="dm-peer-status">{status === 'online' ? t('Online') : status === 'dnd' ? t('Do Not Disturb') : t('Offline')}</div>
       {statusMessage && <div className="member-profile-status-message">{statusMessage}</div>}
       {aboutMe && (

@@ -9,6 +9,7 @@ import { useSocketStore } from '../stores/socket'
 import UnifiedSidebar from '../components/UnifiedSidebar'
 import HomePage from './HomePage'
 import AppLayout from './AppLayout'
+import PeopleHost from '../components/PeopleHost'
 import { friendApi } from '../api'
 import { getImageProxyGrant } from '../api/imageProxyGrant'
 import { refreshImageProxyGrant } from '../api/imageProxyGrantRefresh'
@@ -223,6 +224,7 @@ export default function UnifiedLayout() {
       >
         <AppLayout skipServerSidebar isViewActive={isServerView} serverDialogTriggerRef={serverDialogTriggerRef} />
       </div>
+      <PeopleHost />
     </div>
   )
 }

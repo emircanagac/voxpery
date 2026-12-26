@@ -84,7 +84,6 @@
 .voice-settings-inline-value,
 .sensitivity-bar-db-chip,
 .profile-status-btn.is-active,
-.device-select-menu__item.is-active,
 .quick-switcher-item:hover,
 .quick-switcher-item.active {
   border-color: var(--accent-border);
@@ -104,10 +103,6 @@
 .sensitivity-bar-preview-avatar.is-listening {
   border-color: var(--accent-border);
   box-shadow: none;
-}
-
-.device-select-menu__check {
-  color: var(--accent-foreground);
 }
 
 .sensitivity-bar-level,
@@ -303,10 +298,6 @@
 
 .modal,
 .quick-switcher,
-.server-context-menu,
-.member-context-menu,
-.user-status-popover,
-.device-select-menu,
 .chat-header-search-help-panel,
 .chat-header-pinned-dropdown,
 .chat-emoji-picker {
@@ -324,7 +315,6 @@
   background: rgba(var(--ui-contrast-rgb), 0.08);
 }
 
-.server-context-menu-item:hover,
 .pw-modal-footer .btn:disabled,
 .user-settings-modal .btn.btn-primary:disabled,
 .server-delete-confirm-modal .btn:disabled {

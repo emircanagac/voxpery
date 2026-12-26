@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { tRich } from '../i18nRich'
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
-import { LogOut, Settings, Volume2 } from 'lucide-react'
+import { Bell, BellOff, LogOut, Settings2, Volume2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../stores/auth'
 import { useRevealActiveItem } from '../hooks/useRevealActiveItem'
@@ -11,7 +11,9 @@ import { formatBadgeCount } from '../formatUnreadBadgeCount'
 import ModalSurface from './ModalSurface'
 import ServerAddMenu from './ServerAddMenu'
 import ServerLetters from './ServerLetters'
-import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
+import { pointerAnchor, rowAnchor } from '../menuAnchor'
+import { isContextMenuKey } from '../menuKeyboardNavigation'
+import Menu, { MenuItem, MenuSeparator, type MenuAnchor } from './Menu'
 
 interface ServerSidebarProps {
   onCreateServer: (trigger: HTMLElement) => void
@@ -115,9 +117,7 @@ export default function ServerSidebar({
     }, [channelsByServerId, serverMentionsByChannel, servers])
     const effectiveActiveId = displayActiveServerId !== undefined ? displayActiveServerId : activeServerId
 
-    const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null)
-    const contextMenuRef = useRef<HTMLDivElement>(null)
-    const contextMenuTriggerRef = useRef<HTMLElement | null>(null)
+    const [contextMenu, setContextMenu] = useState<{ id: string; anchor: MenuAnchor } | null>(null)
     const [draggedServerId, setDraggedServerId] = useState<string | null>(null)
     const [dragOverState, setDragOverState] = useState<{ targetId: string; intent: DragIntent } | null>(null)
     const [orderedServerIds, setOrderedServerIds] = useState<string[]>([])
@@ -219,22 +219,6 @@ export default function ServerSidebar({
         queueMicrotask(() => setOrderedServerIds(merged))
         localStorage.setItem(orderStorageKey, JSON.stringify(merged))
     }, [orderStorageKey, servers])
-
-    // Keyboard users land on the first action; the trigger gets focus back when the menu closes with Escape.
-    useEffect(() => {
-        if (contextMenu) contextMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
-    }, [contextMenu])
-
-    useEffect(() => {
-        if (!contextMenu) return
-        const close = () => setContextMenu(null)
-        window.addEventListener('click', close)
-        window.addEventListener('scroll', close, true)
-        return () => {
-            window.removeEventListener('click', close)
-            window.removeEventListener('scroll', close, true)
-        }
-    }, [contextMenu])
 
     useEffect(() => {
         if (!draggedServerId) return
@@ -346,15 +330,12 @@ export default function ServerSidebar({
                     onContextMenu={(e) => {
                         e.preventDefault()
                         e.stopPropagation()
-                        contextMenuTriggerRef.current = e.currentTarget
-                        setContextMenu({ id: server.id, x: e.clientX, y: e.clientY })
+                        setContextMenu({ id: server.id, anchor: pointerAnchor(e) })
                     }}
                     onKeyDown={(e) => {
-                        if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
+                        if (!isContextMenuKey(e)) return
                         e.preventDefault()
-                        const rect = e.currentTarget.getBoundingClientRect()
-                        contextMenuTriggerRef.current = e.currentTarget
-                        setContextMenu({ id: server.id, x: rect.right, y: rect.top })
+                        setContextMenu({ id: server.id, anchor: { ...rowAnchor(e), side: 'beside' } })
                     }}
                     draggable
                     data-server-id={server.id}
@@ -455,67 +436,42 @@ export default function ServerSidebar({
                 const server = servers.find((s) => s.id === contextMenu.id)
                 const isOwner = !!(server && user && server.owner_id === user.id)
                 if (!server) return null
+                const muted = mutedServerIds.includes(server.id)
                 return (
-                    <div
-                        ref={contextMenuRef}
-                        className="server-context-menu"
-                        role="menu"
-                        aria-label={t('Actions for {{name}}', { name: server.name })}
-                        style={{ left: contextMenu.x, top: contextMenu.y }}
-                        onClick={(e) => e.stopPropagation()}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Escape') {
-                                e.preventDefault()
-                                setContextMenu(null)
-                                contextMenuTriggerRef.current?.focus()
-                                return
-                            }
-                            handleMenuKeyboardNavigation(e)
-                        }}
-                    >
-                        {isOwner && onOpenServerSettings ? (
-                            <button
-                                type="button"
-                                className="server-context-menu-item"
-                                role="menuitem"
-                                onClick={() => {
-                                    setContextMenu(null)
-                                    setActiveServer(contextMenu.id)
-                                    onOpenServerSettings?.(contextMenu.id)
-                                }}
-                            >
-                                <Settings size={14} />
-                                {t('Server Settings')}
-                            </button>
-                        ) : null}
-                        <button
-                            type="button"
-                            className="server-context-menu-item"
-                            role="menuitem"
-                            onClick={() => handleToggleMuteServer(contextMenu.id)}
-                        >
-                            <Volume2 size={14} />
-                            {mutedServerIds.includes(contextMenu.id) ? t('Unmute Server') : t('Mute Server')}
-                        </button>
-                        {server.invite_code !== 'voxpery' && (
-                            <button
-                                type="button"
-                                className="server-context-menu-item danger"
-                                role="menuitem"
-                                onClick={() => {
-                                    setContextMenu(null)
-                                    if (isOwner) {
-                                        setOwnerLeaveGuardServerId(contextMenu.id)
-                                        return
-                                    }
-                                    setLeaveServerConfirmId(contextMenu.id)
-                                }}
-                            >
-                                <LogOut size={14} />
-                                {t('Leave Server')}
-                            </button>
+                    <Menu anchor={contextMenu.anchor} label={t('Actions for {{name}}', { name: server.name })} onClose={() => setContextMenu(null)}>
+                        <MenuItem icon={muted ? <Bell size={16} /> : <BellOff size={16} />} onSelect={() => handleToggleMuteServer(server.id)}>
+                            {muted ? t('Unmute server') : t('Mute server')}
+                        </MenuItem>
+                        {isOwner && onOpenServerSettings && (
+                            <>
+                                <MenuSeparator />
+                                <MenuItem
+                                    icon={<Settings2 size={16} />}
+                                    onSelect={() => {
+                                        setActiveServer(server.id)
+                                        onOpenServerSettings(server.id)
+                                    }}
+                                >
+                                    {t('Server settings')}
+                                </MenuItem>
+                            </>
                         )}
-                    </div>
+                        {server.invite_code !== 'voxpery' && (
+                            <>
+                                <MenuSeparator />
+                                <MenuItem
+                                    danger
+                                    icon={<LogOut size={16} />}
+                                    onSelect={() => {
+                                        if (isOwner) setOwnerLeaveGuardServerId(server.id)
+                                        else setLeaveServerConfirmId(server.id)
+                                    }}
+                                >
+                                    {t('Leave server…')}
+                                </MenuItem>
+                            </>
+                        )}
+                    </Menu>
                 )
             })()}
 

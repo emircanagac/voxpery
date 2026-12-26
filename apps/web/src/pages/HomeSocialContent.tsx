@@ -4,14 +4,13 @@ import StatusMessageText from '../components/StatusMessageText'
 import type { NavigateFunction } from 'react-router'
 import type { Message, Server, User } from '../api'
 import type { ReplyTarget } from '../messageReplies'
-import { presenceLabel, type SocialContextMenu } from './homeSocialModel'
+import { presenceLabel } from './homeSocialModel'
 import type { SocialView } from '../socialView'
-import type { MemberProfileMember } from '../components/MemberProfileDialog'
 import type { FriendsFilter } from '../friendsList'
 import type { AttachmentDrafts } from '../hooks/useAttachmentDrafts'
 import type { DmChannel, Friend, FriendRequest } from '../api/contracts'
 import type { CachedDmMessage } from '../dmMessageCache'
-import type { Dispatch, FormEvent, MouseEvent as ReactMouseEvent, RefObject, SetStateAction } from 'react'
+import type { Dispatch, FormEvent, MouseEvent, RefObject, SetStateAction } from 'react'
 import { Activity, Check, ChevronLeft, Compass, Inbox, MessageCircle, MessageSquarePlus, MoreHorizontal, Search, Send, UserPlus, Users, X } from 'lucide-react'
 import { resolveAvatarUrl } from '../api'
 import OnboardingCard from '../components/OnboardingCard'
@@ -19,7 +18,14 @@ import DmConversation from '../components/DmConversation'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useAppStore } from '../stores/app'
 import { formatBadgeCount } from '../formatUnreadBadgeCount'
-import { normalizePresence } from '../friendsList'
+import { friendMember, normalizePresence } from '../friendsList'
+import { buttonAnchor, pointerAnchor } from '../menuAnchor'
+import { FRIENDS_PLACE, openPersonMenu, openProfile } from '../stores/people'
+
+function openRequestMenu(event: MouseEvent<HTMLElement>, userId: string, username: string) {
+  event.preventDefault()
+  openPersonMenu({ user_id: userId, username, role: '' }, { ...FRIENDS_PLACE, requestPending: true }, pointerAnchor(event))
+}
 
 interface HomeSocialContentProps {
   acceptRequest: (requestId: string) => Promise<void>
@@ -69,7 +75,6 @@ interface HomeSocialContentProps {
   openAddFriend: () => void
   openMessageForFriend: (peerId: string) => Promise<void>
   openOfficialCommunity: () => Promise<void>
-  openSocialContextMenu: (event: ReactMouseEvent<HTMLElement>, target: Omit<SocialContextMenu, "x" | "y">) => void
   openingDmPeerId: string | null
   pendingRequestIds: ReadonlySet<string>
   rejectRequest: (requestId: string) => Promise<void>
@@ -87,7 +92,6 @@ interface HomeSocialContentProps {
   setFriendsFilter: Dispatch<SetStateAction<FriendsFilter>>
   setFriendsSearch: Dispatch<SetStateAction<string>>
   setGroupDmDialog: Dispatch<SetStateAction<{ kind: "settings" | "add"; channelId: string; } | null>>
-  setProfileCard: Dispatch<SetStateAction<MemberProfileMember | null>>
   setReplyingToDm: Dispatch<SetStateAction<ReplyTarget | null>>
   setView: Dispatch<SetStateAction<SocialView>>
   showSocialBootstrapLoading: boolean
@@ -149,7 +153,6 @@ export default function HomeSocialContent({
   openAddFriend,
   openMessageForFriend,
   openOfficialCommunity,
-  openSocialContextMenu,
   openingDmPeerId,
   pendingRequestIds,
   rejectRequest,
@@ -167,7 +170,6 @@ export default function HomeSocialContent({
   setFriendsFilter,
   setFriendsSearch,
   setGroupDmDialog,
-  setProfileCard,
   setReplyingToDm,
   setView,
   showSocialBootstrapLoading,
@@ -288,7 +290,7 @@ export default function HomeSocialContent({
                     <div className="home-empty-row home-empty-muted">{requestQuery ? t('No matching incoming requests.') : t('No incoming requests.')}</div>
                   ) : (
                     visibleIncomingRequests.map((r) => (
-                      <div key={r.id} className="home-request-row">
+                      <div key={r.id} className="home-request-row" onContextMenu={(event) => openRequestMenu(event, r.requester_id, r.requester_username)}>
                         <span className="friends-request-person">
                           <span className="friends-request-avatar" aria-hidden="true">{r.requester_username.charAt(0).toUpperCase()}</span>
                           <span title={r.requester_username}>{r.requester_username}</span>
@@ -327,7 +329,7 @@ export default function HomeSocialContent({
                     <div className="home-empty-row home-empty-muted">{requestQuery ? t('No matching outgoing requests.') : t('No outgoing requests.')}</div>
                   ) : (
                     visibleOutgoingRequests.map((r) => (
-                      <div key={`out-${r.id}`} className="home-request-row home-request-row-outgoing">
+                      <div key={`out-${r.id}`} className="home-request-row home-request-row-outgoing" onContextMenu={(event) => openRequestMenu(event, r.receiver_id, r.receiver_username)}>
                         <span className="friends-request-person">
                           <span className="friends-request-avatar" aria-hidden="true">{r.receiver_username.charAt(0).toUpperCase()}</span>
                           <span className="friends-request-copy"><strong title={r.receiver_username}>{r.receiver_username}</strong><span>{t('Pending request')}</span></span>
@@ -402,20 +404,15 @@ export default function HomeSocialContent({
                           className={`home-member-row is-clickable ${openingDmPeerId === friend.id ? 'is-loading' : ''}`}
                           aria-disabled={openingDmPeerId === friend.id}
                           onContextMenu={(event) => {
-                            openSocialContextMenu(event, {
-                              kind: 'friend',
-                              userId: friend.id,
-                              username: friend.username,
-                              avatarUrl: friend.avatar_url,
-                              status: friend.status,
-                            })
+                            event.preventDefault()
+                            openPersonMenu(friendMember(friend), FRIENDS_PLACE, pointerAnchor(event))
                           }}
                         >
                           <button
                             type="button"
                             className="home-member-profile-button"
                             aria-label={t('View profile for {{username}}', { username: friend.username })}
-                            onClick={() => setProfileCard({ user_id: friend.id, username: friend.username, avatar_url: friend.avatar_url, status: friend.status, role: '' })}
+                            onClick={() => openProfile(friendMember(friend), FRIENDS_PLACE)}
                           >
                             <div className={`home-member-avatar avatar-status-${['online', 'dnd', 'offline'].includes((friend.status ?? '').toLowerCase()) ? (friend.status ?? 'offline').toLowerCase() : 'offline'}`}>
                               {friend.avatar_url ? (
@@ -456,13 +453,7 @@ export default function HomeSocialContent({
                               disabled={openingDmPeerId === friend.id}
                               onClick={(e) => {
                                 e.stopPropagation()
-                                openSocialContextMenu(e, {
-                                  kind: 'friend',
-                                  userId: friend.id,
-                                  username: friend.username,
-                                  avatarUrl: friend.avatar_url,
-                                  status: friend.status,
-                                })
+                                openPersonMenu(friendMember(friend), FRIENDS_PLACE, buttonAnchor(e, { align: 'end' }))
                               }}
                             >
                               <MoreHorizontal size={16} />

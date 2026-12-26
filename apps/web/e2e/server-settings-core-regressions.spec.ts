@@ -37,7 +37,7 @@ function createServerSettingsState() {
 async function openServerSettings(page: Page) {
   await page.goto('/servers')
   await page.getByTitle('Server menu').click()
-  await page.getByRole('menuitem', { name: 'Server Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Server settings' }).click()
   await expect(page.getByRole('heading', { name: 'Server Settings' })).toBeVisible()
 }
 
@@ -85,7 +85,7 @@ test.describe('mocked server settings UI regressions', () => {
     await expect(create).toBeFocused()
     const channel = page.locator('.channel-item', { hasText: channels[0].name }).first()
     await channel.click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Edit Channel', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Edit channel', exact: true }).click()
     const edit = page.getByRole('dialog', { name: 'Edit Channel', exact: true })
     await expect(edit.getByPlaceholder('new-channel-name')).toBeFocused()
     await page.keyboard.press('Shift+Tab')
@@ -158,7 +158,7 @@ test.describe('mocked server settings UI regressions', () => {
     await installMockCoreApi(page, state)
     await page.goto('/servers')
     await page.getByTitle('Server menu').click()
-    await page.getByRole('menuitem', { name: 'Server Settings' }).click()
+    await page.getByRole('menuitem', { name: 'Server settings' }).click()
     await expect(page.getByRole('heading', { name: 'Server information' })).toBeVisible()
     await expect(page.getByText('Server roles are managed by the owner')).toBeVisible()
     await expect(page.getByText('0 roles configured')).toHaveCount(0)
@@ -185,8 +185,8 @@ test.describe('mocked server settings UI regressions', () => {
     await page.goto('/servers')
     const trigger = page.getByTitle('Server menu')
     await trigger.click()
-    await expect(page.getByRole('menuitem')).toHaveText(['Invite People', 'Server Settings'])
-    await page.getByRole('menuitem', { name: 'Invite People' }).click()
+    await expect(page.getByRole('menuitem')).toHaveText(['Invite people', 'Server settings'])
+    await page.getByRole('menuitem', { name: 'Invite people' }).click()
     const panel = page.getByRole('dialog', { name: 'Invite people' })
     const link = await panel.getByRole('textbox', { name: 'Invite link' }).inputValue()
     expect(link).toContain(`/invite/${memberServer.invite_code}`)
@@ -212,8 +212,8 @@ test.describe('mocked server settings UI regressions', () => {
       expect(box!.x + box!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width)
     }
     await page.getByTitle('Server menu').click()
-    await inside('.server-header-menu')
-    await page.getByRole('menuitem', { name: 'Invite People' }).click()
+    await inside('.menu')
+    await page.getByRole('menuitem', { name: 'Invite people' }).click()
     const panel = page.getByRole('dialog', { name: 'Invite people' })
     await expect(panel.getByRole('button', { name: 'Copy' })).toBeVisible()
     await inside('.server-invite-panel')
@@ -231,7 +231,7 @@ test.describe('mocked server settings UI regressions', () => {
 
     await page.goto('/servers')
     await page.locator('.member-item', { hasText: 'Friend 01' }).click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'View profile (@Friend 01)' }).click()
+    await page.getByRole('menuitem', { name: 'Profile' }).click()
     const profileDialog = page.getByRole('dialog', { name: 'Friend 01' })
     await expect(profileDialog).toBeVisible()
 

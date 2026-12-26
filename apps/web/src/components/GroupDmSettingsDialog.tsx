@@ -5,6 +5,8 @@ import { LogOut, UserMinus, UserPlus } from 'lucide-react'
 import ModalSurface from './ModalSurface'
 import { resolveAvatarUrl, type DmChannel } from '../api'
 import { MAX_GROUP_DM_MEMBERS, MAX_GROUP_DM_NAME_CHARS } from './DmFriendPicker'
+import { pointerAnchor } from '../menuAnchor'
+import { FRIENDS_PLACE, openPersonMenu } from '../stores/people'
 import type { StatusValue } from './StatusIcon'
 
 type Props = {
@@ -89,7 +91,10 @@ export default function GroupDmSettingsDialog({
         </div>
         <ul className="dm-picker-list dm-group-members" aria-label={t('Group members')}>
           {members.map((member) => (
-            <li key={member.id} className="dm-picker-row">
+            <li key={member.id} className="dm-picker-row" onContextMenu={(event) => {
+              event.preventDefault()
+              openPersonMenu({ ...member, user_id: member.id, role: '' }, FRIENDS_PLACE, pointerAnchor(event))
+            }}>
               <span className={`home-member-avatar avatar-status-${(member.status ?? 'offline') as StatusValue}`} aria-hidden="true">
                 {member.avatar_url
                   ? <img src={resolveAvatarUrl(member.avatar_url) ?? ''} alt="" />

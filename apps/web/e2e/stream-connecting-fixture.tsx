@@ -89,7 +89,7 @@ function Stage({ track }: { track: MediaStreamTrack }) {
     stageColumns: 1,
     stageDensity: 'standard',
     stageStyle: undefined,
-    state: { remoteStreams: new Map(), stalledRemoteScreenPeerIds: new Set(), watchedRemoteScreenPeerIds: watched },
+    state: { remoteStreams: new Map(), loweredRemoteVideos: new Map(), stalledRemoteScreenPeerIds: new Set(), watchedRemoteScreenPeerIds: watched },
     totalStageTiles: 1,
     user: null,
     voiceControls: {},

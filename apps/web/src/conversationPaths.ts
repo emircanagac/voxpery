@@ -1,3 +1,4 @@
+import { resolveInviteBaseUrl } from './inviteLinks'
 import { ROUTES } from './routes'
 
 /** Where a server channel, or one message in it, lives in the address bar. */
@@ -13,8 +14,8 @@ export function conversationPath({ serverId, channelId, messageId }: Conversatio
     return parts.join('/')
 }
 
-/** The full link to share or bookmark a message, for this site's origin. */
-export function messageLink(target: ConversationTarget & { messageId: string }, origin = window.location.origin): string {
+/** The full link to share or bookmark a channel, or a message in it; the desktop app gives the site's address. */
+export function conversationLink(target: ConversationTarget, origin = resolveInviteBaseUrl()): string {
     return `${origin}${conversationPath(target)}`
 }
 

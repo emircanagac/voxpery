@@ -1545,169 +1545,6 @@
   justify-content: flex-end;
 }
 
-/* Status popover: full width of sidebar column, above profile; no transition so it closes instantly */
-.user-status-popover {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 84px;
-  z-index: 120;
-  background: var(--bg-popover);
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-  overflow: hidden;
-  transition: none;
-  animation: none;
-}
-
-.user-status-mobile-backdrop {
-  display: none;
-}
-
-.user-status-popover-header {
-  padding: 8px 10px 6px;
-  border-bottom: 1px solid rgba(var(--ui-contrast-rgb), 0.06);
-}
-
-.user-status-popover-title {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.user-status-popover-error {
-  margin: 6px 8px 0;
-  padding: 5px 8px;
-  font-size: 11px;
-  color: var(--text-danger);
-  background: rgba(240, 71, 71, 0.1);
-  border-radius: 4px;
-}
-
-.user-status-popover-saving {
-  padding: 5px 10px;
-  font-size: 11px;
-  color: var(--text-muted);
-  text-align: center;
-  border-top: 1px solid rgba(var(--ui-contrast-rgb), 0.06);
-}
-
-.user-status-list {
-  display: flex;
-  flex-direction: column;
-  padding: 4px 6px 6px;
-  gap: 0;
-}
-
-.user-status-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 42px;
-  padding: 6px 10px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-family: var(--font-primary);
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.1s ease, color 0.1s ease;
-}
-
-.user-status-option:hover:not(:disabled) {
-  background: rgba(var(--ui-contrast-rgb), 0.06);
-  color: var(--text-primary);
-}
-
-.user-status-option:active:not(:disabled) {
-  background: rgba(var(--ui-contrast-rgb), 0.08);
-}
-
-.user-status-option:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.user-status-option.active {
-  background: rgba(var(--ui-contrast-rgb), 0.1);
-  color: var(--text-primary);
-}
-
-.user-status-option.active:hover:not(:disabled) {
-  background: rgba(var(--ui-contrast-rgb), 0.12);
-}
-
-/* Colored dot in status list (fits all statuses; no icon clipping) */
-.user-status-option-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.user-status-option-dot.online { background: var(--status-online, #43b581); }
-.user-status-option-dot.dnd { background: var(--status-dnd, #f04747); }
-.user-status-option-dot.offline { background: var(--status-offline, #747f8d); }
-.user-status-option-dot.invisible { background: var(--status-offline, #747f8d); }
-
-.user-status-option-icon {
-  display: inline-flex;
-  flex-shrink: 0;
-  width: 20px;
-  align-items: center;
-  justify-content: center;
-}
-
-.user-status-option-online .user-status-option-icon {
-  color: var(--status-online, #22c55e);
-}
-
-.user-status-option-online .user-status-option-icon svg {
-  fill: currentColor;
-  stroke: none;
-}
-
-.user-status-option-dnd .user-status-option-icon {
-  color: var(--status-dnd, #ef4444);
-}
-
-.user-status-option-offline .user-status-option-icon {
-  color: var(--status-offline, #94a3b8);
-}
-
-.user-status-option-invisible .user-status-option-icon {
-  color: var(--status-offline, #94a3b8);
-}
-
-.user-status-option-label {
-  display: block;
-  font-weight: 600;
-}
-
-.user-status-option-meta {
-  flex: 1;
-  min-width: 0;
-}
-
-.user-status-option-description {
-  display: block;
-  margin-top: 2px;
-  color: var(--text-muted);
-  font-size: 11px;
-  line-height: 1.2;
-}
-
-.user-status-option-check {
-  font-size: 12px;
-  color: var(--accent-primary);
-  font-weight: 700;
-}
-
 .user-status-message-row {
   display: flex;
   align-items: center;
@@ -1718,11 +1555,24 @@
 }
 
 .user-status-message-edit {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
 }
 
-.user-status-message-edit .user-status-option-label {
+.user-status-message-edit span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

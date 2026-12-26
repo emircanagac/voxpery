@@ -1141,7 +1141,7 @@ test.describe('mocked core UI smoke', () => {
     await expect(modal).toHaveClass(/user-settings-modal--voice/)
     await expect(page.getByText('Audio devices')).toBeVisible()
     await expect(page.getByText('Microphone', { exact: true })).toBeVisible()
-    await expect(page.getByText('Speaker')).toBeVisible()
+    await expect(page.getByText('Speaker', { exact: true })).toBeVisible()
     await expect(page.getByText('Input tuning')).toBeVisible()
     await expect(page.getByText('Noise suppression')).toBeVisible()
     const noiseToggle = page.getByRole('button', { name: 'Noise suppression' })
