@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_PICTURE_TIMEOUT_MS, fitStageGrid, stageGridStyle, stageLastRowStart, streamFrameAspect, streamPictureMissing, stripVisibleCount, voiceStageStatus, voiceStageTileSizes } from './voiceStageLayout'
+import { FIRST_PICTURE_TIMEOUT_MS, fitStageGrid, stageGridStyle, stageLastRowStart, stagePersonTile, streamFrameAspect, streamPictureMissing, stripVisibleCount, voiceStageStatus, voiceStageTileSizes } from './voiceStageLayout'
 
 describe('fitStageGrid', () => {
   it('keeps two tiles at 16:9 instead of stretching them to the stage height', () => {
@@ -62,6 +62,14 @@ describe('stageGridStyle', () => {
       gridAutoRows: 'fit-content(180px)',
       '--stage-row-min': '180px',
     })
+  })
+})
+
+describe('stagePersonTile', () => {
+  it('leaves the streams most of the stage and keeps three people beside each other', () => {
+    expect(stagePersonTile({ width: 760, height: 590, gap: 12 }, false)).toEqual({ width: 209, height: 118 })
+    expect(stagePersonTile({ width: 1600, height: 1200, gap: 12 }, false)).toEqual({ width: 256, height: 144 })
+    expect(stagePersonTile({ width: 330, height: 650, gap: 12 }, true)).toEqual({ width: 120, height: 68 })
   })
 })
 

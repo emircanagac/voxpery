@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A window snapped to half of the screen keeps the desktop layout: from 900 pixels with the member list, from 620 pixels with the member list opening over the chat. The phone layout now starts below 620 pixels.
 - Touch tablets show the button with the actions of a message at every size.
 - Links to a channel or message of the same Voxpery now show the channel's name and open inside the app, without the external link warning.
+- A shared screen now stands large above the people in the voice channel, says who is sharing, and opens large when you start watching.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

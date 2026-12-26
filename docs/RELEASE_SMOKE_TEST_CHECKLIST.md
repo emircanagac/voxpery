@@ -119,7 +119,7 @@ Server migration `068` runs on the first start (it adds `users.disabled_at`). Ta
 - [ ] Two accounts: the typing indicator shows and clears in a channel and in a DM; your own typing does not show for you.
 - [ ] Phone, signed out: an invite link shows the server preview; "Create account" and "Sign in" each return to the invite afterwards.
 - [ ] A moderator moves a member to another voice channel: the member's view follows to the new channel with a notice; a member reading a text channel stays there.
-- [ ] Real phone (320 and 375 px wide where possible): the "Stream available" tile with a "Watching" line and the hidden camera tile stay inside their row; the "Connection lost" banner after a return from the background covers no button.
+- [ ] Real phone (320 and 375 px wide where possible): the card of an unwatched stream with a "Watching" line and the hidden camera tile stay inside their row; the "Connection lost" banner after a return from the background covers no button.
 - [ ] Five messages sent quickly on a slow connection keep their order for the sender, for another user and after a reload, in a channel and a DM.
 - [ ] Desktop and phone: switching between channels and servers whose newest messages include photos keeps the newest message in place from the first frame, also after a reload; only a photo never opened in that browser may settle once.
 - [ ] `curl -I https://voxpery.com/manifest.webmanifest` shows `Content-Type: application/manifest+json`, and `curl -I https://voxpery.com` shows a single `Strict-Transport-Security` header.
@@ -134,7 +134,7 @@ No migrations. A server restart is enough; take the usual backup.
 - [ ] voxpery.com `/version.json` reports `v0.6.1` after the deploy and the header badge shows `v0.6.1`.
 - [ ] Two users in a voice channel: cutting one user's network for about 3 seconds shows no leave and rejoin to the other, and audio comes back by itself; a cut longer than 10 seconds shows the user leaving and removes them from the call.
 - [ ] With two server instances, the reconnect after a short cut may land on the other instance: the call goes on and nobody sees a leave.
-- [ ] Phone (320 and 375 px wide): with someone sharing their screen, the "Stream available" tile keeps its viewers and "Watch stream" button inside; the same for a hidden camera tile.
+- [ ] Phone (320 and 375 px wide): with someone sharing their screen, the card of an unwatched stream keeps its viewers and "Watch stream" button inside; the same for a hidden camera tile.
 - [ ] Voice settings on Linux, macOS and in a browser show the default microphone and speaker as "Default".
 - [ ] README on GitHub shows the Sponsor badge and no AUR install line.
 

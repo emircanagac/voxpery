@@ -7,7 +7,7 @@ type Box = { top: number; bottom: number; left: number; right: number }
 type Kind = 'stream' | 'camera'
 
 // Builds the voice stage with the app's real stage CSS, the way VoiceStage renders it: a
-// "Stream available" (optionally with its "Watching" row) or hidden-camera tile followed by
+// "… is sharing their screen" (optionally with its "Watching" row) or hidden-camera tile followed by
 // participant tiles. Before the stage is measured the grid uses equal cells; returns the box the
 // app would measure.
 async function buildStage(page: Page, kind: Kind, watching: boolean, participants: number): Promise<StageBox> {
@@ -21,7 +21,7 @@ async function buildStage(page: Page, kind: Kind, watching: boolean, participant
     media.className = `voice-stage-hidden-media-tile${kind === 'stream' ? ' voice-stage-share-tile' : ''}`
     media.innerHTML = [
       '<span class="voice-stage-media-avatar"><span>S</span></span>',
-      `<div class="voice-stage-hidden-media-title">${kind === 'stream' ? 'Stream available' : 'Camera hidden'}</div>`,
+      `<div class="voice-stage-hidden-media-title">${kind === 'stream' ? 'alice is sharing their screen' : 'Camera hidden'}</div>`,
       '<div class="voice-stage-hidden-media-sub">semody</div>',
       kind === 'stream' && watching
         ? '<div class="screen-share-viewers"><span class="screen-share-viewers-label">Watching</span><div class="screen-share-viewers-avatars"><span>C</span></div></div>'

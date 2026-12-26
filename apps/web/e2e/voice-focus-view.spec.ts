@@ -116,7 +116,7 @@ test.describe('voice focus view', () => {
         const tile = document.createElement('div')
         tile.className = 'voice-stage-hidden-media-tile voice-stage-share-tile'
         tile.innerHTML = '<span class="voice-stage-media-avatar"><span aria-label="Profile of alice">A</span></span>'
-          + '<div class="voice-stage-hidden-media-title">Stream available</div>'
+          + '<div class="voice-stage-hidden-media-title">alice is sharing their screen</div>'
           + '<div class="voice-stage-hidden-media-sub">alice</div>'
           + '<button type="button" class="voice-stage-hidden-media-show">Watch stream</button>'
         stage.querySelector('.is-theater-focused')!.after(tile)

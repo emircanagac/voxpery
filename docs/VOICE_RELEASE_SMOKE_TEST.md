@@ -93,7 +93,7 @@ The renderer also validates the shared catalog in `apps/web/src/notificationSoun
 - [ ] A Windows or macOS publisher with a graphics card reports `codec: h264`, `encoder: hardware` and `powerEfficientEncoder: true` with two layers (full picture and 720p); Linux desktop and Firefox report `codec: vp9` (or `vp8`); a machine without hardware H.264 switches once to `codec: vp9` (`codecFallbackFrom: h264`). A viewer that cannot decode H.264 still sees the share (VP8 backup).
 - [ ] On the same Windows or macOS machine the camera's `outbound-rtp` reports H.264 with `powerEfficientEncoder: true` in three layers (720p, 360p, 180p), and viewers on every platform see the camera.
 - [ ] Resizing and fullscreening User B's remote share tile upgrades the received adaptive layer without restarting the share.
-- [ ] User A starts screen share; User B sees `Stream available` but receives no screen video or shared-audio traffic before choosing `Watch stream`.
+- [ ] User A starts screen share; User B sees `<name> is sharing their screen` but receives no screen video or shared-audio traffic before choosing `Watch stream`.
 - [ ] User B chooses `Watch stream`; both `ScreenShare` and `ScreenShareAudio` subscribe, while User A's microphone remains continuously audible.
 - [ ] While User B watches a stream, hiding/minimizing Voxpery pauses screen video but keeps screen-share audio continuous; restoring the app resumes video without an audio gap or replayed media cue.
 - [ ] Shared system, game, and music audio remains stereo and continuous without speech-style gating; diagnostics report `musicHighQualityStereo`, 128 kbps, `forceStereo: true`, `dtx: false`, and `red: true`.
@@ -105,7 +105,7 @@ The renderer also validates the shared catalog in `apps/web/src/notificationSoun
 - [ ] On macOS, opening and closing the native share picker does not lower remote microphone audio; the same level continues without clicking Voxpery again.
 - [ ] User B hears the screen-start cue only once for the screen video track.
 - [ ] Sharing screen audio does not play a duplicate start cue.
-- [ ] User B chooses `Stop watching`; the screen tile returns to `Stream available` and its screen video/audio publications unsubscribe for that viewer.
+- [ ] User B chooses `Stop watching`; the screen tile returns to `<name> is sharing their screen` and its screen video/audio publications unsubscribe for that viewer.
 - [ ] User A's normal microphone audio continues while User B is not watching the stream.
 - [ ] User B mutes or lowers the screen-share volume; only screen-share audio changes and User A's normal microphone audio remains audible.
 - [ ] A share without sound (for example from Linux or macOS, or with the picker's audio option off) shows User B no volume button or slider on the stream tile; a share with sound shows them.

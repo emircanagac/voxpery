@@ -739,6 +739,21 @@ describe('ActiveCallBar regressions', () => {
     expect(voice.setRemoteMediaSubscribed).toHaveBeenCalledWith('peer-1', 'screen', true)
   })
 
+  it('brings a stream that starts to be watched into focus', () => {
+    useAppStore.getState().setVoiceControl('peer-1', false, false, true)
+    const { container, voice, rerender } = renderActiveCallBar()
+    const button = screen.getByRole('button', { name: 'Watch stream' })
+    voice.state = voiceState({
+      remoteStreams: new Map([['peer-1', new MediaStream([mediaTrack('video', 'screen-track')])]]),
+      remoteScreenTrackIds: new Set(['screen-track']),
+      watchedRemoteScreenPeerIds: new Set(['peer-1']),
+    }) as typeof voice.state
+    fireEvent.click(button)
+    rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
+    expect(container.querySelector('.screen-share-stage')).toHaveClass('screen-share-stage--theater')
+    expect(container.querySelector('.is-theater-focused')).toHaveClass('voice-stage-stream-tile')
+  })
+
   it('stops only the viewer subscription for a watched screen share', () => {
     const screenTrack = mediaTrack('video', 'screen-track')
     const remoteStream = new MediaStream([screenTrack])
@@ -836,11 +851,13 @@ describe('ActiveCallBar regressions', () => {
     expect(voice.setRemoteMediaSubscribed).not.toHaveBeenCalled()
   })
 
-  it('represents an unwatched stream by its available card rather than another empty avatar', () => {
+  it('puts an unwatched stream over the people and watches it in its place', () => {
     useAppStore.setState({ members: members.map(member => ({ ...member, avatar_url: member.user_id === 'peer-1' ? 'https://example.test/admin-avatar.png' : null })) })
     useAppStore.getState().setVoiceControl('peer-1', false, false, true)
     const { container } = renderActiveCallBar()
-    expect(container.querySelectorAll('.voice-stage-tile')).toHaveLength(1)
+    expect(container.querySelector('.screen-share-stage')).toHaveClass('screen-share-stage--offers')
+    expect(container.querySelectorAll('.voice-stage-tile')).toHaveLength(2)
+    expect(screen.getByText('admin is sharing their screen')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Watch stream' })).toBeVisible()
     expect(screen.getByRole('img', { name: "admin's profile" })).toHaveAttribute('src', resolveAvatarUrl('https://example.test/admin-avatar.png'))
     expect(container.querySelector('.screen-share-stage')).toHaveAttribute('data-participant-count', '2')

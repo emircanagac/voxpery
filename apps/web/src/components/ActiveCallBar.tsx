@@ -62,7 +62,7 @@ import {
   storeScreenShareQuality,
   type ScreenShareQuality,
 } from '../webrtc/screenShareQuality'
-import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stageLastRowStart, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
+import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stageLastRowStart, stagePersonTile, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
 import {
   getStoredVoiceShortcut,
   isEditableShortcutTarget,
@@ -1648,9 +1648,11 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       : !isRemoteMediaHidden(entry.peerId, entry.kind)
   ))
   // A media tile represents its owner; a camera plus a share are two media, not two people.
+  // Streams on offer stand large over the people, their owners among them.
+  const showStreamOffers = !hasTheaterFocus && remoteScreenSharePlaceholders.length > 0
   const representedParticipantIds = new Set([
     ...visibleRemoteMediaEntries.map((entry) => resolvePeerVolumeKey(entry.peerId)),
-    ...remoteScreenSharePlaceholders.map(resolvePeerVolumeKey),
+    ...(showStreamOffers ? [] : remoteScreenSharePlaceholders.map(resolvePeerVolumeKey)),
     ...remoteMediaPlaceholdersToRender.map((entry) => resolvePeerVolumeKey(entry.peerId)),
   ])
   if (user?.id && (state.cameraStream || (state.isScreenSharing && state.screenStream))) representedParticipantIds.add(user.id)
@@ -1680,17 +1682,26 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
   // Focus view keeps a strip of the other participants under the focused stream, like Discord.
   // Every tile, a stream included, is 16:9 in the grid and in focus; a stream of another shape
   // (a 16:10 screen, a narrow window) fits inside its tile with dark bars and is never cropped.
+  const shownStreamCount = remoteScreenSharePlaceholders.length
+    + visibleRemoteMediaEntries.filter((entry) => entry.kind === 'screen').length
+    + (state.isScreenSharing && state.screenStream ? 1 : 0)
+  const personTile = stageBox && showStreamOffers ? stagePersonTile(stageBox, isMobileViewport) : null
   const stageFit = stageBox
     ? fitStageGrid(
-      hasTheaterFocus ? 1 : totalStageTiles,
-      showTheaterStrip
-        ? { ...stageBox, height: Math.max(0, stageBox.height - stripTile.height - stageBox.gap) }
-        : stageBox,
+      hasTheaterFocus ? 1 : showStreamOffers ? shownStreamCount : totalStageTiles,
+      personTile
+        // Every tile keeps a gap above it there; more lines of people are scrolled to.
+        ? { ...stageBox, height: Math.max(0, stageBox.height - personTile.height - 2 * stageBox.gap) }
+        : showTheaterStrip
+          ? { ...stageBox, height: Math.max(0, stageBox.height - stripTile.height - stageBox.gap) }
+          : stageBox,
       isMobileViewport ? 140 : 180,
     )
     : null
   // Avatar, name and status line of participant tiles follow the tile's size.
-  const stageTileSizes = stageFit && !hasTheaterFocus ? voiceStageTileSizes(stageFit.tileWidth, stageFit.tileHeight) : null
+  const stageTileSizes = personTile
+    ? voiceStageTileSizes(personTile.width, personTile.height)
+    : stageFit && !hasTheaterFocus ? voiceStageTileSizes(stageFit.tileWidth, stageFit.tileHeight) : null
   const stageColumns = stageFit && !hasTheaterFocus ? stageFit.columns : getStageColumns(totalStageTiles)
   // Media tiles keep a 16:9 frame; before the stage is measured the grid falls back to equal cells.
   const stageStyle: CSSProperties | undefined = hasTheaterFocus
@@ -1703,7 +1714,12 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       : undefined
     : stageFit && stageTileSizes
       ? {
-        ...stageGridStyle(stageFit, isMobileViewport),
+        ...(personTile ? {
+          '--stage-tile-width': `${stageFit.tileWidth}px`,
+          '--stage-tile-height': `${stageFit.tileHeight}px`,
+          '--stage-person-width': `${personTile.width}px`,
+          '--stage-person-height': `${personTile.height}px`,
+        } as CSSProperties : stageGridStyle(stageFit, isMobileViewport)),
         '--voice-stage-avatar-size': `${stageTileSizes.avatar}px`,
         '--voice-stage-name-size': `${stageTileSizes.name}px`,
       } as CSSProperties
@@ -1724,7 +1740,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     // Streams and cameras are shown first (`order: -1` in voice.css).
     const isMedia = (tile: HTMLElement) => Number(tile.classList.contains('voice-stage-share-tile'))
     const shownOrder = [...tiles].sort((a, b) => isMedia(b) - isMedia(a))
-    const lastRow = stageFit && !hasTheaterFocus ? stageLastRowStart(tiles.length, stageFit.columns) : null
+    const lastRow = stageFit && !hasTheaterFocus && !showStreamOffers ? stageLastRowStart(tiles.length, stageFit.columns) : null
     shownOrder.forEach((tile, index) => {
       tile.style.gridColumnStart = lastRow?.index === index ? String(lastRow.track) : ''
     })
@@ -1946,6 +1962,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             setTheaterStreamKey={setTheaterStreamKey}
             setTheaterStripVisible={setTheaterStripVisible}
             showLocalFallbackTile={showLocalFallbackTile}
+            showStreamOffers={showStreamOffers}
+            streamOffersLow={!!stageFit && stageFit.tileHeight < 260}
             showTheaterStrip={showTheaterStrip}
             showVoiceStage={showVoiceStage}
             stageColumns={stageColumns}

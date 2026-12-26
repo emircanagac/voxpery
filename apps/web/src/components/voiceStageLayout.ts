@@ -16,6 +16,16 @@ export function stripVisibleCount(count: number, lineWidth: number, tileWidth: n
   return count <= capacity ? count : capacity - 1
 }
 
+/**
+ * The size of the people under the streams nobody here watches yet: a fifth of the stage, but no
+ * smaller than in the strip, and with room for at least three beside each other above that.
+ */
+export function stagePersonTile(box: StageBox, mobile: boolean): { width: number; height: number } {
+  const smallest = mobile ? THEATER_STRIP_TILE_MOBILE : THEATER_STRIP_TILE
+  const height = Math.floor(Math.min(144, box.height / 5, (box.width - 2 * box.gap) / 3 / STAGE_TILE_ASPECT))
+  return height <= smallest.height ? smallest : { width: Math.floor(height * STAGE_TILE_ASPECT), height }
+}
+
 export interface StageBox {
   width: number
   height: number

@@ -623,7 +623,7 @@
 }
 
 /* A stream nobody here watches yet keeps its owner and the Watch button inside the small strip
-   tile; the button names what it does, so the "Stream available" title is left out next to it. */
+   tile; the button names what it does, so the title is left out next to it. */
 .screen-share-stage--strip .voice-stage-hidden-media-tile {
   overflow: hidden;
 }
@@ -661,6 +661,127 @@
 .screen-share-stage--strip .voice-stage-hidden-media-tile .screen-share-viewers,
 .screen-share-stage--strip .screen-share-preview:not(.is-theater-focused) .screen-share-controls-bar,
 .screen-share-stage--strip .screen-share-preview:not(.is-theater-focused) .screen-share-viewers {
+  display: none;
+}
+
+/* Streams on offer (VoiceStage.tsx): large and on top, the people small in lines below. Lines are
+   kept apart by the margin of each tile, for the reason given at the strip above. */
+.screen-share-stage.screen-share-stage--offers {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: safe center;
+  justify-content: center;
+  row-gap: 0;
+}
+
+.screen-share-stage--offers::before {
+  content: '';
+  order: -1;
+  flex-basis: 100%;
+  height: 0;
+}
+
+.screen-share-stage.screen-share-stage--offers > :not(.voice-stage-pending-camera) {
+  flex: none;
+  order: 0;
+  width: var(--stage-person-width, 160px);
+  height: var(--stage-person-height, 90px);
+  min-height: 0;
+  margin-top: var(--stage-gap);
+}
+
+.screen-share-stage.screen-share-stage--offers > .voice-stage-stream-tile {
+  order: -2;
+  width: var(--stage-tile-width, 100%);
+  height: var(--stage-tile-height, auto);
+}
+
+/* Grows past the measured height where its text needs it (a phone); the stage then scrolls. */
+.screen-share-stage.screen-share-stage--offers > .voice-stage-hidden-media-tile.voice-stage-stream-tile {
+  height: auto;
+  min-height: var(--stage-tile-height, 220px);
+  border: 1px solid var(--btn-secondary-border);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--accent-primary) 26%, var(--bg-elevated)), var(--bg-surface) 75%);
+  text-align: center;
+}
+
+.screen-share-stage--offers > .voice-stage-stream-tile > .voice-stage-media-avatar {
+  width: 88px;
+  height: 88px;
+  margin-bottom: 6px;
+  font-size: 36px;
+}
+
+.screen-share-stage--offers > .voice-stage-stream-tile > .voice-stage-hidden-media-title {
+  max-width: 100%;
+  font-size: 20px;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+
+.screen-share-stage--offers > .voice-stage-stream-tile > .voice-stage-hidden-media-sub {
+  font-size: 13px;
+}
+
+.voice-stage-stream-tile > .voice-stage-hidden-media-show,
+.voice-stage-stream-tile > .voice-stage-hidden-media-show:hover {
+  border-color: transparent;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+.voice-stage-stream-tile > .voice-stage-hidden-media-show:hover {
+  background: var(--btn-primary-bg-hover);
+}
+
+.screen-share-stage--offers > .voice-stage-stream-tile > .voice-stage-hidden-media-show {
+  min-height: 40px;
+  margin-top: 6px;
+  padding: 0 22px;
+  font-size: 14px;
+}
+
+.screen-share-stage--offers[data-offer-size="low"] > .voice-stage-stream-tile > .voice-stage-media-avatar {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 0;
+  font-size: 19px;
+}
+
+.screen-share-stage--offers[data-offer-size="low"] > .voice-stage-stream-tile > .voice-stage-hidden-media-title {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.screen-share-stage--offers[data-offer-size="low"] > .voice-stage-hidden-media-tile.voice-stage-stream-tile {
+  gap: 6px;
+  padding: 10px;
+}
+
+.screen-share-stage--offers[data-offer-size="low"] > .voice-stage-stream-tile > .voice-stage-hidden-media-sub {
+  display: none;
+}
+
+.screen-share-stage--offers[data-offer-size="low"] > .voice-stage-stream-tile > .voice-stage-hidden-media-show {
+  min-height: 34px;
+  margin-top: 0;
+}
+
+.screen-share-stage--offers > .voice-stage-hidden-media-tile:not(.voice-stage-stream-tile) {
+  gap: 4px;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.screen-share-stage--offers > .voice-stage-hidden-media-tile:not(.voice-stage-stream-tile) .voice-stage-media-avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+.screen-share-stage--offers > .voice-stage-hidden-media-tile:not(.voice-stage-stream-tile) .voice-stage-hidden-media-title,
+.screen-share-stage--offers > .voice-stage-hidden-media-tile:not(.voice-stage-stream-tile) .voice-stage-hidden-media-sub,
+.screen-share-stage--offers > .screen-share-preview:not(.voice-stage-stream-tile) .screen-share-controls-bar {
   display: none;
 }
 

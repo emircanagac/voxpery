@@ -5,7 +5,7 @@ import type { User } from '../types'
 import type { MemberInfo } from '../api/contracts'
 import { isScreenShareAudioTrack, isWindowShareTrack, remoteVideoKey, type RemoteMediaKind } from '../webrtc/remoteMediaControls'
 import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type MouseEvent as ReactMouseEvent, type SetStateAction } from 'react'
-import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, PictureInPicture2, RotateCw, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
+import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, PictureInPicture2, Play, RotateCw, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
 import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
 import VoiceAlone from './VoiceAlone'
 import VoiceMediaPreview from './VoiceMediaPreview'
@@ -186,6 +186,10 @@ interface VoiceStageProps {
   setTheaterStreamKey: Dispatch<SetStateAction<string | null>>
   setTheaterStripVisible: Dispatch<SetStateAction<boolean>>
   showLocalFallbackTile: boolean
+  /** Streams nobody here watches yet stand large over the people. */
+  showStreamOffers: boolean
+  /** Those cards are too low for a large picture and the line under the title. */
+  streamOffersLow: boolean
   showTheaterStrip: boolean
   showVoiceStage: boolean
   stageColumns: number
@@ -254,6 +258,8 @@ export default function VoiceStage({
   setTheaterStreamKey,
   setTheaterStripVisible,
   showLocalFallbackTile,
+  showStreamOffers,
+  streamOffersLow,
   showTheaterStrip,
   showVoiceStage,
   stageColumns,
@@ -309,8 +315,9 @@ export default function VoiceStage({
       {showVoiceStage && (
         <div
           ref={setStageElement}
-          className={`screen-share-stage${hasTheaterFocus ? ' screen-share-stage--theater' : ''}${showTheaterStrip ? ' screen-share-stage--strip' : ''}${stageFitted ? ' screen-share-stage--fitted' : ''}`}
+          className={`screen-share-stage${hasTheaterFocus ? ' screen-share-stage--theater' : ''}${showTheaterStrip ? ' screen-share-stage--strip' : ''}${showStreamOffers ? ' screen-share-stage--offers' : stageFitted ? ' screen-share-stage--fitted' : ''}`}
           data-stage-density={stageDensity}
+          data-offer-size={showStreamOffers && streamOffersLow ? 'low' : undefined}
           data-stage-status={stageStatusShown ? undefined : 'hidden'}
           data-stage-columns={stageColumns}
           data-participant-count={channelParticipants.length + (localParticipantMissing ? 1 : 0)}
@@ -367,7 +374,7 @@ export default function VoiceStage({
             >
               <video ref={attachCameraPreviewElement} autoPlay muted playsInline style={{ objectFit: 'cover', width: '100%', height: '100%', backgroundColor: '#000' }} />
               <VoiceStageCameraRing userId={user?.id} isLocal quiet={muted || deafened || serverMuted || serverDeafened} />
-              {showTheaterStrip && theaterStreamKey !== 'local-camera' && (
+              {(showStreamOffers || (showTheaterStrip && theaterStreamKey !== 'local-camera')) && (
                 <button type="button" className="screen-share-strip-focus" aria-label={t('Focus your camera')} onClick={() => toggleTheaterStream('local-camera')} />
               )}
               <div className="screen-share-info-overlay">{mediaOwnerAvatar(null, true)}<span className="screen-share-info-text">{user?.username ?? t('You')}</span></div>
@@ -409,7 +416,7 @@ export default function VoiceStage({
             </VoiceMediaPreview>
           )}
           {state.isScreenSharing && state.screenStream && (
-            <VoiceMediaPreview kind="screen" data-person-id={user?.id} className={`voice-stage-share-tile${theaterStreamKey === 'local-screen' ? ' is-theater-focused' : ''}`} data-fullscreen-key="screen" onMouseMove={handleTileMouseMove} onMouseLeave={handleTileMouseLeave} onDoubleClick={theaterStreamKey === 'local-screen' ? toggleTileFullscreen : undefined}>
+            <VoiceMediaPreview kind="screen" data-person-id={user?.id} className={`voice-stage-share-tile voice-stage-stream-tile${theaterStreamKey === 'local-screen' ? ' is-theater-focused' : ''}`} data-fullscreen-key="screen" onMouseMove={handleTileMouseMove} onMouseLeave={handleTileMouseLeave} onDoubleClick={theaterStreamKey === 'local-screen' ? toggleTileFullscreen : undefined}>
               {isScreenPreviewPaused ? (
                 <PausedStreamPreview
                   track={state.screenStream.getVideoTracks()[0] ?? null}
@@ -467,7 +474,7 @@ export default function VoiceStage({
           {remoteScreenSharePlaceholders.map((peerId) => {
             const isConnecting = watchedRemoteScreenPeerIds.has(peerId)
             return (
-              <div key={`screen-available-${peerId}`} data-person-id={resolvePeerVolumeKey(peerId)} className="voice-stage-hidden-media-tile voice-stage-share-tile">
+              <div key={`screen-available-${peerId}`} data-person-id={resolvePeerVolumeKey(peerId)} className="voice-stage-hidden-media-tile voice-stage-share-tile voice-stage-stream-tile">
                 {mediaOwnerAvatar(peerId)}
                 {isConnecting ? (
                   <ConnectingStream
@@ -478,8 +485,8 @@ export default function VoiceStage({
                   />
                 ) : (
                   <>
-                    <div className="voice-stage-hidden-media-title">{t('Stream available')}</div>
-                    <div className="voice-stage-hidden-media-sub">{remoteShareOwner(peerId)}</div>
+                    <div className="voice-stage-hidden-media-title">{t('{{owner}} is sharing their screen', { owner: remoteShareOwner(peerId) })}</div>
+                    <div className="voice-stage-hidden-media-sub">{t('Nothing is downloaded until you start watching.')}</div>
                   </>
                 )}
                 <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(peerId)} members={members} />
@@ -487,9 +494,13 @@ export default function VoiceStage({
                   <button
                     type="button"
                     className="voice-stage-hidden-media-show"
-                    onClick={() => setRemoteMediaSubscribed(peerId, 'screen', true)}
+                    onClick={() => {
+                      setRemoteMediaSubscribed(peerId, 'screen', true)
+                      // The stream takes the place of its card, unless another one is in focus.
+                      if (showStreamOffers) setTheaterStreamKey(`screen-${peerId}`)
+                    }}
                   >
-                    <Eye size={14} />
+                    <Play size={14} aria-hidden="true" />
                     {t('Watch stream')}
                   </button>
                 )}
@@ -542,7 +553,7 @@ export default function VoiceStage({
                 key={tileKey}
                 kind={kind}
                 data-person-id={volumeKey}
-                className={`remote-screen-preview voice-stage-share-tile${theaterStreamKey === theaterKey ? ' is-theater-focused' : ''}`}
+                className={`remote-screen-preview voice-stage-share-tile${kind === 'screen' ? ' voice-stage-stream-tile' : ''}${theaterStreamKey === theaterKey ? ' is-theater-focused' : ''}`}
                 data-fullscreen-key={tileKey}
                 onMouseMove={handleTileMouseMove}
                 onMouseLeave={handleTileMouseLeave}
@@ -568,10 +579,10 @@ export default function VoiceStage({
                     />
                   </div>
                 )}
-                {showTheaterStrip && theaterStreamKey !== theaterKey && (
+                {((showStreamOffers && kind === 'camera') || (showTheaterStrip && theaterStreamKey !== theaterKey)) && (
                   <button type="button" className="screen-share-strip-focus" aria-label={kind === 'screen' ? t("Focus {{owner}}'s screen share", { owner }) : t("Focus {{owner}}'s camera", { owner })} onClick={() => toggleTheaterStream(theaterKey)} />
                 )}
-                {!pending && (!showTheaterStrip || theaterStreamKey === theaterKey) && (
+                {!pending && !(showStreamOffers && kind === 'camera') && (!showTheaterStrip || theaterStreamKey === theaterKey) && (
                   <LoweredQualityNotice cause={state.loweredRemoteVideos.get(remoteVideoKey(peerId, kind))} owner={owner} />
                 )}
                 <div className="screen-share-info-overlay">{mediaOwnerAvatar(peerId, true)}<span className="screen-share-info-text">{kind === 'camera' ? owner : `${label} · ${owner}`}</span></div>
