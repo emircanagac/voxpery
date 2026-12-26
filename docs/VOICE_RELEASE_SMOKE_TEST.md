@@ -34,6 +34,9 @@ The goal is to verify the real user path, not every implementation detail. Run t
 - [ ] After a selected custom microphone or speaker is disconnected, the next capture/playback attempt silently uses the system default and Voice Settings shows `Windows Default`.
 - [ ] While already joined, unplugging the active microphone or changing the operating-system default input recovers capture without leaving/rejoining and without removing the existing LiveKit microphone publication first.
 - [ ] In desktop builds, the configured mute shortcut also works while Voxpery is unfocused, minimized, or running in the tray.
+- [ ] On Windows, on a dark and a light taskbar and with the window in the tray, the tray icon shows a teal ring in voice, a filled teal circle while speaking, a red ring with a line with the microphone off and a filled red circle when deafened; it goes back to the plain fox after leaving and after the connection is lost, and the unread dot stays on top. The tooltip names the channel.
+- [ ] While in voice the tray menu shows the channel, Mute microphone, Deafen and Leave voice; each works with the window in the tray and its check mark matches the window. The rows are gone after leaving, and a mute by a moderator cannot be switched off there.
+- [ ] On Windows, an unread message puts a dot on the taskbar button, and reading it removes the dot.
 - [ ] On a clean macOS install, the first voice join prompts for microphone access and Voxpery appears in Privacy & Security -> Microphone after the decision.
 - [ ] Rebinding or clearing the mute shortcut takes effect immediately; a conflicting desktop shortcut shows an error without losing the previous working binding.
 - [ ] Deafen stops remote microphone playback and restores it when disabled; watched screen-share audio continues at its independent stream volume.

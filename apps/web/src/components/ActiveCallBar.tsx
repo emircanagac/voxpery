@@ -10,6 +10,7 @@ import { useLiveKitVoice } from '../webrtc/useLiveKitVoice'
 import { MicrophoneBlockedError } from '../webrtc/microphoneBlocked'
 import { SCREEN_SHARE_CAPTURE_READY_EVENT } from '../webrtc/hooks/useLocalMedia'
 import { shouldUseLightweightMobileVoicePipeline } from '../webrtc/mobileVoicePipeline'
+import { useDesktopTrayVoice } from '../hooks/useDesktopTrayVoice'
 import { useWindowsShareBar } from '../hooks/useWindowsShareBar'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
@@ -1442,6 +1443,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     playVoiceCue('screen-stop')
   }
   useWindowsShareBar(state.screenStream?.getVideoTracks()[0], stopSharing)
+  useDesktopTrayVoice(state.joinedChannelId ? {
+    channelName: callChannel?.name ?? t('Voice'),
+    muted: muted || serverMuted || deafened || serverDeafened,
+    deafened: deafened || serverDeafened,
+    muteLocked: serverMuted || serverDeafened || deafened || (!state.localStream && !state.microphoneUnavailable),
+    deafenLocked: serverDeafened,
+  } : null, { mute: toggleMute, deafen: toggleDeafen, leave: leaveCall })
 
   const handleScreenShare = async () => {
     if (!state.joinedChannelId) return

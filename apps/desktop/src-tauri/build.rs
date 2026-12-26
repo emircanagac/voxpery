@@ -16,6 +16,7 @@ fn main() {
                 "desktop_prepare_for_update_install",
                 "desktop_take_pending_deep_links",
                 "desktop_update_unread_feedback",
+                "desktop_update_tray_voice",
                 "desktop_open_media_permission_settings",
                 "desktop_refocus_webview_keyboard",
                 "desktop_update_channel",

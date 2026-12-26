@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Office documents (Word, Excel, PowerPoint, OpenDocument) and text files such as JSON, CSS and source code can be sent, to download.
 - Desktop app: a small local log file records crashes and freezes, to find their cause. It holds no messages or personal data and is never sent anywhere.
 - Settings > Voice & Microphone: Echo cancellation can be turned off, for headphone users whose voice is cut while others talk.
+- Desktop app: the tray icon shows whether you are in voice, speaking, muted or deafened, and its menu can mute, deafen and leave the call.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.

@@ -38,11 +38,30 @@ const VARIANTS = {
   foreground: { viewBox: '0 0 64 64', plate: '', foxScale: 0.58 },
 }
 
+// Tray icon while in voice: the fox stays, the ring or the filled circle says the state. `over` is
+// drawn on top. The unread dot is added at run time (apps/desktop/src-tauri/src/tray.rs).
+const TEAL = '#2dd4bf'
+const RED = '#ff4d4d'
+const trayRing = (color, fill) => `<circle cx="32" cy="32" r="28.5" fill="${fill}" stroke="${color}" stroke-width="5"/>`
+Object.assign(VARIANTS, {
+  trayVoice: { viewBox: '0 0 64 64', plate: trayRing(TEAL, '#0f2a30'), foxScale: 0.8 },
+  traySpeaking: { viewBox: '0 0 64 64', plate: `<circle cx="32" cy="32" r="31" fill="${TEAL}"/>`, foxScale: 0.86 },
+  trayMuted: {
+    viewBox: '0 0 64 64', plate: trayRing(RED, '#2a1418'), foxScale: 0.8,
+    over: `<path d="M12 52 L52 12" stroke="#14161c" stroke-width="15"/><path d="M11 53 L53 11" stroke="${RED}" stroke-width="8"/>`,
+  },
+  trayDeafened: {
+    viewBox: '0 0 64 64', plate: '<circle cx="32" cy="32" r="31" fill="#e5383b"/>', foxScale: 0.86, gray: true,
+    over: '<path d="M12 52 L52 12" stroke="#e5383b" stroke-width="15"/><path d="M13 51 L51 13" stroke="#fff" stroke-width="7"/>',
+  },
+})
+
 function svgFor(variant, size) {
-  const { viewBox, plate, foxScale = 1 } = VARIANTS[variant]
-  const body = fox.replace('<g id="fox">', '<g>')
+  const { viewBox, plate, foxScale = 1, over = '', gray = false } = VARIANTS[variant]
+  const body = fox.replace('<g id="fox">', gray ? '<g filter="url(#gray)">' : '<g>')
+  const filter = gray ? '<filter id="gray"><feColorMatrix type="saturate" values="0"/></filter>' : ''
   const art = foxScale === 1 ? body : `<g transform="translate(32 33.5) scale(${foxScale}) translate(-32 -33.5)">${body}</g>`
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${size}" height="${size}">${defs}${plate}${art}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${size}" height="${size}">${defs}${filter}${plate}${art}${over}</svg>`
 }
 
 const TARGETS = [
@@ -54,6 +73,10 @@ const TARGETS = [
   ['apps/desktop/src-tauri/icons/icon.png', 'bare', 512],
   ['apps/desktop/src-tauri/icons/icon_preview.png', 'bare', 32],
   ['apps/desktop/src-tauri/icons/tray.png', 'bare', 64],
+  ['apps/desktop/src-tauri/icons/tray-voice.png', 'trayVoice', 64],
+  ['apps/desktop/src-tauri/icons/tray-speaking.png', 'traySpeaking', 64],
+  ['apps/desktop/src-tauri/icons/tray-muted.png', 'trayMuted', 64],
+  ['apps/desktop/src-tauri/icons/tray-deafened.png', 'trayDeafened', 64],
   ['apps/desktop/src-tauri/icons/StoreLogo.png', 'bare', 50],
   ...[30, 44, 71, 89, 107, 142, 150, 284, 310].map((s) => [`apps/desktop/src-tauri/icons/Square${s}x${s}Logo.png`, 'bare', s]),
   // Android
