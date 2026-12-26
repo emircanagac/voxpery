@@ -1,19 +1,20 @@
-import { dispatchGlobalMuteShortcut, isEditableShortcutTarget } from './globalMuteShortcut'
+import { dispatchVoiceShortcut, isEditableShortcutTarget, type VoiceToggle } from './voiceShortcuts'
 import { dispatchGlobalPushToTalk } from './globalPushToTalk'
 import { isTauri } from './secureStorage'
 
 /**
- * Desktop app: push-to-talk and the microphone shortcut in other applications. The shell only
+ * Desktop app: push-to-talk and the mute and deafen shortcuts in other applications. The shell only
  * watches input (it never takes a key away from other applications) and reports the assigned
  * bindings as events. The page turns it on while the user is in a voice channel.
  */
 
 const PUSH_TO_TALK_EVENT = 'voxpery://push-to-talk'
-const MUTE_SHORTCUT_EVENT = 'voxpery://mute-shortcut'
+const TOGGLE_EVENTS: Record<VoiceToggle, string> = { mute: 'voxpery://mute-shortcut', deafen: 'voxpery://deafen-shortcut' }
 
 export type DesktopInputBindings = {
   pushToTalk: string | null
   muteShortcut: string | null
+  deafenShortcut: string | null
 }
 
 /** `systemWide` is false where the shell cannot see other applications' keys (Wayland, macOS
@@ -28,10 +29,10 @@ let appliedBindings: string | null = null
 let listenerStatus: DesktopInputListenerStatus | null = null
 let pending: Promise<unknown> = Promise.resolve()
 
-function onMuteShortcut() {
+function onVoiceShortcut(toggle: VoiceToggle) {
   // A key typed into a Voxpery text field stays text, as in the browser.
   if (document.hasFocus() && isEditableShortcutTarget(document.activeElement)) return
-  dispatchGlobalMuteShortcut()
+  dispatchVoiceShortcut(toggle)
 }
 
 function listenForBindingEvents(): Promise<void> {
@@ -40,7 +41,8 @@ function listenForBindingEvents(): Promise<void> {
       await listen<string>(PUSH_TO_TALK_EVENT, (event) => {
         if (event.payload === 'Pressed' || event.payload === 'Released') dispatchGlobalPushToTalk(event.payload)
       })
-      await listen(MUTE_SHORTCUT_EVENT, onMuteShortcut)
+      await listen(TOGGLE_EVENTS.mute, () => onVoiceShortcut('mute'))
+      await listen(TOGGLE_EVENTS.deafen, () => onVoiceShortcut('deafen'))
     })
     .catch((error: unknown) => {
       eventListeners = null
@@ -50,21 +52,22 @@ function listenForBindingEvents(): Promise<void> {
 }
 
 async function apply(bindings: DesktopInputBindings): Promise<DesktopInputListenerStatus | null> {
-  const key = JSON.stringify([bindings.pushToTalk, bindings.muteShortcut])
+  const key = JSON.stringify([bindings.pushToTalk, bindings.muteShortcut, bindings.deafenShortcut])
   if (key === appliedBindings) return listenerStatus
-  const active = Boolean(bindings.pushToTalk || bindings.muteShortcut)
+  const active = Boolean(bindings.pushToTalk || bindings.muteShortcut || bindings.deafenShortcut)
   if (active) await listenForBindingEvents()
   const { invoke } = await import('@tauri-apps/api/core')
   const status = await invoke<DesktopInputListenerStatus>('desktop_set_input_bindings', {
     pushToTalk: bindings.pushToTalk,
     muteShortcut: bindings.muteShortcut,
+    deafenShortcut: bindings.deafenShortcut,
   })
   appliedBindings = key
   listenerStatus = active ? status : null
   return listenerStatus
 }
 
-/** Sets the bindings the desktop shell listens for; both null stops listening. Calls run in
+/** Sets the bindings the desktop shell listens for; all null stops listening. Calls run in
  * order. Resolves to the listener's status, or null when it is off or this is not the desktop app. */
 export function setDesktopInputBindings(bindings: DesktopInputBindings): Promise<DesktopInputListenerStatus | null> {
   if (!isTauri()) return Promise.resolve(null)

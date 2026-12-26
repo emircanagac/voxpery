@@ -219,13 +219,14 @@ Two modes:
    - Focus loss, voice-mode changes, channel leave, and shortcut capture fail closed by returning the microphone to the non-transmitting state.
    - On Windows, an elevated game hides its input from a non-elevated Voxpery process because of OS integrity-level isolation; run both applications at the same privilege level.
 
-### Microphone Mute Shortcut
+### Mute And Deafen Shortcuts
 
-- Users can assign a single letter, digit, function key, or modifier combination from `Settings -> Voice & Microphone`.
-- On web, the shortcut works only while the Voxpery tab is focused, as required by browser security restrictions.
-- In the desktop app, the shortcut also works in other applications, minimized or in the tray included, while the user is in a voice channel; it is watched like push-to-talk and never blocks its key there.
-- The shortcut dispatches through the same mute control used by the call bar, so microphone tracks, LiveKit state, realtime voice control state, and local cues stay synchronized.
-- Unmodified keyboard shortcuts are ignored while typing in editable controls. The same single key cannot be assigned to both mute and push-to-talk.
+- Mute and deafen each have their own shortcut, unassigned at first: a single letter, digit, function key, or modifier combination from `Settings -> Voice & Microphone`.
+- On web, a shortcut works only while the Voxpery tab is focused, as required by browser security restrictions.
+- In the desktop app, the shortcuts also work in other applications, minimized or in the tray included, while the user is in a voice channel; they are watched like push-to-talk and never block their keys there.
+- The shortcuts dispatch through the same mute and deafen controls used by the call bar, so microphone tracks, LiveKit state, realtime voice control state, and local cues stay synchronized.
+- Unmodified keyboard shortcuts are ignored while typing in editable controls. The same key cannot be assigned to two of mute, deafen and push-to-talk.
+- Deafening by key turns the microphone off too; pressing it again brings back the microphone state from before, as the button does. The deafen key does nothing outside a voice channel or while the server has turned the user's sound off.
 
 ### Sensitivity Threshold
 

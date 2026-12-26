@@ -54,7 +54,7 @@ This release adds database migration `069_profile_banner_and_status.sql`. Take a
 - [ ] voxpery.com `/version.json` reports `v0.9.1` after the deploy, the header badge shows `v0.9.1`, and the server starts without migration errors. Signed-in users stay signed in.
 - [ ] The deploy ran from `/opt/voxpery`, and only the release images of `v0.9.1` and `v0.9.0` are left on the server.
 - [ ] `docker buildx imagetools inspect voxpery/voxpery-server:v0.9.1` and the same for `voxpery/voxpery-web:v0.9.1` list `linux/amd64` and `linux/arm64`; the `docker_arm64_smoke` job of the tag run passed.
-- [ ] Windows desktop: push-to-talk and the microphone shortcut work with Voxpery in front, behind another window, minimized and in the tray, and the key still types in other programs.
+- [ ] Windows desktop: push-to-talk and the mute and deafen shortcuts work with Voxpery in front, behind another window, minimized and in the tray, and the key still types in other programs.
 - [ ] Windows and Linux desktop, in a call: F5 and Ctrl+F5 do nothing unless F5 is a shortcut, and Ctrl+R reloads.
 - [ ] Windows with a graphics card that encodes H.264: about 20 shares in a row, one of a full-screen game, all use the hardware encoder.
 - [ ] Two shares opened at the same moment both show a picture. When one does not arrive, the tile offers Try again and Stop watching.

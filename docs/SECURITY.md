@@ -36,7 +36,7 @@ Startup uses the authenticated, non-cacheable `/api/auth/session` snapshot. User
 - Desktop URL opening uses Tauri's default `http(s)`, `mailto`, and `tel` URL scope instead of an unscoped opener command.
 - No production `fs:*` or `shell:*` capability is granted to the main window.
 - Of Tauri's core permissions the main window gets only the sets the page uses (`app`, `event`, `path`, `window`); menus, the tray and images are built in Rust, so `core:menu`, `core:tray`, `core:image`, `core:resources` and `core:webview` are not granted (checked by `validate-security-policies.mjs`).
-- Push-to-talk and the microphone shortcut are watched in other applications only while the user is in a voice channel, without taking the keys from them. The listener compares each key with the assigned bindings and stores, logs or sends nothing else; the page receives only presses and releases of those bindings (`docs/DESKTOP_RELEASE_HARDENING.md` 2.2).
+- Push-to-talk and the mute and deafen shortcuts are watched in other applications only while the user is in a voice channel, without taking the keys from them. The listener compares each key with the assigned bindings and stores, logs or sends nothing else; the page receives only presses and releases of those bindings (`docs/DESKTOP_RELEASE_HARDENING.md` 2.2).
 
 ### Password Hashing
 

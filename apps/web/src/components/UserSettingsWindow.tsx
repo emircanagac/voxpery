@@ -16,7 +16,7 @@ import type { SpeakingPreset } from '../webrtc/sensitivityThreshold'
 import type { UpdateResult } from '../updater'
 import type { ServerNotificationPreference } from '../notificationPreferences'
 import type { VoiceDeviceOption } from '../voiceDevices'
-import type { DesktopInputListenerStatus } from '../desktopInputListener'
+import type { VoiceShortcuts } from '../hooks/useVoiceShortcuts'
 import type { ToastItem } from '../stores/toast'
 import { getStoredThemePreference, getThemeOption } from '../theme'
 import {
@@ -85,13 +85,7 @@ export type UserSettingsWindowProps = {
   capturingPtt: boolean
   setPttShortcutError: Dispatch<SetStateAction<string | null>>
   setCapturingPtt: Dispatch<SetStateAction<boolean>>
-  capturingGlobalMuteShortcut: boolean
-  globalMuteShortcut: string | null
-  globalMuteShortcutError: string | null
-  setGlobalMuteShortcutError: Dispatch<SetStateAction<string | null>>
-  setCapturingGlobalMuteShortcut: Dispatch<SetStateAction<boolean>>
-  desktopInputStatus: DesktopInputListenerStatus | null
-  saveGlobalMuteShortcut: (shortcut: string | null) => void
+  voiceShortcuts: VoiceShortcuts
   desktopAppVersion: string | null
   updateChecked: boolean
   updateInfo: UpdateResult | null

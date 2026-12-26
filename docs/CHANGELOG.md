@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Server ownership can be handed to another member: the owner picks them in Danger Zone and confirms with their password, and the server changes hands once that member accepts.
 - Invite links can expire (30 minutes, 1 day, 7 days) and admit a limited number of people. The list shows the time left and how many joined, and each link can be removed on its own; the server's existing link keeps working.
 - Send a server invite to a friend: Invite people lists friends who are not in the server, and a friend's menu has Invite to server. The invite arrives as a direct message.
+- A shortcut for turning your sound off and on (Settings > Voice & Microphone), beside the mute shortcut. In the desktop app it also works in other programs and games.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.

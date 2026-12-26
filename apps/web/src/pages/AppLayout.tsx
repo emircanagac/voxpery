@@ -39,7 +39,7 @@ import {
 import { isAppBackgrounded } from '../pushNotifications'
 import { isChannelKeptUnread, keepChannelUnread, loadNotificationState, releaseChannelUnread, scheduleChannelRead, startMuteSync } from '../notificationSync'
 import { adjacentId, sidebarTextChannelIds } from '../channelNavigation'
-import { isEditableShortcutTarget } from '../globalMuteShortcut'
+import { isEditableShortcutTarget } from '../voiceShortcuts'
 import { getMemberPanelOpen, setMemberPanelOpen } from '../memberPanelPreference'
 import { replyTo, withoutMessage, type ReplyTarget } from '../messageReplies'
 import { countMessageCharacters, hasVisibleText, MESSAGE_MAX_CHARACTERS } from '../messageLength'

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import { AudioLines, ChevronDown, Ear, Headphones, Keyboard, Mic, Play, Waves } from 'lucide-react'
+import { AudioLines, ChevronDown, Ear, Headphones, HeadphoneOff, Keyboard, Mic, Play, Waves } from 'lucide-react'
 import { openDesktopMediaPermissionSettings } from '../../desktopMediaPermissions'
-import { formatGlobalMuteShortcut } from '../../globalMuteShortcut'
+import { formatVoiceShortcut, type VoiceToggle } from '../../voiceShortcuts'
 import { formatPushToTalkKey } from '../../globalPushToTalk'
 import { t } from '../../i18n'
 import { isTauri } from '../../secureStorage'
@@ -37,8 +37,7 @@ export default function VoiceSection(props: UserSettingsWindowProps) {
     speakingThreshold, setSpeakingThreshold, speakingPreset, setSpeakingPreset, markVoiceProfileCustom,
     noiseSuppressionEnabled, setNoiseSuppressionEnabled, voiceMode, setVoiceMode,
     pttKey, pttShortcutError, setPttShortcutError, capturingPtt, setCapturingPtt,
-    globalMuteShortcut, globalMuteShortcutError, setGlobalMuteShortcutError, saveGlobalMuteShortcut,
-    capturingGlobalMuteShortcut, setCapturingGlobalMuteShortcut, desktopInputStatus, pushToast,
+    voiceShortcuts, pushToast,
   } = props
   const [echoCancellationEnabled, setEchoCancellationEnabled] = useState(isStoredEchoCancellationEnabled)
   const [speakerTest, setSpeakerTest] = useState<'idle' | 'playing' | 'failed'>('idle')
@@ -111,6 +110,26 @@ export default function VoiceSection(props: UserSettingsWindowProps) {
       {extra}
     </>
   )
+
+  const shortcutButtons = (toggle: VoiceToggle) => {
+    const assigned = voiceShortcuts.assigned[toggle]
+    const capturing = voiceShortcuts.capturing === toggle
+    return <>
+      <SettingsButton
+        className={capturing ? 'is-active' : ''}
+        onClick={() => voiceShortcuts.capture(capturing ? null : toggle)}
+      >
+        {capturing ? t('Press keys…') : assigned ? t('Rebind') : t('Set shortcut')}
+      </SettingsButton>
+      {assigned && (
+        <SettingsButton tone="outline" onClick={() => voiceShortcuts.save(toggle, null)}>{t('Clear')}</SettingsButton>
+      )}
+    </>
+  }
+  const shortcutState = (toggle: VoiceToggle) => voiceShortcuts.capturing === toggle
+    ? t('Press a key. Press Escape to cancel.')
+    : `${formatVoiceShortcut(voiceShortcuts.assigned[toggle])}. ${keysReach}`
+  const { desktopStatus } = voiceShortcuts
 
   return <>
     {!microphoneAccessAllowed && (
@@ -277,31 +296,26 @@ export default function VoiceSection(props: UserSettingsWindowProps) {
       <SettingsRow
         icon={<Keyboard size={18} />}
         title={t('Mute shortcut')}
+        description={<>{shortcutState('mute')}{keyNote(voiceShortcuts.error('mute'))}</>}
+      >
+        {shortcutButtons('mute')}
+      </SettingsRow>
+      <SettingsRow
+        icon={<HeadphoneOff size={18} />}
+        title={t('Deafen shortcut')}
         description={<>
-          {capturingGlobalMuteShortcut
-            ? t('Press a key. Press Escape to cancel.')
-            : `${formatGlobalMuteShortcut(globalMuteShortcut)}. ${keysReach}`}
-          {keyNote(globalMuteShortcutError, desktopInputStatus && !desktopInputStatus.systemWide && (
+          {shortcutState('deafen')}
+          <div>{t('Turns your sound and microphone off together; press it again to go back.')}</div>
+          {keyNote(voiceShortcuts.error('deafen'), desktopStatus && !desktopStatus.systemWide && (
             <div className="pw-hint">
-              {desktopInputStatus.needsPermission
+              {desktopStatus.needsPermission
                 ? t('To use these keys in other apps, allow Voxpery under System Settings > Privacy & Security > Input Monitoring, then restart Voxpery.')
                 : t('On this system, Voxpery sees these keys only while its window is focused.')}
             </div>
           ))}
         </>}
       >
-        <SettingsButton
-          className={capturingGlobalMuteShortcut ? 'is-active' : ''}
-          onClick={() => {
-            setGlobalMuteShortcutError(null)
-            setCapturingGlobalMuteShortcut((capturing) => !capturing)
-          }}
-        >
-          {capturingGlobalMuteShortcut ? t('Press keys…') : globalMuteShortcut ? t('Rebind') : t('Set shortcut')}
-        </SettingsButton>
-        {globalMuteShortcut && (
-          <SettingsButton tone="outline" onClick={() => saveGlobalMuteShortcut(null)}>{t('Clear')}</SettingsButton>
-        )}
+        {shortcutButtons('deafen')}
       </SettingsRow>
     </SettingsBox>
   </>

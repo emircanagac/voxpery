@@ -7,7 +7,7 @@
 
 use super::bindings::{
     on_key, on_mouse, Bindings, Key, ListenerStatus, Modifiers, MouseButton, NamedKey,
-    NativeBindings, PushToTalk,
+    NativeBindings, PushToTalk, ToggleShortcut,
 };
 use std::ptr;
 use std::sync::mpsc;
@@ -84,12 +84,12 @@ fn native_bindings(bindings: &Bindings) -> NativeBindings {
         Some(PushToTalk::Mouse(button)) => (None, Some(button)),
         None => (None, None),
     };
+    let toggle = |shortcut: ToggleShortcut| (virtual_key(shortcut.key), shortcut.modifiers);
     NativeBindings {
         push_to_talk_key,
         push_to_talk_mouse,
-        mute: bindings
-            .mute
-            .map(|mute| (virtual_key(mute.key), mute.modifiers)),
+        mute: bindings.mute.map(toggle),
+        deafen: bindings.deafen.map(toggle),
     }
 }
 
@@ -180,7 +180,7 @@ pub fn start(
     bindings: &Bindings,
 ) -> Result<(Listener, NativeBindings, ListenerStatus), ListenerStatus> {
     let native = native_bindings(bindings);
-    let keyboard = native.push_to_talk_key.is_some() || native.mute.is_some();
+    let keyboard = native.watches_keys();
     let mouse = native.push_to_talk_mouse.is_some();
     let (ready_sender, ready) = mpsc::channel();
     let thread = std::thread::Builder::new()
@@ -221,8 +221,10 @@ mod tests {
         let native = native_bindings(&Bindings {
             push_to_talk: Some(PushToTalk::Mouse(MouseButton::Forward)),
             mute: None,
+            deafen: super::super::bindings::parse_toggle_shortcut("Shift+D").ok(),
         });
         assert_eq!(native.push_to_talk_key, None);
+        assert_eq!(native.deafen.map(|(key, _)| key), Some(0x44));
         assert_eq!(native.push_to_talk_mouse, Some(MouseButton::Forward));
     }
 }

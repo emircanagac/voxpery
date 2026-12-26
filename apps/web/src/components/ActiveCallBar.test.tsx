@@ -10,11 +10,7 @@ import { useToastStore } from '../stores/toast'
 import { useLiveKitVoice, type UseLiveKitVoiceState } from '../webrtc/useLiveKitVoice'
 import { MicrophoneBlockedError } from '../webrtc/microphoneBlocked'
 import { markRemoteVideoTrackSource } from '../webrtc/remoteMediaControls'
-import {
-  GLOBAL_MUTE_SHORTCUT_EVENT,
-  GLOBAL_MUTE_SHORTCUT_STORAGE_KEY,
-  setGlobalMuteShortcutCaptureActive,
-} from '../globalMuteShortcut'
+import { setVoiceShortcutCaptureActive, VOICE_SHORTCUT_EVENTS, VOICE_SHORTCUT_STORAGE_KEYS } from '../voiceShortcuts'
 import ActiveCallBar from './ActiveCallBar'
 import type { VoiceJoinOptions } from './voiceChannelNavigation'
 import { SCREEN_SHARE_CAPTURE_READY_EVENT } from '../webrtc/hooks/useLocalMedia'
@@ -601,12 +597,12 @@ describe('ActiveCallBar regressions', () => {
   })
 
   it('locks audio preferences while joining to avoid changing the capture mid-connection', () => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F9')
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, 'F9')
     const { voice } = renderActiveCallBar({ joinedChannelId: null, localStream: null, isJoining: true })
     expect(screen.getByRole('button', { name: 'Mute microphone' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Deafen' })).toBeDisabled()
     fireEvent.keyDown(window, { code: 'F9' })
-    fireEvent(window, new Event(GLOBAL_MUTE_SHORTCUT_EVENT))
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.mute))
     expect(voice.setVoiceControls).not.toHaveBeenCalled()
   })
 
@@ -627,7 +623,7 @@ describe('ActiveCallBar regressions', () => {
 
   beforeEach(() => {
     localStorage.clear()
-    setGlobalMuteShortcutCaptureActive(false)
+    setVoiceShortcutCaptureActive(false)
     vi.clearAllMocks()
     mockMobileViewport(false)
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getDisplayMedia: vi.fn() } })
@@ -1899,7 +1895,7 @@ describe('ActiveCallBar regressions', () => {
   })
 
   it('uses the configured shortcut while the web tab is focused', () => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'CommandOrControl+Shift+M')
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, 'CommandOrControl+Shift+M')
     const localMic = mediaTrack('audio', 'local-mic')
     const { voice } = renderActiveCallBar({
       localStream: new MediaStream([localMic]),
@@ -1912,7 +1908,7 @@ describe('ActiveCallBar regressions', () => {
   })
 
   it('uses F5 as the shortcut although the desktop app already keeps it from reloading', () => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F5')
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, 'F5')
     const localMic = mediaTrack('audio', 'local-mic')
     renderActiveCallBar({ localStream: new MediaStream([localMic]) })
     const press = new KeyboardEvent('keydown', { key: 'F5', code: 'F5', cancelable: true })
@@ -1922,7 +1918,7 @@ describe('ActiveCallBar regressions', () => {
   })
 
   it('uses a single key without triggering while typing or conflicting with push-to-talk', () => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F')
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, 'F')
     const localMic = mediaTrack('audio', 'local-mic')
     const { voice } = renderActiveCallBar({ localStream: new MediaStream([localMic]) })
 
@@ -1947,17 +1943,39 @@ describe('ActiveCallBar regressions', () => {
       localStream: new MediaStream([localMic]),
     })
 
-    fireEvent(window, new Event(GLOBAL_MUTE_SHORTCUT_EVENT))
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.mute))
 
     expect(localMic.enabled).toBe(false)
     expect(voice.setVoiceControls).toHaveBeenCalledWith(true, false, false)
     expect(voice.playVoiceCue).toHaveBeenCalledWith('mute')
   })
 
-  it('ignores the mute shortcut while not in voice, where nothing would show its effect', () => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F9')
+  it('turns the sound off and back on from the deafen shortcut, with the microphone as it was', () => {
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.deafen, 'F8')
+    const { voice } = renderActiveCallBar({ localStream: new MediaStream([mediaTrack('audio', 'local-mic')]) })
+    fireEvent.keyDown(window, { code: 'F8' })
+    expect(voice.setVoiceControls).toHaveBeenLastCalledWith(true, true, false)
+    fireEvent.keyDown(window, { code: 'F8' })
+    expect(voice.setVoiceControls).toHaveBeenLastCalledWith(false, false, false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mute microphone' }))
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.deafen))
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.deafen))
+    expect(voice.setVoiceControls).toHaveBeenLastCalledWith(true, false, false)
+  })
+
+  it('ignores the deafen shortcut while not in voice', () => {
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.deafen, 'F8')
     const { voice } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
-    fireEvent(window, new Event(GLOBAL_MUTE_SHORTCUT_EVENT))
+    fireEvent.keyDown(window, { code: 'F8' })
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.deafen))
+    expect(voice.setVoiceControls).not.toHaveBeenCalled()
+  })
+
+  it('ignores the mute shortcut while not in voice, where nothing would show its effect', () => {
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, 'F9')
+    const { voice } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.mute))
     fireEvent.keyDown(window, { code: 'F9' })
     expect(voice.setVoiceControls).not.toHaveBeenCalled()
     expect(voice.playVoiceCue).not.toHaveBeenCalled()
@@ -1968,7 +1986,7 @@ describe('ActiveCallBar regressions', () => {
     { shortcut: 'G', code: 'KeyG', modifiers: {} },
     { shortcut: 'CommandOrControl+Shift+M', code: 'KeyM', modifiers: { ctrlKey: true, shiftKey: true } },
   ])('uses $shortcut while preserving typing, repeat and deafen guards', ({ shortcut, code, modifiers }) => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, shortcut)
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, shortcut)
     const { voice } = renderActiveCallBar()
     const input = document.createElement('input')
     document.body.append(input)

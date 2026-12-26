@@ -2,8 +2,18 @@ import { t } from './i18n'
 import { pushToTalkShortcutFromKey } from './globalPushToTalk'
 import { getStoredVoiceMode } from './webrtc/voiceInputProfile'
 
-export const GLOBAL_MUTE_SHORTCUT_STORAGE_KEY = 'voxpery-settings-global-mute-shortcut'
-export const GLOBAL_MUTE_SHORTCUT_EVENT = 'voxpery-global-mute-shortcut'
+/** What a key can toggle while in a voice channel. */
+export type VoiceToggle = 'mute' | 'deafen'
+export const VOICE_TOGGLES: readonly VoiceToggle[] = ['mute', 'deafen']
+
+export const VOICE_SHORTCUT_STORAGE_KEYS: Record<VoiceToggle, string> = {
+  mute: 'voxpery-settings-global-mute-shortcut',
+  deafen: 'voxpery-settings-global-deafen-shortcut',
+}
+export const VOICE_SHORTCUT_EVENTS: Record<VoiceToggle, string> = {
+  mute: 'voxpery-global-mute-shortcut',
+  deafen: 'voxpery-global-deafen-shortcut',
+}
 
 let shortcutCaptureActive = false
 
@@ -46,7 +56,7 @@ export function shortcutFromKeyboardEvent(event: KeyboardEvent): string | null {
   return [...modifiers, key].join('+')
 }
 
-export function formatGlobalMuteShortcut(shortcut: string | null): string {
+export function formatVoiceShortcut(shortcut: string | null): string {
   if (!shortcut) return t('Not assigned')
   return shortcut
     .replace('CommandOrControl', 'Ctrl/Cmd')
@@ -61,7 +71,7 @@ export function keyboardEventMatchesShortcut(event: KeyboardEvent, shortcut: str
   return shortcutFromKeyboardEvent(event) === shortcut
 }
 
-export function muteShortcutConflictsWithPushToTalk(shortcut: string | null): boolean {
+export function shortcutConflictsWithPushToTalk(shortcut: string | null): boolean {
   if (!shortcut || shortcut.includes('+')) return false
   try {
     return getStoredVoiceMode() === 'push_to_talk'
@@ -79,35 +89,35 @@ export function isEditableShortcutTarget(target: EventTarget | null): boolean {
     || target instanceof HTMLSelectElement
 }
 
-export function getStoredGlobalMuteShortcut(): string | null {
+export function getStoredVoiceShortcut(toggle: VoiceToggle): string | null {
   try {
-    return localStorage.getItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY)
+    return localStorage.getItem(VOICE_SHORTCUT_STORAGE_KEYS[toggle])
   } catch {
     return null
   }
 }
 
-export function storeGlobalMuteShortcut(shortcut: string | null): void {
+export function storeVoiceShortcut(toggle: VoiceToggle, shortcut: string | null): void {
   try {
     if (shortcut) {
-      localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, shortcut)
+      localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS[toggle], shortcut)
     } else {
-      localStorage.removeItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY)
+      localStorage.removeItem(VOICE_SHORTCUT_STORAGE_KEYS[toggle])
     }
   } catch {
     // The shortcut still works for this session.
   }
 }
 
-export function dispatchGlobalMuteShortcut(): void {
+export function dispatchVoiceShortcut(toggle: VoiceToggle): void {
   if (shortcutCaptureActive) return
-  window.dispatchEvent(new Event(GLOBAL_MUTE_SHORTCUT_EVENT))
+  window.dispatchEvent(new Event(VOICE_SHORTCUT_EVENTS[toggle]))
 }
 
-export function setGlobalMuteShortcutCaptureActive(active: boolean): void {
+export function setVoiceShortcutCaptureActive(active: boolean): void {
   shortcutCaptureActive = active
 }
 
-export function resetGlobalMuteShortcutForTests(): void {
+export function resetVoiceShortcutsForTests(): void {
   shortcutCaptureActive = false
 }

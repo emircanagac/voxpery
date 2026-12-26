@@ -1,4 +1,4 @@
-//! Push-to-talk and the microphone shortcut in other applications.
+//! Push-to-talk and the mute and deafen shortcuts in other applications.
 //!
 //! A registered hotkey (`RegisterHotKey`, `XGrabKey`, `RegisterEventHotKey`) takes its key away
 //! from every other application, so a push-to-talk letter could no longer be typed anywhere.
@@ -6,7 +6,7 @@
 //! Linux and a listen-only event tap on macOS. Every key is passed on unchanged; the listener
 //! compares each key with the assigned bindings and keeps nothing else: no key is stored,
 //! logged or sent anywhere. Only a press or release of an assigned binding reaches the page, as
-//! the `voxpery://push-to-talk` and `voxpery://mute-shortcut` events.
+//! the `voxpery://push-to-talk`, `voxpery://mute-shortcut` and `voxpery://deafen-shortcut` events.
 //!
 //! The page turns the listener on only while the user is in a voice channel and turns it off
 //! when they leave. Bindings are validated here against the keys the settings can assign.
@@ -24,6 +24,7 @@ use bindings::{InputEvent, ListenerStatus};
 
 pub const PUSH_TO_TALK_EVENT: &str = "voxpery://push-to-talk";
 pub const MUTE_SHORTCUT_EVENT: &str = "voxpery://mute-shortcut";
+pub const DEAFEN_SHORTCUT_EVENT: &str = "voxpery://deafen-shortcut";
 
 #[derive(Default)]
 pub struct InputHookState {
@@ -50,21 +51,29 @@ fn start_event_forwarding(app: &tauri::AppHandle) {
                         if pressed { "Pressed" } else { "Released" },
                     ),
                     InputEvent::MuteShortcut => app.emit_to("main", MUTE_SHORTCUT_EVENT, "Pressed"),
+                    InputEvent::DeafenShortcut => {
+                        app.emit_to("main", DEAFEN_SHORTCUT_EVENT, "Pressed")
+                    }
                 };
             }
         });
 }
 
-/// Sets the push-to-talk key and the microphone shortcut to listen for, or stops listening when
-/// both are absent. Each value must be one the settings can assign.
+/// Sets the push-to-talk key and the mute and deafen shortcuts to listen for, or stops listening
+/// when all are absent. Each value must be one the settings can assign.
 #[tauri::command]
 pub async fn desktop_set_input_bindings(
     app: tauri::AppHandle,
     state: tauri::State<'_, InputHookState>,
     push_to_talk: Option<String>,
     mute_shortcut: Option<String>,
+    deafen_shortcut: Option<String>,
 ) -> Result<ListenerStatus, String> {
-    let wanted = bindings::parse_bindings(push_to_talk.as_deref(), mute_shortcut.as_deref())?;
+    let wanted = bindings::parse_bindings(
+        push_to_talk.as_deref(),
+        mute_shortcut.as_deref(),
+        deafen_shortcut.as_deref(),
+    )?;
     let mut listener = state
         .listener
         .lock()

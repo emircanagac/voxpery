@@ -1,11 +1,11 @@
 import { t } from '../i18n'
 import { createPortal } from 'react-dom'
-import { getStoredGlobalMuteShortcut } from '../globalMuteShortcut'
+import { getStoredVoiceShortcut } from '../voiceShortcuts'
 import { isMacPlatform, keyboardShortcutSections } from '../keyboardShortcuts'
 import ModalSurface from './ModalSurface'
 
 export default function KeyboardShortcutsDialog({ onClose }: { onClose: () => void }) {
-  const sections = keyboardShortcutSections(isMacPlatform(), getStoredGlobalMuteShortcut())
+  const sections = keyboardShortcutSections(isMacPlatform(), { mute: getStoredVoiceShortcut('mute'), deafen: getStoredVoiceShortcut('deafen') })
   return createPortal(
     <div className="modal-overlay" onClick={onClose}>
       <ModalSurface name={t('Keyboard shortcuts')} className="modal keyboard-shortcuts-modal" onClick={(event) => event.stopPropagation()} onEscape={onClose}>

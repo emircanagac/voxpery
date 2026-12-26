@@ -1224,12 +1224,12 @@ test.describe('mocked release and settings regressions', () => {
       const calls: Array<{ pushToTalk: string | null; muteShortcut: string | null }> = []
       Reflect.set(window, '__inputBindingCalls', calls)
       Reflect.set(window, '__TAURI_INTERNALS__', {
-        invoke: async (command: string, args?: { pushToTalk?: string | null; muteShortcut?: string | null; payload?: { prefixedKey?: string } }) => {
+        invoke: async (command: string, args?: { pushToTalk?: string | null; muteShortcut?: string | null; deafenShortcut?: string | null; payload?: { prefixedKey?: string } }) => {
           if (command === 'plugin:app|version') return '0.3.0'
           if (command === 'plugin:autostart|is_enabled') return true
           if (command === 'plugin:secure-storage|get_item' && args?.payload?.prefixedKey === 'voxpery-auth-token') return 'mock-token'
           if (command === 'desktop_set_input_bindings') {
-            calls.push({ pushToTalk: args?.pushToTalk ?? null, muteShortcut: args?.muteShortcut ?? null })
+            calls.push({ pushToTalk: args?.pushToTalk ?? null, muteShortcut: args?.muteShortcut ?? null, deafenShortcut: args?.deafenShortcut ?? null })
             return { systemWide: true, needsPermission: false }
           }
           return null
@@ -1244,6 +1244,8 @@ test.describe('mocked release and settings regressions', () => {
     await page.getByRole('button', { name: 'Voice & Microphone', exact: true }).click()
     const modal = page.locator('.user-settings-modal')
     const row = modal.locator('.settings-row', { hasText: 'Mute shortcut' })
+    const deafenRow = modal.locator('.settings-row', { hasText: 'Deafen shortcut' })
+    await expect(deafenRow).toContainText('Not assigned.')
     await expect(row).toContainText('Also works in other apps while you are in a voice channel.')
     await row.getByRole('button', { name: 'Set shortcut' }).click()
     await page.keyboard.down('F5')
@@ -1255,10 +1257,17 @@ test.describe('mocked release and settings regressions', () => {
     await expect.poll(() => page.evaluate(() => localStorage.getItem('voxpery-settings-global-mute-shortcut')))
       .toBe('CommandOrControl+Shift+M')
     await expect(row).toContainText('Ctrl/Cmd+Shift+M.')
+    // One key does one job.
+    await deafenRow.getByRole('button', { name: 'Set shortcut' }).click()
+    await page.keyboard.press('Control+Shift+M')
+    await expect(deafenRow.getByRole('alert')).toHaveText('This key already toggles microphone mute. Choose another key.')
+    await page.keyboard.press('F9')
+    await expect(deafenRow).toContainText('F9.')
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('voxpery-settings-global-deafen-shortcut'))).toBe('F9')
     // Outside a voice channel the desktop shell is never asked to watch any key.
-    const calls = await page.evaluate(() => Reflect.get(window, '__inputBindingCalls') as Array<{ pushToTalk: string | null; muteShortcut: string | null }>)
+    const calls = await page.evaluate(() => Reflect.get(window, '__inputBindingCalls') as Array<{ pushToTalk: string | null; muteShortcut: string | null; deafenShortcut: string | null }>)
     expect(calls.length).toBeGreaterThan(0)
-    expect(calls.every(call => call.pushToTalk === null && call.muteShortcut === null)).toBe(true)
+    expect(calls.every(call => call.pushToTalk === null && call.muteShortcut === null && call.deafenShortcut === null)).toBe(true)
     await row.getByRole('button', { name: 'Clear', exact: true }).click()
     await expect.poll(() => page.evaluate(() => localStorage.getItem('voxpery-settings-global-mute-shortcut'))).toBeNull()
   })
@@ -1305,7 +1314,7 @@ test.describe('mocked release and settings regressions', () => {
     await page.getByRole('button', { name: 'Voice & Microphone' }).click()
     const modal = page.locator('.user-settings-modal')
 
-    await modal.getByRole('button', { name: 'Set shortcut' }).click()
+    await modal.getByRole('button', { name: 'Set shortcut' }).first().click()
     await page.keyboard.press('F')
     await expect.poll(() => page.evaluate(() => localStorage.getItem('voxpery-settings-global-mute-shortcut'))).toBe('F')
     await modal.getByRole('button', { name: 'Rebind' }).last().click()

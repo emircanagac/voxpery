@@ -89,7 +89,7 @@ pub enum PushToTalk {
     Mouse(MouseButton),
 }
 
-/// Modifiers of the microphone shortcut. `ctrl` is the page's `CommandOrControl`: Control on
+/// Modifiers of the mute and deafen shortcuts. `ctrl` is the page's `CommandOrControl`: Control on
 /// Windows and Linux, Command or Control on macOS.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Modifiers {
@@ -99,7 +99,7 @@ pub struct Modifiers {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MuteShortcut {
+pub struct ToggleShortcut {
     pub modifiers: Modifiers,
     pub key: Key,
 }
@@ -107,7 +107,8 @@ pub struct MuteShortcut {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Bindings {
     pub push_to_talk: Option<PushToTalk>,
-    pub mute: Option<MuteShortcut>,
+    pub mute: Option<ToggleShortcut>,
+    pub deafen: Option<ToggleShortcut>,
 }
 
 const MAX_BINDING_LEN: usize = 64;
@@ -150,9 +151,9 @@ pub fn parse_push_to_talk(value: &str) -> Result<PushToTalk, String> {
     }
 }
 
-/// The keys the microphone shortcut may use; without a modifier only letters, digits and
-/// function keys, so a plain Space or arrow cannot toggle the microphone.
-fn mute_key_allowed(key: Key, has_modifier: bool) -> bool {
+/// The keys a mute or deafen shortcut may use; without a modifier only letters, digits and
+/// function keys, so a plain Space or arrow cannot toggle anything.
+fn toggle_key_allowed(key: Key, has_modifier: bool) -> bool {
     match key {
         Key::Letter(_) | Key::Digit(_) | Key::Function(_) => true,
         Key::Named(named) => {
@@ -173,8 +174,8 @@ fn mute_key_allowed(key: Key, has_modifier: bool) -> bool {
     }
 }
 
-pub fn parse_mute_shortcut(value: &str) -> Result<MuteShortcut, String> {
-    let invalid = || "invalid microphone shortcut".to_string();
+pub fn parse_toggle_shortcut(value: &str) -> Result<ToggleShortcut, String> {
+    let invalid = || "invalid voice shortcut".to_string();
     if value.len() > MAX_BINDING_LEN {
         return Err(invalid());
     }
@@ -194,19 +195,21 @@ pub fn parse_mute_shortcut(value: &str) -> Result<MuteShortcut, String> {
         *flag = true;
     }
     let has_modifier = modifiers.ctrl || modifiers.alt || modifiers.shift;
-    if !mute_key_allowed(key, has_modifier) {
+    if !toggle_key_allowed(key, has_modifier) {
         return Err(invalid());
     }
-    Ok(MuteShortcut { modifiers, key })
+    Ok(ToggleShortcut { modifiers, key })
 }
 
 pub fn parse_bindings(
     push_to_talk: Option<&str>,
     mute_shortcut: Option<&str>,
+    deafen_shortcut: Option<&str>,
 ) -> Result<Bindings, String> {
     Ok(Bindings {
         push_to_talk: push_to_talk.map(parse_push_to_talk).transpose()?,
-        mute: mute_shortcut.map(parse_mute_shortcut).transpose()?,
+        mute: mute_shortcut.map(parse_toggle_shortcut).transpose()?,
+        deafen: deafen_shortcut.map(parse_toggle_shortcut).transpose()?,
     })
 }
 
@@ -216,12 +219,21 @@ pub struct NativeBindings {
     pub push_to_talk_key: Option<u32>,
     pub push_to_talk_mouse: Option<MouseButton>,
     pub mute: Option<(u32, Modifiers)>,
+    pub deafen: Option<(u32, Modifiers)>,
+}
+
+impl NativeBindings {
+    /// Whether any binding needs keys, not only mouse buttons.
+    pub fn watches_keys(&self) -> bool {
+        self.push_to_talk_key.is_some() || self.mute.is_some() || self.deafen.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputEvent {
     PushToTalk { pressed: bool },
     MuteShortcut,
+    DeafenShortcut,
 }
 
 /// Turns raw presses and releases into binding events, once per press: held keys repeat
@@ -231,6 +243,32 @@ pub struct Matcher {
     bindings: NativeBindings,
     push_to_talk_down: bool,
     mute_down: bool,
+    deafen_down: bool,
+}
+
+/// Whether this press fires a toggle: the first press of its key with exactly its modifiers.
+fn toggles(
+    binding: Option<(u32, Modifiers)>,
+    down: &mut bool,
+    code: u32,
+    pressed: bool,
+    modifiers: Modifiers,
+) -> bool {
+    let Some((wanted_code, wanted_modifiers)) = binding else {
+        return false;
+    };
+    if wanted_code != code {
+        return false;
+    }
+    if !pressed {
+        *down = false;
+        return false;
+    }
+    if *down || modifiers != wanted_modifiers {
+        return false;
+    }
+    *down = true;
+    true
 }
 
 impl Matcher {
@@ -241,8 +279,11 @@ impl Matcher {
         }
     }
 
-    pub fn is_mute_key(&self, code: u32) -> bool {
-        matches!(self.bindings.mute, Some((mute_code, _)) if mute_code == code)
+    pub fn is_toggle_key(&self, code: u32) -> bool {
+        [self.bindings.mute, self.bindings.deafen]
+            .into_iter()
+            .flatten()
+            .any(|(toggle_code, _)| toggle_code == code)
     }
 
     /// Held keys repeat their press; only the first one counts. A release always counts, so a
@@ -260,20 +301,28 @@ impl Matcher {
         code: u32,
         pressed: bool,
         modifiers: Modifiers,
-    ) -> [Option<InputEvent>; 2] {
-        let mut events = [None, None];
+    ) -> [Option<InputEvent>; 3] {
+        let mut events = [None, None, None];
         if self.bindings.push_to_talk_key == Some(code) {
             events[0] = self.push_to_talk(pressed);
         }
-        if let Some((mute_code, mute_modifiers)) = self.bindings.mute {
-            if mute_code == code {
-                if !pressed {
-                    self.mute_down = false;
-                } else if !self.mute_down && modifiers == mute_modifiers {
-                    self.mute_down = true;
-                    events[1] = Some(InputEvent::MuteShortcut);
-                }
-            }
+        if toggles(
+            self.bindings.mute,
+            &mut self.mute_down,
+            code,
+            pressed,
+            modifiers,
+        ) {
+            events[1] = Some(InputEvent::MuteShortcut);
+        }
+        if toggles(
+            self.bindings.deafen,
+            &mut self.deafen_down,
+            code,
+            pressed,
+            modifiers,
+        ) {
+            events[2] = Some(InputEvent::DeafenShortcut);
         }
         events
     }
@@ -314,12 +363,12 @@ fn send(event: InputEvent) {
 }
 
 /// Called by the platform listener for every key; must return quickly. `modifiers` is read only
-/// for the key of the microphone shortcut.
+/// for the keys of the mute and deafen shortcuts.
 pub fn on_key(code: u32, pressed: bool, modifiers: impl FnOnce() -> Modifiers) {
     let events = match MATCHER.lock() {
         Ok(mut guard) => match guard.as_mut() {
             Some(matcher) => {
-                let held = if matcher.is_mute_key(code) {
+                let held = if matcher.is_toggle_key(code) {
                     modifiers()
                 } else {
                     Modifiers::default()
@@ -411,10 +460,10 @@ mod tests {
     }
 
     #[test]
-    fn mute_shortcut_follows_the_settings_rules() {
+    fn toggle_shortcuts_follow_the_settings_rules() {
         assert_eq!(
-            parse_mute_shortcut("CommandOrControl+Shift+M"),
-            Ok(MuteShortcut {
+            parse_toggle_shortcut("CommandOrControl+Shift+M"),
+            Ok(ToggleShortcut {
                 modifiers: Modifiers {
                     ctrl: true,
                     alt: false,
@@ -423,8 +472,8 @@ mod tests {
                 key: Key::Letter(b'M'),
             })
         );
-        assert!(parse_mute_shortcut("F9").is_ok());
-        assert!(parse_mute_shortcut("Alt+Space").is_ok());
+        assert!(parse_toggle_shortcut("F9").is_ok());
+        assert!(parse_toggle_shortcut("Alt+Space").is_ok());
         for invalid in [
             "",
             "Space",
@@ -436,7 +485,7 @@ mod tests {
             "Mouse4",
             "M+Shift",
         ] {
-            assert!(parse_mute_shortcut(invalid).is_err(), "{invalid}");
+            assert!(parse_toggle_shortcut(invalid).is_err(), "{invalid}");
         }
     }
 
@@ -448,16 +497,16 @@ mod tests {
         });
         let pressed = Some(InputEvent::PushToTalk { pressed: true });
         let released = Some(InputEvent::PushToTalk { pressed: false });
-        assert_eq!(matcher.key(85, true, NO_MODIFIERS), [pressed, None]);
+        assert_eq!(matcher.key(85, true, NO_MODIFIERS), [pressed, None, None]);
         // Auto-repeat while held, other keys and held modifiers change nothing.
-        assert_eq!(matcher.key(85, true, NO_MODIFIERS), [None, None]);
-        assert_eq!(matcher.key(65, true, NO_MODIFIERS), [None, None]);
-        assert_eq!(matcher.key(85, false, NO_MODIFIERS), [released, None]);
+        assert_eq!(matcher.key(85, true, NO_MODIFIERS), [None, None, None]);
+        assert_eq!(matcher.key(65, true, NO_MODIFIERS), [None, None, None]);
+        assert_eq!(matcher.key(85, false, NO_MODIFIERS), [released, None, None]);
         let shift = Modifiers {
             shift: true,
             ..NO_MODIFIERS
         };
-        assert_eq!(matcher.key(85, true, shift), [pressed, None]);
+        assert_eq!(matcher.key(85, true, shift), [pressed, None, None]);
     }
 
     #[test]
@@ -468,7 +517,7 @@ mod tests {
         });
         assert_eq!(
             matcher.key(85, false, NO_MODIFIERS),
-            [Some(InputEvent::PushToTalk { pressed: false }), None]
+            [Some(InputEvent::PushToTalk { pressed: false }), None, None]
         );
     }
 
@@ -484,12 +533,34 @@ mod tests {
             ..NativeBindings::default()
         });
         let toggled = Some(InputEvent::MuteShortcut);
-        assert_eq!(matcher.key(77, true, NO_MODIFIERS), [None, None]);
-        assert_eq!(matcher.key(77, false, NO_MODIFIERS), [None, None]);
-        assert_eq!(matcher.key(77, true, ctrl_shift), [None, toggled]);
-        assert_eq!(matcher.key(77, true, ctrl_shift), [None, None]);
-        assert_eq!(matcher.key(77, false, ctrl_shift), [None, None]);
-        assert_eq!(matcher.key(77, true, ctrl_shift), [None, toggled]);
+        assert_eq!(matcher.key(77, true, NO_MODIFIERS), [None, None, None]);
+        assert_eq!(matcher.key(77, false, NO_MODIFIERS), [None, None, None]);
+        assert_eq!(matcher.key(77, true, ctrl_shift), [None, toggled, None]);
+        assert_eq!(matcher.key(77, true, ctrl_shift), [None, None, None]);
+        assert_eq!(matcher.key(77, false, ctrl_shift), [None, None, None]);
+        assert_eq!(matcher.key(77, true, ctrl_shift), [None, toggled, None]);
+    }
+
+    #[test]
+    fn mute_and_deafen_can_share_a_key_with_different_modifiers() {
+        let shift = Modifiers {
+            shift: true,
+            ..NO_MODIFIERS
+        };
+        let mut matcher = Matcher::new(NativeBindings {
+            mute: Some((77, NO_MODIFIERS)),
+            deafen: Some((77, shift)),
+            ..NativeBindings::default()
+        });
+        let deafened = Some(InputEvent::DeafenShortcut);
+        assert!(matcher.is_toggle_key(77) && !matcher.is_toggle_key(78));
+        assert_eq!(matcher.key(77, true, shift), [None, None, deafened]);
+        assert_eq!(matcher.key(77, true, shift), [None, None, None]);
+        assert_eq!(matcher.key(77, false, shift), [None, None, None]);
+        assert_eq!(
+            matcher.key(77, true, NO_MODIFIERS),
+            [None, Some(InputEvent::MuteShortcut), None]
+        );
     }
 
     #[test]

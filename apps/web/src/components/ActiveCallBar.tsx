@@ -62,12 +62,14 @@ import {
 } from '../webrtc/screenShareQuality'
 import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stageLastRowStart, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
 import {
-  getStoredGlobalMuteShortcut,
-  GLOBAL_MUTE_SHORTCUT_EVENT,
+  getStoredVoiceShortcut,
   isEditableShortcutTarget,
   keyboardEventMatchesShortcut,
-  muteShortcutConflictsWithPushToTalk,
-} from '../globalMuteShortcut'
+  shortcutConflictsWithPushToTalk,
+  VOICE_SHORTCUT_EVENTS,
+  VOICE_TOGGLES,
+  type VoiceToggle,
+} from '../voiceShortcuts'
 import { desktopBindingsNeedFocusedHandling } from '../desktopInputListener'
 import {
   getRemotePlaybackVolume,
@@ -1349,29 +1351,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     state.localStream,
   ])
 
-  useEffect(() => {
-    const onGlobalMuteShortcut = () => {
-      if (!muteShortcutConflictsWithPushToTalk(getStoredGlobalMuteShortcut())) toggleMute()
-    }
-    window.addEventListener(GLOBAL_MUTE_SHORTCUT_EVENT, onGlobalMuteShortcut)
-    return () => window.removeEventListener(GLOBAL_MUTE_SHORTCUT_EVENT, onGlobalMuteShortcut)
-  }, [toggleMute])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      // The desktop shell reports the shortcut itself, unless it cannot see keys outside Voxpery.
-      if (isTauri() && !desktopBindingsNeedFocusedHandling()) return
-      // F5 is always taken from the webview on desktop (desktopReloadKey.ts); it can be the shortcut.
-      if ((event.defaultPrevented && !isBrowserReloadKey(event)) || isEditableShortcutTarget(event.target)) return
-      const shortcut = getStoredGlobalMuteShortcut()
-      if (muteShortcutConflictsWithPushToTalk(shortcut) || !keyboardEventMatchesShortcut(event, shortcut)) return
-      event.preventDefault()
-      toggleMute()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [toggleMute])
-
   const leaveCall = () => {
     if (state.isJoining) {
       cancelPendingJoin()
@@ -1526,7 +1505,36 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
 
   const ownVoiceActions = { toggleMute, toggleDeafen, toggleCamera: handleCamera, leave: leaveCall }
   const ownVoiceActionsRef = useRef(ownVoiceActions)
-  useEffect(() => { ownVoiceActionsRef.current = ownVoiceActions })
+  const canDeafenByKeyRef = useRef(false)
+  useEffect(() => {
+    ownVoiceActionsRef.current = ownVoiceActions
+    canDeafenByKeyRef.current = !!state.joinedChannelId && !serverDeafened
+  })
+  useEffect(() => {
+    const pressed = (toggle: VoiceToggle) => {
+      if (shortcutConflictsWithPushToTalk(getStoredVoiceShortcut(toggle))) return
+      if (toggle === 'mute') ownVoiceActionsRef.current.toggleMute()
+      // Outside voice, or with the sound turned off by the server, nothing would show what the key did.
+      else if (canDeafenByKeyRef.current) ownVoiceActionsRef.current.toggleDeafen()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      // The desktop shell reports the shortcuts itself, unless it cannot see keys outside Voxpery.
+      if (isTauri() && !desktopBindingsNeedFocusedHandling()) return
+      // F5 is always taken from the webview on desktop (desktopReloadKey.ts); it can be a shortcut.
+      if ((event.defaultPrevented && !isBrowserReloadKey(event)) || isEditableShortcutTarget(event.target)) return
+      const toggle = VOICE_TOGGLES.find((entry) => keyboardEventMatchesShortcut(event, getStoredVoiceShortcut(entry)))
+      if (!toggle || shortcutConflictsWithPushToTalk(getStoredVoiceShortcut(toggle))) return
+      event.preventDefault()
+      pressed(toggle)
+    }
+    const listeners = VOICE_TOGGLES.map((toggle) => [VOICE_SHORTCUT_EVENTS[toggle], () => pressed(toggle)] as const)
+    for (const [event, listener] of listeners) window.addEventListener(event, listener)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      for (const [event, listener] of listeners) window.removeEventListener(event, listener)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [])
   const ownCameraOn = !!state.cameraStream
   // The viewer's own menu in the channel list shows and changes the same state as this bar.
   useEffect(() => {

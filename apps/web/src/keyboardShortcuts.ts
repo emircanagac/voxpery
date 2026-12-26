@@ -1,14 +1,15 @@
 import { t } from './i18n'
-import { formatGlobalMuteShortcut } from './globalMuteShortcut'
+import { formatVoiceShortcut, type VoiceToggle } from './voiceShortcuts'
 
 type Shortcut = { keys: string[]; action: string }
 
 export const isMacPlatform = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** The keyboard shortcut list (Ctrl+/), in three sections. */
-export function keyboardShortcutSections(mac: boolean, muteShortcut: string | null): Array<{ title: string; shortcuts: Shortcut[] }> {
+export function keyboardShortcutSections(mac: boolean, voice: Record<VoiceToggle, string | null>): Array<{ title: string; shortcuts: Shortcut[] }> {
   const ctrl = mac ? 'Cmd' : 'Ctrl'
   const alt = mac ? 'Option' : 'Alt'
+  const voiceKeys = (toggle: VoiceToggle) => formatVoiceShortcut(voice[toggle]).split('+')
   return [
     {
       title: t('Navigation'),
@@ -32,10 +33,8 @@ export function keyboardShortcutSections(mac: boolean, muteShortcut: string | nu
     {
       title: t('Voice'),
       shortcuts: [
-        {
-          keys: muteShortcut ? formatGlobalMuteShortcut(muteShortcut).split('+') : [t('Not assigned')],
-          action: t('Mute or unmute the microphone (set in Settings > Voice & Microphone)'),
-        },
+        { keys: voiceKeys('mute'), action: t('Mute or unmute the microphone (set in Settings > Voice & Microphone)') },
+        { keys: voiceKeys('deafen'), action: t('Turn sound off or on, and the microphone with it (set in Settings > Voice & Microphone)') },
       ],
     },
   ]

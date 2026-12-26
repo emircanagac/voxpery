@@ -82,19 +82,13 @@ import {
   type MicrophonePermissionState,
   type VoiceDeviceOption,
 } from '../voiceDevices'
-import {
-  formatGlobalMuteShortcut,
-  getStoredGlobalMuteShortcut,
-  setGlobalMuteShortcutCaptureActive,
-  shortcutFromKeyboardEvent,
-  storeGlobalMuteShortcut,
-} from '../globalMuteShortcut'
+import { VOICE_TOGGLES } from '../voiceShortcuts'
+import { takenByVoiceToggle, useVoiceShortcuts } from '../hooks/useVoiceShortcuts'
 import {
   pushToTalkShortcutFromKey,
   pushToTalkShortcutFromMouseButton,
   setGlobalPushToTalkCaptureActive,
 } from '../globalPushToTalk'
-import { setDesktopInputBindings, type DesktopInputListenerStatus } from '../desktopInputListener'
 import {
   getInitial,
   INPUT_VOL_KEY,
@@ -248,11 +242,12 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const [desktopAutostartLoading, setDesktopAutostartLoading] = useState(false)
   const [minimizeToTrayOnCloseEnabled, setMinimizeToTrayOnCloseEnabled] = useState(true)
   const [minimizeToTrayLoading, setMinimizeToTrayLoading] = useState(false)
-  const [globalMuteShortcut, setGlobalMuteShortcut] = useState<string | null>(() => getStoredGlobalMuteShortcut())
-  const [capturingGlobalMuteShortcut, setCapturingGlobalMuteShortcut] = useState(false)
-  const [globalMuteShortcutError, setGlobalMuteShortcutError] = useState<string | null>(null)
-  const [desktopInputStatus, setDesktopInputStatus] = useState<DesktopInputListenerStatus | null>(null)
   const joinedVoiceChannelId = useAppStore((s) => s.joinedVoiceChannelId)
+  const voiceShortcuts = useVoiceShortcuts({
+    inVoice: Boolean(joinedVoiceChannelId),
+    pushToTalkKey: voiceMode === 'push_to_talk' ? pttKey : null,
+  })
+  const { assigned: assignedVoiceShortcuts, capture: captureVoiceShortcut } = voiceShortcuts
   const [showUsernameModal, setShowUsernameModal] = useState(false)
   const [usernameEdit, setUsernameEdit] = useState('')
   const [usernameSaving, setUsernameSaving] = useState(false)
@@ -676,8 +671,9 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     if (!capturingPtt) return
     setGlobalPushToTalkCaptureActive(true)
     const assign = (shortcut: string) => {
-      if (shortcut === globalMuteShortcut) {
-        setPttShortcutError(t('This key already toggles microphone mute. Choose another key.'))
+      const taken = VOICE_TOGGLES.find((toggle) => assignedVoiceShortcuts[toggle] === shortcut)
+      if (taken) {
+        setPttShortcutError(takenByVoiceToggle(taken))
         return
       }
       setPttKey(shortcut)
@@ -721,7 +717,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       window.removeEventListener('mouseup', onMouseButton)
       setGlobalPushToTalkCaptureActive(false)
     }
-  }, [capturingPtt, globalMuteShortcut, markVoiceProfileCustom])
+  }, [assignedVoiceShortcuts, capturingPtt, markVoiceProfileCustom])
 
   useEffect(() => {
     setDmPrivacy(user?.dm_privacy === 'everyone' || user?.dm_privacy === 'friends' ? user.dm_privacy : 'everyone')
@@ -795,8 +791,8 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   useEffect(() => {
     if (showSettingsPanel) return
     if (capturingPtt) setCapturingPtt(false)
-    if (capturingGlobalMuteShortcut) setCapturingGlobalMuteShortcut(false)
-  }, [capturingGlobalMuteShortcut, capturingPtt, showSettingsPanel])
+    captureVoiceShortcut(null)
+  }, [captureVoiceShortcut, capturingPtt, showSettingsPanel])
 
   useEffect(() => {
     if (!showSettingsPanel || activeSettingsSection !== 'voice') {
@@ -851,75 +847,6 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       cancelled = true
     }
   }, [])
-
-  // Desktop: the shell watches the bindings in other applications only while the user is in a
-  // voice channel; it never takes the keys away from them.
-  useEffect(() => {
-    if (!isTauri()) return
-    const inVoice = Boolean(joinedVoiceChannelId)
-    const muteConflicts = voiceMode === 'push_to_talk' && globalMuteShortcut === pttKey
-    if (muteConflicts) setGlobalMuteShortcutError(t('This key is also assigned to push-to-talk. Choose another shortcut.'))
-    void setDesktopInputBindings({
-      pushToTalk: inVoice && voiceMode === 'push_to_talk' ? pttKey : null,
-      muteShortcut: inVoice && !muteConflicts ? globalMuteShortcut : null,
-    })
-      .then((status) => {
-        if (status) setDesktopInputStatus(status)
-      })
-      .catch(() => {
-        setGlobalMuteShortcutError(t('This shortcut is unavailable. Choose another combination.'))
-      })
-  }, [globalMuteShortcut, joinedVoiceChannelId, pttKey, voiceMode])
-
-  useEffect(() => () => {
-    void setDesktopInputBindings({ pushToTalk: null, muteShortcut: null })
-  }, [])
-
-  const saveGlobalMuteShortcut = useCallback((shortcut: string | null) => {
-    if (voiceMode === 'push_to_talk' && shortcut === pttKey) {
-      setGlobalMuteShortcutError(t('This key is also assigned to push-to-talk. Choose another shortcut.'))
-      return
-    }
-    storeGlobalMuteShortcut(shortcut)
-    setGlobalMuteShortcut(shortcut)
-    setGlobalMuteShortcutError(null)
-    setCapturingGlobalMuteShortcut(false)
-    pushToast({
-      level: 'info',
-      title: shortcut ? t('Mute shortcut updated') : t('Mute shortcut cleared'),
-      message: shortcut
-        ? t('{{value}} is ready to toggle your microphone.', { value: formatGlobalMuteShortcut(shortcut) })
-        : isTauri()
-          ? t('The global microphone shortcut is no longer assigned.')
-          : t('The microphone shortcut for this tab is no longer assigned.'),
-    })
-  }, [pttKey, pushToast, voiceMode])
-
-  useEffect(() => {
-    if (!capturingGlobalMuteShortcut) return
-    setGlobalMuteShortcutCaptureActive(true)
-    const onKeyDown = (event: KeyboardEvent) => {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      if (event.repeat) return
-      if (event.key === 'Escape') {
-        setCapturingGlobalMuteShortcut(false)
-        setGlobalMuteShortcutError(null)
-        return
-      }
-      const shortcut = shortcutFromKeyboardEvent(event)
-      if (!shortcut) {
-        setGlobalMuteShortcutError(t('Choose a letter, number, function key, or a shortcut with modifiers.'))
-        return
-      }
-      saveGlobalMuteShortcut(shortcut)
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      setGlobalMuteShortcutCaptureActive(false)
-      window.removeEventListener('keydown', onKeyDown, true)
-    }
-  }, [capturingGlobalMuteShortcut, saveGlobalMuteShortcut])
 
   const updateMyStatus = async (status: 'online' | 'dnd' | 'invisible') => {
     if (isTauri() && !token) return
@@ -1463,13 +1390,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             capturingPtt,
             setPttShortcutError,
             setCapturingPtt,
-            capturingGlobalMuteShortcut,
-            globalMuteShortcut,
-            globalMuteShortcutError,
-            setGlobalMuteShortcutError,
-            setCapturingGlobalMuteShortcut,
-            desktopInputStatus,
-            saveGlobalMuteShortcut,
+            voiceShortcuts,
             desktopAppVersion,
             updateChecked,
             updateInfo,

@@ -1,25 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  dispatchGlobalMuteShortcut,
-  formatGlobalMuteShortcut,
-  getStoredGlobalMuteShortcut,
-  GLOBAL_MUTE_SHORTCUT_EVENT,
+  dispatchVoiceShortcut,
+  formatVoiceShortcut,
+  getStoredVoiceShortcut,
+  VOICE_SHORTCUT_EVENTS,
   keyboardEventMatchesShortcut,
-  muteShortcutConflictsWithPushToTalk,
-  resetGlobalMuteShortcutForTests,
-  setGlobalMuteShortcutCaptureActive,
+  shortcutConflictsWithPushToTalk,
+  resetVoiceShortcutsForTests,
+  setVoiceShortcutCaptureActive,
   shortcutFromKeyboardEvent,
-  storeGlobalMuteShortcut,
-} from './globalMuteShortcut'
+  storeVoiceShortcut,
+} from './voiceShortcuts'
 
 function keyEvent(code: string, options: KeyboardEventInit = {}) {
   return new KeyboardEvent('keydown', { code, ...options })
 }
 
-describe('global mute shortcut', () => {
+describe('voice shortcuts', () => {
   beforeEach(() => {
     localStorage.clear()
-    resetGlobalMuteShortcutForTests()
+    resetVoiceShortcutsForTests()
   })
 
   it('accepts single keys and normalizes cross-platform control keys', () => {
@@ -35,7 +35,7 @@ describe('global mute shortcut', () => {
 
   it('formats and matches stored shortcuts without repeating', () => {
     const shortcut = 'CommandOrControl+Shift+M'
-    expect(formatGlobalMuteShortcut(shortcut)).toBe('Ctrl/Cmd+Shift+M')
+    expect(formatVoiceShortcut(shortcut)).toBe('Ctrl/Cmd+Shift+M')
     expect(keyboardEventMatchesShortcut(keyEvent('KeyM', { ctrlKey: true, shiftKey: true }), shortcut)).toBe(true)
     expect(keyboardEventMatchesShortcut(keyEvent('KeyM', { ctrlKey: true, shiftKey: true, repeat: true }), shortcut)).toBe(false)
     expect(keyboardEventMatchesShortcut(keyEvent('KeyF'), 'F')).toBe(true)
@@ -58,27 +58,29 @@ describe('global mute shortcut', () => {
   it('detects single-key push-to-talk conflicts', () => {
     localStorage.setItem('voxpery-settings-voice-mode', 'push_to_talk')
     localStorage.setItem('voxpery-settings-ptt-key', 'V')
-    expect(muteShortcutConflictsWithPushToTalk('V')).toBe(true)
-    expect(muteShortcutConflictsWithPushToTalk('F')).toBe(false)
-    expect(muteShortcutConflictsWithPushToTalk('Control+V')).toBe(false)
+    expect(shortcutConflictsWithPushToTalk('V')).toBe(true)
+    expect(shortcutConflictsWithPushToTalk('F')).toBe(false)
+    expect(shortcutConflictsWithPushToTalk('Control+V')).toBe(false)
   })
 
   it('stores and clears the shortcut, and dispatches nothing while a new one is captured', () => {
     const listener = vi.fn()
-    window.addEventListener(GLOBAL_MUTE_SHORTCUT_EVENT, listener)
+    window.addEventListener(VOICE_SHORTCUT_EVENTS.mute, listener)
     try {
-      storeGlobalMuteShortcut('F5')
-      expect(getStoredGlobalMuteShortcut()).toBe('F5')
-      setGlobalMuteShortcutCaptureActive(true)
-      dispatchGlobalMuteShortcut()
+      storeVoiceShortcut('mute', 'F5')
+      expect(getStoredVoiceShortcut('mute')).toBe('F5')
+      setVoiceShortcutCaptureActive(true)
+      dispatchVoiceShortcut('mute')
       expect(listener).not.toHaveBeenCalled()
-      setGlobalMuteShortcutCaptureActive(false)
-      dispatchGlobalMuteShortcut()
+      setVoiceShortcutCaptureActive(false)
+      dispatchVoiceShortcut('mute')
+      dispatchVoiceShortcut('deafen')
       expect(listener).toHaveBeenCalledOnce()
-      storeGlobalMuteShortcut(null)
-      expect(getStoredGlobalMuteShortcut()).toBeNull()
+      expect(getStoredVoiceShortcut('deafen')).toBeNull()
+      storeVoiceShortcut('mute', null)
+      expect(getStoredVoiceShortcut('mute')).toBeNull()
     } finally {
-      window.removeEventListener(GLOBAL_MUTE_SHORTCUT_EVENT, listener)
+      window.removeEventListener(VOICE_SHORTCUT_EVENTS.mute, listener)
     }
   })
 })
