@@ -1,4 +1,6 @@
 //! Google OAuth (web and desktop) and the PKCE-bound desktop sign-in handoff.
+use super::registration_page_texts::text;
+use super::registration_pages::{language_cookie, page_language, BrowserPage};
 use super::*;
 
 pub(super) const DESKTOP_OAUTH_ORIGIN: &str = "voxpery://auth";
@@ -83,113 +85,94 @@ pub(super) fn desktop_handoff_code(redirect_url: &str) -> Option<String> {
 }
 
 pub(super) fn desktop_oauth_handoff_html(
+    language: TextLanguage,
     redirect_url: &str,
     succeeded: bool,
     csp_nonce: &str,
 ) -> String {
-    let href = escape_html(redirect_url);
-    let app_url = javascript_string_literal(redirect_url);
+    let t = |english| text(language, english);
     // The code only works together with the PKCE verifier held by the app that started the
     // sign-in, once, within a few minutes, so showing it for manual entry is safe.
     let manual_code = desktop_handoff_code(redirect_url)
         .filter(|_| succeeded)
         .map(|code| {
             format!(
-                r#"<details class="manual"><summary>Voxpery did not open?</summary><p>Copy this sign-in code and paste it in Voxpery under <strong>Use a sign-in code</strong>. It works once and expires in 5 minutes.</p><div class="code-row"><code id="sign-in-code">{code}</code><button type="button" id="copy-code" class="copy">Copy</button></div></details>"#
+                r#"<details class="manual"><summary>{question}</summary><p>{explanation}</p><div class="code-row"><code id="sign-in-code">{code}</code><button type="button" id="copy-code" class="quiet">{copy}</button></div></details>"#,
+                question = t("Voxpery did not open?"),
+                explanation = t("Copy this code and paste it in Voxpery under “Use a sign-in code”. It works once, for 5 minutes."),
+                copy = t("Copy"),
             )
         })
         .unwrap_or_default();
-    let (eyebrow, title, message, action) = if succeeded {
+    let (title, lead, action) = if succeeded {
         (
-            "Desktop sign-in",
             "You are signed in",
-            "Voxpery should open automatically. Keep this page open until the desktop app appears.",
+            "Voxpery should open by itself. Keep this page open until it does.",
             "Open Voxpery",
         )
     } else {
         (
-            "Desktop sign-in",
             "Sign-in could not be completed",
-            "Return to Voxpery to review the error and try again.",
+            "Return to Voxpery to see what went wrong and try again.",
             "Return to Voxpery",
         )
     };
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
-<title>{title} - Voxpery</title>
-<style nonce="{csp_nonce}">
-    :root {{ font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #f4f7ff; background: #11182d; }}
-    * {{ box-sizing: border-box; }}
-    body {{ min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; background: #11182d; }}
-    .card {{ width: min(100%, 460px); padding: 32px; border: 1px solid rgba(170, 196, 255, .18); border-radius: 8px; background: #1b2544; box-shadow: 0 22px 64px rgba(2, 7, 20, .45); text-align: left; }}
-    .brand {{ display: flex; align-items: center; gap: 10px; margin-bottom: 28px; font-weight: 800; font-size: 18px; }}
-    .mark {{ display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #4f7fd8; color: white; }}
-    .eyebrow {{ margin: 0 0 8px; color: #9fbae9; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0; }}
-    h1 {{ margin: 0; color: #ffffff; font-size: clamp(24px, 6vw, 32px); line-height: 1.15; }}
-    p {{ margin: 14px 0 0; color: #bdc9e3; line-height: 1.55; }}
-    .status {{ min-height: 20px; margin-top: 18px; color: #9fbae9; font-size: 13px; }}
-    .btn {{ display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 20px; padding: 10px 16px; border: 1px solid #8bb4ff; border-radius: 8px; background: #4f7fd8; color: #ffffff; text-decoration: none; font-weight: 800; transition: background .15s ease, border-color .15s ease; }}
-    .btn:hover {{ background: #6090e5; border-color: #b2ceff; }}
-    .btn:focus-visible {{ outline: 3px solid rgba(160, 197, 255, .55); outline-offset: 3px; }}
-    .manual {{ margin-top: 22px; color: #bdc9e3; }}
-    .manual summary {{ cursor: pointer; color: #9fbae9; font-weight: 700; }}
-    .code-row {{ display: flex; gap: 8px; align-items: center; margin-top: 12px; }}
-    .code-row code {{ flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 10px; border: 1px solid #44577f; border-radius: 6px; background: #0e1b2d; color: #ffffff; font-size: 14px; }}
-    .copy {{ min-height: 40px; padding: 8px 14px; border: 1px solid #8bb4ff; border-radius: 6px; background: transparent; color: #ffffff; font: inherit; font-weight: 700; cursor: pointer; }}
-    @media (max-width: 480px) {{ body {{ padding: 14px; }} .card {{ padding: 24px 20px; }} }}
-</style>
-</head>
-<body>
-<main class="card">
-    <div class="brand"><span class="mark" aria-hidden="true">V</span><span>Voxpery</span></div>
-    <p class="eyebrow">{eyebrow}</p>
-    <h1>{title}</h1>
-    <p>{message}</p>
-    <p id="handoff-status" class="status" role="status" aria-live="polite">Opening the desktop app...</p>
-    <a id="open-voxpery" href="{href}" class="btn">{action}</a>
-    {manual_code}
-</main>
-<script nonce="{csp_nonce}">
+    let content = format!(
+        r#"<a id="open-voxpery" href="{href}" class="button">{action}</a>
+<p id="handoff-status" class="small" role="status" aria-live="polite">{opening}</p>
+{manual_code}"#,
+        href = escape_html(redirect_url),
+        action = t(action),
+        opening = t("Opening Voxpery..."),
+    );
+    let script = format!(
+        r#"
     const appUrl = {app_url};
     const status = document.getElementById("handoff-status");
     const openButton = document.getElementById("open-voxpery");
-    const openDesktop = () => {{
-        window.location.assign(appUrl);
-    }};
-    openButton.addEventListener("click", () => {{
-        status.textContent = "Opening Voxpery...";
-    }});
+    openButton.addEventListener("click", () => {{ status.textContent = {opening}; }});
     const copyButton = document.getElementById("copy-code");
     copyButton?.addEventListener("click", () => {{
         const code = document.getElementById("sign-in-code").textContent;
         navigator.clipboard?.writeText(code).then(
-            () => {{ copyButton.textContent = "Copied"; }},
-            () => {{ copyButton.textContent = "Select and copy"; }},
+            () => {{ copyButton.textContent = {copied}; }},
+            () => {{ copyButton.textContent = {select}; }},
         );
     }});
-    window.setTimeout(openDesktop, 50);
+    window.setTimeout(() => {{ window.location.assign(appUrl); }}, 50);
     window.setTimeout(() => {{
-        if (document.visibilityState === "visible") {{
-            status.textContent = "If Voxpery did not open, use the button below.";
-        }}
+        if (document.visibilityState === "visible") status.textContent = {not_opened};
     }}, 900);
-</script>
-</body>
-</html>"#
-    )
+"#,
+        app_url = javascript_string_literal(redirect_url),
+        opening = javascript_string_literal(t("Opening Voxpery...")),
+        copied = javascript_string_literal(t("Copied")),
+        select = javascript_string_literal(t("Select and copy")),
+        not_opened = javascript_string_literal(t("If Voxpery did not open, use the button above.")),
+    );
+    BrowserPage {
+        language,
+        nonce: csp_nonce,
+        title,
+        lead,
+        wide: false,
+        content: &content,
+        script: &script,
+    }
+    .html()
 }
 
-pub(super) fn desktop_oauth_handoff_response(redirect_url: &str, succeeded: bool) -> Response {
+pub(super) fn desktop_oauth_handoff_response(
+    language: TextLanguage,
+    redirect_url: &str,
+    succeeded: bool,
+) -> Response {
     let csp_nonce = Uuid::new_v4().as_simple().to_string();
     let csp = format!(
         "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; style-src 'nonce-{csp_nonce}'; script-src 'nonce-{csp_nonce}'"
     );
     let mut response = Html(desktop_oauth_handoff_html(
+        language,
         redirect_url,
         succeeded,
         &csp_nonce,
@@ -210,6 +193,7 @@ pub(super) fn desktop_oauth_handoff_response(redirect_url: &str, succeeded: bool
 }
 
 pub(super) fn oauth_callback_response(
+    language: TextLanguage,
     origin: &str,
     redirect_path: &str,
     error: Option<&str>,
@@ -224,7 +208,7 @@ pub(super) fn oauth_callback_response(
     };
     let redirect_url = format!("{}{}", origin, path);
     if is_desktop_oauth_origin(origin) {
-        desktop_oauth_handoff_response(&redirect_url, error.is_none())
+        desktop_oauth_handoff_response(language, &redirect_url, error.is_none())
     } else {
         Redirect::temporary(&redirect_url).into_response()
     }
@@ -336,7 +320,7 @@ mod oauth_pkce_tests {
     use super::{
         constant_time_eq, desktop_oauth_handoff_html, is_valid_pkce_component,
         normalize_oauth_username_seed, oauth_callback_response, pkce_s256_challenge,
-        safe_oauth_redirect_path,
+        safe_oauth_redirect_path, TextLanguage,
     };
 
     #[test]
@@ -412,6 +396,7 @@ mod oauth_pkce_tests {
     #[test]
     fn desktop_oauth_handoff_keeps_automatic_and_manual_open_paths_safe() {
         let html = desktop_oauth_handoff_html(
+            TextLanguage::English,
             "voxpery://auth/servers?next=\"</script><script>alert(1)</script>&code=abc",
             true,
             "test-nonce",
@@ -435,6 +420,7 @@ mod oauth_pkce_tests {
     fn desktop_oauth_handoff_shows_the_one_time_code_for_manual_entry() {
         let code = "0123456789abcdef0123456789abcdef";
         let html = desktop_oauth_handoff_html(
+            TextLanguage::English,
             &format!("voxpery://auth/servers?code={code}"),
             true,
             "test-nonce",
@@ -443,6 +429,7 @@ mod oauth_pkce_tests {
         assert!(html.contains("Use a sign-in code"));
 
         let failed = desktop_oauth_handoff_html(
+            TextLanguage::English,
             &format!("voxpery://auth/servers?code={code}"),
             false,
             "test-nonce",
@@ -451,8 +438,32 @@ mod oauth_pkce_tests {
     }
 
     #[test]
+    fn desktop_oauth_handoff_is_written_in_the_language_of_the_app() {
+        let html = desktop_oauth_handoff_html(
+            TextLanguage::Turkish,
+            "voxpery://auth/servers?code=0123456789abcdef0123456789abcdef",
+            true,
+            "test-nonce",
+        );
+        assert!(html.contains("Giriş yapıldı") && html.contains("Giriş kodu kullan"));
+        for english in [
+            "You are signed in",
+            "Open Voxpery",
+            "Copied",
+            "did not open",
+        ] {
+            assert!(!html.contains(english), "{english} is not translated");
+        }
+    }
+
+    #[test]
     fn desktop_oauth_failure_uses_the_branded_handoff_page() {
-        let response = oauth_callback_response("voxpery://auth", "/servers", Some("oauth_failed"));
+        let response = oauth_callback_response(
+            TextLanguage::English,
+            "voxpery://auth",
+            "/servers",
+            Some("oauth_failed"),
+        );
 
         assert_eq!(response.status(), axum::http::StatusCode::OK);
         assert_eq!(
@@ -584,6 +595,8 @@ pub(super) struct GoogleOAuthStartQuery {
     pub(super) privacy_notice_version: Option<String>,
     pub(super) kvkk_notice_acknowledged: Option<bool>,
     pub(super) kvkk_notice_version: Option<String>,
+    /// Language of the app, for the pages shown on the way back.
+    pub(super) language: Option<String>,
 }
 
 /// GET /api/auth/google — redirect to Google OAuth. Requires GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, PUBLIC_API_URL.
@@ -694,6 +707,9 @@ pub(super) async fn google_oauth_start(
     let mut response = Redirect::temporary(&url).into_response();
     if let Ok(v) = HeaderValue::from_str(&cookie) {
         response.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    if let Some(v) = language_cookie(&state, q.language.as_deref()) {
+        response.headers_mut().append(header::SET_COOKIE, v);
     }
     response
 }
@@ -832,6 +848,7 @@ pub(super) async fn google_oauth_callback(
         .unwrap_or("http://localhost:3001")
         .trim_end_matches('/');
     let redirect_uri = format!("{}/api/auth/google/callback", public_url);
+    let language = page_language(&headers);
 
     let decoded_state = q
         .state
@@ -914,7 +931,7 @@ pub(super) async fn google_oauth_callback(
     };
     let origin = normalize_oauth_origin(&state, &origin);
     let failure = |error: &str| {
-        let mut response = oauth_callback_response(&origin, &redirect_path, Some(error));
+        let mut response = oauth_callback_response(language, &origin, &redirect_path, Some(error));
         if let Ok(value) = HeaderValue::from_str(&clear_oauth_state_cookie_header(&state)) {
             response.headers_mut().append(header::SET_COOKIE, value);
         }
@@ -1206,7 +1223,7 @@ pub(super) async fn google_oauth_callback(
     };
 
     let mut response = if is_desktop {
-        desktop_oauth_handoff_response(&redirect_url, true)
+        desktop_oauth_handoff_response(language, &redirect_url, true)
     } else {
         Redirect::temporary(&redirect_url).into_response()
     };

@@ -69,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On phones the open voice channel has large buttons with names, and people stand in two columns
 - The window that asks before a message is deleted now shows the message itself: who wrote it, when, its text and its pictures or files, the same in channels and direct messages.
 - Verification and password emails have a new look with the fox and one clear button, come in the language you use Voxpery in (English or Turkish), and also contain a plain text version.
+- The browser pages for signing up and signing in from the desktop app now look like Voxpery, fit wide screens and phones, follow the dark or light setting of the system and come in English or Turkish.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

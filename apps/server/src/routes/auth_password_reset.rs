@@ -1,7 +1,7 @@
 //! Forgotten-password email and password reset.
 use super::*;
 use crate::services::email::{send_email, SmtpAccount};
-use crate::services::email_content::{EmailContent, EmailKind, EmailLanguage};
+use crate::services::email_content::{EmailContent, EmailKind};
 
 /// POST /api/auth/forgot-password
 pub(super) async fn forgot_password(
@@ -105,7 +105,7 @@ pub(super) async fn forgot_password(
 
         let content = EmailContent::new(
             EmailKind::ResetPassword,
-            EmailLanguage::from_request(body.language.as_deref()),
+            TextLanguage::from_code(body.language.as_deref()),
             &user.username,
             &reset_link,
         );

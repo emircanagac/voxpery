@@ -4,6 +4,9 @@ addEventListener('DOMContentLoaded', () => {
   const status = document.getElementById('registration-captcha-status')
   const retry = document.getElementById('registration-captcha-retry')
   const submit = container.closest('form').querySelector('button[type=submit]')
+  // The page's language; a text it does not name stays in English.
+  const texts = JSON.parse(container.dataset.texts || '{}')
+  const say = text => texts[text] || text
   let attempt = 0
   let widget
   let script
@@ -12,7 +15,7 @@ addEventListener('DOMContentLoaded', () => {
     attempt += 1
     clearTimeout(timeout)
     submit.disabled = true
-    status.textContent = message
+    status.textContent = say(message)
     status.setAttribute('role', 'alert')
     retry.hidden = false
     script?.remove()
@@ -44,7 +47,7 @@ addEventListener('DOMContentLoaded', () => {
     submit.disabled = true
     retry.hidden = true
     status.setAttribute('role', 'status')
-    status.textContent = 'Loading CAPTCHA...'
+    status.textContent = say('Loading CAPTCHA...')
     if (window.turnstile) { render(current); return }
     script = document.createElement('script')
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'

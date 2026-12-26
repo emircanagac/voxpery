@@ -4,8 +4,10 @@
 //! keeps CAPTCHA in the trusted web/API origin and returns only a short-lived
 //! PKCE-bound desktop code to the application.
 
+use super::registration_page_texts::{text, CAPTCHA_TEXTS};
 use super::registration_pages::{
-    legal_acknowledgement_inputs, new_pending_secret, pending_cookie, pending_cookie_hash,
+    form_error, language_cookie, legal_acknowledgement_inputs, new_pending_secret, page_language,
+    pending_cookie, pending_cookie_hash, refusal_text, BrowserPage,
 };
 use super::*;
 use axum::extract::Form;
@@ -26,6 +28,8 @@ pub(super) struct StartQuery {
     origin: Option<String>,
     redirect: Option<String>,
     code_challenge: Option<String>,
+    /// Language of the app that opened the page.
+    language: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -86,13 +90,21 @@ fn recoverable_status(error: &AppError) -> Option<StatusCode> {
 }
 
 /// Shown when the account exists but the one-time app handoff could not be issued.
-fn account_created_page() -> Response {
+fn account_created_page(language: TextLanguage) -> Response {
     let nonce = Uuid::new_v4().simple().to_string();
-    let html = format!(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Account created - Voxpery</title>
-<style nonce="{nonce}">body{{margin:0;padding:16px;font:16px system-ui;background:#171925;color:#f1f3f8;min-height:100vh;display:grid;place-items:center}}main{{max-width:520px;width:100%;background:#202a4b;padding:16px;border-radius:8px}}h1{{margin-top:0}}p{{line-height:1.5;color:#bdc9e3}}</style>
-<main><h1>Your account is ready</h1><p>Your Voxpery account was created, but the app could not be opened automatically.</p><p>Return to Voxpery and sign in with your email and password. You can close this page.</p></main></html>"#
-    );
+    let html = BrowserPage {
+        language,
+        nonce: &nonce,
+        title: "Your account is ready",
+        lead: "Voxpery could not be opened from here. Return to the app and sign in with your email and password.",
+        wide: false,
+        content: &format!(
+            "<p class=small>{}</p>",
+            text(language, "You can close this page.")
+        ),
+        script: "",
+    }
+    .html();
     let mut response = Html(html).into_response();
     response.headers_mut().insert(
         HeaderName::from_static("content-security-policy"),
@@ -109,63 +121,80 @@ fn account_created_page() -> Response {
 
 fn page(
     state: &AppState,
+    language: TextLanguage,
     pending: &Pending,
     error: Option<&str>,
     accepted: [bool; 3],
     prefill: Prefill<'_>,
 ) -> Response {
     let nonce = Uuid::new_v4().simple().to_string();
-    let options = legal_acknowledgement_inputs(state, accepted);
-    let error = error
-        .map(|message| format!("<p class=error role=alert>{}</p>", escape_html(message)))
-        .unwrap_or_default();
+    let t = |english| text(language, english);
     let captcha = state
         .turnstile_site_key
         .as_deref()
         .map(|key| {
+            let texts: std::collections::BTreeMap<_, _> = CAPTCHA_TEXTS
+                .iter()
+                .map(|english| (*english, t(english)))
+                .collect();
+            let texts = serde_json::to_string(&texts).unwrap_or_default();
             format!(
-                "<div class=cf-turnstile id=registration-captcha data-sitekey=\"{}\"></div><p id=registration-captcha-status role=status>Loading CAPTCHA...</p><button type=button id=registration-captcha-retry hidden>Retry CAPTCHA</button>",
-                escape_html(key)
+                "<div class=cf-turnstile id=registration-captcha data-sitekey=\"{}\" data-texts=\"{}\"></div><p id=registration-captcha-status class=small role=status>{}</p><button type=button class=quiet id=registration-captcha-retry hidden>{}</button>",
+                escape_html(key),
+                escape_html(&texts),
+                t("Loading CAPTCHA..."),
+                t("Retry CAPTCHA"),
             )
         })
         .unwrap_or_default();
-    let captcha_script = if state.turnstile_site_key.is_some() {
-        format!(
-            "<script nonce=\"{nonce}\">{}</script>",
-            include_str!("desktop_registration_captcha.js")
-        )
-    } else {
-        String::new()
-    };
     // An invite-only server asks for the code here unless the app already passed an invite link.
     let invite = if state.registration_mode == registration::RegistrationMode::Invite
         && registration::invite_code_from_redirect(&pending.redirect_path).is_none()
     {
         format!(
-            "<label for=invite_code>Invite code</label><input id=invite_code name=invite_code type=text maxlength=32 required autocomplete=off value=\"{}\">",
+            "<div class=full><div class=field-head><label for=invite_code>{}</label></div><input id=invite_code name=invite_code type=text maxlength=32 required autocomplete=off value=\"{}\"></div>",
+            t("Invite code"),
             escape_html(prefill.invite_code)
         )
     } else {
         String::new()
     };
-    let captcha_disabled = if state.turnstile_site_key.is_some() {
-        "disabled"
-    } else {
-        ""
-    };
-    let html = format!(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Create your Voxpery account</title>
-<style nonce="{nonce}">*{{box-sizing:border-box}}body{{margin:0;padding:16px;font:16px system-ui;background:#171925;color:#f1f3f8;min-height:100vh;display:grid;place-items:center}}main{{max-width:520px;width:100%;background:#202a4b;padding:16px;border-radius:8px}}h1{{margin-top:0}}p{{line-height:1.5;color:#bdc9e3}}label{{display:block;margin:16px 0 6px;font-weight:700;font-size:13px}}input[type=text],input[type=email],input[type=password]{{display:block;width:100%;min-height:44px;padding:10px;border:1px solid #44577f;border-radius:6px;background:#0e1b2d;color:#fff;font:inherit}}.check{{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:14px}}.check input{{margin-top:4px}}a{{color:#9abdfb}}button{{min-height:46px;width:100%;margin-top:18px;padding:12px;background:#376bcc;color:white;border:0;border-radius:6px;font:inherit;font-weight:700;cursor:pointer}}.error{{color:#ffb4b4}}.cf-turnstile{{margin-top:18px;min-width:0}}</style>
-{captcha_script}<main><h1>Create your Voxpery account</h1><p>Voxpery will reopen when your account is ready.</p>{error}<form method="post" action="{PATH}"><input type="hidden" name="csrf_token" value="{csrf}"><label for=username>Username</label><input id=username name=username type=text minlength=3 maxlength=32 required autocomplete=username value="{username}"><label for=email>Email</label><input id=email name=email type=email maxlength=255 required autocomplete=email value="{email}"><label for=password>Password</label><input id=password name=password type=password minlength=8 required autocomplete=new-password><label for=confirm_password>Confirm password</label><input id=confirm_password name=confirm_password type=password minlength=8 required autocomplete=new-password>{invite}{captcha}<div>{options}</div><button type=submit {captcha_disabled}>Create account</button></form></main></html>"#,
-        nonce = nonce,
-        captcha_script = captcha_script.replace("{nonce}", &nonce),
-        error = error,
+    let content = format!(
+        r#"{error}<form method="post" action="{PATH}"><input type="hidden" name="csrf_token" value="{csrf}">
+<div class="fields">
+<div><div class="field-head"><label for="username">{username_label}</label></div><input id="username" name="username" type="text" minlength="3" maxlength="32" required autocomplete="username" value="{username}"></div>
+<div><div class="field-head"><label for="email">{email_label}</label></div><input id="email" name="email" type="email" maxlength="255" required autocomplete="email" value="{email}"></div>
+<div><div class="field-head"><label for="password">{password_label}</label><small id="password-hint">{password_hint}</small></div><input id="password" name="password" type="password" minlength="8" required autocomplete="new-password" aria-describedby="password-hint"></div>
+<div><div class="field-head"><label for="confirm_password">{again_label}</label></div><input id="confirm_password" name="confirm_password" type="password" minlength="8" required autocomplete="new-password"></div>
+{invite}</div>
+{captcha}<div class="checks">{options}</div><button type="submit"{captcha_disabled}>{submit}</button></form>"#,
+        error = form_error(language, error),
         csrf = escape_html(&pending.csrf_token),
+        username_label = t("Username"),
         username = escape_html(prefill.username),
+        email_label = t("Email"),
         email = escape_html(prefill.email),
-        invite = invite,
-        options = options,
+        password_label = t("Password"),
+        password_hint = t("At least 8"),
+        again_label = t("Password again"),
+        options = legal_acknowledgement_inputs(state, language, accepted),
+        captcha_disabled = if captcha.is_empty() { "" } else { " disabled" },
+        submit = t("Create account"),
     );
+    let html = BrowserPage {
+        language,
+        nonce: &nonce,
+        title: "Create your account",
+        lead: "Voxpery opens again when your account is ready.",
+        wide: true,
+        content: &content,
+        script: if captcha.is_empty() {
+            ""
+        } else {
+            include_str!("desktop_registration_captcha.js")
+        },
+    }
+    .html();
     let mut response = Html(html).into_response();
     let csp = format!(
         "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://challenges.cloudflare.com"
@@ -211,7 +240,14 @@ pub(super) async fn show(
                 "Invalid desktop registration origin".into(),
             ));
         }
-        return Ok(page(&state, &pending, None, [false; 3], Prefill::default()));
+        return Ok(page(
+            &state,
+            page_language(&headers),
+            &pending,
+            None,
+            [false; 3],
+            Prefill::default(),
+        ));
     }
     let origin = query.origin.as_deref().unwrap_or("").trim();
     let challenge = query
@@ -261,7 +297,21 @@ pub(super) async fn show(
         redirect_path: safe_redirect_path(query.redirect.as_deref()),
         code_challenge: challenge.to_string(),
     };
-    let mut response = page(&state, &pending, None, [false; 3], Prefill::default());
+    let language = match query.language.as_deref() {
+        Some(code) => TextLanguage::from_code(Some(code)),
+        None => page_language(&headers),
+    };
+    let mut response = page(
+        &state,
+        language,
+        &pending,
+        None,
+        [false; 3],
+        Prefill::default(),
+    );
+    if let Some(cookie) = language_cookie(&state, query.language.as_deref()) {
+        response.headers_mut().append(header::SET_COOKIE, cookie);
+    }
     response.headers_mut().append(
         header::SET_COOKIE,
         HeaderValue::from_str(&cookie(&state, &secret, 600)).unwrap(),
@@ -275,6 +325,7 @@ pub(super) async fn complete(
     headers: HeaderMap,
     Form(form): Form<RegistrationForm>,
 ) -> Result<Response, AppError> {
+    let language = page_language(&headers);
     let hash = cookie_hash(&headers)?;
     enforce_rate_limit(
         &state.redis,
@@ -320,8 +371,9 @@ pub(super) async fn complete(
             && form.kvkk_notice_version.trim() == current_kvkk_notice_version();
         return Ok(page(
             &state,
+            language,
             &pending,
-            Some(&error.to_string()),
+            Some(&refusal_text(&error)),
             if current_versions {
                 accepted
             } else {
@@ -360,7 +412,14 @@ pub(super) async fn complete(
                 }
                 _ => "An account with this username or email already exists".to_string(),
             };
-            let mut response = page(&state, &pending, Some(&message), accepted, prefill);
+            let mut response = page(
+                &state,
+                language,
+                &pending,
+                Some(&message),
+                accepted,
+                prefill,
+            );
             *response.status_mut() = status;
             return Ok(response);
         }
@@ -390,7 +449,7 @@ pub(super) async fn complete(
             if let Err(error) = ensure_default_server_join(&state.db, user.id).await {
                 tracing::warn!("Default server join after desktop registration failed: {error}");
             }
-            let mut response = account_created_page();
+            let mut response = account_created_page(language);
             response.headers_mut().append(
                 header::SET_COOKIE,
                 HeaderValue::from_str(&cookie(&state, "", 0)).unwrap(),
@@ -406,7 +465,7 @@ pub(super) async fn complete(
         pending.return_origin,
         append_query_param(&pending.redirect_path, "code", &code)
     );
-    let mut response = desktop_oauth_handoff_response(&redirect, true);
+    let mut response = desktop_oauth_handoff_response(language, &redirect, true);
     response.headers_mut().append(
         header::SET_COOKIE,
         HeaderValue::from_str(&cookie(&state, "", 0)).unwrap(),
@@ -444,11 +503,11 @@ async fn create_account(
 
 #[cfg(test)]
 mod tests {
-    use super::{account_created_page, safe_redirect_path};
+    use super::{account_created_page, safe_redirect_path, TextLanguage};
 
     #[test]
     fn account_created_page_points_to_sign_in_without_codes_or_scripts() {
-        let response = account_created_page();
+        let response = account_created_page(TextLanguage::Turkish);
         assert_eq!(response.headers()["cache-control"], "no-store");
         let csp = response.headers()["content-security-policy"]
             .to_str()

@@ -3,7 +3,7 @@ use super::*;
 use crate::services::attachment_release::{delete_queued_files, queue_file_deletions};
 use crate::services::avatar_files::{store_profile_image, StoredImage};
 use crate::services::email::{send_email, SmtpAccount};
-use crate::services::email_content::{EmailContent, EmailKind, EmailLanguage};
+use crate::services::email_content::{EmailContent, EmailKind};
 
 #[derive(Debug, serde::Deserialize)]
 pub(super) struct UpdateStatusRequest {
@@ -620,7 +620,7 @@ pub(super) async fn request_email_verification(
     );
     let content = EmailContent::new(
         EmailKind::VerifyAddress,
-        EmailLanguage::from_request(body.language.as_deref()),
+        TextLanguage::from_code(body.language.as_deref()),
         &updated.username,
         &verify_link,
     );

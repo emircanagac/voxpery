@@ -4,35 +4,12 @@
 //! layout is therefore made of tables with inline styles, and it reads the same without the
 //! fox. Every email also goes out as plain text.
 use super::html_text::escape_html;
+use super::text_language::TextLanguage;
 use lettre::message::{header::ContentType, Attachment, MultiPart, SinglePart};
 
 /// The fox at twice the size it is shown in, for sharp screens.
 const FOX_PNG: &[u8] = include_bytes!("../assets/fox-email.png");
 const FOX_CONTENT_ID: &str = "voxpery-fox";
-
-/// The language an email is written in: the one the person uses the app in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EmailLanguage {
-    English,
-    Turkish,
-}
-
-impl EmailLanguage {
-    /// The language a client names in its request; English when it names none we write in.
-    pub fn from_request(code: Option<&str>) -> Self {
-        match code {
-            Some("tr") => Self::Turkish,
-            _ => Self::English,
-        }
-    }
-
-    fn code(self) -> &'static str {
-        match self {
-            Self::English => "en",
-            Self::Turkish => "tr",
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy)]
 pub enum EmailKind {
@@ -55,14 +32,14 @@ struct SharedText {
     fallback: &'static str,
 }
 
-fn shared_text(language: EmailLanguage) -> SharedText {
+fn shared_text(language: TextLanguage) -> SharedText {
     match language {
-        EmailLanguage::English => SharedText {
+        TextLanguage::English => SharedText {
             greeting: "Hi",
             expiry: "The link works for 1 hour.",
             fallback: "Button not working? Open this address:",
         },
-        EmailLanguage::Turkish => SharedText {
+        TextLanguage::Turkish => SharedText {
             greeting: "Merhaba",
             expiry: "Bağlantı 1 saat geçerlidir.",
             fallback: "Düğme çalışmıyor mu? Bu adresi aç:",
@@ -70,30 +47,30 @@ fn shared_text(language: EmailLanguage) -> SharedText {
     }
 }
 
-fn email_text(kind: EmailKind, language: EmailLanguage) -> EmailText {
+fn email_text(kind: EmailKind, language: TextLanguage) -> EmailText {
     match (kind, language) {
-        (EmailKind::VerifyAddress, EmailLanguage::English) => EmailText {
+        (EmailKind::VerifyAddress, TextLanguage::English) => EmailText {
             subject: "Verify your Voxpery email address",
             heading: "Confirm your email",
             request: "press the button to confirm that this address is yours.",
             button: "Confirm my email",
             not_asked: "You did not ask for this? Ignore this email, nothing changes.",
         },
-        (EmailKind::VerifyAddress, EmailLanguage::Turkish) => EmailText {
+        (EmailKind::VerifyAddress, TextLanguage::Turkish) => EmailText {
             subject: "Voxpery e-posta adresini doğrula",
             heading: "E-postanı doğrula",
             request: "bu adresin sana ait olduğunu doğrulamak için düğmeye bas.",
             button: "E-postamı doğrula",
             not_asked: "Bunu sen istemediysen bu e-postayı yok say, hiçbir şey değişmez.",
         },
-        (EmailKind::ResetPassword, EmailLanguage::English) => EmailText {
+        (EmailKind::ResetPassword, TextLanguage::English) => EmailText {
             subject: "Reset your Voxpery password",
             heading: "Reset your password",
             request: "press the button to choose a new password.",
             button: "Choose a new password",
             not_asked: "You did not ask for this? Ignore this email, your password stays the same.",
         },
-        (EmailKind::ResetPassword, EmailLanguage::Turkish) => EmailText {
+        (EmailKind::ResetPassword, TextLanguage::Turkish) => EmailText {
             subject: "Voxpery şifreni sıfırla",
             heading: "Şifreni sıfırla",
             request: "yeni bir şifre seçmek için düğmeye bas.",
@@ -116,7 +93,7 @@ pub struct EmailContent {
 }
 
 impl EmailContent {
-    pub fn new(kind: EmailKind, language: EmailLanguage, username: &str, link: &str) -> Self {
+    pub fn new(kind: EmailKind, language: TextLanguage, username: &str, link: &str) -> Self {
         let text = email_text(kind, language);
         let shared = shared_text(language);
         let name = name_without_links(username);
@@ -152,7 +129,7 @@ impl EmailContent {
 fn html_body(
     text: &EmailText,
     shared: &SharedText,
-    language: EmailLanguage,
+    language: TextLanguage,
     name: &str,
     link: &str,
 ) -> String {
@@ -230,7 +207,7 @@ mod tests {
     #[test]
     fn every_email_has_its_link_in_both_parts() {
         for kind in [EmailKind::VerifyAddress, EmailKind::ResetPassword] {
-            for language in [EmailLanguage::English, EmailLanguage::Turkish] {
+            for language in [TextLanguage::English, TextLanguage::Turkish] {
                 let email = EmailContent::new(kind, language, "nova", LINK);
                 let escaped = LINK.replace('&', "&amp;");
                 assert_eq!(
@@ -245,21 +222,10 @@ mod tests {
     }
 
     #[test]
-    fn the_language_comes_from_the_request_and_is_english_otherwise() {
-        assert_eq!(
-            EmailLanguage::from_request(Some("tr")),
-            EmailLanguage::Turkish
-        );
-        for code in [None, Some("en"), Some("de"), Some("<b>")] {
-            assert_eq!(EmailLanguage::from_request(code), EmailLanguage::English);
-        }
-    }
-
-    #[test]
     fn a_username_is_neither_markup_nor_a_link() {
         let email = EmailContent::new(
             EmailKind::VerifyAddress,
-            EmailLanguage::English,
+            TextLanguage::English,
             "<img src=x>evil.example",
             LINK,
         );
@@ -272,7 +238,7 @@ mod tests {
     fn the_message_carries_text_html_and_the_fox() {
         let email = EmailContent::new(
             EmailKind::ResetPassword,
-            EmailLanguage::Turkish,
+            TextLanguage::Turkish,
             "nova",
             LINK,
         );

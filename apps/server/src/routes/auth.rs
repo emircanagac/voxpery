@@ -51,6 +51,7 @@ use crate::{
         RESERVED_SYSTEM_EMAIL_DOMAIN,
     },
     services::server_membership,
+    services::text_language::TextLanguage,
     ws::WsEvent,
     AppState,
 };
@@ -61,6 +62,8 @@ mod captcha_frame;
 mod desktop_registration;
 #[path = "google_registration.rs"]
 mod google_registration;
+#[path = "registration_page_texts.rs"]
+mod registration_page_texts;
 #[path = "registration_pages.rs"]
 mod registration_pages;
 

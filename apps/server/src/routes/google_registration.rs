@@ -1,6 +1,8 @@
 //! Cookie-bound, single-use registration after a verified Google callback.
+use super::registration_page_texts::text;
 use super::registration_pages::{
-    legal_acknowledgement_inputs, new_pending_secret, pending_cookie, pending_cookie_hash,
+    form_error, legal_acknowledgement_inputs, new_pending_secret, page_language, pending_cookie,
+    pending_cookie_hash, refusal_text, BrowserPage,
 };
 use super::*;
 use axum::extract::Form;
@@ -57,18 +59,35 @@ pub(super) async fn begin(
     Ok(response)
 }
 
-fn page(state: &AppState, pending: &Pending, error: Option<&str>, accepted: [bool; 3]) -> Response {
+fn page(
+    state: &AppState,
+    language: TextLanguage,
+    pending: &Pending,
+    error: Option<&str>,
+    accepted: [bool; 3],
+) -> Response {
     let nonce = Uuid::new_v4().simple().to_string();
-    let options = legal_acknowledgement_inputs(state, accepted);
-    let error = error
-        .map(|message| format!("<p role=alert>{}</p>", escape_html(message)))
-        .unwrap_or_default();
-    let html = format!(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Complete registration - Voxpery</title>
-<style nonce="{nonce}">*{{box-sizing:border-box}}body{{margin:0;padding:24px;font:16px system-ui;background:#171925;color:#f1f3f8;min-height:100vh;display:grid;place-items:center}}main{{max-width:480px;width:100%}}h1{{font-size:28px}}p{{line-height:1.5}}label{{display:flex;gap:12px;margin:20px 0;align-items:start}}input{{flex:none}}a{{color:#9abdfb}}button{{min-height:44px;width:100%;padding:12px;background:#376bcc;color:white;border:0;border-radius:6px;font:inherit;cursor:pointer}}[role=alert]{{color:#ffb4b4}}</style>
-<main><h1>Complete your Voxpery account</h1><p>Review these documents to finish signing up with Google.</p>{error}<form method="post" action="{PATH}"><input type="hidden" name="csrf_token" value="{}">{options}<button type="submit">Accept and create account</button></form><p>You can close this page to cancel registration.</p></main></html>"#,
-        escape_html(&pending.csrf_token)
+    let content = format!(
+        r#"{error}<form method="post" action="{PATH}"><input type="hidden" name="csrf_token" value="{csrf}"><div class="checks">{options}</div><button type="submit">{submit}</button></form><p class="small">{note}</p>"#,
+        error = form_error(language, error),
+        csrf = escape_html(&pending.csrf_token),
+        options = legal_acknowledgement_inputs(state, language, accepted),
+        submit = text(language, "Create account"),
+        note = text(
+            language,
+            "You can close this page if you do not want an account."
+        ),
     );
+    let html = BrowserPage {
+        language,
+        nonce: &nonce,
+        title: "Finish your account",
+        lead: "One step left to sign up with Google: these documents.",
+        wide: false,
+        content: &content,
+        script: "",
+    }
+    .html();
     let mut response = Html(html).into_response();
     response
         .headers_mut()
@@ -99,7 +118,13 @@ pub(super) async fn show(
     .ok_or_else(|| {
         AppError::Validation("Registration expired. Return to Voxpery and sign in again.".into())
     })?;
-    Ok(page(&state, &pending, None, [false; 3]))
+    Ok(page(
+        &state,
+        page_language(&headers),
+        &pending,
+        None,
+        [false; 3],
+    ))
 }
 
 #[derive(serde::Deserialize)]
@@ -157,8 +182,9 @@ pub(super) async fn complete(
             && body.kvkk_notice_version == current_kvkk_notice_version();
         return Ok(page(
             &state,
+            page_language(&headers),
             &pending,
-            Some(&error.to_string()),
+            Some(&refusal_text(&error)),
             if current_versions {
                 accepted
             } else {
@@ -202,6 +228,7 @@ pub(super) async fn complete(
             .ok_or(AppError::Unauthorized)?;
         let code = issue_desktop_oauth_code(&state, &token, challenge).await?;
         desktop_oauth_handoff_response(
+            page_language(&headers),
             &format!(
                 "{DESKTOP_OAUTH_ORIGIN}{}",
                 append_query_param(&pending.redirect_path, "code", &code)

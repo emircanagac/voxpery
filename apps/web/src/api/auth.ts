@@ -85,6 +85,7 @@ export function getGoogleAuthUrl(redirectPath: string = resolvePostAuthRoute(), 
     const params = new URLSearchParams({
         redirect: redirectPath,
         origin,
+        language: getLanguage(),
     })
     if (options?.codeChallenge) {
         params.set('code_challenge', options.codeChallenge)
