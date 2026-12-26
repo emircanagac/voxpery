@@ -1,9 +1,9 @@
+import type { ServerSettingsPlace } from '../components/settings/server/serverSections'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Server, Channel, MemberInfo, Friend, DmChannel } from '../api/contracts'
 import type { VoiceJoinStage } from '../webrtc/voiceJoinTiming'
 
-export type ServerSettingsTab = 'overview' | 'roles' | 'audit' | 'reports' | 'automod' | 'bans' | 'safety' | 'danger'
 
 interface AppState {
     // Servers
@@ -114,8 +114,8 @@ interface AppState {
     openServerSettingsForServerId: string | null
     setOpenServerSettingsForServerId: (id: string | null) => void
     /** Optional preferred initial tab for unified server settings open request. */
-    openServerSettingsForServerTab: ServerSettingsTab | null
-    setOpenServerSettingsForServerTab: (tab: ServerSettingsTab | null) => void
+    openServerSettingsForServerTab: ServerSettingsPlace | null
+    setOpenServerSettingsForServerTab: (tab: ServerSettingsPlace | null) => void
     mobileSidebarPanel: 'none' | 'social' | 'channels'
     setMobileSidebarPanel: (panel: 'none' | 'social' | 'channels') => void
     closeMobileSidebar: () => void

@@ -1,4 +1,8 @@
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
+import { useContext, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { ChevronRight } from 'lucide-react'
+import AvatarImage from '../AvatarImage'
+import { SettingsActionsSlot } from './settingsContext'
 
 // The parts every settings window is made of (user, server, channel).
 
@@ -170,4 +174,41 @@ export function SettingsButton({ tone, className, ...props }: ButtonHTMLAttribut
   tone?: 'primary' | 'danger' | 'outline'
 }) {
   return <button type="button" className={`settings-button ${tone ? `is-${tone}` : ''} ${className ?? ''}`} {...props} />
+}
+
+/** Buttons of the open section, shown beside the window's title. */
+export function SettingsActions({ children }: { children: ReactNode }) {
+  const slot = useContext(SettingsActionsSlot)
+  return slot ? createPortal(children, slot) : null
+}
+
+/** A part that folds away, with the number of things in it. */
+export function SettingsFold({ title, count, defaultOpen, children }: {
+  title: string
+  count: number
+  defaultOpen?: boolean
+  children: ReactNode
+}) {
+  return (
+    <details className="settings-fold" open={defaultOpen}>
+      <summary>
+        <ChevronRight size={15} aria-hidden="true" />
+        {title} <span className="settings-number">{count}</span>
+      </summary>
+      <div className="settings-fold__content">{children}</div>
+    </details>
+  )
+}
+
+/** A person's photo or first letter; decorative, because the name stands beside it. */
+export function SettingsPhoto({ name, url, size = 34 }: { name: string; url?: string | null; size?: number }) {
+  return (
+    <span className="settings-photo" style={{ '--settings-photo-size': `${size}px` } as React.CSSProperties} aria-hidden="true">
+      {url ? <AvatarImage url={url} /> : name.charAt(0).toUpperCase()}
+    </span>
+  )
+}
+
+export function SettingsError({ children }: { children: ReactNode }) {
+  return children ? <p className="settings-error" role="alert">{children}</p> : null
 }

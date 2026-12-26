@@ -56,7 +56,6 @@ function validateChannelDescriptionInput(raw: string): string | null {
 
 interface ChannelSettingsModalProps {
     channel: Channel
-    serverRoles: ServerRole[]
     /** Permission overrides are owner-only; channel managers only see Overview and Danger Zone. */
     canManagePermissions: boolean
     /** Tab shown first; `permissions` needs `canManagePermissions`. */
@@ -68,7 +67,6 @@ interface ChannelSettingsModalProps {
 
 export default function ChannelSettingsModal({
     channel,
-    serverRoles,
     canManagePermissions,
     initialTab = 'general',
     onClose,
@@ -96,7 +94,7 @@ export default function ChannelSettingsModal({
     const [loadingRoles, setLoadingRoles] = useState(false)
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     const [deletingChannel, setDeletingChannel] = useState(false)
-    const effectiveRoles = fallbackRoles.length > 0 ? fallbackRoles : serverRoles
+    const effectiveRoles = fallbackRoles
 
     const openPermissionsTab = async () => {
         setTab('permissions')

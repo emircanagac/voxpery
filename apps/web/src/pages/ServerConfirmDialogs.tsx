@@ -1,9 +1,8 @@
 import { t } from '../i18n'
 import AutoGrowTextarea from '../components/AutoGrowTextarea'
 import { tRich } from '../i18nRich'
-import type { Server } from '../types'
 import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } from 'react'
-import { serverApi, channelApi, type Channel, type ServerRole } from '../api'
+import { serverApi, channelApi, type Channel } from '../api'
 import ChannelSettingsModal from '../components/ChannelSettingsModal'
 import ModalSurface from '../components/ModalSurface'
 import CategoryPermissionsModal from '../components/CategoryPermissionsModal'
@@ -13,7 +12,6 @@ import { messagePreviewText } from '../replyPreview'
 
 export interface ServerConfirmDialogsProps {
     activeServerId: string | null
-    actuallyCloseServerSettings: () => void
     categoryPermissionsTarget: string | null
     channelDialogReturnFocusRef: RefObject<HTMLElement | null>
     channelSettingsTarget: Channel | null
@@ -23,16 +21,11 @@ export interface ServerConfirmDialogsProps {
     deleteCategoryError: string | null
     deleteChannelConfirm: Channel | null
     deleteMessageConfirmId: string | null
-    deleteRoleConfirmId: string | null
-    deleteServerError: string | null
-    deleteServerInput: string
     handleDeleteChannel: (channel: Channel) => Promise<void>
     handleDeleteMessage: (messageId: string) => Promise<void>
-    handleDeleteServer: () => Promise<void>
     handleRenameCategory: (e: FormEvent) => Promise<void>
     handleSubmitReport: () => Promise<void>
     isActiveServerOwner: boolean
-    isLoggedIn: boolean
     renameCategoryError: string | null
     renameCategoryName: string
     reportDetails: string
@@ -40,8 +33,6 @@ export interface ServerConfirmDialogsProps {
     reportSubmitting: boolean
     reportTarget: { kind: "user" | "message"; userId: string; username: string; messageId?: string; messageContent?: string; } | null
     resolveDeleteCategoryMoveTarget: (categoryName: string) => string | null
-    serverRoles: ServerRole[]
-    serverSettingsReturnFocusRef: RefObject<HTMLElement | null>
     setCategoryPermissionsTarget: Dispatch<SetStateAction<string | null>>
     setChannelCategoriesForServer: (serverId: string, categories: string[]) => void
     setChannelSettingsTarget: Dispatch<SetStateAction<Channel | null>>
@@ -51,34 +42,19 @@ export interface ServerConfirmDialogsProps {
     setDeleteCategoryError: Dispatch<SetStateAction<string | null>>
     setDeleteChannelConfirm: Dispatch<SetStateAction<Channel | null>>
     setDeleteMessageConfirmId: Dispatch<SetStateAction<string | null>>
-    setDeleteRoleConfirmId: Dispatch<SetStateAction<string | null>>
-    setDeleteServerError: Dispatch<SetStateAction<string | null>>
-    setDeleteServerInput: Dispatch<SetStateAction<string>>
     setRenameCategoryError: Dispatch<SetStateAction<string | null>>
     setRenameCategoryFrom: Dispatch<SetStateAction<string | null>>
     setRenameCategoryName: Dispatch<SetStateAction<string>>
     setReportDetails: Dispatch<SetStateAction<string>>
     setReportReason: Dispatch<SetStateAction<"spam" | "harassment" | "inappropriate_content" | "impersonation" | "other">>
-    setRoleEditName: Dispatch<SetStateAction<string>>
-    setRoleEditPermissions: Dispatch<SetStateAction<number>>
-    setRoleEditPreAdminPermissions: Dispatch<SetStateAction<number | null>>
-    setRolesError: Dispatch<SetStateAction<string | null>>
-    setSelectedRoleId: Dispatch<SetStateAction<string | null>>
-    setServerRoles: Dispatch<SetStateAction<ServerRole[]>>
-    setShowDeleteServerConfirm: Dispatch<SetStateAction<boolean>>
     setShowRenameCategory: Dispatch<SetStateAction<boolean>>
-    setShowUnsavedServerSettingsConfirm: Dispatch<SetStateAction<boolean>>
-    settingsServer: Server | undefined
-    showDeleteServerConfirm: boolean
     showRenameCategory: boolean
-    showUnsavedServerSettingsConfirm: boolean
     token: string | null
 }
 
 /** Moved unchanged out of AppLayout.tsx. */
 export default function ServerConfirmDialogs({
     activeServerId,
-    actuallyCloseServerSettings,
     categoryPermissionsTarget,
     channelDialogReturnFocusRef,
     channelSettingsTarget,
@@ -88,16 +64,11 @@ export default function ServerConfirmDialogs({
     deleteCategoryError,
     deleteChannelConfirm,
     deleteMessageConfirmId,
-    deleteRoleConfirmId,
-    deleteServerError,
-    deleteServerInput,
     handleDeleteChannel,
     handleDeleteMessage,
-    handleDeleteServer,
     handleRenameCategory,
     handleSubmitReport,
     isActiveServerOwner,
-    isLoggedIn,
     renameCategoryError,
     renameCategoryName,
     reportDetails,
@@ -105,8 +76,6 @@ export default function ServerConfirmDialogs({
     reportSubmitting,
     reportTarget,
     resolveDeleteCategoryMoveTarget,
-    serverRoles,
-    serverSettingsReturnFocusRef,
     setCategoryPermissionsTarget,
     setChannelCategoriesForServer,
     setChannelSettingsTarget,
@@ -116,108 +85,18 @@ export default function ServerConfirmDialogs({
     setDeleteCategoryError,
     setDeleteChannelConfirm,
     setDeleteMessageConfirmId,
-    setDeleteRoleConfirmId,
-    setDeleteServerError,
-    setDeleteServerInput,
     setRenameCategoryError,
     setRenameCategoryFrom,
     setRenameCategoryName,
     setReportDetails,
     setReportReason,
-    setRoleEditName,
-    setRoleEditPermissions,
-    setRoleEditPreAdminPermissions,
-    setRolesError,
-    setSelectedRoleId,
-    setServerRoles,
-    setShowDeleteServerConfirm,
     setShowRenameCategory,
-    setShowUnsavedServerSettingsConfirm,
-    settingsServer,
-    showDeleteServerConfirm,
     showRenameCategory,
-    showUnsavedServerSettingsConfirm,
     token,
 }: ServerConfirmDialogsProps) {
     useComposerFocusAfterClose(!!deleteMessageConfirmId)
     return (
         <>
-            {showUnsavedServerSettingsConfirm && (
-                <div className="modal-overlay" onClick={() => setShowUnsavedServerSettingsConfirm(false)}>
-                    <ModalSurface returnFocusRef={serverSettingsReturnFocusRef} name={t('Discard changes?')} className="modal confirm-modal server-delete-confirm-modal" onClick={(e) => e.stopPropagation()}>
-                        <h2>{t('Discard changes?')}</h2>
-                        <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                            {t('You have unsaved changes to the server name or icon. If you close now, those changes will be lost.')}
-                        </p>
-                        <div className="modal-actions">
-                            <button
-                                type="button"
-                                className="btn btn-secondary"
-                                onClick={() => setShowUnsavedServerSettingsConfirm(false)}
-                            >
-                                {t('Cancel')}
-                            </button>
-                            <button
-                                type="button"
-                                className="btn btn-danger"
-                                onClick={() => {
-                                    setShowUnsavedServerSettingsConfirm(false)
-                                    actuallyCloseServerSettings()
-                                }}
-                            >
-                                {t('Discard changes')}
-                            </button>
-                        </div>
-                    </ModalSurface>
-                </div>
-            )}
-            {deleteRoleConfirmId && settingsServer && (
-                <div className="modal-overlay" onClick={() => setDeleteRoleConfirmId(null)}>
-                    <ModalSurface name={t('Delete role')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
-                        <h2>{t('Delete role')}</h2>
-                        <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                            {t('Are you sure you want to delete this role? This cannot be undone.')}
-                        </p>
-                        <div className="modal-actions">
-                            <button
-                                type="button"
-                                className="btn btn-secondary"
-                                onClick={() => setDeleteRoleConfirmId(null)}
-                            >
-                                {t('Cancel')}
-                            </button>
-                            <button
-                                type="button"
-                                className="btn btn-danger"
-                                onClick={async () => {
-                                    if (!isLoggedIn || !deleteRoleConfirmId) return
-                                    setRolesError(null)
-                                    try {
-                                        await serverApi.deleteRole(settingsServer.id, deleteRoleConfirmId, token)
-                                        const roles = await serverApi.listRoles(settingsServer.id, token)
-                                        setServerRoles(roles)
-                                        const next = roles[0]
-                                        setSelectedRoleId(next?.id ?? null)
-                                        setRoleEditName(next?.name ?? '')
-                                        setRoleEditPermissions(next?.permissions ?? 0)
-                                        setRoleEditPreAdminPermissions(null)
-                                        setDeleteRoleConfirmId(null)
-                                    } catch (err) {
-                                        const message =
-                                            err instanceof Error
-                                                ? err.message
-                                                : t('Failed to delete role.')
-                                        setRolesError(message)
-                                        setDeleteRoleConfirmId(null)
-                                    }
-                                }}
-                            >
-                                {t('Delete')}
-                            </button>
-                        </div>
-                    </ModalSurface>
-                </div>
-            )}
             {reportTarget && (
                 <div className="modal-overlay" onClick={closeReportDialog}>
                     <ModalSurface name={reportTarget.kind === 'message' ? 'Report message' : 'Report user'} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
@@ -304,48 +183,9 @@ export default function ServerConfirmDialogs({
                     </ModalSurface>
                 </div>
             )}
-            {showDeleteServerConfirm && settingsServer && (
-                <div className="modal-overlay" onClick={() => { setShowDeleteServerConfirm(false); setDeleteServerError(null) }}>
-                    <ModalSurface name={t('Delete Server')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
-                        <h2>{t('Delete Server')}</h2>
-                        <p style={{ marginBottom: 10, color: 'var(--text-secondary)' }}>
-                            {tRich('Type {{name}} to confirm permanent deletion.', { name: <strong>{settingsServer.name}</strong> })}
-                        </p>
-                        {deleteServerError && (
-                            <div className="auth-error" role="alert" style={{ marginBottom: 12 }}>{deleteServerError && t(deleteServerError)}</div>
-                        )}
-                        <div className="form-group">
-                            <label htmlFor="server-confirm-dialogs-server-name">{t('Server Name')}</label>
-                            <input id="server-confirm-dialogs-server-name"
-                                type="text"
-                                value={deleteServerInput}
-                                onChange={(e) => setDeleteServerInput(e.target.value)}
-                                placeholder={settingsServer.name}
-                            />
-                        </div>
-                        <div className="modal-actions">
-                            <button
-                                type="button"
-                                className="btn btn-secondary"
-                                onClick={() => { setShowDeleteServerConfirm(false); setDeleteServerError(null) }}
-                            >
-                                {t('Cancel')}
-                            </button>
-                            <button
-                                type="button"
-                                className="btn btn-danger"
-                                onClick={() => void handleDeleteServer()}
-                            >
-                                {t('Delete Server')}
-                            </button>
-                        </div>
-                    </ModalSurface>
-                </div>
-            )}
             {channelSettingsTarget && (
                 <ChannelSettingsModal
                     channel={channelSettingsTarget}
-                    serverRoles={serverRoles}
                     canManagePermissions={isActiveServerOwner}
                     initialTab="permissions"
                     onClose={() => setChannelSettingsTarget(null)}
@@ -396,7 +236,6 @@ export default function ServerConfirmDialogs({
                 <CategoryPermissionsModal
                     serverId={activeServerId}
                     category={categoryPermissionsTarget}
-                    serverRoles={serverRoles}
                     onClose={() => setCategoryPermissionsTarget(null)}
                 />
             )}

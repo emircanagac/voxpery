@@ -1755,24 +1755,6 @@ button.message-reply-quote .message-reply-quote-text {
   font-size: 11px;
 }
 
-.server-report-event-details {
-  min-width: 0;
-  margin-top: 8px;
-}
-
-.server-report-event-details summary {
-  cursor: pointer;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.server-report-event-details pre {
-  max-width: 100%;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 12px;
-}
-
 .message-send-disabled-note {
   margin-top: 8px;
   font-size: 12px;

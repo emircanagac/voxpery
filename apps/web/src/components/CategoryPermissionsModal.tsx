@@ -9,7 +9,6 @@ import { channelPermissionOptions } from '../channelPermissionOptions'
 interface CategoryPermissionsModalProps {
     serverId: string
     category: string
-    serverRoles: ServerRole[]
     onClose: () => void
 }
 
@@ -23,7 +22,6 @@ function isEveryoneRole(role: ServerRole): boolean {
 export default function CategoryPermissionsModal({
     serverId,
     category,
-    serverRoles,
     onClose,
 }: CategoryPermissionsModalProps) {
     const { token } = useAuthStore()
@@ -38,7 +36,7 @@ export default function CategoryPermissionsModal({
     const [loading, setLoading] = useState(false)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
-    const effectiveRoles = fallbackRoles.length > 0 ? fallbackRoles : serverRoles
+    const effectiveRoles = fallbackRoles
     const everyoneRoleId = effectiveRoles.find(isEveryoneRole)?.id ?? null
     const overriddenRoleIds = useMemo(() => new Set(overrides.map((o) => o.role_id)), [overrides])
     const configuredRoleIds = useMemo(() => {
@@ -100,7 +98,7 @@ export default function CategoryPermissionsModal({
         return () => {
             active = false
         }
-    }, [serverId, category, token, serverRoles])
+    }, [serverId, category, token])
 
     const currentOverride = useMemo(() => {
         if (!activeSelectedRoleId) return null

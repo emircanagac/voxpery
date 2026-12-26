@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
-import type { ServerSettingsTab } from '../stores/app'
+import type { ServerSettingsPlace } from '../components/settings/server/serverSections'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
 import UnifiedSidebar from '../components/UnifiedSidebar'
@@ -188,8 +188,8 @@ export default function UnifiedLayout() {
     }
   }, [onReconnect, resetIncomingRequestCount, setIncomingRequestCount, subscribe, token, userId, userStatus])
 
-  const handleOpenServerSettings = (id: string, initialTab: ServerSettingsTab = 'overview') => {
-    setOpenServerSettingsForServerTab(initialTab)
+  const handleOpenServerSettings = (id: string, place: ServerSettingsPlace | null = null) => {
+    setOpenServerSettingsForServerTab(place)
     setOpenServerSettingsForServerId(id)
     setActiveServer(id)
     navigate(ROUTES.servers)

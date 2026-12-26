@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ArrowLeft, ChevronRight, ExternalLink, X } from 'lucide-react'
 import { t } from '../../i18n'
 import { useBackLayers } from '../../hooks/useBackLayers'
+import { SettingsActionsSlot, SettingsPageContext, type SettingsPage } from './settingsContext'
 
 export type SettingsSectionInfo<T extends string> = {
   id: T
@@ -60,9 +61,15 @@ export default function SettingsWindow<T extends string>({
   compact, className, modalRef, ownsId, prompt, children,
 }: Props<T>) {
   const rootRef = useRef<HTMLDivElement>(null)
-  const section = sections.find((item) => item.id === active) ?? (compact ? null : sections[0])
-  const showsList = compact && !section
-  useBackLayers(compact ? (section ? 2 : 1) : 0, () => (section ? onSelect(null) : onClose()))
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
+  const listed = compact && sections.length > 1
+  const section = sections.find((item) => item.id === active) ?? (listed ? null : sections[0])
+  const showsList = !section
+  const [openPage, setPage] = useState<SettingsPage | null>(null)
+  const page = compact && section ? openPage : null
+  const inSection = listed && !!section
+  const back = page?.onBack ?? (() => (inSection ? onSelect(null) : onClose()))
+  useBackLayers(compact ? 1 + Number(inSection) + Number(!!page) : 0, back)
 
   // The phone swaps the whole screen, so the keyboard and screen readers follow it.
   const shown = useRef(section?.id ?? null)
@@ -146,15 +153,16 @@ export default function SettingsWindow<T extends string>({
         )}
         <div className="settings-window__main">
           <header className="settings-window__header">
-            {compact && section && (
-              <button type="button" className="settings-window__back" onClick={() => onSelect(null)} aria-label={t('Back to {{title}}', { title: label })} title={t('Back')}>
+            {(inSection || page) && (
+              <button type="button" className="settings-window__back" onClick={back} aria-label={t('Back to {{title}}', { title: page ? section!.label : label })} title={t('Back')}>
                 <ArrowLeft size={20} aria-hidden="true" />
               </button>
             )}
             <div className="settings-row__copy">
-              <h2>{section ? section.label : label}</h2>
+              <h2>{page?.title ?? section?.label ?? label}</h2>
               {section?.description && !compact && <p>{section.description}</p>}
             </div>
+            {!compact && <div className="settings-window__actions" ref={setActionsSlot} />}
             {close}
           </header>
           <div className="settings-window__content" key={section?.id ?? 'list'}>
@@ -182,8 +190,13 @@ export default function SettingsWindow<T extends string>({
                   </div>
                 ))}
               </nav>
-            ) : children}
+            ) : (
+              <SettingsPageContext value={setPage}>
+                <SettingsActionsSlot value={actionsSlot}>{children}</SettingsActionsSlot>
+              </SettingsPageContext>
+            )}
           </div>
+          {compact && <div className="settings-window__actions" ref={setActionsSlot} />}
         </div>
         {prompt}
       </div>

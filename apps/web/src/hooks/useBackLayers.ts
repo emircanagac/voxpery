@@ -27,6 +27,8 @@ export function useBackLayers(depth: number, onBack: () => void) {
     const onPopState = () => {
       if (ignored.current > 0) {
         ignored.current -= 1
+        // The windows may have changed again while the browser was on its way.
+        setSteps((count) => count + 1)
         return
       }
       if (currentLayer() - (base.current ?? 0) >= wanted.current) return
@@ -47,6 +49,7 @@ export function useBackLayers(depth: number, onBack: () => void) {
   }, [])
 
   useEffect(() => {
+    if (ignored.current > 0) return
     const start = (base.current ??= currentLayer())
     const layer = currentLayer() - start
     if (layer > depth) {

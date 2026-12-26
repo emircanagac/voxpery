@@ -1,6 +1,5 @@
 import { t } from '../i18n'
 import { type MessageWithAuthor, type Channel } from '../api'
-import { type SafetySettingsTab } from '../components/ServerSettingsSafety'
 import { LAST_CHANNELS_STORAGE_KEY } from '../localSessionData'
 
 /** Types, limits and pure helpers of the server view (AppLayout). */
@@ -9,52 +8,6 @@ export type UiMessage = MessageWithAuthor & {
     clientStatus?: 'sending' | 'failed'
     clientError?: string
     clientDraft?: string
-}
-
-export type ServerSettingsLocalTab = 'overview' | 'roles' | 'rules' | 'safety' | 'audit' | 'danger'
-export type ServerSettingsOpenTab = ServerSettingsLocalTab | SafetySettingsTab
-
-export const SERVER_SETTINGS_SECTION_META = {
-    overview: {
-        eyebrow: t('Workspace'),
-        title: t('Overview'),
-        hint: t('Update your server identity, invite flow, and core presentation.'),
-        /** Shown to members who can view the overview but not edit it. */
-        readOnlyHint: t('See this server’s name, description, and invite link.'),
-    },
-    roles: {
-        eyebrow: t('Access Control'),
-        title: t('Roles'),
-        hint: t('Shape permissions, moderation powers, and the hierarchy your members see.'),
-    },
-    rules: {
-        eyebrow: t('Community'),
-        title: t('Community'),
-        hint: t('Give new members a clear starting point, then set expectations with server rules.'),
-    },
-    audit: {
-        eyebrow: t('Moderation'),
-        title: t('Audit Log'),
-        hint: t('Review important changes and actions taken across the server.'),
-    },
-    safety: {
-        eyebrow: t('Safety'),
-        title: t('Safety'),
-        hint: t('Review reports, configure moderation filters, and manage bans in one place.'),
-    },
-    danger: {
-        eyebrow: t('Ownership'),
-        title: t('Danger Zone'),
-        hint: t('Destructive actions live here. Review carefully before continuing.'),
-    },
-} as const
-
-export function isSafetySettingsTab(tab: ServerSettingsOpenTab): tab is SafetySettingsTab {
-    return tab === 'reports' || tab === 'automod' || tab === 'bans'
-}
-
-export function normalizeServerSettingsTab(tab: ServerSettingsOpenTab): ServerSettingsLocalTab {
-    return isSafetySettingsTab(tab) ? 'safety' : tab
 }
 
 /** Page size for message list (pagination). Must match backend max (100) or less. */

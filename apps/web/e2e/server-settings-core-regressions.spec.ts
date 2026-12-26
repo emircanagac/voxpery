@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   buildCoreAuditLog,
   buildCoreBans,
@@ -38,10 +38,14 @@ async function openServerSettings(page: Page) {
   await page.goto('/servers')
   await page.getByTitle('Server menu').click()
   await page.getByRole('menuitem', { name: 'Server settings' }).click()
-  await expect(page.getByRole('heading', { name: 'Server Settings' })).toBeVisible()
+  const settings = page.getByRole('dialog', { name: 'Server settings', exact: true })
+  await expect(settings).toBeVisible()
+  return settings
 }
 
-async function expectFlatSettings(modal: import('@playwright/test').Locator) {
+const openSection = (settings: Locator, name: string) => settings.locator('.settings-window__nav').getByRole('button', { name }).click()
+
+async function expectFlatSettings(modal: Locator) {
   expect(await modal.evaluate(element => [element, ...element.querySelectorAll('*')].flatMap(node => {
     return ['', '::before', '::after'].map(pseudo => getComputedStyle(node, pseudo || null))
       .filter(style => /gradient\(/.test(style.backgroundImage) || style.backdropFilter !== 'none' || style.filter !== 'none')
@@ -53,16 +57,16 @@ test.describe('mocked server settings UI regressions', () => {
   test('contains server and channel dialog focus and restores the opener through nested confirmation', async ({ page }) => {
     await installMockCoreApi(page, createServerSettingsState())
     await page.setViewportSize({ width: 1920, height: 1080 })
-    await openServerSettings(page)
-    const settings = page.getByRole('dialog', { name: 'Server Settings', exact: true })
+    const settings = await openServerSettings(page)
     const close = settings.getByRole('button', { name: 'Close', exact: true })
-    await expect(close).toBeFocused()
-    await close.press('Shift+Tab')
+    const first = settings.getByRole('button', { name: 'Overview' })
+    await expect(first).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
     expect(await settings.evaluate(el => el.contains(document.activeElement))).toBe(true)
     await page.keyboard.press('Tab')
-    await expect(close).toBeFocused()
+    await expect(first).toBeFocused()
     await expect(page.locator('#root')).toHaveAttribute('inert', '')
-    await settings.getByPlaceholder('Server name').fill('Unsaved test name')
+    await settings.getByLabel('Server name').fill('Unsaved test name')
     await close.click()
     const confirm = page.getByRole('dialog', { name: 'Discard changes?', exact: true })
     await expect(confirm.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
@@ -105,49 +109,40 @@ test.describe('mocked server settings UI regressions', () => {
     await installMockCoreApi(page, state)
     await page.setViewportSize(viewport)
     await openServerSettings(page)
-    const content = page.locator('.server-settings-content')
-    const modal = page.locator('.modal-server-settings')
-    const rect = (await modal.boundingBox())!
+    const settings = page.getByRole('dialog', { name: 'Server settings', exact: true })
+    const content = settings.locator('.settings-window__content')
+    const fits = () => content.evaluate(el => el.scrollWidth <= el.clientWidth + 1)
+    const rect = (await settings.boundingBox())!
     for (const label of ['Overview', 'Roles', 'Community', 'Audit Log', 'Safety', 'Danger Zone']) {
-      await page.locator('.server-settings-nav').getByRole('button', { name: label, exact: true }).click()
-      await expect(content).toBeInViewport()
-      await expectFlatSettings(modal)
-      expect(await content.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-      expect((await modal.boundingBox())!.height).toBeCloseTo(rect.height, 2)
-      for (const card of await content.locator(':scope > .server-settings-card').all()) {
-        expect(await card.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
-      }
+      await openSection(settings, label)
+      await expect(settings.getByRole('heading', { name: label, exact: true, level: 2 })).toBeVisible()
+      await expectFlatSettings(settings)
+      expect(await fits()).toBe(true)
+      expect((await settings.boundingBox())!.height).toBeCloseTo(rect.height, 2)
     }
-    await page.getByRole('button', { name: 'Safety', exact: true }).click()
-    await expect(content.getByText('Loading reports...', { exact: true })).toHaveCount(0)
-    await expect(content.locator('.server-report-row').filter({ hasText: 'Long metadata' })).toHaveCount(24)
-    const event = content.locator('.server-report-row').filter({ hasText: 'Long metadata' }).first()
+    await openSection(settings, 'Safety')
+    const events = content.locator('.raid-row')
+    await expect(events).toHaveCount(24)
+    const event = events.first()
     await expect(event.getByText('Message burst detected', { exact: true })).toBeVisible()
     await expect(event.getByText('12 messages in 10 seconds', { exact: true })).toBeVisible()
     await expect(event.locator('pre')).not.toBeVisible()
     await event.getByText('Event details', { exact: true }).click()
     await expect(event.locator('pre')).toBeVisible()
     await event.getByText('Event details', { exact: true }).click()
-    const last = content.locator('.server-report-row').last()
-    await expect(last).toContainText('Long metadata')
-    await expect.poll(() => content.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
     await content.hover()
     await page.mouse.wheel(0, 20000)
-    await expect(last).toBeInViewport()
-    expect(await last.evaluate(el => {
-      const parent = el.closest('.server-settings-content')!.getBoundingClientRect()
-      const rect = el.getBoundingClientRect()
-      return rect.bottom <= parent.bottom && rect.top >= parent.top
-    })).toBe(true)
+    await expect(events.last()).toBeInViewport({ ratio: 1 })
     await page.screenshot({ path: testInfo.outputPath('raid-history-scroll.png') })
     for (const label of ['AutoMod', 'Bans', 'Reports']) {
-      await page.getByRole('tab', { name: label, exact: true }).click()
-      expect(await content.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-      await expectFlatSettings(modal)
+      await settings.getByRole('tab', { name: label }).click()
+      await expect(settings.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true')
+      expect(await fits()).toBe(true)
+      await expectFlatSettings(settings)
     }
   })
 
-  test('does not report an unloaded role list as zero to a regular member', async ({ page }) => {
+  test('shows a regular member the server and its invite link, and nothing to edit', async ({ page }) => {
     const memberServer = buildCoreServer({ id: 'member-server', owner_id: 'someone-else' })
     const state = createMockCoreState({
       servers: [memberServer],
@@ -159,17 +154,34 @@ test.describe('mocked server settings UI regressions', () => {
     await page.goto('/servers')
     await page.getByTitle('Server menu').click()
     await page.getByRole('menuitem', { name: 'Server settings' }).click()
-    await expect(page.getByRole('heading', { name: 'Server information' })).toBeVisible()
-    await expect(page.getByText('Server roles are managed by the owner')).toBeVisible()
-    await expect(page.getByText('0 roles configured')).toHaveCount(0)
-    // Read-only overview: no editing wording and no character counter on the disabled name field.
-    await expect(page.getByText('See this server’s name, description, and invite link.')).toBeVisible()
-    await expect(page.getByText('Update your server identity, invite flow, and core presentation.')).toHaveCount(0)
-    await expect(page.locator('#server-settings-modal-server-name-count')).toHaveCount(0)
+    const settings = page.getByRole('dialog', { name: 'Server information', exact: true })
+    await expect(settings.locator('.server-profile-card').getByText(memberServer.name)).toBeVisible()
+    await expect(settings.getByText('2 members')).toBeVisible()
+    await expect(settings.getByRole('button', { name: 'Copy link' })).toBeVisible()
+    await expect(settings.locator('.settings-window__nav').getByRole('button')).toHaveText(['Overview'])
     // Name and description are plain text, not disabled inputs that look editable.
-    await expect(page.getByRole('textbox', { name: 'Server name' })).toHaveCount(0)
-    await expect(page.getByRole('textbox', { name: 'Description' })).toHaveCount(0)
-    await expect(page.getByText("What's this server about?")).toHaveCount(0)
+    await expect(settings.getByRole('textbox')).toHaveCount(0)
+    await expect(settings.getByRole('button', { name: /Reset|Save|icon/ })).toHaveCount(0)
+  })
+
+  test('shows a moderator the tools of their permissions only', async ({ page }) => {
+    const guild = buildCoreServer({ id: 'moderated', owner_id: 'someone-else' })
+    const state = createMockCoreState({
+      servers: [guild],
+      channelsByServerId: { [guild.id]: buildCoreChannels(guild.id) },
+      membersByServerId: { [guild.id]: buildCoreMembers() },
+      // Ban members and manage messages, without the audit log.
+      serverPermissionsByServerId: { [guild.id]: (1 << 5) | (1 << 8) },
+    })
+    await installMockCoreApi(page, state)
+    await page.goto('/servers')
+    await page.getByTitle('Server menu').click()
+    await page.getByRole('menuitem', { name: 'Server settings' }).click()
+    const settings = page.getByRole('dialog', { name: 'Server settings', exact: true })
+    await expect(settings.locator('.settings-window__nav').getByRole('button')).toHaveText(['Overview', 'Safety1'])
+    await openSection(settings, 'Safety')
+    await expect(settings.getByRole('tab')).toHaveText([/Reports/, /AutoMod/, /Bans/])
+    await expect(settings.getByRole('button', { name: 'Mark as resolved' })).toBeVisible()
   })
 
   test('copies the invite link from the server menu without opening settings', async ({ page, context }) => {
@@ -193,7 +205,7 @@ test.describe('mocked server settings UI regressions', () => {
     await panel.getByRole('button', { name: 'Copy' }).click()
     await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link)
-    await expect(page.getByRole('heading', { name: 'Server Settings' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Server settings' })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
     await expect(trigger).toBeFocused()
@@ -251,10 +263,9 @@ test.describe('mocked server settings UI regressions', () => {
     await installMockCoreApi(page, state)
     await page.addInitScript(() => localStorage.setItem('voxpery-settings-theme', 'dark'))
 
-    await openServerSettings(page)
+    const modal = await openServerSettings(page)
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
-    const modal = page.locator('.modal-server-settings')
     const dark = await readSettingsThemeSnapshot(modal)
     await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
     const light = await readSettingsThemeSnapshot(modal)
@@ -270,12 +281,17 @@ test.describe('mocked server settings UI regressions', () => {
     const state = createServerSettingsState()
     await installMockCoreApi(page, state)
 
-    await openServerSettings(page)
-    await page.getByPlaceholder('Server name').fill('Renamed Guild')
-    await page.getByPlaceholder("What's this server about?").fill('A tested settings surface.')
-    await page.getByRole('button', { name: 'Save changes' }).click()
+    const settings = await openServerSettings(page)
+    await settings.getByLabel('Server name').fill('Renamed Guild')
+    await settings.getByLabel('Description').fill('A tested settings surface.')
+    // What people will see on the invite page follows the typing.
+    const preview = settings.getByRole('region', { name: 'Preview on the invite page' })
+    await expect(preview).toContainText('Renamed Guild')
+    await expect(preview).toContainText('A tested settings surface.')
+    await settings.getByRole('button', { name: 'Save changes' }).click()
 
-    await expect(page.locator('.server-settings-header__server-name')).toHaveText('Renamed Guild')
+    await expect(settings.locator('.settings-window__identity')).toContainText('Renamed Guild')
+    await expect(settings.getByRole('button', { name: 'Save changes' })).toBeDisabled()
     expect(state.serverUpdateCount).toBe(1)
     expect(state.servers.find((item) => item.id === server.id)?.name).toBe('Renamed Guild')
     expect(state.servers.find((item) => item.id === server.id)?.description).toBe('A tested settings surface.')
@@ -289,17 +305,49 @@ test.describe('mocked server settings UI regressions', () => {
     await installMockCoreApi(page, state)
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await openServerSettings(page)
-    const nameInput = page.getByLabel('Server name', { exact: true })
-    await expect(nameInput).toHaveAttribute('maxlength', '100')
-    await expect(page.locator('#server-settings-modal-server-name-count')).toHaveText('100/100')
+    const settings = await openServerSettings(page)
+    await expect(settings.getByLabel('Server name')).toHaveAttribute('maxlength', '100')
+    await expect(settings.getByText('100/100')).toBeVisible()
+    expect(await settings.locator('.settings-window__content').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
 
-    const overflow = await page.locator('.server-settings-nav').evaluate((nav) => {
-      const title = nav.querySelector<HTMLElement>('.server-settings-nav__title')!
+    const overflow = await settings.locator('.settings-window__nav').evaluate((nav) => {
+      const title = nav.querySelector<HTMLElement>('.settings-window__identity strong')!
       return { nav: nav.getBoundingClientRect().right, title: title.getBoundingClientRect().right, clipped: title.scrollWidth > title.clientWidth }
     })
     expect(overflow.title).toBeLessThanOrEqual(overflow.nav)
     expect(overflow.clipped).toBe(true)
+  })
+
+  test('steps back from a role to the roles on a phone', async ({ page }) => {
+    await installMockCoreApi(page, createServerSettingsState())
+    await page.setViewportSize({ width: 390, height: 760 })
+    await page.goto('/servers')
+    await page.getByRole('button', { name: 'Open channel list', exact: true }).click()
+    await page.locator('.channel-header-server').click()
+    await page.getByRole('menuitem', { name: 'Server settings' }).click()
+    const settings = page.getByRole('dialog', { name: 'Server settings', exact: true })
+    await settings.getByRole('button', { name: 'Roles' }).click()
+    const role = settings.getByRole('button', { name: 'Moderator' })
+    await role.click()
+    await expect(settings.getByRole('heading', { level: 2 })).toHaveText('Moderator')
+    await settings.getByLabel('Role name').fill('Keeper')
+    await page.goBack()
+    const discard = page.getByRole('dialog', { name: 'Discard changes?' })
+    await discard.getByRole('button', { name: 'Cancel' }).click()
+    await expect(settings.getByLabel('Role name')).toHaveValue('Keeper')
+    await page.goBack()
+    await discard.getByRole('button', { name: 'Discard changes' }).click()
+    await expect(settings.getByRole('heading', { level: 2 })).toHaveText('Roles')
+    await role.click()
+    await settings.getByRole('button', { name: 'Back to Roles' }).click()
+    await expect(role).toBeVisible()
+    // The page's own back button takes its history entry out a moment later.
+    await expect.poll(() => page.evaluate(() => (history.state as { voxperyLayer?: number }).voxperyLayer)).toBe(2)
+    await page.goBack()
+    await expect(settings.getByRole('heading', { level: 2 })).toHaveText('Server settings')
+    await page.goBack()
+    await expect(settings).toHaveCount(0)
+    await expect(page).toHaveURL(/\/servers/)
   })
 
   test('explains why the only category with channels cannot be deleted', async ({ page }) => {
@@ -320,33 +368,46 @@ test.describe('mocked server settings UI regressions', () => {
     const state = createServerSettingsState()
     await installMockCoreApi(page, state)
 
-    await openServerSettings(page)
-    await page.getByRole('button', { name: 'Roles' }).click()
-    await expect(page.getByText('2 roles')).toBeVisible()
+    const settings = await openServerSettings(page)
+    await openSection(settings, 'Roles')
+    const list = settings.getByRole('group', { name: 'Roles' })
+    await expect(list.getByRole('button')).toHaveCount(3)
 
-    await page.getByRole('button', { name: 'Create role' }).first().click()
-    await expect(page.getByRole('button', { name: 'Delete role' })).toHaveCount(0)
-    await page.getByPlaceholder('Role name').fill('Event Host')
-    await page.getByLabel('Manage messages').check()
-    await page.locator('.server-role-btn-save').click()
+    await list.getByRole('button', { name: 'New role' }).click()
+    await expect(settings.getByRole('button', { name: 'Delete role' })).toHaveCount(0)
+    await settings.getByLabel('Role name').fill('Event Host')
+    await settings.getByRole('button', { name: 'Purple' }).click()
+    await settings.getByRole('switch', { name: 'Manage messages' }).click()
+    await settings.getByRole('button', { name: 'Create role' }).click()
 
-    await expect(page.getByRole('button', { name: 'Event Host' })).toBeVisible()
+    await expect(list.getByRole('button', { name: 'Event Host' })).toHaveAttribute('aria-current', 'true')
     expect(state.serverRolesByServerId[server.id].some((role) => role.name === 'Event Host')).toBe(true)
 
     // The new role stays open in the editor, so its permissions can be set right away.
-    await expect(page.getByText('Choose or create a role')).toHaveCount(0)
-    await expect(page.getByPlaceholder('Role name')).toHaveValue('Event Host')
-    await expect(page.getByLabel('Manage messages')).toBeChecked()
-    await expect(page.getByRole('button', { name: 'Delete role' })).toBeVisible()
-    await page.getByPlaceholder('Role name').fill('Event Lead')
-    await page.getByRole('button', { name: 'Save role' }).click()
-    await expect(page.getByRole('button', { name: 'Event Lead' })).toBeVisible()
+    await expect(settings.getByLabel('Role name')).toHaveValue('Event Host')
+    await expect(settings.getByRole('switch', { name: 'Manage messages' })).toBeChecked()
+    await settings.getByLabel('Role name').fill('Event Lead')
 
-    await page.getByRole('button', { name: 'Event Lead' }).click()
-    await page.getByRole('button', { name: 'Delete role' }).click()
-    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    // Another role does not throw the change away without asking.
+    await list.getByRole('button', { name: 'Moderator' }).click()
+    const discard = page.getByRole('dialog', { name: 'Discard changes?' })
+    await discard.getByRole('button', { name: 'Cancel' }).click()
+    await expect(settings.getByLabel('Role name')).toHaveValue('Event Lead')
+    await settings.getByRole('button', { name: 'Save role' }).click()
+    await expect(list.getByRole('button', { name: 'Event Lead' })).toBeVisible()
 
-    await expect(page.getByRole('button', { name: 'Event Lead' })).toBeHidden()
+    // Full admin turns every other permission on, and gives them back as they were.
+    await settings.getByRole('switch', { name: 'Full admin' }).click()
+    await expect(settings.getByRole('switch', { name: 'Ban members' })).toBeChecked()
+    await expect(settings.getByRole('switch', { name: 'Ban members' })).toBeDisabled()
+    await settings.getByRole('switch', { name: 'Full admin' }).click()
+    await expect(settings.getByRole('switch', { name: 'Ban members' })).not.toBeChecked()
+    await expect(settings.getByRole('switch', { name: 'Manage messages' })).toBeChecked()
+
+    await settings.getByRole('button', { name: 'Delete role' }).click()
+    await page.getByRole('dialog', { name: 'Delete role' }).getByRole('button', { name: 'Delete role' }).click()
+
+    await expect(list.getByRole('button', { name: 'Event Lead' })).toHaveCount(0)
     expect(state.serverRolesByServerId[server.id].some((role) => role.name === 'Event Lead')).toBe(false)
   })
 
@@ -372,65 +433,70 @@ test.describe('mocked server settings UI regressions', () => {
     })
     await installMockCoreApi(page, state)
 
-    await openServerSettings(page)
-    await page.getByRole('button', { name: 'Community' }).click()
-    await expect(page.getByRole('heading', { name: 'Welcome guide' })).toBeVisible()
-    await expect(page.getByText('1 rule', { exact: true })).toBeVisible()
-
-    await page.getByPlaceholder('Welcome to the community').fill('Welcome, testers')
-    await page.getByPlaceholder('Tell new members where to start and what this server is for.').fill('Start in general.')
-    await page.getByRole('button', { name: 'Save guide' }).click()
+    const settings = await openServerSettings(page)
+    await openSection(settings, 'Community')
+    await settings.getByLabel('Title').fill('Welcome, testers')
+    await settings.getByLabel('Text', { exact: true }).fill('Start in general.')
+    const preview = settings.getByRole('region', { name: 'What a new member sees' })
+    await expect(preview).toContainText('Welcome, testers')
+    await expect(preview).toContainText('Start in general.')
+    await settings.getByRole('button', { name: 'Save guide' }).click()
+    await expect(settings.getByRole('button', { name: 'Save guide' })).toBeDisabled()
     expect(state.onboardingUpdateCount).toBe(1)
     expect(state.onboardingGuideByServerId[server.id].title).toBe('Welcome, testers')
 
-    await page.getByPlaceholder('Add a new rule...').fill('Keep channels readable.')
-    await page.getByRole('button', { name: 'Add rule' }).click()
-    await expect(page.getByText('Keep channels readable.')).toBeVisible()
+    const rules = settings.getByRole('region', { name: 'Rules' })
+    await rules.getByRole('button', { name: 'Add rule' }).click()
+    await rules.getByRole('textbox').fill('Keep channels readable.')
+    await rules.getByRole('button', { name: 'Add rule' }).click()
+    const newRule = rules.getByRole('listitem').filter({ hasText: 'Keep channels readable.' })
+    await expect(newRule).toBeVisible()
     expect(state.serverRulesByServerId[server.id].some((rule) => rule.rule_text === 'Keep channels readable.')).toBe(true)
-    await expect(page.getByText('2 rules', { exact: true })).toBeVisible()
 
     // Deleting a rule asks first, like deleting a message, channel or role.
-    const newRule = page.locator('.server-rule-item', { hasText: 'Keep channels readable.' })
-    await newRule.getByRole('button', { name: 'Delete' }).click()
+    await newRule.getByRole('button', { name: 'Delete rule 2' }).click()
     const deleteRuleDialog = page.getByRole('dialog', { name: 'Delete rule' })
     await expect(deleteRuleDialog).toContainText('Delete rule 2?')
     await deleteRuleDialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(deleteRuleDialog).toHaveCount(0)
     await expect(newRule).toBeVisible()
-    await newRule.getByRole('button', { name: 'Delete' }).click()
-    await page.getByRole('dialog', { name: 'Delete rule' }).getByRole('button', { name: 'Delete rule' }).click()
+    await newRule.getByRole('button', { name: 'Delete rule 2' }).click()
+    await deleteRuleDialog.getByRole('button', { name: 'Delete rule' }).click()
     await expect(newRule).toHaveCount(0)
-    await expect(page.getByText('1 rule', { exact: true })).toBeVisible()
+    await expect(rules.getByRole('listitem')).toHaveCount(1)
 
-    await page.getByRole('button', { name: 'Audit Log' }).click()
-    await expect(page.getByRole('heading', { name: 'Audit Log', exact: true })).toHaveCount(1)
-    await expect(page.getByText('Updated server settings')).toBeVisible()
-    await expect(page.getByText('from General to Support')).toBeVisible()
-    await expect(page.getByText('Moved after a warning')).toBeVisible()
-    await page.getByLabel('Filter audit log by action').selectOption('voice_member_move')
-    await expect(page.getByText('Updated server settings')).toBeHidden()
-    await expect(page.getByText('from General to Support')).toBeVisible()
-    await page.getByLabel('Filter audit log by action').selectOption('')
-    await expect(page.getByText('Updated server settings')).toBeVisible()
+    await openSection(settings, 'Audit Log')
+    await expect(settings.getByText('localuser updated the server settings')).toBeVisible()
+    await expect(settings.getByText('localuser moved Friend 01 from General to Support')).toBeVisible()
+    await expect(settings.getByText('Moved after a warning')).toBeVisible()
+    await settings.getByLabel('Filter audit log by action').selectOption('voice_member_move')
+    await expect(settings.getByText('localuser updated the server settings')).toHaveCount(0)
+    await expect(settings.getByText('localuser moved Friend 01')).toBeVisible()
+    await settings.getByLabel('Filter audit log by action').selectOption('')
+    await expect(settings.getByText('localuser updated the server settings')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Safety' }).click()
-    await expect(page.getByText('Message report: Friend 01')).toBeVisible()
-    await page.getByRole('button', { name: 'Resolve' }).click()
-    await expect(page.getByText('Resolved', { exact: true })).toBeVisible()
+    // The menu counts the open reports; a resolved one leaves the count and stays readable.
+    const badge = settings.getByRole('img', { name: '1 open report' })
+    await expect(badge).toBeVisible()
+    await openSection(settings, 'Safety')
+    await settings.getByRole('button', { name: 'Mark as resolved' }).click()
+    await expect(badge).toHaveCount(0)
+    await expect(settings.getByText('No open reports.')).toBeVisible()
+    await settings.getByText('Resolved reports').click()
+    await expect(settings.locator('.report-card').getByText('Friend 01', { exact: true })).toBeVisible()
 
-    await page.getByRole('tab', { name: 'Bans' }).click()
-    await expect(page.getByText('Banned User', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Unban' }).click()
-    await expect(page.getByText('Banned User', { exact: true })).toBeHidden()
+    await settings.getByRole('tab', { name: 'Bans' }).click()
+    await expect(settings.getByText('Banned User', { exact: true })).toBeVisible()
+    await settings.getByRole('button', { name: 'Unban' }).click()
+    await expect(settings.getByText('Banned User', { exact: true })).toBeHidden()
   })
 
   test('crops a new server icon in the editor and saves it only from Save photo', async ({ page }, testInfo) => {
     const state = createServerSettingsState()
     await installMockCoreApi(page, state)
     await page.setViewportSize({ width: 1366, height: 900 })
-    await openServerSettings(page)
-    const settings = page.getByRole('dialog', { name: 'Server Settings', exact: true })
-    const profile = settings.locator('.server-overview-profile')
+    const settings = await openServerSettings(page)
+    const picture = settings.locator('.server-profile-form .server-profile-icon img')
     const source = await page.evaluate(() => {
       const canvas = document.createElement('canvas')
       canvas.width = 120
@@ -445,11 +511,10 @@ test.describe('mocked server settings UI regressions', () => {
     const file = { name: 'icon.png', mimeType: 'image/png', buffer: Buffer.from(source, 'base64') }
 
     // Choosing a photo opens the editor without changing the icon.
-    await profile.locator('input[type="file"]').setInputFiles(file)
-    const editor = profile.locator('.profile-avatar-editor')
+    await settings.locator('input[type="file"]').setInputFiles(file)
+    const editor = settings.locator('.profile-avatar-editor')
     await expect(editor.getByRole('button', { name: 'Save photo' })).toBeEnabled()
-    await expect(profile.getByRole('button', { name: 'Upload image' })).toHaveCount(0)
-    await expect(profile.locator('.server-settings-icon-preview')).toHaveCount(0)
+    await expect(settings.getByRole('button', { name: 'Change server icon' })).toHaveCount(0)
     expect(state.serverUpdateCount).toBe(0)
     await expect(settings).toHaveCSS('opacity', '1')
     await page.screenshot({ path: testInfo.outputPath('server-icon-editor.png') })
@@ -457,12 +522,12 @@ test.describe('mocked server settings UI regressions', () => {
     // Cancel keeps the current icon.
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(editor).toHaveCount(0)
-    await expect(profile.getByRole('button', { name: 'Upload image' })).toBeVisible()
-    await expect(profile.locator('.server-settings-icon-preview')).toHaveCount(0)
+    await expect(settings.getByRole('button', { name: 'Change server icon' })).toBeVisible()
+    await expect(picture).toHaveCount(0)
     expect(state.serverUpdateCount).toBe(0)
 
     // Closing settings with an open editor asks before discarding the photo.
-    await profile.locator('input[type="file"]').setInputFiles(file)
+    await settings.locator('input[type="file"]').setInputFiles(file)
     await expect(editor.getByRole('button', { name: 'Save photo' })).toBeEnabled()
     await settings.getByRole('button', { name: 'Close', exact: true }).click()
     const confirm = page.getByRole('dialog', { name: 'Discard changes?', exact: true })
@@ -475,7 +540,7 @@ test.describe('mocked server settings UI regressions', () => {
     expect(state.serverUpdateCount).toBe(1)
     const iconUrl = state.servers[0].icon_url ?? ''
     expect(iconUrl).toMatch(/^data:image\/(webp|png);base64,/)
-    await expect(profile.locator('.server-settings-icon-preview')).toBeVisible()
+    await expect(picture).toBeVisible()
     const size = await page.evaluate(async (url) => {
       const image = new Image()
       image.src = url
@@ -484,23 +549,23 @@ test.describe('mocked server settings UI regressions', () => {
     }, iconUrl)
     expect(size).toEqual([512, 512])
   })
-  test('resets the invite link after a second click and shows the new one', { tag: '@core' }, async ({ page }) => {
+  test('resets the invite link after asking and shows the new one', { tag: '@core' }, async ({ page }) => {
     const state = createServerSettingsState()
     await installMockCoreApi(page, state)
-    await openServerSettings(page)
-    const invite = page.locator('.server-overview-invite')
+    const settings = await openServerSettings(page)
+    const invite = settings.getByRole('region', { name: 'Invite people' })
+    const question = page.getByRole('dialog', { name: 'Reset invite link' })
     await expect(invite.locator('code')).toContainText('/invite/settings-guild')
 
     // The first click only asks; cancelling leaves the link alone.
-    await invite.getByRole('button', { name: 'Reset invite link' }).click()
-    await expect(invite.getByText('stop working right away')).toBeVisible()
-    await invite.getByRole('button', { name: 'Cancel' }).click()
+    await invite.getByRole('button', { name: 'Reset link' }).click()
+    await expect(question).toContainText('stop working right away')
+    await question.getByRole('button', { name: 'Cancel' }).click()
     expect(state.servers[0].invite_code).toBe('settings-guild')
 
-    await invite.getByRole('button', { name: 'Reset invite link' }).click()
-    await invite.getByRole('button', { name: 'Reset link', exact: true }).click()
+    await invite.getByRole('button', { name: 'Reset link' }).click()
+    await question.getByRole('button', { name: 'Reset link' }).click()
     await expect(invite.locator('code')).toContainText('/invite/settings-guild-rotated')
-    await expect(invite.getByRole('button', { name: 'Reset invite link' })).toBeVisible()
     expect(state.servers[0].invite_code).toBe('settings-guild-rotated')
   })
   test('drops a server at once when this account is removed from it', { tag: '@core' }, async ({ page }) => {
@@ -534,7 +599,7 @@ test.describe('mocked server settings UI regressions', () => {
   })
 })
 
-async function readSettingsThemeSnapshot(modal: import('@playwright/test').Locator) {
+async function readSettingsThemeSnapshot(modal: Locator) {
   return modal.evaluate((element) => {
     const styleOf = (selector: string) => {
       const target = element.querySelector(selector)
@@ -545,14 +610,14 @@ async function readSettingsThemeSnapshot(modal: import('@playwright/test').Locat
     return {
       overlayBackground: getComputedStyle(element.parentElement ?? element).backgroundColor,
       modalBackground: getComputedStyle(element).backgroundColor,
-      navigationBackground: styleOf('.server-settings-nav').background,
-      activeNavigationBackground: styleOf('.server-settings-nav__item--active').background,
-      inputBackground: styleOf('input:not([type="checkbox"]):not([type="color"])').backgroundColor,
+      navigationBackground: styleOf('.settings-window__nav').background,
+      activeNavigationBackground: styleOf('.settings-nav-item[aria-current="true"]').background,
+      inputBackground: styleOf('.settings-input').backgroundColor,
     }
   })
 }
 
-async function readMemberProfileThemeSnapshot(popout: import('@playwright/test').Locator) {
+async function readMemberProfileThemeSnapshot(popout: Locator) {
   return popout.evaluate((element) => {
     const section = element.querySelector('.member-profile-note')
     const badge = element.querySelector('.member-profile-badge')

@@ -51,60 +51,6 @@
   font-weight: 600;
 }
 
-.invite-rotate {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.invite-rotate > .copy-btn,
-.invite-rotate .copy-btn:not(.invite-rotate__confirm) {
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
-}
-
-.invite-rotate__confirm {
-  background: var(--btn-danger-bg);
-  color: var(--btn-danger-text);
-}
-
-.invite-rotate__confirm:hover {
-  background: var(--btn-danger-bg-hover);
-}
-
-.invite-rotate__warning {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--text-secondary);
-}
-
-.server-settings-icon-preview {
-    width: 100%;
-    height: 100%;
-    border-radius: inherit;
-    object-fit: cover;
-    flex-shrink: 0;
-    box-shadow: none;
-  }
-
-.server-settings-icon-placeholder {
-    width: 100%;
-    height: 100%;
-    border-radius: inherit;
-    border: var(--border-subtle);
-    overflow: hidden;
-    background: var(--bg-elevated);
-    color: var(--text-primary);
-  font-weight: 800;
-  font-size: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
 /* Server settings modal — modern layout */
 .modal-server-settings {
     width: min(96vw, 1120px);
@@ -134,34 +80,6 @@
   backdrop-filter: none;
 }
 
-.server-settings-header__left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-.server-settings-header__icon {
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  object-fit: cover;
-  flex-shrink: 0;
-  box-shadow: none;
-}
-
-.server-settings-header__icon--placeholder {
-  overflow: hidden;
-  background: var(--bg-elevated);
-  border: var(--border-subtle);
-  color: var(--text-primary);
-  font-size: 21px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .server-settings-header__text {
   min-width: 0;
 }
@@ -170,15 +88,6 @@
   margin-bottom: 1px;
   font-size: 1.3rem;
   letter-spacing: 0.01em;
-}
-
-.server-settings-header__server-name {
-  margin: 0;
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .server-settings-header__hint {
@@ -257,35 +166,6 @@
   background: rgba(122, 170, 231, 0.32);
 }
 
-.server-settings-nav__meta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  padding: 2px 4px 10px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-}
-
-.server-settings-nav__eyebrow {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.server-settings-nav__title {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 15px;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .server-settings-nav__item {
   display: flex;
   align-items: center;
@@ -301,32 +181,6 @@
   font-weight: 600;
   cursor: pointer;
   transition: none;
-}
-
-.server-settings-nav__icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-  background: rgba(var(--ui-contrast-rgb), 0.04);
-}
-
-.server-settings-nav__copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.server-settings-nav__label {
-  color: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.2;
 }
 
 .server-settings-nav__item:focus {
@@ -358,11 +212,6 @@
   box-shadow: none;
 }
 
-.server-settings-nav__item--active .server-settings-nav__icon {
-  background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
-  border-color: rgba(122, 170, 231, 0.28);
-}
-
 .channel-settings-modal {
   max-width: 860px;
 }
@@ -390,7 +239,6 @@
 }
 
 .category-permissions-modal .server-settings-content > .server-settings-card,
-.category-permissions-modal .server-settings-card--audit,
 .category-permissions-modal .channel-settings-card {
   min-height: 0;
 }
@@ -719,233 +567,6 @@
   flex-shrink: 0;
 }
 
-.server-settings-section-intro {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 8px;
-    padding: 8px 10px;
-    border-radius: 14px;
-    border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-    background:
-      var(--bg-elevated);
-}
-
-.server-settings-card--overview {
-    padding: 12px;
-}
-
-.server-settings-section-intro__icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  flex-shrink: 0;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-  background: rgba(var(--ui-contrast-rgb), 0.05);
-}
-
-.server-settings-section-intro__body,
-.server-settings-section-intro__copy {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.server-settings-section-intro__body {
-  min-width: 0;
-}
-
-.server-settings-section-intro__eyebrow {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.server-settings-section-intro__title {
-    margin: 0;
-    font-size: 17px;
-    line-height: 1.1;
-    color: var(--text-primary);
-}
-
-.server-settings-section-intro__hint {
-    margin: 0;
-    max-width: 620px;
-    font-size: 11px;
-    line-height: 1.35;
-    color: var(--text-secondary);
-}
-
-.server-overview-layout {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 8px;
-      align-items: start;
-  }
-
-.server-overview-profile .form-group input {
-      max-width: 100%;
-  }
-
-.server-overview-profile__form {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.server-overview-profile__form .form-group {
-    margin-bottom: 0;
-}
-
-.server-overview-profile__details {
-    margin: 0;
-}
-
-.server-overview-profile__value {
-    margin: 0;
-    color: var(--text-primary);
-    font-size: 14px;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
-}
-
-.server-overview-profile__value.is-empty {
-    color: var(--text-muted);
-}
-
-.server-overview-profile__actions .btn,
-.server-overview-invite__body .copy-btn {
-      min-width: 112px;
-}
-
-.server-overview-invite__body .invite-unified-link code {
-    word-break: break-all;
-}
-
-.server-overview-profile,
-.server-overview-invite {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      min-width: 0;
-      padding: 12px;
-      border-radius: 12px;
-      border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
-      background: var(--bg-elevated);
-  }
-
-.server-overview-profile__hero {
-      display: grid;
-      grid-template-columns: 56px minmax(0, 1fr);
-      gap: 10px;
-      align-items: start;
-  }
-
-.server-overview-profile__icon {
-      width: 56px;
-      height: 56px;
-      display: grid;
-      place-items: center;
-      border-radius: 14px;
-      border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-      background: var(--bg-elevated);
-  }
-
-.server-overview-profile__copy {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-}
-
-.server-overview-profile__eyebrow,
-.server-overview-invite__eyebrow {
-    color: var(--text-muted);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.server-overview-profile__title {
-      color: var(--text-primary);
-      font-size: 20px;
-      line-height: 1.1;
-      overflow-wrap: anywhere;
-  }
-
-.server-roles-toolbar__title {
-    color: var(--text-primary);
-    font-size: 24px;
-    line-height: 1.1;
-    overflow-wrap: anywhere;
-}
-
-.server-overview-profile__meta,
-.server-overview-invite__hint,
-.server-roles-toolbar__hint {
-      color: var(--text-secondary);
-      font-size: 11px;
-      line-height: 1.35;
-  }
-
-.server-overview-profile__actions {
-      display: inline-flex;
-      grid-column: 2;
-      flex-direction: row;
-      flex-wrap: wrap;
-      gap: 5px;
-      align-items: center;
-      justify-content: flex-start;
-  }
-
-.server-overview-invite__head {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.server-overview-invite__body {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding: 9px 10px;
-      width: 100%;
-      max-width: 100%;
-      border-radius: 12px;
-      border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-      background: rgba(0, 0, 0, 0.16);
-  }
-
-@media (min-width: 760px) {
-  .server-overview-profile__hero {
-    grid-template-columns: 56px minmax(0, 1fr) auto;
-    align-items: center;
-  }
-
-  .server-overview-profile__actions {
-    grid-column: 3;
-    grid-row: 1;
-    align-self: center;
-    justify-content: flex-end;
-  }
-
-  .server-overview-profile__form {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .server-overview-profile__form .form-group {
-    min-width: 0;
-  }
-}
-
 .server-settings-error {
   margin-bottom: 12px;
 }
@@ -963,24 +584,6 @@
   margin-bottom: 0;
 }
 
-.server-settings-card--audit {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.server-settings-card--list-section {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  padding: 0;
-  margin-bottom: 0;
-}
-
-.server-settings-card--stack {
-  gap: 12px;
-}
-
 .server-settings-card__title {
   font-size: 11px;
   font-weight: 700;
@@ -990,327 +593,12 @@
   margin: 0 0 10px;
 }
 
-.server-settings-subnav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 6px;
-  margin-bottom: 12px;
-  border: 1px solid rgba(143, 171, 222, 0.12);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--bg-input) 32%, transparent);
-}
-
-.server-settings-subnav__item {
-  min-height: 34px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 11px;
-  font-family: var(--font-primary);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: none;
-}
-
-.server-settings-subnav__item:hover {
-  color: var(--text-primary);
-  background: rgba(var(--ui-contrast-rgb), 0.05);
-}
-
-.server-settings-subnav__item--active {
-  color: #eaf2ff;
-  border-color: rgba(122, 170, 231, 0.34);
-  background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
-}
-
 .server-settings-card .form-group {
   margin-bottom: 14px;
 }
 
 .server-settings-card .form-group:last-child {
   margin-bottom: 0;
-}
-
-.server-settings-panel-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.server-settings-note {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.server-settings-empty-state {
-  padding: 18px 16px;
-  border-radius: 12px;
-  border: 1px dashed rgba(var(--ui-contrast-rgb), 0.12);
-  background: rgba(var(--ui-contrast-rgb), 0.02);
-  color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.server-settings-audit-list {
-  font-size: 12px;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  border-radius: 10px;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-  background: rgba(0, 0, 0, 0.1);
-}
-
-.server-settings-audit-toolbar {
-  display: flex;
-  align-items: end;
-  justify-content: flex-end;
-  margin-bottom: 8px;
-}
-
-.server-settings-audit-toolbar label {
-  display: grid;
-  gap: 4px;
-  min-width: min(220px, 100%);
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.server-settings-audit-toolbar select {
-  width: 100%;
-  height: 34px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  padding: 0 10px;
-  color: var(--text-primary);
-  background: var(--bg-tertiary);
-  font: inherit;
-}
-
-.server-settings-audit-toolbar select:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-.server-settings-audit-row {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border-color);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.server-settings-audit-row__top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.server-settings-audit-row__summary {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
-
-.server-settings-audit-row__actor,
-.server-settings-audit-row__target {
-  color: var(--text-primary);
-}
-
-.server-settings-audit-row__action,
-.server-settings-audit-row__time,
-.server-settings-audit-row__context {
-  color: var(--text-muted);
-}
-
-.server-settings-audit-row__time {
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.server-settings-audit-row__reason {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px;
-  align-items: baseline;
-  color: var(--text-secondary);
-}
-
-.server-settings-audit-row__reason span {
-  color: var(--text-muted);
-  font-size: 10px;
-  text-transform: uppercase;
-}
-
-.server-settings-audit-row__reason p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.server-settings-audit-row:last-child {
-  border-bottom: none;
-}
-
-.server-settings-audit-actions {
-  display: flex;
-  justify-content: center;
-  padding-top: 8px;
-}
-
-.server-settings-ban-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.server-settings-ban-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
-  background: var(--bg-elevated);
-  padding: 12px;
-}
-
-.server-settings-ban-meta {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.server-settings-ban-meta > strong {
-  color: var(--text-normal);
-  font-size: 13px;
-}
-
-.server-settings-ban-meta > span {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.server-settings-ban-reason {
-  color: var(--text-secondary);
-}
-
-.server-report-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: visible;
-  border: none;
-  background: transparent;
-}
-
-.server-report-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-  border-radius: 12px;
-  background: var(--bg-elevated);
-  overflow: clip;
-  box-shadow: none;
-}
-
-.server-report-row:last-child {
-  margin-bottom: 0;
-}
-
-.server-report-meta {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1 1 auto;
-}
-
-.server-report-meta > strong,
-.server-report-head > strong {
-  color: var(--text-normal);
-  font-size: 13px;
-  min-width: 0;
-}
-
-.server-report-subline {
-  color: var(--text-muted);
-  font-size: 11px;
-  line-height: 1.3;
-}
-
-.server-report-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.server-report-status {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  padding: 4px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.12);
-}
-
-.server-report-status.is-open {
-  color: color-mix(in srgb, var(--text-warning) 60%, var(--text-primary));
-  background: color-mix(in srgb, var(--text-warning) 12%, transparent);
-  border-color: color-mix(in srgb, var(--text-warning) 32%, transparent);
-}
-
-.server-report-status.is-resolved {
-  color: color-mix(in srgb, var(--text-positive) 60%, var(--text-primary));
-  background: color-mix(in srgb, var(--text-positive) 12%, transparent);
-  border-color: color-mix(in srgb, var(--text-positive) 30%, transparent);
-}
-
-.server-report-tags {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.server-report-tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
-  background: rgba(var(--ui-contrast-rgb), 0.04);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.server-report-tag--reason {
-  color: var(--text-normal);
 }
 
 .server-report-excerpt {
@@ -1326,107 +614,6 @@
   text-overflow: ellipsis;
   max-width: min(100%, 420px);
 }
-
-.server-report-excerpt--details {
-  color: var(--text-secondary);
-}
-
-.server-report-actions {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 8px;
-  min-width: fit-content;
-}
-
-.server-settings-subcard {
-  border-radius: 14px;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
-  background: var(--bg-elevated);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.server-settings-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.server-settings-form-stack .form-group {
-  margin-bottom: 0;
-}
-
-.server-settings-safety-section {
-  margin-bottom: 0;
-}
-
-.server-settings-automod-create {
-  margin-top: 14px;
-}
-
-.server-settings-check-row,
-.server-settings-check-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.server-settings-check-row {
-  min-height: 38px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(143, 171, 222, 0.14);
-  background: rgba(var(--ui-contrast-rgb), 0.025);
-}
-
-.server-settings-check-row span,
-.server-settings-check-item span {
-  min-width: 0;
-}
-
-.server-settings-option-group {
-  border-radius: 12px;
-  border: 1px solid rgba(143, 171, 222, 0.12);
-  background: rgba(0, 0, 0, 0.12);
-  padding: 10px;
-}
-
-.server-settings-option-group__title {
-  margin-bottom: 8px;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.server-settings-option-group__items {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.server-settings-check-item {
-  min-height: 32px;
-  padding: 7px 9px;
-  border-radius: 8px;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.09);
-  background: rgba(var(--ui-contrast-rgb), 0.03);
-}
-
-.server-settings-server-actions {
-      display: flex;
-      justify-content: flex-end;
-      margin-top: 2px;
-      padding-top: 0;
-      border-top: none;
-  }
 
 .modal-server-settings .btn,
 .modal-server-settings .copy-btn {
@@ -1500,10 +687,6 @@
   color: var(--text-primary);
 }
 
-.server-settings-automod-edit {
-  margin-top: 12px;
-}
-
 .modal-server-settings .btn-danger-outline {
   background: var(--btn-danger-soft-bg);
   border: 1px solid var(--btn-danger-soft-border);
@@ -1521,245 +704,8 @@
   border-color: rgba(240, 71, 71, 0.28);
 }
 
-.server-settings-card--roles {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  flex: 1 0 auto;
-  margin-bottom: 0;
-}
-
 .server-settings-card__title--danger {
   color: var(--text-danger);
-}
-
-.server-roles-layout {
-      display: grid;
-      grid-template-columns: 190px minmax(0, 1fr);
-      gap: 12px;
-      align-items: stretch;
-      min-height: 0;
-      height: auto;
-  }
-
-.server-roles-sidebar-shell {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    min-width: 0;
-}
-
-.server-roles-toolbar {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 12px 14px;
-    border-radius: 14px;
-    border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-    background: var(--bg-elevated);
-}
-
-.server-roles-toolbar__copy {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.server-rules-layout {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-
-.server-rules-toolbar {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 12px 14px;
-    border-radius: 14px;
-    border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-    background: var(--bg-elevated);
-}
-
-.server-rules-toolbar__copy {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.server-rules-toolbar__eyebrow {
-    color: var(--text-muted);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.server-rules-toolbar__title {
-    font-size: 14px;
-    line-height: 1.2;
-    color: var(--text-primary);
-}
-
-.server-rules-toolbar__hint {
-    font-size: 12px;
-    color: var(--text-muted);
-    line-height: 1.5;
-}
-
-.server-rules-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.server-rules-loading,
-.server-rules-empty {
-    padding: 16px;
-    text-align: center;
-    font-size: 13px;
-    color: var(--text-muted);
-    border-radius: 12px;
-    border: 1px dashed rgba(var(--ui-contrast-rgb), 0.1);
-}
-
-.server-rule-item {
-    display: flex;
-    gap: 12px;
-    padding: 12px 14px;
-    border-radius: 12px;
-    border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-    background: rgba(0, 0, 0, 0.12);
-    align-items: flex-start;
-}
-
-.server-rule-item__number {
-    flex-shrink: 0;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--accent-primary) 20%, transparent);
-    color: var(--text-primary);
-    font-size: 12px;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-top: 2px;
-}
-
-.server-rule-item__content {
-    flex: 1;
-    min-width: 0;
-}
-
-.server-rule-item__edit {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.server-rule-text {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--text-primary);
-    white-space: pre-wrap;
-    word-break: break-word;
-}
-
-.server-rule-textarea {
-    width: 100%;
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid rgba(var(--ui-contrast-rgb), 0.12);
-    background: rgba(0, 0, 0, 0.2);
-    color: var(--text-primary);
-    font-size: 13px;
-    line-height: 1.5;
-    max-height: 200px;
-    font-family: inherit;
-}
-
-.server-rule-textarea:focus {
-    outline: none;
-    border-color: color-mix(in srgb, var(--accent-primary) 50%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 15%, transparent);
-}
-
-.server-rule-item__actions {
-    display: flex;
-    gap: 8px;
-    margin-top: 8px;
-}
-
-.server-rules-add {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 14px;
-    border-radius: 12px;
-    border: 1px dashed rgba(var(--ui-contrast-rgb), 0.12);
-    background: rgba(var(--ui-contrast-rgb), 0.02);
-}
-
-.server-roles-toolbar__eyebrow {
-    color: var(--text-muted);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.server-roles-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.server-roles-sidebar-header {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 4px 2px 0;
-}
-
-.server-roles-sidebar-header__eyebrow {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.server-roles-sidebar-header__title {
-  font-size: 14px;
-  line-height: 1.2;
-  color: var(--text-primary);
-}
-
-.server-roles-sidebar-list {
-  border-radius: 12px;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
-  background: rgba(0, 0, 0, 0.12);
-  max-height: 220px;
-  overflow-y: auto;
-  padding: 6px;
-}
-
-.server-roles-sidebar-state {
-  padding: 12px 10px;
-  font-size: 12px;
-  color: var(--text-muted);
-  line-height: 1.5;
-}
-
-.server-roles-sidebar-more {
-  padding-top: 8px;
-  display: flex;
-  justify-content: center;
 }
 
 .server-role-list-item {
@@ -1788,206 +734,11 @@
   color: var(--text-primary);
 }
 
-.server-roles-detail {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-height: 0;
-    height: 100%;
-  }
-
-.server-roles-detail-shell {
-    padding: 14px;
-    border-radius: 14px;
-    border: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-    background: var(--bg-elevated);
-    min-height: 432px;
-    height: 100%;
-  }
-
-.server-role-editor-empty {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-height: 100%;
-    flex: 1 1 auto;
-    justify-content: center;
-    align-items: flex-start;
-    padding: 20px;
-  border-radius: 14px;
-  border: 1px dashed rgba(var(--ui-contrast-rgb), 0.14);
-  background: var(--bg-elevated);
-}
-
-.server-role-editor-empty__eyebrow {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.server-role-editor-empty__title {
-  font-size: 22px;
-  line-height: 1.1;
-  color: var(--text-primary);
-}
-
-.server-role-editor-empty__hint {
-  margin: 0;
-  max-width: 420px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
 .server-settings-danger-text {
   color: var(--text-muted);
   font-size: 13px;
   line-height: 1.6;
   margin: 0;
-}
-
-.server-settings-danger-actions {
-  display: flex;
-  justify-content: flex-start;
-  margin-top: 2px;
-}
-
-.server-role-editor-meta {
-    margin-bottom: 4px;
-    max-width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 180px;
-    align-items: end;
-    gap: 8px;
-}
-
-.server-role-editor {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.server-role-editor-meta {
-  order: 1;
-}
-
-.server-role-editor-label {
-  display: block;
-  margin-bottom: 6px;
-}
-
-.server-role-editor-name-input {
-  width: 100%;
-  font-size: 13px;
-  padding: 7px 10px;
-}
-
-.server-role-editor-color-wrap {
-    margin-top: 0;
-    justify-self: end;
-    width: 180px;
-}
-
-.server-role-editor-color-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  justify-content: flex-start;
-}
-
-.server-role-editor-color-input {
-  width: 42px;
-  height: 30px;
-  padding: 3px;
-  border: 1px solid rgba(143, 171, 222, 0.18);
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--bg-input) 72%, transparent);
-  cursor: pointer;
-}
-
-.server-role-color-clear,
-.server-role-editor-action-btn {
-  min-width: 0;
-  padding: 4px 10px;
-  font-size: 12px;
-}
-
-.server-role-permissions-wrap {
-  min-height: 0;
-  order: 2;
-}
-
-.server-role-editor-footer {
-  margin-top: 14px;
-  order: 3;
-}
-
-.server-role-permission-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  min-height: 20px;
-  color: var(--text-secondary);
-}
-
-.server-role-permission-item--muted {
-  opacity: 0.85;
-}
-
-.server-role-permissions-groups {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.server-role-permission-group {
-  border-radius: 10px;
-  border: 1px solid rgba(var(--ui-contrast-rgb), 0.1);
-  background: rgba(0, 0, 0, 0.12);
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  min-height: 112px;
-}
-
-.server-role-permission-group-title {
-  margin-bottom: 4px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-}
-
-.server-role-permission-group-items {
-  display: grid;
-  gap: 3px;
-  align-content: start;
-  flex: 1 1 auto;
-}
-
-.server-role-editor-actions {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 12px;
-  padding: 10px 0 2px;
-  gap: 8px;
-  position: static;
-  bottom: auto;
-  z-index: auto;
-  background: transparent;
-  border-top: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-}
-
-.server-role-editor-actions-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
 }
 
 .server-role-btn-cancel {
@@ -2043,16 +794,13 @@
   color: var(--text-muted);
 }
 
-.modal-server-settings .server-settings-close-btn,
-.modal-server-settings .server-settings-nav__icon,
-.modal-server-settings .server-settings-section-intro__icon {
+.modal-server-settings .server-settings-close-btn {
   border-color: var(--settings-border);
   background: var(--settings-overlay);
 }
 
 .modal-server-settings .server-settings-close-btn:hover,
 .modal-server-settings .server-settings-nav__item:hover:not(:disabled),
-.modal-server-settings .server-settings-subnav__item:hover,
 .modal-server-settings .server-role-list-item:hover:not(:disabled) {
   border-color: var(--settings-border-strong);
   background: var(--settings-overlay-hover);
@@ -2066,18 +814,8 @@
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
-.modal-server-settings .server-settings-subnav {
-  border-color: var(--settings-border);
-  background: color-mix(in srgb, var(--bg-input) 54%, transparent);
-}
-
 .modal-server-settings .server-settings-nav::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
-}
-
-.modal-server-settings .server-settings-nav__meta,
-.modal-server-settings .server-role-editor-actions {
-  border-color: var(--settings-border);
 }
 
 .modal-server-settings .server-settings-nav__item:focus-visible {
@@ -2085,19 +823,11 @@
 }
 
 .modal-server-settings .server-settings-nav__item--active,
-.modal-server-settings .server-settings-subnav__item--active,
 .modal-server-settings .server-role-list-item--active {
   border-color: var(--settings-accent-border);
   background: var(--accent-soft);
   color: var(--text-primary);
   box-shadow: none;
-}
-
-.modal-server-settings .server-settings-nav__item--active .server-settings-nav__icon,
-.modal-server-settings .server-rule-item__number {
-  border-color: var(--settings-accent-border);
-  background: var(--settings-accent-soft);
-  color: var(--text-primary);
 }
 
 .modal-server-settings .server-settings-content {
@@ -2107,29 +837,9 @@
   box-shadow: none;
 }
 
-.modal-server-settings .server-settings-section-intro {
-  border-color: var(--settings-border);
-  background:
-    var(--bg-elevated);
-}
-
-.modal-server-settings .server-overview-profile,
-.modal-server-settings .server-overview-invite,
-.modal-server-settings .server-settings-card,
-.modal-server-settings .server-settings-subcard,
-.modal-server-settings .server-settings-ban-row,
-.modal-server-settings .server-report-row,
-.modal-server-settings .server-roles-toolbar,
-.modal-server-settings .server-rules-toolbar,
-.modal-server-settings .server-roles-detail-shell {
+.modal-server-settings .server-settings-card {
   border-color: var(--settings-border);
   background: var(--bg-elevated);
-  box-shadow: none;
-}
-
-.modal-server-settings .server-settings-card--list-section {
-  border: none;
-  background: transparent;
   box-shadow: none;
 }
 
@@ -2139,34 +849,13 @@
   box-shadow: none;
 }
 
-.modal-server-settings .server-settings-icon-placeholder,
-.modal-server-settings .server-settings-header__icon--placeholder,
-.modal-server-settings .server-overview-profile__icon,
-.modal-server-settings .server-role-editor-empty {
-  border-color: var(--settings-border);
-  background: var(--bg-elevated);
-}
-
-.modal-server-settings .server-overview-invite__body,
-.modal-server-settings .server-settings-audit-list,
-.modal-server-settings .server-settings-option-group,
-.modal-server-settings .server-rule-item,
-.modal-server-settings .server-roles-sidebar-list,
-.modal-server-settings .server-role-permission-group,
 .modal-server-settings .channel-settings-roles-list,
 .modal-server-settings .channel-settings-perm-col {
   border-color: var(--settings-border);
   background: var(--settings-recessed);
 }
 
-.modal-server-settings .server-settings-empty-state,
-.modal-server-settings .server-report-tag,
 .modal-server-settings .server-report-excerpt,
-.modal-server-settings .server-settings-check-row,
-.modal-server-settings .server-settings-check-item,
-.modal-server-settings .server-rules-loading,
-.modal-server-settings .server-rules-empty,
-.modal-server-settings .server-rules-add,
 .modal-server-settings .onboarding-enable-row,
 .modal-server-settings .onboarding-channel-option,
 .modal-server-settings .channel-permission-scope-btn,
@@ -2190,8 +879,6 @@
 .modal-server-settings input:not([type="checkbox"]):not([type="color"]),
 .modal-server-settings select,
 .modal-server-settings textarea,
-.modal-server-settings .server-rule-textarea,
-.modal-server-settings .server-role-editor-color-input,
 .modal-server-settings .onboarding-task-row input {
   border-color: var(--settings-border-strong);
   background: var(--bg-input);
@@ -2202,7 +889,6 @@
 .modal-server-settings input:not([type="checkbox"]):not([type="color"]):focus,
 .modal-server-settings select:focus,
 .modal-server-settings textarea:focus,
-.modal-server-settings .server-rule-textarea:focus,
 .modal-server-settings .onboarding-task-row input:focus {
   border-color: var(--settings-accent-border);
   background: color-mix(in srgb, var(--bg-input) 92%, var(--accent-primary));
@@ -2237,10 +923,6 @@
     white-space: nowrap;
   }
 
-  .server-settings-nav__meta {
-    display: none;
-  }
-
   .server-settings-nav__item {
     width: auto;
     min-width: 180px;
@@ -2252,77 +934,12 @@
     padding: 12px;
   }
 
-  .server-settings-audit-row__top {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .server-settings-section-intro {
-    align-items: flex-start;
-  }
-
-  .server-overview-layout {
-      grid-template-columns: 1fr;
-  }
-
-  .server-overview-profile__hero {
-      grid-template-columns: 1fr;
-      align-items: flex-start;
-  }
-
-  .server-overview-profile__actions {
-      width: 100%;
-      grid-column: auto;
-  }
-
-    .server-roles-toolbar {
-      flex-direction: column;
-    }
-
-  .server-roles-layout {
-    grid-template-columns: 1fr;
-  }
-
   .channel-settings-permissions {
     grid-template-columns: 1fr;
   }
 
   .channel-settings-roles-list {
     max-height: 180px;
-  }
-
-  .server-role-permissions-groups {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .server-role-editor-actions {
-    margin-top: 8px;
-  }
-}
-
-@media (max-width: 700px) {
-  .server-role-editor-meta {
-    grid-template-columns: 1fr;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .server-role-editor-color-wrap {
-    justify-self: start;
-    width: 100%;
-  }
-
-  .server-role-permissions-groups {
-    grid-template-columns: 1fr;
-  }
-
-  .server-role-editor-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .server-role-editor-actions-right {
-    justify-content: flex-end;
   }
 }
 
@@ -2339,22 +956,8 @@
     gap: 10px;
   }
 
-  .server-settings-header__left {
-    gap: 10px;
-  }
-
-  .server-settings-header__icon {
-    width: 38px;
-    height: 38px;
-    border-radius: 12px;
-  }
-
   .server-settings-header__text h2 {
     font-size: 1.1rem;
-  }
-
-  .server-settings-header__server-name {
-    font-size: 11px;
   }
 
   .server-settings-header__hint {
@@ -2399,25 +1002,12 @@
     border-radius: 12px;
   }
 
-  .server-settings-nav__copy {
-    gap: 0;
-  }
-
-  .server-settings-nav__label {
-    font-size: 12px;
-    line-height: 1.2;
-  }
-
   .server-settings-content {
     padding: 0;
     border: none;
     border-radius: 0;
     background: none;
     box-shadow: none;
-  }
-
-  .server-settings-section-intro {
-    display: none;
   }
 
   .server-settings-card {
@@ -2431,247 +1021,10 @@
     margin-bottom: 8px;
   }
 
-  .server-settings-card--overview,
-  .server-settings-card--roles {
-    padding: 0;
-    border: none;
-    background: none;
-  }
-
-  .server-overview-profile,
-  .server-overview-invite,
-  .server-settings-subcard {
-    padding: 10px;
-    border-radius: 12px;
-  }
-
-  .server-overview-profile__hero {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .server-overview-profile__copy {
-    order: 1;
-  }
-
-  .server-overview-profile__icon {
-    order: 0;
-  }
-
-  .server-overview-profile__icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-  }
-
-  .server-overview-profile__title {
-    font-size: 18px;
-  }
-
-  .server-overview-profile__eyebrow,
-  .server-overview-profile__meta,
-  .server-overview-invite__eyebrow,
-  .server-overview-invite__hint {
-    display: none;
-  }
-
-  .server-overview-profile__actions,
-  .server-settings-danger-actions,
-  .server-settings-server-actions {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: stretch;
-  }
-
-  .server-overview-profile__actions .btn,
-  .server-settings-danger-actions .btn,
-  .server-settings-server-actions .btn {
-    flex: 1 1 auto;
-    width: 100%;
-    min-width: 0;
-    min-height: 38px;
-    text-align: center;
-    white-space: nowrap;
-    line-height: 1.25;
-  }
-
-  .server-overview-invite__body {
-    padding: 8px 9px;
-  }
-
-  .server-settings-note,
   .server-settings-danger-text {
     font-size: 12px;
     line-height: 1.45;
   }
-
-  .server-settings-audit-row,
-  .server-settings-ban-row,
-  .server-report-row {
-    padding: 10px 12px;
-  }
-
-  .server-settings-ban-row,
-  .server-report-row {
-    align-items: flex-start;
-    grid-template-columns: 1fr;
-  }
-
-  .server-report-actions {
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: flex-start;
-    min-width: 0;
-  }
-
-  .server-report-actions > button {
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-
-  .server-settings-audit-row__top {
-    gap: 8px;
-  }
-
-  .server-roles-sidebar-shell,
-  .server-roles-detail {
-    gap: 10px;
-  }
-
-  .server-roles-toolbar,
-  .server-roles-detail-shell {
-    padding: 10px;
-    border-radius: 12px;
-  }
-
-  .server-roles-toolbar {
-    border: none;
-    background: none;
-    padding: 0;
-  }
-
-  .server-roles-toolbar__title {
-    font-size: 20px;
-  }
-
-  .server-roles-toolbar__eyebrow,
-  .server-roles-toolbar__hint,
-  .server-roles-sidebar-header__eyebrow {
-    display: none;
-  }
-
-  .server-roles-sidebar-header {
-    padding: 0 2px;
-  }
-
-  .server-roles-sidebar-list {
-    max-height: 180px;
-  }
-
-  .server-roles-detail-shell {
-    min-height: 0;
-    padding: 0;
-    border: none;
-    background: none;
-  }
-
-  .server-role-editor-empty {
-    padding: 6px 2px 0;
-    border: none;
-    background: none;
-    min-height: 0;
-    justify-content: flex-start;
-  }
-
-  .server-role-editor-empty__title {
-    font-size: 18px;
-  }
-
-  .server-role-editor-empty__hint {
-    font-size: 12px;
-    line-height: 1.5;
-  }
-
-  .server-role-editor-empty__eyebrow {
-    display: none;
-  }
-
-  .server-role-editor-meta {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .server-role-editor,
-  .server-role-editor-meta,
-  .server-role-permissions-wrap,
-  .server-role-editor-footer,
-  .server-role-editor-actions,
-  .server-role-editor-actions-right {
-    position: static !important;
-    inset: auto !important;
-    top: auto !important;
-    right: auto !important;
-    bottom: auto !important;
-    left: auto !important;
-    transform: none !important;
-  }
-
-  .server-role-editor-color-wrap {
-    width: 100%;
-    justify-self: stretch;
-  }
-
-  .server-role-editor-color-row {
-    justify-content: space-between;
-  }
-
-  .server-role-permissions-groups {
-    grid-template-columns: 1fr;
-  }
-
-  .server-role-permission-group {
-    min-height: 0;
-  }
-
-  .server-role-editor-actions {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-    position: static !important;
-    bottom: auto;
-    z-index: auto;
-    background: transparent !important;
-    padding: 10px 0 0;
-    margin-top: 12px;
-    inset: auto;
-    transform: none;
-  }
-
-  .server-role-editor-footer {
-    margin-top: 16px;
-  }
-
-  .server-role-editor-actions-right {
-    display: grid;
-    grid-template-columns: 1fr;
-    width: 100%;
-    gap: 8px;
-  }
-
-  .server-role-editor-actions .btn,
-  .server-role-editor-actions-right .btn,
-  .server-role-editor-actions-right .server-role-btn-cancel,
-  .server-role-editor-actions-right .server-role-btn-save {
-    width: 100%;
-    min-width: 0;
-  }
-
-.server-role-permissions-wrap {
-  margin-bottom: 14px;
-}
 }
 
 .server-welcome-guide {

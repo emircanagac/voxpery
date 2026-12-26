@@ -232,7 +232,7 @@ Notes:
 - `DELETE /api/servers/:server_id/bans/:user_id` (requires `BAN_MEMBERS`)
 - `POST /api/servers/:server_id/reports/user` (requires `VIEW_SERVER`)
 - `POST /api/servers/:server_id/reports/message` (requires `VIEW_SERVER` and access to the message's channel)
-- `GET /api/servers/:server_id/reports` (requires `VIEW_AUDIT_LOG`)
+- `GET /api/servers/:server_id/reports` (requires `VIEW_AUDIT_LOG` or `BAN_MEMBERS`; open reports first, at most 200. Report, timeout, ban and audit entries carry the avatar URL of the person they are about, for audit entries of the actor)
   - See the report rules under Message Endpoints.
 - `POST /api/servers/:server_id/reports/:report_id/resolve` (requires `VIEW_AUDIT_LOG` or `BAN_MEMBERS`)
 - `GET /api/servers/:server_id/audit-log` (requires `VIEW_AUDIT_LOG`)

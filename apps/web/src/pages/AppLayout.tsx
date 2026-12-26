@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { useEffect, useState, useRef, useCallback, useMemo, type FormEvent, type RefObject, type SetStateAction } from 'react'
+import { useEffect, useState, useRef, useCallback, useMemo, type FormEvent, type RefObject } from 'react'
 import { markStartup } from '../startupTiming'
 import { createPortal } from 'react-dom'
 import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
@@ -10,7 +10,7 @@ import { useAppStore } from '../stores/app'
 import { usePeopleStore } from '../stores/people'
 import { useSocketStore } from '../stores/socket'
 import { listInviteRules } from '../api/inviteRules'
-import { resolveServerIconUrl, serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type ServerRole, type ServerRule, type AuditLogEntry, type ServerBanEntry, type ServerReportEntry, type ServerTimeoutEntry, type RaidEventEntry, type ServerOnboardingGuide, type UpdateServerOnboardingGuideRequest, type WsEvent } from '../api'
+import { serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type ServerRule, type ServerOnboardingGuide, type WsEvent } from '../api'
 import ServerSidebar from '../components/ServerSidebar'
 import ChannelSidebar from '../components/ChannelSidebar'
 import { useDialogFocus } from '../hooks/useDialogFocus'
@@ -19,7 +19,8 @@ import { useMessageSearch } from '../hooks/useMessageSearch'
 import { useHistoryWindow } from '../hooks/useHistoryWindow'
 import ChatArea from '../components/ChatArea'
 import MemberSidebar from '../components/MemberSidebar'
-import { type SafetySettingsTab } from '../components/ServerSettingsSafety'
+import ServerSettingsWindow from '../components/settings/server/ServerSettingsWindow'
+import type { ServerSettingsPlace } from '../components/settings/server/serverSections'
 import ServerWelcomeGuide from '../components/ServerWelcomeGuide'
 import { joinVoiceChannelFromNavigation } from '../components/voiceChannelNavigation'
 import { shouldShowServerWelcomeGuide } from '../serverWelcomeGuideVisibility'
@@ -46,13 +47,10 @@ import { createSecureId } from '../secureId'
 import { ROUTES } from '../routes'
 import { resolveInviteBaseUrl } from '../inviteLinks'
 import { handleAppLayoutEvent } from './appLayoutEvents'
-import type { UiMessage, ServerSettingsLocalTab, ServerSettingsOpenTab } from './appLayoutModel'
-import { isSafetySettingsTab, normalizeServerSettingsTab, MESSAGE_PAGE_SIZE, REPORT_REASONS, PERM_VIEW_SERVER, PERM_MANAGE_SERVER, PERM_MANAGE_ROLES, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_VIEW_AUDIT_LOG, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_CONNECT_VOICE, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
-import ServerSettingsModal from './ServerSettingsModal'
+import type { UiMessage } from './appLayoutModel'
+import { MESSAGE_PAGE_SIZE, REPORT_REASONS, PERM_MANAGE_SERVER, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
 import { notificationApi } from '../api/notifications'
-import { MAX_PROFILE_IMAGE_BYTES, MAX_PROFILE_IMAGE_MB } from '../profileImageLimits'
 import { useConversationUrl } from './useConversationUrl'
-import { serverSettingsUpdate } from './serverSettingsDraft'
 import ServerCreationDialogs from './ServerCreationDialogs'
 import ServerConfirmDialogs from './ServerConfirmDialogs'
 
@@ -158,10 +156,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [createServerError, setCreateServerError] = useState<string | null>(null)
     const [isCreatingServer, setIsCreatingServer] = useState(false)
     const [joinServerError, setJoinServerError] = useState<string | null>(null)
-    const [showServerSettings, setShowServerSettings] = useState(false)
-    const [serverSettingsServerId, setServerSettingsServerId] = useState<string | null>(null)
-    const [serverSettingsTab, setServerSettingsTab] = useState<ServerSettingsLocalTab>('overview')
-    const [safetySettingsTab, setSafetySettingsTab] = useState<SafetySettingsTab>('reports')
     const [isMobileViewport, setIsMobileViewport] = useState(() =>
         typeof window !== 'undefined' ? window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches : false,
     )
@@ -182,15 +176,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setMessageInput(value)
         saveMessageDraft(user?.id, 'channel', activeChannelId, value)
     }, [activeChannelId, user?.id])
-    const [serverSettingsName, setServerSettingsName] = useState('')
-    const [serverSettingsDescription, setServerSettingsDescription] = useState('')
-    const [serverSettingsIconDraft, setServerSettingsIconDraft] = useState<string | null | undefined>(undefined)
-    const [serverIconEditor, setServerIconEditor] = useState<{ file: File; key: number } | null>(null)
-    const serverIconEditorKeyRef = useRef(0)
-    const [serverSettingsError, setServerSettingsError] = useState<string | null>(null)
-    const [showDeleteServerConfirm, setShowDeleteServerConfirm] = useState(false)
-    const [deleteServerInput, setDeleteServerInput] = useState('')
-    const [deleteServerError, setDeleteServerError] = useState<string | null>(null)
+    // Where the settings of the open server are; null when they are closed.
+    const [serverSettings, setServerSettings] = useState<{ serverId: string; place: ServerSettingsPlace | null } | null>(null)
     const [showCreateChannel, setShowCreateChannel] = useState(false)
     const [showCreateCategory, setShowCreateCategory] = useState(false)
     const [createChannelName, setCreateChannelName] = useState('')
@@ -224,7 +211,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [deleteMessageConfirmId, setDeleteMessageConfirmId] = useState<string | null>(null)
     const [deleteChannelConfirm, setDeleteChannelConfirm] = useState<Channel | null>(null)
     const [channelSettingsTarget, setChannelSettingsTarget] = useState<Channel | null>(null)
-    const [copiedInvite, setCopiedInvite] = useState<'link' | 'code' | null>(null)
     const [hasMoreOlder, setHasMoreOlder] = useState(true)
     const [loadingOlder, setLoadingOlder] = useState(false)
     const [olderMessagesReady, setOlderMessagesReady] = useState(false)
@@ -243,49 +229,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const pushToast = useToastStore((s) => s.pushToast)
     const attachmentDrafts = useAttachmentDrafts(user?.id, activeChannelId, token)
     const { connect, send, subscribe, isConnected, onReconnect } = useSocketStore()
-    const [showUnsavedServerSettingsConfirm, setShowUnsavedServerSettingsConfirm] = useState(false)
-    const [serverRoles, setServerRoles] = useState<ServerRole[]>([])
-    const [visibleRoleCount, setVisibleRoleCount] = useState(40)
-    const [rolesLoading, setRolesLoading] = useState(false)
-    const [rolesError, setRolesError] = useState<string | null>(null)
-    const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
-    const [draggingRoleId, setDraggingRoleId] = useState<string | null>(null)
-    const [roleEditName, setRoleEditName] = useState('')
-    const [roleEditPermissions, setRoleEditPermissions] = useState(0)
-    const [roleEditPreAdminPermissions, setRoleEditPreAdminPermissions] = useState<number | null>(null)
-    const [roleEditColor, setRoleEditColor] = useState<string | null>(null)
-    const [deleteRoleConfirmId, setDeleteRoleConfirmId] = useState<string | null>(null)
-    const [serverRules, setServerRules] = useState<ServerRule[]>([])
-    const [rulesLoading, setRulesLoading] = useState(false)
-    const [rulesError, setRulesError] = useState<string | null>(null)
-    const [newRuleText, setNewRuleText] = useState('')
-    const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
-    const [editingRuleText, setEditingRuleText] = useState('')
     const [activeOnboardingGuide, setActiveOnboardingGuide] = useState<ServerOnboardingGuide | null>(null)
     const onboardingGuideCacheRef = useRef<Record<string, ServerOnboardingGuide>>({})
     const [welcomeGuideDismissed, setWelcomeGuideDismissed] = useState(false)
-    const [settingsOnboardingGuide, setSettingsOnboardingGuide] = useState<ServerOnboardingGuide | null>(null)
-    const [onboardingLoading, setOnboardingLoading] = useState(false)
-    const [onboardingSaving, setOnboardingSaving] = useState(false)
-    const [onboardingError, setOnboardingError] = useState<string | null>(null)
-    const [auditLogEntries, setAuditLogEntries] = useState<AuditLogEntry[] | null>(null)
-    const [auditLogLoading, setAuditLogLoading] = useState(false)
-    const [auditLogLoadingMore, setAuditLogLoadingMore] = useState(false)
-    const [auditLogError, setAuditLogError] = useState<string | null>(null)
-    const [auditLogActionFilter, setAuditLogActionFilter] = useState('')
-    const [auditLogNextBefore, setAuditLogNextBefore] = useState<string | null>(null)
-    const auditLogRequestSequence = useRef(0)
-    const [reportEntries, setReportEntries] = useState<ServerReportEntry[] | null>(null)
-    const [reportEntriesLoading, setReportEntriesLoading] = useState(false)
-    const [reportEntriesError, setReportEntriesError] = useState<string | null>(null)
-    const [resolveReportInFlightId, setResolveReportInFlightId] = useState<string | null>(null)
-    const [timeoutEntries, setTimeoutEntries] = useState<ServerTimeoutEntry[] | null>(null)
-    const [raidEventEntries, setRaidEventEntries] = useState<RaidEventEntry[] | null>(null)
-    const [clearTimeoutInFlightUserId, setClearTimeoutInFlightUserId] = useState<string | null>(null)
-    const [banEntries, setBanEntries] = useState<ServerBanEntry[] | null>(null)
-    const [banEntriesLoading, setBanEntriesLoading] = useState(false)
-    const [banEntriesError, setBanEntriesError] = useState<string | null>(null)
-    const [unbanInFlightUserId, setUnbanInFlightUserId] = useState<string | null>(null)
     const [reportTarget, setReportTarget] = useState<{
         kind: 'user' | 'message'
         userId: string
@@ -296,11 +242,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [reportReason, setReportReason] = useState<(typeof REPORT_REASONS)[number]['value']>('spam')
     const [reportDetails, setReportDetails] = useState('')
     const [reportSubmitting, setReportSubmitting] = useState(false)
-    const memberUsernameById = useMemo(() => {
-        const byId = new Map<string, string>()
-        for (const member of members) byId.set(member.user_id, member.username)
-        return byId
-    }, [members])
     const allKnownChannelIds = useMemo(() => {
         const seen = new Set<string>()
         for (const channel of channels) seen.add(channel.id)
@@ -309,26 +250,18 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         })
         return Array.from(seen)
     }, [channels, channelsByServerId])
-    const visibleServerRoles = useMemo(
-        () => serverRoles.slice(0, Math.min(visibleRoleCount, serverRoles.length)),
-        [serverRoles, visibleRoleCount]
-    )
-    const hasMoreServerRoles = visibleServerRoles.length < serverRoles.length
-
     // Refs to avoid stale closures in WebSocket handlers
     const activeChannelIdRef = useRef(activeChannelId)
     const pendingMessageFingerprintsRef = useRef(new Set<string>())
     const activeServerIdRef = useRef(activeServerId)
     const channelServerMapRef = useRef<Record<string, string>>({})
     const tokenRef = useRef(token)
-    const selectedRoleIdRef = useRef<string | null>(selectedRoleId)
     const createServerInFlightRef = useRef(false)
     const createServerRequestIdRef = useRef<string | null>(null)
     const serverDialogRef = useRef<HTMLFormElement | null>(null)
     const serverDialogTriggerRef = useRef<HTMLElement | null>(null)
     const serverSettingsReturnFocusRef = useRef<HTMLElement | null>(null)
     const channelDialogReturnFocusRef = useRef<HTMLElement | null>(null)
-    const serverIconInputRef = useRef<HTMLInputElement | null>(null)
     const messagesByChannelRef = useRef<Record<string, UiMessage[]>>({})
     const serverBootstrapRequestRef = useRef(0)
     const channelMessagesRequestRef = useRef(0)
@@ -363,7 +296,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     useEffect(() => { activeServerIdRef.current = activeServerId }, [activeServerId])
     useEffect(() => { channelServerMapRef.current = channelServerMap }, [channelServerMap])
     useEffect(() => { tokenRef.current = token }, [token])
-    useEffect(() => { selectedRoleIdRef.current = selectedRoleId }, [selectedRoleId])
 
     useEffect(() => {
         setEditingMessageId(null)
@@ -544,11 +476,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     // When unified sidebar requested server settings for this server, open the modal.
     useEffect(() => {
         if (!openServerSettingsForServerId || openServerSettingsForServerId !== activeServerId) return
-        const initialTab = openServerSettingsForServerTab ?? 'overview'
-        if (isSafetySettingsTab(initialTab)) setSafetySettingsTab(initialTab)
-        setServerSettingsTab(normalizeServerSettingsTab(initialTab))
-        setServerSettingsServerId(activeServerId)
-        setShowServerSettings(true)
+        setServerSettings({ serverId: activeServerId, place: openServerSettingsForServerTab })
         setOpenServerSettingsForServerId(null)
         setOpenServerSettingsForServerTab(null)
     }, [
@@ -1482,26 +1410,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
         }
     }, [externalServerDialogTriggerRef, setShowCreateServer, setShowJoinServer, showCreateServer, showJoinServer])
-    const openServerSettingsModal = (
-        serverId?: string | null,
-        initialTab: ServerSettingsOpenTab = 'overview',
-    ) => {
+    const openServerSettings = (serverId: string, place: ServerSettingsPlace | null = null) => {
         serverSettingsReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
-        setServerSettingsError(null)
-        setDeleteServerError(null)
-        setDeleteServerInput('')
-        setShowDeleteServerConfirm(false)
-        if (isSafetySettingsTab(initialTab)) setSafetySettingsTab(initialTab)
-        setServerSettingsTab(normalizeServerSettingsTab(initialTab))
-        setServerSettingsServerId(serverId ?? activeServerId ?? null)
-        setShowServerSettings(true)
-    }
-    const openServerSettingsForServer = (
-        serverId: string,
-        initialTab: ServerSettingsOpenTab = 'overview',
-    ) => {
         if (activeServerId !== serverId) setActiveServer(serverId)
-        openServerSettingsModal(serverId, initialTab)
+        setServerSettings({ serverId, place })
     }
 
     const activeServer = servers.find((s) => s.id === activeServerId)
@@ -1546,42 +1458,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         hasManageServer || (activePerms & PERM_MOVE_MEMBERS) === PERM_MOVE_MEMBERS
     const canDisconnectMembers = hasManageServer || canMuteMembers || canDeafenMembers
     const canBanMembers = (activePerms & PERM_BAN_MEMBERS) === PERM_BAN_MEMBERS
-    const canManageBans = canBanMembers
-    const canViewAuditLog = (activePerms & PERM_VIEW_AUDIT_LOG) === PERM_VIEW_AUDIT_LOG
-    // Timeouts and deleting others' messages both need Manage Messages (the server checks it).
-    const canManageMessagesInServer = hasManageServer || (activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES
-    const settingsServer = servers.find((s) => s.id === serverSettingsServerId) ?? activeServer
-    const settingsServerId = settingsServer?.id ?? null
-    const settingsServerInviteLink = settingsServer ? `${inviteBaseUrl}/invite/${settingsServer.invite_code}` : ''
-    const isOwner = !!(settingsServer && user && settingsServer.owner_id === user.id)
-    const canManageAutoMod = isOwner || (activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES
-    const canViewReports = isOwner || canViewAuditLog || canManageBans || canManageAutoMod
-    const availableSafetyTabs = useMemo(() => {
-        const tabs: SafetySettingsTab[] = []
-        if (canViewReports) tabs.push('reports')
-        if (canManageAutoMod) tabs.push('automod')
-        if (isOwner || canManageBans) tabs.push('bans')
-        return tabs
-    }, [canManageAutoMod, canManageBans, canViewReports, isOwner])
-    const canViewSafety = availableSafetyTabs.length > 0
-    const effectiveServerIcon = serverSettingsIconDraft !== undefined
-        ? serverSettingsIconDraft
-        : (settingsServer?.icon_url ?? null)
-    const effectiveServerIconSrc = resolveServerIconUrl(effectiveServerIcon)
-    const serverSettingsChanges = isOwner && settingsServer
-        ? serverSettingsUpdate(
-            { name: serverSettingsName, description: serverSettingsDescription, icon: serverSettingsIconDraft },
-            settingsServer,
-        )
-        : {}
-    const canSaveServerSettings = Object.keys(serverSettingsChanges).length > 0
-
-    useEffect(() => {
-        setServerSettingsName(settingsServer?.name ?? '')
-        setServerSettingsDescription(settingsServer?.description ?? '')
-        setServerSettingsIconDraft(undefined)
-    }, [settingsServer?.id, settingsServer?.name, settingsServer?.description])
-
     useEffect(() => {
         setEmptyInviteCopied(false)
     }, [activeServerId, activeChannelId])
@@ -1684,10 +1560,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                     ? t('The message was reported to the server moderators.')
                     : t('The user was reported to the server moderators.'),
             })
-            if (showServerSettings && serverSettingsTab === 'safety' && safetySettingsTab === 'reports' && settingsServerId === activeServerId) {
-                const refreshed = await serverApi.listReports(activeServerId, token)
-                setReportEntries(refreshed)
-            }
             setReportTarget(null)
             setReportReason('spam')
             setReportDetails('')
@@ -1700,694 +1572,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         } finally {
             setReportSubmitting(false)
         }
-    }, [activeServerId, pushToast, reportDetails, reportReason, reportTarget, safetySettingsTab, serverSettingsTab, settingsServerId, showServerSettings, token])
-
-    // Load roles when Roles tab is opened.
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'roles') return
-        if (!isLoggedIn || !settingsServerId) return
-        const load = async () => {
-            setRolesLoading(true)
-            setRolesError(null)
-            try {
-                const roles = await serverApi.listRoles(settingsServerId, token)
-                setServerRoles(roles)
-                if (roles.length === 0) {
-                    // No roles yet: keep editor blank until user creates one.
-                    setSelectedRoleId(null)
-                    setRoleEditName('')
-                    setRoleEditPermissions(0)
-                } else if (selectedRoleIdRef.current) {
-                    // If a specific role (or "new") was already selected, try to keep that state.
-                    const existing = roles.find((r) => r.id === selectedRoleIdRef.current)
-                    if (existing) {
-                        setSelectedRoleId(existing.id)
-                        setRoleEditName(existing.name)
-                        setRoleEditPermissions(existing.permissions)
-                    }
-                } else {
-                    // User hasn't selected anything yet: do not auto-select a role.
-                    setRoleEditName('')
-                    setRoleEditPermissions(0)
-                }
-            } catch (err) {
-                const message = err instanceof Error ? err.message : t('Failed to load roles.')
-                setRolesError(message)
-            } finally {
-                setRolesLoading(false)
-            }
-        }
-        void load()
-    }, [showServerSettings, serverSettingsTab, isLoggedIn, settingsServerId, token])
-
-    // Load rules when Rules tab is opened.
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'rules') return
-        if (!isLoggedIn || !settingsServerId) return
-        const load = async () => {
-            setRulesLoading(true)
-            setRulesError(null)
-            try {
-                const rules = await serverApi.listRules(settingsServerId, token)
-                setServerRules(rules)
-            } catch (err) {
-                const message = err instanceof Error ? err.message : t('Failed to load rules.')
-                setRulesError(message)
-            } finally {
-                setRulesLoading(false)
-            }
-        }
-        void load()
-    }, [showServerSettings, serverSettingsTab, isLoggedIn, settingsServerId, token])
-
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'rules') return
-        if (!isLoggedIn || !settingsServerId) return
-        let active = true
-        setOnboardingLoading(true)
-        setOnboardingError(null)
-        serverApi.getOnboardingGuide(settingsServerId, token)
-            .then((guide) => {
-                if (active) setSettingsOnboardingGuide(guide)
-            })
-            .catch((err) => {
-                if (active) setOnboardingError(err instanceof Error ? err.message : t('Failed to load welcome guide.'))
-            })
-            .finally(() => {
-                if (active) setOnboardingLoading(false)
-            })
-        return () => {
-            active = false
-        }
-    }, [showServerSettings, serverSettingsTab, isLoggedIn, settingsServerId, token])
-
-    // Load audit log when Audit tab is opened.
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'audit') return
-        if (!isLoggedIn || !settingsServerId) return
-        const requestSequence = ++auditLogRequestSequence.current
-        const load = async () => {
-            setAuditLogLoading(true)
-            setAuditLogLoadingMore(false)
-            setAuditLogError(null)
-            setAuditLogEntries(null)
-            setAuditLogNextBefore(null)
-            try {
-                const page = await serverApi.auditLog(settingsServerId, token, {
-                    action: auditLogActionFilter || undefined,
-                    limit: 50,
-                })
-                if (auditLogRequestSequence.current !== requestSequence) return
-                setAuditLogEntries(page.entries)
-                setAuditLogNextBefore(page.next_before)
-            } catch (err) {
-                if (auditLogRequestSequence.current !== requestSequence) return
-                const message =
-                    err instanceof Error ? err.message : t('Failed to load audit log.')
-                setAuditLogError(message)
-            } finally {
-                if (auditLogRequestSequence.current === requestSequence) {
-                    setAuditLogLoading(false)
-                }
-            }
-        }
-        void load()
-        return () => {
-            if (auditLogRequestSequence.current === requestSequence) {
-                auditLogRequestSequence.current += 1
-            }
-        }
-    }, [showServerSettings, serverSettingsTab, isLoggedIn, settingsServerId, token, auditLogActionFilter])
-
-    const loadOlderAuditLog = useCallback(async () => {
-        if (!settingsServerId || !auditLogNextBefore || auditLogLoadingMore) return
-        const requestSequence = auditLogRequestSequence.current
-        setAuditLogLoadingMore(true)
-        setAuditLogError(null)
-        try {
-            const page = await serverApi.auditLog(settingsServerId, token, {
-                action: auditLogActionFilter || undefined,
-                before: auditLogNextBefore,
-                limit: 50,
-            })
-            if (auditLogRequestSequence.current !== requestSequence) return
-            setAuditLogEntries((current) => [...(current ?? []), ...page.entries])
-            setAuditLogNextBefore(page.next_before)
-        } catch (err) {
-            if (auditLogRequestSequence.current !== requestSequence) return
-            setAuditLogError(err instanceof Error ? err.message : t('Failed to load older audit entries.'))
-        } finally {
-            if (auditLogRequestSequence.current === requestSequence) {
-                setAuditLogLoadingMore(false)
-            }
-        }
-    }, [auditLogActionFilter, auditLogLoadingMore, auditLogNextBefore, settingsServerId, token])
-
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'safety' || safetySettingsTab !== 'reports' || !canViewReports) return
-        if (!isLoggedIn || !settingsServerId) return
-
-        let active = true
-        setReportEntriesLoading(true)
-        setReportEntriesError(null)
-        void Promise.all([
-            serverApi.listReports(settingsServerId, token),
-            serverApi.listTimeouts(settingsServerId, token),
-            serverApi.listRaidEvents(settingsServerId, token),
-        ])
-            .then(([entries, timeouts, raidEvents]) => {
-                if (!active) return
-                setReportEntries(entries)
-                setTimeoutEntries(timeouts)
-                setRaidEventEntries(raidEvents)
-            })
-            .catch((err) => {
-                if (!active) return
-                setReportEntriesError(err instanceof Error ? err.message : t('Failed to load moderation activity.'))
-            })
-            .finally(() => {
-                if (!active) return
-                setReportEntriesLoading(false)
-            })
-
-        return () => {
-            active = false
-        }
-    }, [showServerSettings, serverSettingsTab, safetySettingsTab, canViewReports, isLoggedIn, settingsServerId, token])
-
-    // Load bans when Bans tab is opened.
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'safety' || safetySettingsTab !== 'bans' || !(isOwner || canManageBans)) return
-        if (!isLoggedIn || !settingsServerId) return
-        const load = async () => {
-            setBanEntriesLoading(true)
-            setBanEntriesError(null)
-            try {
-                const entries = await serverApi.listBans(settingsServerId, token)
-                setBanEntries(entries)
-            } catch (err) {
-                const message = err instanceof Error ? err.message : t('Failed to load banned members.')
-                setBanEntriesError(message)
-            } finally {
-                setBanEntriesLoading(false)
-            }
-        }
-        void load()
-    }, [showServerSettings, serverSettingsTab, safetySettingsTab, isOwner, canManageBans, isLoggedIn, settingsServerId, token])
-
-    // When leaving Roles tab or closing Server Settings, drop any unsaved role edits.
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'roles') {
-            setSelectedRoleId(null)
-            setRoleEditName('')
-            setRoleEditPermissions(0)
-            setRoleEditPreAdminPermissions(null)
-            setRolesError(null)
-        }
-    }, [showServerSettings, serverSettingsTab])
-
-    useEffect(() => {
-        setVisibleRoleCount(40)
-    }, [serverSettingsServerId, serverRoles])
-
-    useEffect(() => {
-        if (availableSafetyTabs.length === 0) return
-        if (!availableSafetyTabs.includes(safetySettingsTab)) {
-            setSafetySettingsTab(availableSafetyTabs[0])
-        }
-    }, [availableSafetyTabs, safetySettingsTab])
-
-    const handleCreateRoleDraft = () => {
-        setRolesError(null)
-        setSelectedRoleId('new')
-        setRoleEditName('')
-        setRoleEditPermissions(0)
-        setRoleEditPreAdminPermissions(null)
-        setRoleEditColor(null)
-    }
-
-    // A role error belongs to the edit that caused it; typing a new name starts a new attempt.
-    const setRoleEditNameClearingError = useCallback((value: SetStateAction<string>) => {
-        setRolesError(null)
-        setRoleEditName(value)
-    }, [])
-
-    const handleSelectRole = (role: ServerRole) => {
-        setRolesError(null)
-        if (selectedRoleId === role.id) {
-            // Toggle off: collapse editor for this role.
-            setSelectedRoleId(null)
-            setRoleEditName('')
-            setRoleEditPermissions(0)
-            setRoleEditPreAdminPermissions(null)
-            return
-        }
-        openRoleForEdit(role)
-    }
-
-    const openRoleForEdit = (role: ServerRole) => {
-        setSelectedRoleId(role.id)
-        setRoleEditName(role.name)
-        setRoleEditPermissions(role.permissions)
-        setRoleEditPreAdminPermissions(null)
-        setRoleEditColor(role.color)
-    }
-
-    const handleDropRole = async (targetRoleId: string) => {
-        if (!draggingRoleId || !settingsServer) return
-        if (draggingRoleId === targetRoleId) return
-        const fromIndex = serverRoles.findIndex((r) => r.id === draggingRoleId)
-        const toIndex = serverRoles.findIndex((r) => r.id === targetRoleId)
-        if (fromIndex === -1 || toIndex === -1) return
-
-        const previous = [...serverRoles]
-        const next = [...serverRoles]
-        const [moved] = next.splice(fromIndex, 1)
-        next.splice(toIndex, 0, moved)
-        setServerRoles(next)
-        setDraggingRoleId(null)
-        try {
-            await serverApi.reorderRoles(
-                settingsServer.id,
-                next.map((r) => r.id),
-                token,
-            )
-        } catch (err) {
-            setServerRoles(previous)
-            const message =
-                err instanceof Error
-                    ? err.message
-                    : t('Failed to reorder roles.')
-            setRolesError(message)
-        }
-    }
-
-    const handleToggleRolePermission = (bit: number, isFullAdmin: boolean, checked: boolean) => {
-        const ADMIN_MASK =
-            PERM_VIEW_SERVER |
-            PERM_MANAGE_SERVER |
-            PERM_MANAGE_ROLES |
-            PERM_MANAGE_CHANNELS |
-            PERM_KICK_MEMBERS |
-            PERM_BAN_MEMBERS |
-            PERM_VIEW_AUDIT_LOG |
-            PERM_SEND_MESSAGES |
-            PERM_MANAGE_MESSAGES |
-            PERM_MANAGE_PINS |
-            PERM_CONNECT_VOICE |
-            PERM_MUTE_MEMBERS |
-            PERM_DEAFEN_MEMBERS |
-            PERM_MOVE_MEMBERS
-
-        if (isFullAdmin) {
-            if (checked) {
-                // Snapshot current custom set once, so unchecking Full admin can restore it.
-                if ((roleEditPermissions & PERM_MANAGE_SERVER) !== PERM_MANAGE_SERVER) {
-                    setRoleEditPreAdminPermissions(roleEditPermissions)
-                }
-                setRoleEditPermissions(roleEditPermissions | ADMIN_MASK)
-            } else {
-                const restored =
-                    roleEditPreAdminPermissions != null
-                        ? roleEditPreAdminPermissions
-                        : (roleEditPermissions & ~ADMIN_MASK)
-                setRoleEditPermissions(restored)
-                setRoleEditPreAdminPermissions(null)
-            }
-            return
-        }
-
-        const next = checked ? roleEditPermissions | bit : roleEditPermissions & ~bit
-        setRoleEditPermissions(next)
-    }
-
-    const handleCancelRoleEdit = () => {
-        setSelectedRoleId(null)
-        setRoleEditName('')
-        setRoleEditPermissions(0)
-        setRoleEditPreAdminPermissions(null)
-        setRoleEditColor(null)
-    }
-
-    const handleSaveRole = async () => {
-        if (!settingsServer) return
-        const existing = selectedRoleId
-            ? serverRoles.find((r) => r.id === selectedRoleId)
-            : undefined
-        setRolesError(null)
-        let created: ServerRole | null = null
-        try {
-            if (!existing) {
-                created = await serverApi.createRole(
-                    settingsServer.id,
-                    roleEditName.trim(),
-                    roleEditPermissions,
-                    token,
-                    roleEditColor,
-                )
-            } else {
-                await serverApi.updateRole(
-                    settingsServer.id,
-                    existing.id,
-                    {
-                        name: roleEditName.trim(),
-                        permissions: roleEditPermissions,
-                        color: roleEditColor,
-                    },
-                    token,
-                )
-            }
-        } catch (err) {
-            const message =
-                err instanceof Error
-                    ? err.message
-                    : t('Failed to save role.')
-            setRolesError(message)
-            return
-        }
-
-        // Prevent duplicate submissions if the follow-up refresh fails. A new role stays open in
-        // the editor, so its permissions can be set right away.
-        handleCancelRoleEdit()
-        if (created) {
-            const role = created
-            setServerRoles((prev) => (prev.some((entry) => entry.id === role.id) ? prev : [...prev, role]))
-            openRoleForEdit(role)
-        }
-
-        try {
-            const roles = await serverApi.listRoles(
-                settingsServer.id,
-                token,
-            )
-            setServerRoles(roles)
-        } catch (err) {
-            const message =
-                err instanceof Error
-                    ? err.message
-                    : t('Role was saved, but the latest role list could not be loaded.')
-            setRolesError(message)
-            pushToast({
-                level: 'error',
-                title: t('Role refresh failed'),
-                message: t('The role change was saved, but the role list could not be refreshed yet.'),
-            })
-        }
-    }
-
-    const handleServerSettingsProfileRender = useCallback(
-        (
-            id: string,
-            phase: 'mount' | 'update' | 'nested-update',
-            actualDuration: number,
-            baseDuration: number,
-            startTime: number,
-            commitTime: number,
-        ) => {
-            const store = ((window as unknown as { __voxperyProfile?: Array<Record<string, unknown>> }).__voxperyProfile ??= [])
-            store.push({
-                id,
-                phase,
-                actualDuration,
-                baseDuration,
-                startTime,
-                commitTime,
-                at: Date.now(),
-            })
-            if (store.length > 400) {
-                store.splice(0, store.length - 400)
-            }
-        },
-        []
-    )
-
-    const refreshServerList = useCallback(async () => {
-        if (!isLoggedIn) return []
-        const allServers = await serverApi.list(token)
-        setServers(allServers)
-        return allServers
-    }, [setServers, isLoggedIn, token])
-
-    const handleUpdateServerSettings = async () => {
-        if (!isLoggedIn || !settingsServer) return
-        if (!canSaveServerSettings) return
-        setServerSettingsError(null)
-        try {
-            await serverApi.update(settingsServer.id, serverSettingsChanges, token)
-            await refreshServerList()
-            setServerSettingsIconDraft(undefined)
-            pushToast({ level: 'info', title: t('Server settings saved'), message: t('Changes to {{name}} are saved.', { name: settingsServer.name }) })
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : t('Failed to update server settings.')
-            setServerSettingsError(message)
-        }
-    }
-
-    const handleSaveOnboardingGuide = async (payload: UpdateServerOnboardingGuideRequest) => {
-        if (!isLoggedIn || !settingsServerId) return
-        setOnboardingSaving(true)
-        setOnboardingError(null)
-        try {
-            const guide = await serverApi.updateOnboardingGuide(settingsServerId, payload, token)
-            setSettingsOnboardingGuide(guide)
-            if (activeServerId === settingsServerId) {
-                setActiveOnboardingGuide(guide)
-                if (guide.enabled) setWelcomeGuideDismissed(isWelcomeGuideDismissed(settingsServerId))
-            }
-            pushToast({
-                level: 'info',
-                title: t('Welcome guide saved'),
-                message: guide.enabled ? t('New members will see the welcome guide.') : t('The welcome guide is disabled.'),
-            })
-        } catch (err) {
-            setOnboardingError(err instanceof Error ? err.message : t('Failed to save welcome guide.'))
-        } finally {
-            setOnboardingSaving(false)
-        }
-    }
-
-    const handleResolveSafetyReport = useCallback((reportId: string) => {
-        if (!settingsServerId) return
-        void (async () => {
-            setResolveReportInFlightId(reportId)
-            setReportEntriesError(null)
-            try {
-                await serverApi.resolveReport(settingsServerId, reportId, token)
-                const refreshed = await serverApi.listReports(settingsServerId, token)
-                setReportEntries(refreshed)
-            } catch (err) {
-                setReportEntriesError(err instanceof Error ? err.message : t('Failed to resolve report.'))
-            } finally {
-                setResolveReportInFlightId(null)
-            }
-        })()
-    }, [settingsServerId, token])
-
-    const handleDeleteReportedMessage = useCallback(async (report: ServerReportEntry) => {
-        if (!report.message_id || !settingsServerId) return
-        try {
-            await messageApi.delete(report.message_id, token)
-            pushToast({ level: 'info', title: t('Message deleted'), message: t('The reported message from {{reported_username}} is deleted.', { reported_username: report.reported_username }) })
-            setReportEntries(await serverApi.listReports(settingsServerId, token))
-        } catch (err) {
-            setReportEntriesError(err instanceof Error ? err.message : t('Failed to delete the message.'))
-        }
-    }, [pushToast, settingsServerId, token])
-
-    const handleTimeoutReportedMember = useCallback(async (report: ServerReportEntry, durationMinutes: number, reason: string) => {
-        if (!settingsServerId) return
-        try {
-            await serverApi.timeoutMember(settingsServerId, report.reported_user_id, token, {
-                duration_minutes: durationMinutes,
-                reason: reason.trim() || null,
-            })
-            pushToast({ level: 'info', title: t('Member timed out'), message: t('{{reported_username}} cannot send messages or join voice until the timeout ends.', { reported_username: report.reported_username }) })
-            setTimeoutEntries(await serverApi.listTimeouts(settingsServerId, token))
-        } catch (err) {
-            setReportEntriesError(err instanceof Error ? err.message : t('Failed to timeout the member.'))
-        }
-    }, [pushToast, settingsServerId, token])
-
-    const handleClearSafetyTimeout = useCallback((userId: string) => {
-        if (!settingsServerId) return
-        void (async () => {
-            setClearTimeoutInFlightUserId(userId)
-            setReportEntriesError(null)
-            try {
-                await serverApi.clearMemberTimeout(settingsServerId, userId, token)
-                const refreshed = await serverApi.listTimeouts(settingsServerId, token)
-                setTimeoutEntries(refreshed)
-            } catch (err) {
-                setReportEntriesError(err instanceof Error ? err.message : t('Failed to clear timeout.'))
-            } finally {
-                setClearTimeoutInFlightUserId(null)
-            }
-        })()
-    }, [settingsServerId, token])
-
-    const handleUnbanSafetyMember = useCallback((userId: string) => {
-        if (!settingsServerId) return
-        void (async () => {
-            setUnbanInFlightUserId(userId)
-            setBanEntriesError(null)
-            try {
-                await serverApi.unbanMember(settingsServerId, userId, token)
-                const refreshed = await serverApi.listBans(settingsServerId, token)
-                setBanEntries(refreshed)
-            } catch (err) {
-                const message = err instanceof Error ? err.message : t('Failed to unban member.')
-                setBanEntriesError(message)
-            } finally {
-                setUnbanInFlightUserId(null)
-            }
-        })()
-    }, [settingsServerId, token])
-
-    const actuallyCloseServerSettings = useCallback(() => {
-        setShowServerSettings(false)
-        setServerSettingsError(null)
-        setServerSettingsServerId(null)
-        setCopiedInvite(null)
-        setServerSettingsName(settingsServer?.name ?? '')
-        setServerSettingsDescription(settingsServer?.description ?? '')
-        setServerSettingsIconDraft(undefined)
-        setServerIconEditor(null)
-        setShowDeleteServerConfirm(false)
-        setDeleteServerError(null)
-        setDeleteServerInput('')
-    }, [settingsServer?.name, settingsServer?.description])
-
-    const handleCloseServerSettings = useCallback(() => {
-        if (canSaveServerSettings || serverIconEditor) {
-            setShowUnsavedServerSettingsConfirm(true)
-            return
-        }
-        actuallyCloseServerSettings()
-    }, [canSaveServerSettings, serverIconEditor, actuallyCloseServerSettings])
-
-    const handleOpenReportedMessage = useCallback((report: ServerReportEntry) => {
-        if (!report.channel_id || !report.message_id) return
-        if (canSaveServerSettings || serverIconEditor) {
-            handleCloseServerSettings()
-            return
-        }
-        actuallyCloseServerSettings()
-        setStoredChannelId(report.server_id, report.channel_id)
-        if (activeServerId !== report.server_id) setActiveServer(report.server_id)
-        setActiveChannel(report.channel_id)
-        setPendingMessageJump({ channelId: report.channel_id, messageId: report.message_id })
-    }, [activeServerId, actuallyCloseServerSettings, canSaveServerSettings, handleCloseServerSettings, serverIconEditor, setActiveChannel, setActiveServer])
-
-    const handleServerIconPick = (files: FileList | null) => {
-        if (!files || files.length === 0 || !settingsServer) return
-        const file = files[0]
-        if (!file.type.startsWith('image/')) {
-            pushToast({
-                level: 'error',
-                title: t('Invalid file type'),
-                message: t('Only image files are supported for server icon uploads.'),
-            })
-            return
-        }
-        if (file.size > MAX_PROFILE_IMAGE_BYTES) {
-            pushToast({
-                level: 'error',
-                title: t('Image too large'),
-                message: t('Server icon must be {{maxMb}} MB or smaller.', { maxMb: MAX_PROFILE_IMAGE_MB }),
-            })
-            return
-        }
-        // The icon changes only when the cropped photo is saved from the editor.
-        serverIconEditorKeyRef.current += 1
-        setServerIconEditor({ file, key: serverIconEditorKeyRef.current })
-        setServerSettingsError(null)
-    }
-
-    const saveServerIcon = async (iconDataUrl: string): Promise<boolean> => {
-        if (!isLoggedIn || !settingsServer) return false
-        await serverApi.update(settingsServer.id, { icon_url: iconDataUrl }, token)
-        setServerIconEditor(null)
-        setServerSettingsIconDraft(undefined)
-        setServerSettingsError(null)
-        try {
-            await refreshServerList()
-        } catch {
-            // The icon is saved; the realtime server update refreshes the list as well.
-        }
-        return true
-    }
-
-    const handleClearServerIcon = () => {
-        if (!settingsServer) return
-        setServerSettingsIconDraft(null)
-        setServerSettingsError(null)
-    }
-
-    const handleDeleteServer = useCallback(async () => {
-        if (!isLoggedIn || !settingsServer) return
-        setServerSettingsError(null)
-        setDeleteServerError(null)
-        if (deleteServerInput.trim() !== settingsServer.name) {
-            setDeleteServerError(t('Server name does not match.'))
-            return
-        }
-        try {
-            await serverApi.delete(settingsServer.id, token)
-            const allServers = await refreshServerList()
-            const next = allServers.find((s) => s.invite_code === 'voxpery' || s.name === 'Voxpery')?.id ?? allServers[0]?.id ?? null
-            setActiveServer(next)
-            setShowServerSettings(false)
-            setServerSettingsServerId(null)
-            setShowDeleteServerConfirm(false)
-            setDeleteServerInput('')
-            setDeleteServerError(null)
-            setCopiedInvite(null)
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : t('Failed to delete server.')
-            setDeleteServerError(message)
-        }
-    }, [deleteServerInput, refreshServerList, setActiveServer, token, settingsServer, isLoggedIn])
-
-    useEffect(() => {
-        if (!showServerSettings) return
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                if (
-                    channelSettingsTarget
-                    || categoryPermissionsTarget
-                    || showUnsavedServerSettingsConfirm
-                    || deleteRoleConfirmId
-                    || showDeleteServerConfirm
-                    || showRenameCategory
-                    || deleteCategoryConfirm
-                    || showRenameChannel
-                    || deleteChannelConfirm
-                    || deleteMessageConfirmId
-                ) {
-                    return
-                }
-                e.preventDefault()
-                handleCloseServerSettings()
-            }
-        }
-        window.addEventListener('keydown', onKeyDown)
-        return () => {
-            window.removeEventListener('keydown', onKeyDown)
-        }
-    }, [
-        showServerSettings,
-        handleCloseServerSettings,
-        channelSettingsTarget,
-        categoryPermissionsTarget,
-        showUnsavedServerSettingsConfirm,
-        deleteRoleConfirmId,
-        showDeleteServerConfirm,
-        showRenameCategory,
-        deleteCategoryConfirm,
-        showRenameChannel,
-        deleteChannelConfirm,
-        deleteMessageConfirmId,
-    ])
+    }, [activeServerId, pushToast, reportDetails, reportReason, reportTarget, token])
 
     useEffect(() => {
         if (
@@ -2397,9 +1582,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             && !showJoinServer
             && !showRenameChannel
             && !showRenameCategory
-            && !showDeleteServerConfirm
-            && !showUnsavedServerSettingsConfirm
-            && !deleteRoleConfirmId
             && !deleteMessageConfirmId
             && !deleteChannelConfirm
             && !deleteCategoryConfirm
@@ -2420,19 +1602,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             }
             if (deleteMessageConfirmId) {
                 setDeleteMessageConfirmId(null)
-                return
-            }
-            if (deleteRoleConfirmId) {
-                setDeleteRoleConfirmId(null)
-                return
-            }
-            if (showUnsavedServerSettingsConfirm) {
-                setShowUnsavedServerSettingsConfirm(false)
-                return
-            }
-            if (showDeleteServerConfirm) {
-                setShowDeleteServerConfirm(false)
-                setDeleteServerError(null)
                 return
             }
             if (showRenameCategory) {
@@ -2487,9 +1656,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         showJoinServer,
         showRenameChannel,
         showRenameCategory,
-        showDeleteServerConfirm,
-        showUnsavedServerSettingsConfirm,
-        deleteRoleConfirmId,
         deleteMessageConfirmId,
         deleteChannelConfirm,
         deleteCategoryConfirm,
@@ -2933,12 +2099,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 <ServerSidebar
                     onCreateServer={openCreateModal}
                     onJoinServer={openJoinModal}
-                    onOpenServerSettings={openServerSettingsForServer}
+                    onOpenServerSettings={openServerSettings}
                 />
             )}
             <ChannelSidebar
                 loading={serverRouteLoading || (!activeServerId && serversLoading)}
-                onOpenServerSettings={() => openServerSettingsModal()}
+                onOpenServerSettings={activeServerId ? () => openServerSettings(activeServerId) : undefined}
                 inviteLink={activeServerInviteLink || undefined}
                 onOpenCreateChannel={openCreateChannelModal}
                 onOpenCreateCategory={openCreateCategoryModal}
@@ -3159,118 +2325,31 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       showRenameChannel={showRenameChannel}
                     />
 
-                    {/* Server Settings Modal */}
-                    <ServerSettingsModal
-                      auditLogActionFilter={auditLogActionFilter}
-                      auditLogEntries={auditLogEntries}
-                      auditLogError={auditLogError}
-                      auditLogLoading={auditLogLoading}
-                      auditLogLoadingMore={auditLogLoadingMore}
-                      auditLogNextBefore={auditLogNextBefore}
-                      banEntries={banEntries}
-                      banEntriesError={banEntriesError}
-                      banEntriesLoading={banEntriesLoading}
-                      canManageAutoMod={canManageAutoMod}
-                      canManageBans={canManageBans}
-                      canSaveServerSettings={canSaveServerSettings}
-                      canViewAuditLog={canViewAuditLog}
-                      canViewReports={canViewReports}
-                      canViewSafety={canViewSafety}
-                      channels={channels}
-                      clearTimeoutInFlightUserId={clearTimeoutInFlightUserId}
-                      copiedInvite={copiedInvite}
-                      editingRuleId={editingRuleId}
-                      editingRuleText={editingRuleText}
-                      effectiveServerIcon={effectiveServerIcon}
-                      effectiveServerIconSrc={effectiveServerIconSrc}
-                      handleCancelRoleEdit={handleCancelRoleEdit}
-                      handleClearSafetyTimeout={handleClearSafetyTimeout}
-                      handleClearServerIcon={handleClearServerIcon}
-                      handleCloseServerSettings={handleCloseServerSettings}
-                      handleCreateRoleDraft={handleCreateRoleDraft}
-                      handleDropRole={handleDropRole}
-                      handleResolveSafetyReport={handleResolveSafetyReport}
-                      reportQuickActions={{
-                          onOpenReportedMessage: handleOpenReportedMessage,
-                          onDeleteReportedMessage: isOwner || canManageMessagesInServer ? handleDeleteReportedMessage : undefined,
-                          onTimeoutReportedMember: isOwner || canManageMessagesInServer ? handleTimeoutReportedMember : undefined,
-                      }}
-                      handleSaveOnboardingGuide={handleSaveOnboardingGuide}
-                      handleSaveRole={handleSaveRole}
-                      handleSelectRole={handleSelectRole}
-                      handleServerIconPick={handleServerIconPick}
-                      handleServerSettingsProfileRender={handleServerSettingsProfileRender}
-                      handleToggleRolePermission={handleToggleRolePermission}
-                      handleUnbanSafetyMember={handleUnbanSafetyMember}
-                      handleUpdateServerSettings={handleUpdateServerSettings}
-                      hasMoreServerRoles={hasMoreServerRoles}
-                      isMobileViewport={isMobileViewport}
-                      isOwner={isOwner}
-                      loadOlderAuditLog={loadOlderAuditLog}
-                      memberUsernameById={memberUsernameById}
-                      newRuleText={newRuleText}
-                      onboardingError={onboardingError}
-                      onboardingLoading={onboardingLoading}
-                      onboardingSaving={onboardingSaving}
-                      pushToast={pushToast}
-                      raidEventEntries={raidEventEntries}
-                      reportEntries={reportEntries}
-                      reportEntriesError={reportEntriesError}
-                      reportEntriesLoading={reportEntriesLoading}
-                      resolveReportInFlightId={resolveReportInFlightId}
-                      roleEditColor={roleEditColor}
-                      roleEditName={roleEditName}
-                      roleEditPermissions={roleEditPermissions}
-                      rolesError={rolesError}
-                      rolesLoading={rolesLoading}
-                      rulesError={rulesError}
-                      rulesLoading={rulesLoading}
-                      safetySettingsTab={safetySettingsTab}
-                      saveServerIcon={saveServerIcon}
-                      selectedRoleId={selectedRoleId}
-                      serverIconEditor={serverIconEditor}
-                      serverIconInputRef={serverIconInputRef}
-                      serverRoles={serverRoles}
-                      serverRules={serverRules}
-                      serverSettingsDescription={serverSettingsDescription}
-                      serverSettingsError={serverSettingsError}
-                      serverSettingsName={serverSettingsName}
-                      serverSettingsReturnFocusRef={serverSettingsReturnFocusRef}
-                      serverSettingsTab={serverSettingsTab}
-                      setAuditLogActionFilter={setAuditLogActionFilter}
-                      setCopiedInvite={setCopiedInvite}
-                      setDeleteRoleConfirmId={setDeleteRoleConfirmId}
-                      setDeleteServerError={setDeleteServerError}
-                      setDeleteServerInput={setDeleteServerInput}
-                      setDraggingRoleId={setDraggingRoleId}
-                      setEditingRuleId={setEditingRuleId}
-                      setEditingRuleText={setEditingRuleText}
-                      setNewRuleText={setNewRuleText}
-                      setRoleEditColor={setRoleEditColor}
-                      setRoleEditName={setRoleEditNameClearingError}
-                      setRulesError={setRulesError}
-                      setSafetySettingsTab={setSafetySettingsTab}
-                      setServerIconEditor={setServerIconEditor}
-                      setServerRules={setServerRules}
-                      setServerSettingsDescription={setServerSettingsDescription}
-                      setServerSettingsName={setServerSettingsName}
-                      setServerSettingsTab={setServerSettingsTab}
-                      setShowDeleteServerConfirm={setShowDeleteServerConfirm}
-                      setVisibleRoleCount={setVisibleRoleCount}
-                      settingsOnboardingGuide={settingsOnboardingGuide}
-                      settingsServer={settingsServer}
-                      settingsServerId={settingsServerId}
-                      settingsServerInviteLink={settingsServerInviteLink}
-                      canRotateInvite={(isOwner || hasManageServer) && settingsServer?.invite_code !== 'voxpery'}
-                      showServerSettings={showServerSettings}
-                      timeoutEntries={timeoutEntries}
-                      token={token}
-                      unbanInFlightUserId={unbanInFlightUserId}
-                      visibleServerRoles={visibleServerRoles}
-                    />
+                    {activeServer && serverSettings?.serverId === activeServer.id && (
+                        <ServerSettingsWindow
+                            key={activeServer.id}
+                            server={activeServer}
+                            members={members}
+                            channels={channels}
+                            permissions={activePerms}
+                            place={serverSettings.place}
+                            compact={isMobileViewport}
+                            returnFocusRef={serverSettingsReturnFocusRef}
+                            onClose={() => setServerSettings(null)}
+                            onOpenMessage={(report) => {
+                                if (!report.channel_id || !report.message_id) return
+                                setServerSettings(null)
+                                setActiveChannel(report.channel_id)
+                                setPendingMessageJump({ channelId: report.channel_id, messageId: report.message_id })
+                            }}
+                            onGuideSaved={(guide) => {
+                                setActiveOnboardingGuide(guide)
+                                if (guide.enabled) setWelcomeGuideDismissed(isWelcomeGuideDismissed(activeServer.id))
+                            }}
+                        />
+                    )}
                     <ServerConfirmDialogs
                       activeServerId={activeServerId}
-                      actuallyCloseServerSettings={actuallyCloseServerSettings}
                       categoryPermissionsTarget={categoryPermissionsTarget}
                       channelDialogReturnFocusRef={channelDialogReturnFocusRef}
                       channelSettingsTarget={channelSettingsTarget}
@@ -3280,16 +2359,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       deleteCategoryError={deleteCategoryError}
                       deleteChannelConfirm={deleteChannelConfirm}
                       deleteMessageConfirmId={deleteMessageConfirmId}
-                      deleteRoleConfirmId={deleteRoleConfirmId}
-                      deleteServerError={deleteServerError}
-                      deleteServerInput={deleteServerInput}
                       handleDeleteChannel={handleDeleteChannel}
                       handleDeleteMessage={handleDeleteMessage}
-                      handleDeleteServer={handleDeleteServer}
                       handleRenameCategory={handleRenameCategory}
                       handleSubmitReport={handleSubmitReport}
                       isActiveServerOwner={isActiveServerOwner}
-                      isLoggedIn={isLoggedIn}
                       renameCategoryError={renameCategoryError}
                       renameCategoryName={renameCategoryName}
                       reportDetails={reportDetails}
@@ -3297,8 +2371,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       reportSubmitting={reportSubmitting}
                       reportTarget={reportTarget}
                       resolveDeleteCategoryMoveTarget={resolveDeleteCategoryMoveTarget}
-                      serverRoles={serverRoles}
-                      serverSettingsReturnFocusRef={serverSettingsReturnFocusRef}
                       setCategoryPermissionsTarget={setCategoryPermissionsTarget}
                       setChannelCategoriesForServer={setChannelCategoriesForServer}
                       setChannelSettingsTarget={setChannelSettingsTarget}
@@ -3308,27 +2380,13 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       setDeleteCategoryError={setDeleteCategoryError}
                       setDeleteChannelConfirm={setDeleteChannelConfirm}
                       setDeleteMessageConfirmId={setDeleteMessageConfirmId}
-                      setDeleteRoleConfirmId={setDeleteRoleConfirmId}
-                      setDeleteServerError={setDeleteServerError}
-                      setDeleteServerInput={setDeleteServerInput}
                       setRenameCategoryError={setRenameCategoryError}
                       setRenameCategoryFrom={setRenameCategoryFrom}
                       setRenameCategoryName={setRenameCategoryName}
                       setReportDetails={setReportDetails}
                       setReportReason={setReportReason}
-                      setRoleEditName={setRoleEditName}
-                      setRoleEditPermissions={setRoleEditPermissions}
-                      setRoleEditPreAdminPermissions={setRoleEditPreAdminPermissions}
-                      setRolesError={setRolesError}
-                      setSelectedRoleId={setSelectedRoleId}
-                      setServerRoles={setServerRoles}
-                      setShowDeleteServerConfirm={setShowDeleteServerConfirm}
                       setShowRenameCategory={setShowRenameCategory}
-                      setShowUnsavedServerSettingsConfirm={setShowUnsavedServerSettingsConfirm}
-                      settingsServer={settingsServer}
-                      showDeleteServerConfirm={showDeleteServerConfirm}
                       showRenameCategory={showRenameCategory}
-                      showUnsavedServerSettingsConfirm={showUnsavedServerSettingsConfirm}
                       token={token}
                     />
                 </>,

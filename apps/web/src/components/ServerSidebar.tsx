@@ -1,3 +1,4 @@
+import type { ServerSettingsPlace } from './settings/server/serverSections'
 import { t } from '../i18n'
 import { tRich } from '../i18nRich'
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
@@ -18,10 +19,7 @@ import Menu, { MenuItem, MenuSeparator, type MenuAnchor } from './Menu'
 interface ServerSidebarProps {
   onCreateServer: (trigger: HTMLElement) => void
   onJoinServer: (trigger: HTMLElement) => void
-  onOpenServerSettings?: (
-    serverId: string,
-    initialTab?: 'overview' | 'roles' | 'audit' | 'reports' | 'automod' | 'bans' | 'safety' | 'danger',
-  ) => void
+  onOpenServerSettings?: (serverId: string, place?: ServerSettingsPlace) => void
   onSelectServer?: (serverId: string) => void
   displayActiveServerId?: string | null
 }

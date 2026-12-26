@@ -5,7 +5,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router'
 import { MessageCircle } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
-import type { ServerSettingsTab } from '../stores/app'
+import type { ServerSettingsPlace } from './settings/server/serverSections'
 import ServerSidebar from './ServerSidebar'
 import { formatBadgeCount } from '../formatUnreadBadgeCount'
 import { ROUTES } from '../routes'
@@ -14,7 +14,7 @@ import { getPersistedSocialView } from '../socialView'
 interface UnifiedSidebarProps {
   onCreateServer: (trigger: HTMLElement) => void
   onJoinServer: (trigger: HTMLElement) => void
-  onOpenServerSettings?: (serverId: string, initialTab?: ServerSettingsTab) => void
+  onOpenServerSettings?: (serverId: string, place?: ServerSettingsPlace) => void
   totalDmUnread?: number
   incomingRequestCount?: number
 }

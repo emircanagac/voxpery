@@ -14,6 +14,7 @@ export interface AuditLogEntry {
     reason: string | null
     details: unknown | null
     actor_username: string | null
+    actor_avatar_url?: string | null
     resource_username: string | null
     channel_name: string | null
 }
@@ -285,6 +286,7 @@ export interface ServerBanEntry {
     reason: string | null
     created_at: string
     username: string
+    avatar_url?: string | null
     banned_by_username: string
 }
 
@@ -292,6 +294,7 @@ export interface ServerTimeoutEntry {
     server_id: string
     user_id: string
     username: string
+    avatar_url?: string | null
     timed_out_until: string
     timeout_by: string | null
     timeout_by_username: string | null
@@ -319,6 +322,7 @@ export interface ServerReportEntry {
     reporter_username: string
     reported_user_id: string
     reported_username: string
+    reported_avatar_url?: string | null
     channel_id: string | null
     channel_name: string | null
     message_id: string | null

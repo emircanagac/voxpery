@@ -1129,28 +1129,20 @@ textarea {
   }
 
   .server-settings-nav__item,
-  .server-settings-nav__copy,
-  .server-settings-nav__label,
   .channel-settings-nav-title,
   .server-settings-card,
-  .server-settings-subcard,
   .channel-settings-card,
-  .server-overview-invite__body,
-  .server-settings-note,
   .server-settings-danger-text {
     min-width: 0;
     max-width: 100%;
   }
 
-  .server-settings-nav__label,
   .channel-settings-nav-title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .server-overview-invite__body,
-  .server-settings-note,
   .server-settings-danger-text {
     overflow-wrap: anywhere;
   }
@@ -1428,18 +1420,6 @@ textarea {
     min-width: 0;
     width: 100%;
     padding: 8px 10px;
-  }
-
-  .modal-server-settings .server-settings-nav__icon {
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
-  }
-
-  .modal-server-settings .server-settings-nav__label {
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
   }
 }
 

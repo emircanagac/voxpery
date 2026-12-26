@@ -441,8 +441,7 @@
 .home-chip-label,
 .user-panel .user-name,
 .user-panel .user-status,
-.channel-description,
-.server-settings-nav__title {
+.channel-description {
   padding-block: 2px;
   margin-block: -2px;
 }

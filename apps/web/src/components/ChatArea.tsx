@@ -1,4 +1,5 @@
 import { getLocaleTag, t } from '../i18n'
+import { formatDay } from '../dateFormat'
 import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { COMPACT_LAYOUT_MAX_WIDTH } from '../layout'
@@ -1324,16 +1325,6 @@ export default function ChatArea({
         return formatDate(dateStr)
     }
 
-    const formatDayDivider = (dateStr: string) => {
-        const d = new Date(dateStr)
-        const today = new Date()
-        const yesterday = new Date(today)
-        yesterday.setDate(yesterday.getDate() - 1)
-        if (d.toDateString() === today.toDateString()) return t('Today')
-        if (d.toDateString() === yesterday.toDateString()) return t('Yesterday')
-        return d.toLocaleDateString(getLocaleTag(), { day: 'numeric', month: 'long', year: 'numeric' })
-    }
-
     const isSeenMessage = (messageId: string) => {
         if (!seenMessageId) return false
         const messageIndex = messages.findIndex((message) => message.id === messageId)
@@ -2406,8 +2397,8 @@ export default function ChatArea({
                                     className={`virtual-list-item ${virtualRow.index === 0 ? 'virtual-list-item-first' : ''}`}
                                 >
                                     {showDayDivider && (
-                                        <div className="message-day-divider" aria-label={t('Messages from {{value}}', { value: formatDayDivider(msg.created_at) })}>
-                                            <span>{formatDayDivider(msg.created_at)}</span>
+                                        <div className="message-day-divider" aria-label={t('Messages from {{value}}', { value: formatDay(msg.created_at) })}>
+                                            <span>{formatDay(msg.created_at)}</span>
                                         </div>
                                     )}
                                     {showUnreadDivider && (

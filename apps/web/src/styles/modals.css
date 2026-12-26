@@ -121,6 +121,23 @@
   text-align: center;
 }
 
+.confirm-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.confirm-modal__body p {
+  margin: 0;
+}
+
+.confirm-modal__body .form-group {
+  margin-bottom: 0;
+}
+
 .screen-share-confirm-modal {
   width: min(420px, calc(100vw - 40px));
 }
