@@ -1402,6 +1402,14 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
     return
   }
 
+  const wholeServerSearchMatch = pathname.match(/^\/api\/messages\/servers\/([^/]+)\/search$/)
+  if (wholeServerSearchMatch && method === 'GET') {
+    const query = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+    const ids = (state.channelsByServerId[wholeServerSearchMatch[1]] ?? []).map((channel) => channel.id)
+    await json(route, ids.flatMap((id) => state.messagesByChannelId[id] ?? []).filter((message) => message.content.toLowerCase().includes(query)))
+    return
+  }
+
   const serverMessageSearchMatch = pathname.match(/^\/api\/messages\/([^/]+)\/search$/)
   if (serverMessageSearchMatch && method === 'GET') {
     const channelId = serverMessageSearchMatch[1]

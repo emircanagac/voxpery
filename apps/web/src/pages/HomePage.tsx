@@ -318,10 +318,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const dmInputRef = useRef(dmInput)
   useEffect(() => { dmInputRef.current = dmInput }, [dmInput])
   const [dmSearch, setDmSearch] = useState('')
+  const [dmSearchDays, setDmSearchDays] = useState<number | null>(null)
   const { results: dmSearchResults, error: dmSearchError, retry: retryDmSearch, setResults: setDmSearchResults } = useMessageSearch(
-    user ? activeDmChannelId : null,
+    user && activeDmChannelId ? `${activeDmChannelId}:${dmSearchDays ?? ''}` : null,
     dmSearch,
-    (channelId, q) => dmApi.searchMessages(channelId, q, token),
+    (_key, q) => dmApi.searchMessages(activeDmChannelId ?? '', q, dmSearchDays, token),
   )
   const [dmPins, setDmPins] = useState<MessageWithAuthor[]>([])
   const [editingDmMessageId, setEditingDmMessageId] = useState<string | null>(null)
@@ -1395,6 +1396,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           dmSearchJumpLoadingId={dmSearchJumpLoadingId}
           dmSearchResults={dmSearchResults}
           dmSearchError={dmSearchError}
+          dmSearchOptions={{ days: dmSearchDays, onDaysChange: setDmSearchDays }}
           retryDmSearch={retryDmSearch}
           dmUnreadDividerCount={dmUnreadDividerCount}
           editingDmContent={editingDmContent}

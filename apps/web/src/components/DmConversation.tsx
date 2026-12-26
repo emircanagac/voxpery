@@ -5,6 +5,7 @@ import type { NavigateFunction } from 'react-router'
 import { ArrowRight, Settings, Users } from 'lucide-react'
 import type { DmChannel, Friend, Message, Server, UserPublic } from '../api'
 import ChatArea from './ChatArea'
+import type { MessageSearchOptions } from './MessageSearchPanel'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useAppStore } from '../stores/app'
 import OnboardingCard from './OnboardingCard'
@@ -63,6 +64,7 @@ export type DmConversationProps = {
   setDmSearchJump: Dispatch<SetStateAction<{ channelId: string; messageId: string; } | null>>
   dmSearchResults: Message[] | null
   dmSearchError: string | null
+  dmSearchOptions: MessageSearchOptions
   retryDmSearch: () => void
   goToDmSearchResult: (messageId: string) => Promise<void>
   dmSearchJumpLoadingId: string | null
@@ -118,6 +120,7 @@ export default function DmConversation(props: DmConversationProps) {
     setDmSearchJump,
     dmSearchResults,
     dmSearchError,
+    dmSearchOptions,
     retryDmSearch,
     goToDmSearchResult,
     dmSearchJumpLoadingId,
@@ -261,6 +264,7 @@ export default function DmConversation(props: DmConversationProps) {
       onJumpToMessageHandled={notificationJumpMessageId ? handleDmNotificationAnchorVisible : () => setDmSearchJump(null)}
       searchResults={dmSearchResults}
       searchError={dmSearchError}
+      searchOptions={dmSearchOptions}
       onRetrySearch={retryDmSearch}
       searchScopeLabel={t('this conversation')}
       onGoToSearchResult={(messageId) => { void goToDmSearchResult(messageId) }}

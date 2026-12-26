@@ -46,9 +46,9 @@ export const dmApi = {
             { token },
         )),
 
-    searchMessages: (channelId: string, q: string, token: AuthToken, limit?: number) =>
+    searchMessages: (channelId: string, q: string, days: number | null, token: AuthToken) =>
         withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
-            `/api/dm/messages/${channelId}/search?${buildMessageSearchQuery(q, limit)}`,
+            `/api/dm/messages/${channelId}/search?${buildMessageSearchQuery(q, days)}`,
             { token },
         )),
 

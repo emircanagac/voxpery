@@ -976,7 +976,7 @@ test.describe('mocked core UI smoke', () => {
     await expect(results).toContainText('in #general')
     await expect(results.getByText('Remote searchable topic')).toBeVisible()
     await expect(page.locator('.chat-messages').getByText('Edited local note')).toBeVisible()
-    await results.getByRole('button', { name: 'Go to message' }).click()
+    await results.getByRole('button', { name: /Remote searchable topic/ }).click()
     await expect(page.locator('.chat-messages').getByText('Remote searchable topic')).toBeInViewport()
     await page.getByRole('textbox', { name: 'Search messages' }).fill('no-such-message-in-this-channel')
     await expect(results.getByRole('status')).toContainText('No messages found')

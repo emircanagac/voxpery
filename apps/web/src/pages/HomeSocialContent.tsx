@@ -10,6 +10,7 @@ import type { CachedDmMessage } from '../dmMessageCache'
 import type { Dispatch, FormEvent, RefObject, SetStateAction } from 'react'
 import FriendsPage from '../components/friends/FriendsPage'
 import DmConversation from '../components/DmConversation'
+import type { MessageSearchOptions } from '../components/MessageSearchPanel'
 
 interface HomeSocialContentProps {
   acceptRequest: (requestId: string) => Promise<void>
@@ -30,6 +31,7 @@ interface HomeSocialContentProps {
   dmSearchJumpLoadingId: string | null
   dmSearchResults: Message[] | null
   dmSearchError: string | null
+  dmSearchOptions: MessageSearchOptions
   retryDmSearch: () => void
   dmUnreadDividerCount: number
   editingDmContent: string
@@ -106,6 +108,7 @@ export default function HomeSocialContent({
   dmSearchJumpLoadingId,
   dmSearchResults,
   dmSearchError,
+  dmSearchOptions,
   retryDmSearch,
   dmUnreadDividerCount,
   editingDmContent,
@@ -241,6 +244,7 @@ export default function HomeSocialContent({
               setDmSearchJump,
               dmSearchResults,
               dmSearchError,
+              dmSearchOptions,
               retryDmSearch,
               goToDmSearchResult,
               dmSearchJumpLoadingId,

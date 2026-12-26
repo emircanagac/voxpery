@@ -85,6 +85,9 @@
   --text-secondary: #a0a0b8;
   --text-muted: #9f9fae;
   --text-link: #8b9ddf;
+  /* The searched word in a result; the tint works on light and dark surfaces. */
+  --search-mark-bg: rgba(235, 160, 50, 0.34);
+  --search-mark-text: var(--text-primary);
   --text-positive: #43b581;
   /* White text on them is readable (4.5:1) in every theme. */
   --voice-join-bg: #1d8350;

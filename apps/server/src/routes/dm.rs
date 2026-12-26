@@ -33,13 +33,6 @@ use crate::{
 pub const MAX_GROUP_DM_MEMBERS: usize = 8;
 const MAX_GROUP_DM_NAME_CHARS: usize = 64;
 
-fn escape_ilike_pattern(input: &str) -> String {
-    input
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
-}
-
 #[derive(Debug, serde::Serialize, sqlx::FromRow)]
 pub struct DmChannelInfo {
     pub id: Uuid,
@@ -112,14 +105,6 @@ pub struct AddGroupDmMembersRequest {
 #[derive(Debug, serde::Serialize)]
 pub struct DmReadState {
     pub peer_last_read_message_id: Option<Uuid>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-pub struct DmSearchQuery {
-    pub q: Option<String>,
-    pub limit: Option<i64>,
-    pub from: Option<String>,
-    pub has_attachment: Option<bool>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -1458,7 +1443,7 @@ async fn search_dm_messages(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
     Path(channel_id): Path<Uuid>,
-    Query(query): Query<DmSearchQuery>,
+    Query(query): Query<super::messages::MessageSearchQuery>,
 ) -> Result<Json<Vec<MessageWithAuthor>>, AppError> {
     check_dm_access(&state, channel_id, claims.sub).await?;
     enforce_rate_limit(
@@ -1470,23 +1455,8 @@ async fn search_dm_messages(
     )
     .await?;
 
-    let term = query.q.as_deref().unwrap_or("").trim();
-    let author = query
-        .from
-        .as_deref()
-        .unwrap_or("")
-        .trim()
-        .trim_start_matches('@');
-    let has_attachment = query.has_attachment.unwrap_or(false);
-    if term.is_empty() && author.is_empty() && !has_attachment {
+    let Some(search) = query.search() else {
         return Ok(Json(vec![]));
-    }
-    let limit = query.limit.unwrap_or(100).clamp(1, 200);
-    let pattern = (!term.is_empty()).then(|| format!("%{}%", escape_ilike_pattern(term)));
-    let author_pattern = if author.is_empty() {
-        None
-    } else {
-        Some(format!("%{}%", escape_ilike_pattern(author)))
     };
 
     let mut builder = sqlx::QueryBuilder::<sqlx::Postgres>::new(
@@ -1497,14 +1467,9 @@ async fn search_dm_messages(
            WHERE m.channel_id = "#,
     );
     builder.push_bind(channel_id);
-    super::messages::push_message_search_filters(
-        &mut builder,
-        pattern,
-        author_pattern,
-        has_attachment,
-    );
+    super::messages::push_message_search_filters(&mut builder, &search);
     builder.push(" ORDER BY m.created_at DESC LIMIT ");
-    builder.push_bind(limit);
+    builder.push_bind(search.limit);
     let rows = builder
         .build_query_as::<DmMessageRow>()
         .fetch_all(&state.db)

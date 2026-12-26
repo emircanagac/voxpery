@@ -347,7 +347,10 @@ are unchanged. Category names in URL path segments must be percent-encoded
 - `GET /api/messages/:channel_id?before=<uuid>&limit=<n>`
 - `GET /api/messages/:channel_id?around=<uuid>&limit=<n>` returns a bounded page, oldest first, with the target message in the middle: up to half of the page before it, the rest from the target on. The target must exist in the requested channel; missing targets return `404`. All forms require channel view access.
 - `GET /api/messages/:channel_id?after=<uuid>&limit=<n>` returns the messages right after one, oldest first; a page shorter than `limit` reaches the latest message. An unknown message returns `404`. Only one of `before`, `after` and `around` may be given.
-- `GET /api/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&limit=<n>`
+- `GET /api/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&days=<n>&limit=<n>`
+- `GET /api/messages/servers/:server_id/search` (same query)
+  - Searches every channel of the server that the caller can see, voice channel chats included; `404` for a server the caller is not in. 30 searches a minute per user and server.
+  - `days` (1 to 3650) keeps only messages of the last so many days, in all three searches; on its own it finds nothing.
   - Returns the newest `limit` matches (1 to 200, 100 by default), oldest first. Matching ignores case, and the Turkish I/ı and İ/i count as one letter.
   - `from` filters by message author username.
   - `has_attachment=true` returns only messages with one or more attachments.
@@ -470,7 +473,7 @@ Web Push for direct messages and mentions while the recipient has no open connec
   - Returns chronological pages (default 50), with a stable timestamp/ID cursor so messages sharing a timestamp are not skipped.
   - `?around=<uuid>` and `?after=<uuid>` work as they do for server channels.
   - Fetching or prefetching history does not mark a conversation read. Visible clients explicitly call the read endpoint after loading the active conversation and when returning to it.
-- `GET /api/dm/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&limit=<n>`
+- `GET /api/dm/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&days=<n>&limit=<n>`
   - `from` filters by message author username.
   - `has_attachment=true` returns only messages with one or more attachments.
 - `POST /api/dm/messages/:channel_id`
@@ -523,7 +526,7 @@ Current key limits (Redis-backed):
 - Change password: 5/hour per user
 - Friend request: 5/min per user
 - DM channel create: 5/min per user
-- Server and DM message search: 30/min per user/channel
+- Server and DM message search: 30/min per user/channel, and 30/min per user and server for a whole server
 - Message send: `MESSAGE_RATE_LIMIT_MAX` / `MESSAGE_RATE_LIMIT_WINDOW_SECS`
 - TURN credentials: 30/min per user
 - LiveKit tokens: 30/min per user and 20/min per user/voice channel

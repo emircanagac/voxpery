@@ -223,6 +223,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [olderMessagesReady, setOlderMessagesReady] = useState(false)
     const [channelUnreadDividerCount, setChannelUnreadDividerCount] = useState(0)
     const [channelSearch, setChannelSearch] = useState('')
+    const [searchDays, setSearchDays] = useState<number | null>(null)
+    const [searchWholeServer, setSearchWholeServer] = useState(false)
+    // Set while a result opens another channel: its search stays open there.
+    const keepSearchRef = useRef(false)
     const [channelPins, setChannelPins] = useState<MessageWithAuthor[]>([])
     const [pinnedJumpTargetId, setPinnedJumpTargetId] = useState<string | null>(null)
     const [pinnedJumpLoadingId, setPinnedJumpLoadingId] = useState<string | null>(null)
@@ -623,7 +627,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const channelId = chatChannelId
         const requestId = ++channelMessagesRequestRef.current
         let cancelled = false
-        setChannelSearch('')
+        if (!keepSearchRef.current) setChannelSearch('')
+        keepSearchRef.current = false
         setPinnedJumpTargetId(null)
         setPinnedJumpLoadingId(null)
         closeHistoryWindow()
@@ -682,9 +687,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [closeHistoryWindow, isHistorical, isLoggedIn, token])
 
     const channelSearchState = useMessageSearch(
-        isLoggedIn ? chatChannelId : null,
+        !isLoggedIn || !chatChannelId ? null : `${searchWholeServer ? activeServerId : chatChannelId}:${searchDays ?? ''}`,
         channelSearch,
-        (channelId, q) => messageApi.search(channelId, q, token),
+        (_key, q) => searchWholeServer && activeServerId
+            ? messageApi.searchServer(activeServerId, q, searchDays, token)
+            : messageApi.search(chatChannelId ?? '', q, searchDays, token),
     )
 
     useEffect(() => {
@@ -2215,8 +2222,29 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 searchResults={channelSearchState.results}
                 searchError={channelSearchState.error}
                 onRetrySearch={channelSearchState.retry}
-                searchScopeLabel={activeChannel ? channelLabel(activeChannel) : t('this channel')}
-                onGoToSearchResult={(messageId) => { void handleJumpToPinnedMessage(messageId, 'search') }}
+                searchScopeLabel={searchWholeServer && activeServer ? activeServer.name : activeChannel ? channelLabel(activeChannel) : t('this channel')}
+                searchOptions={activeChannel ? {
+                    days: searchDays,
+                    onDaysChange: setSearchDays,
+                    scope: {
+                        channelLabel: channelLabel(activeChannel),
+                        wholeServer: searchWholeServer,
+                        onChange: setSearchWholeServer,
+                        labelOf: (channelId) => {
+                            const channel = channels.find((entry) => entry.id === channelId)
+                            return channel && channelLabel(channel)
+                        },
+                    },
+                } : undefined}
+                onGoToSearchResult={(messageId, channelId) => {
+                    if (!channelId || channelId === chatChannelId) {
+                        void handleJumpToPinnedMessage(messageId, 'search')
+                        return
+                    }
+                    keepSearchRef.current = !isMobileViewport
+                    openChannelChat(channelId)
+                    setPendingMessageJump({ channelId, messageId })
+                }}
                 searchJumpingMessageId={pinnedJumpLoadingId}
                 pinnedJumpLoadingId={pinnedJumpLoadingId}
                 onReturnToLatest={historyWindow.historical ? () => { void showLatestMessages() } : undefined}

@@ -9,7 +9,7 @@ import type { Attachment, MessageReply } from '../types'
 import type { GifOption } from '../emoji'
 import type { MessageWithAuthor, Channel } from '../api'
 import AvatarImage from './AvatarImage'
-import MessageSearchPanel from './MessageSearchPanel'
+import MessageSearchPanel, { type MessageSearchOptions } from './MessageSearchPanel'
 import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
 import type { DraftAttachmentItem } from '../draftAttachments'
 import { openExternalUrl } from '../openExternalUrl'
@@ -136,7 +136,9 @@ interface ChatAreaProps {
     searchError?: string | null
     onRetrySearch?: () => void
     searchScopeLabel?: string
-    onGoToSearchResult?: (messageId: string) => void
+    /** `channelId` is that of the result, which a server search finds in any channel. */
+    onGoToSearchResult?: (messageId: string, channelId?: string) => void
+    searchOptions?: MessageSearchOptions
     searchJumpingMessageId?: string | null
     onSearchChange?: (value: string) => void
     /** Pinned messages for this channel; shown in header dropdown */
@@ -222,6 +224,7 @@ export default function ChatArea({
     onRetrySearch,
     searchScopeLabel = t('this conversation'),
     onGoToSearchResult,
+    searchOptions,
     searchJumpingMessageId = null,
     onSearchChange,
     pinnedMessages = [],
@@ -2149,11 +2152,15 @@ export default function ChatArea({
                     error={searchError}
                     onRetry={onRetrySearch}
                     scopeLabel={searchScopeLabel}
+                    options={searchOptions}
+                    people={mentionUsers.map((user) => user.username)}
+                    onQueryChange={onSearchChange}
                     jumpingMessageId={searchJumpingMessageId}
                     onClose={closeSearch}
-                    onGoToMessage={(messageId) => {
+                    onGoToMessage={(message) => {
                         if (window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches) closeSearch()
-                        goToMessage(messageId)
+                        if (onGoToSearchResult) onGoToSearchResult(message.id, message.channel_id)
+                        else scrollToMessageId(message.id)
                     }}
                 />
             )}

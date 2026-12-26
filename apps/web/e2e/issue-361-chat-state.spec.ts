@@ -189,7 +189,7 @@ test('reading on after a jump to an old message reaches the latest one without s
   const { scroller } = await setupLongServerChannel(page, 300)
   await page.getByRole('button', { name: 'Search in conversation' }).click()
   await page.getByRole('textbox', { name: 'Search messages' }).fill('Channel line 42')
-  await page.getByRole('complementary', { name: 'Search results' }).getByRole('button', { name: 'Go to message' }).click()
+  await page.getByRole('complementary', { name: 'Search results' }).getByRole('button', { name: /Channel line 42/ }).click()
   await expect(scroller.getByText('Channel line 42', { exact: true })).toBeVisible()
 
   const seen = new Set<number>()

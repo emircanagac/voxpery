@@ -149,7 +149,7 @@ export default function ChatHeader({
                                           title={t('Add author filter')}
                                           aria-label={t('Filter messages by author')}
                                       >
-                                          from:
+                                          {t('From a person')}
                                       </button>
                                       <button
                                           type="button"
@@ -157,7 +157,7 @@ export default function ChatHeader({
                                           title={t('Only show messages with attachments')}
                                           aria-label={t('Filter messages with attachments')}
                                       >
-                                          has:attachment
+                                          {t('With a file')}
                                       </button>
                                   </div>
                               </details>
