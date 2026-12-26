@@ -78,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - While you are deafened, the voices of others are no longer downloaded, so their speaking lights stay off until you undeafen.
 - Noise suppression needs about a third of the processor time it did, with the same sound, so a voice call uses noticeably less. Its files are downloaded only by people who join voice with noise suppression on, and not again with every update.
 - Self-hosted servers: health checks run once a minute instead of every few seconds once the services are up, which was most of the load of an idle server. Needs Docker Engine 25 or newer.
+- Self-hosted servers send the app's files and API answers compressed, so the first visit downloads about a quarter as much.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".
