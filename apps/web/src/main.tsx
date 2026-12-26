@@ -12,6 +12,7 @@ import { initializeTheme } from './theme'
 import { initializeMessageTextSize } from './messageTextSize'
 import { preloadPublicPage } from './pages/publicPageModules'
 import { installStaleBuildRecovery } from './staleBuild'
+import { ignoreStrayFileDrops } from './hooks/useFileDrop'
 
 initializeTheme()
 initializeMessageTextSize()
@@ -19,6 +20,7 @@ registerPwaServiceWorker()
 installGlobalObservabilityHandlers()
 installStaleBuildRecovery()
 installDesktopReloadKeyGuard()
+ignoreStrayFileDrops()
 
 function renderApp() {
   createRoot(document.getElementById('root')!).render(

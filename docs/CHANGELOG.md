@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The start page explains why to choose Voxpery and how to begin in three steps.
 - Files in messages are cards with their kind, size and a Download button, in place of a small name
 - The picture viewer shows who sent a picture and when, copies and downloads it, and goes on to the other pictures of the conversation
+- Files can be dragged onto a channel, direct message or group to add them to the message you are writing.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.

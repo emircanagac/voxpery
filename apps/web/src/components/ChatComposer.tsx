@@ -54,7 +54,7 @@ interface ChatComposerProps {
   newWhileReadingCount: number
   olderMessagesAnchorRef: RefObject<{ scrollTop: number; scrollHeight: number; messageId?: string; messageIndex?: number; offsetTop?: number; } | null>
   onCancelReply: (() => void) | undefined
-  onPickAttachments: (files: FileList | null) => void
+  onPickAttachments: (files: FileList | File[] | null) => void
   onRemoveAttachment: (index: number) => void
   onRetryAttachment: ((localId: string) => void) | undefined
   onReturnToLatest: (() => void) | undefined

@@ -8,7 +8,50 @@
   flex-direction: column;
   min-width: 0;
   background: var(--bg-chat);
-  padding-bottom: 80px; /* reserve space for callbar overlay (matches overlay height) */
+  position: relative;
+  --chat-bottom-space: 80px; /* reserve space for callbar overlay (matches overlay height) */
+  padding-bottom: var(--chat-bottom-space);
+}
+
+/* Shown over the conversation while files are held above it. */
+.chat-file-drop {
+  position: absolute;
+  inset: var(--header-height) 0 var(--chat-bottom-space);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px;
+  padding: 16px;
+  border: 2px dashed var(--accent-primary);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg-surface) 93%, transparent);
+  color: var(--text-secondary);
+  font-size: 15px;
+  text-align: center;
+  /* The files are dropped on the conversation, never on this cover. */
+  pointer-events: none;
+}
+
+.chat-file-drop strong {
+  max-width: 100%;
+  color: var(--text-primary);
+  font-size: 21px;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+
+.chat-file-drop__icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 6px;
+  border-radius: 16px;
+  background: var(--accent-gradient);
+  color: #fff;
 }
 
 /* The header keeps its full width so its controls (search input, Close search) are never covered;

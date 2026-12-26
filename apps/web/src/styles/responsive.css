@@ -856,7 +856,7 @@ textarea {
 
   .chat-area {
     /* `--composer-height` follows the message box, its reply bar and its attachments. */
-    padding-bottom: calc(var(--composer-height, 46px) + 4px + var(--composer-mobile-bottom-gap) + var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
+    --chat-bottom-space: calc(var(--composer-height, 46px) + 4px + var(--composer-mobile-bottom-gap) + var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
   }
 
   .message-input-container {

@@ -49,7 +49,7 @@ export function useAttachmentDrafts(userId: string | null | undefined, conversat
     }
   }, [token, update])
 
-  const add = async (files: FileList | null) => {
+  const add = async (files: FileList | File[] | null) => {
     if (!files || !conversationId) return
     const reject = (message: string) => pushToast({ level: 'error', title: t('Upload blocked'), message })
     const incoming = Array.from(files)

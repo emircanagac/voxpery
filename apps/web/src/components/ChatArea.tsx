@@ -40,7 +40,9 @@ import { useAppStore } from '../stores/app'
 import { useTypingIndicator } from '../typingIndicator'
 import MessageEditor from './MessageEditor'
 import { playingAttachmentId } from '../mediaPlayback'
+import ChatFileDrop from './ChatFileDrop'
 import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatComposer'
+import { useFileDrop } from '../hooks/useFileDrop'
 import ChatHeader from './ChatHeader'
 import { focusMessageComposerSoon } from '../messageComposerFocus'
 import { copyToClipboard } from '../channelActions'
@@ -93,7 +95,7 @@ interface ChatAreaProps {
     messages: UiMessage[]
     draftAttachments: DraftAttachmentItem[]
     messageInput: string
-    onPickAttachments: (files: FileList | null) => void
+    onPickAttachments: (files: FileList | File[] | null) => void
     onRemoveAttachment: (index: number) => void
     onRetryAttachment?: (localId: string) => void
     onMessageInputChange: (value: string) => void
@@ -1897,10 +1899,13 @@ export default function ChatArea({
         }
         if (files.length === 0) return
         e.preventDefault()
-        const dataTransfer = new DataTransfer()
-        files.forEach((f) => dataTransfer.items.add(f))
-        onPickAttachments(dataTransfer.files)
+        onPickAttachments(files)
     }
+
+    const filesHeld = useFileDrop(chatAreaRef, canSendMessages && !!activeChannel, (files) => {
+        onPickAttachments(files)
+        textareaRef.current?.focus()
+    })
 
     const toggleGifFavorite = useCallback((url: string) => {
         const next = toggleFavoriteGif(savedGifOption(url))
@@ -2491,6 +2496,7 @@ export default function ChatArea({
               userReadingHistoryRef={userReadingHistoryRef}
               userScrollIntentUntilRef={userScrollIntentUntilRef}
             />
+            {filesHeld && <ChatFileDrop place={isDm || isVoiceChat ? activeChannel.name : `#${activeChannel.name}`} />}
             <ImageGallery
                 messages={openedImage?.pinned ? pinnedMessages : messages}
                 opened={openedImage}
