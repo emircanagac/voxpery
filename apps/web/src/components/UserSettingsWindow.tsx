@@ -174,7 +174,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
     },
     { id: 'communication', label: t('Communication'), description: t('Sounds, notifications and who can write to you.'), icon: <MessageSquare size={18} /> },
     { id: 'voice', label: t('Voice & Microphone'), description: t('Pick your devices and check how you sound.'), icon: <Mic size={18} /> },
-    { id: 'privacy', label: t('Privacy & Data'), description: t('Download your data or delete your account.'), icon: <Shield size={18} /> },
+    { id: 'privacy', label: t('Privacy & Data'), description: t('People you blocked, your data and your account.'), icon: <Shield size={18} /> },
   ]
   if (desktopRuntime) {
     sections.push({ id: 'desktop', label: t('Desktop'), description: t('Startup, updates and the server this app uses.'), icon: <Monitor size={18} /> })

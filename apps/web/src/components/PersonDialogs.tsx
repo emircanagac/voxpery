@@ -4,12 +4,15 @@ import { friendApi, serverApi, type Friend, type ServerRole } from '../api'
 import { t } from '../i18n'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
+import { blockPerson } from '../stores/blocks'
 import { useToastStore } from '../stores/toast'
+import ConfirmDialog from './ConfirmDialog'
 import ModalSurface from './ModalSurface'
 import ModerationDialog, { type ModerationKind } from './ModerationDialog'
 
 type MemberDialog = { kind: 'roles' | 'kick' | 'ban' | 'timeout'; serverId: string; userId: string; username: string }
-export type PersonDialog = MemberDialog | { kind: 'remove-friend'; friend: Friend }
+type BlockDialog = { kind: 'block'; userId: string; username: string; avatarUrl: string | null }
+export type PersonDialog = MemberDialog | BlockDialog | { kind: 'remove-friend'; friend: Friend }
 
 interface DialogProps<T> {
   dialog: T
@@ -20,9 +23,45 @@ interface DialogProps<T> {
 export default function PersonDialogs({ dialog, onClose }: DialogProps<PersonDialog>) {
   return createPortal(
     dialog.kind === 'remove-friend' ? <RemoveFriend dialog={dialog} onClose={onClose} />
-      : dialog.kind === 'roles' ? <ManageRoles dialog={dialog} onClose={onClose} />
-        : <Moderate dialog={dialog} onClose={onClose} />,
+      : dialog.kind === 'block' ? <BlockPerson dialog={dialog} onClose={onClose} />
+        : dialog.kind === 'roles' ? <ManageRoles dialog={dialog} onClose={onClose} />
+          : <Moderate dialog={dialog} onClose={onClose} />,
     document.body,
+  )
+}
+
+function BlockPerson({ dialog, onClose }: DialogProps<BlockDialog>) {
+  const { userId, username, avatarUrl } = dialog
+  const [blocking, setBlocking] = useState(false)
+
+  const block = async () => {
+    setBlocking(true)
+    try {
+      await blockPerson({ id: userId, username, avatar_url: avatarUrl }, useAuthStore.getState().token)
+      const store = useAppStore.getState()
+      store.setFriends(store.friends.filter((entry) => entry.id !== userId))
+      onClose()
+    } catch (error) {
+      toastError(t('Could not block {{username}}', { username }), error, t('Try again.'))
+      setBlocking(false)
+    }
+  }
+
+  return (
+    <ConfirmDialog
+      title={t('Block {{username}}?', { username })}
+      confirmLabel={t('Block')}
+      disabled={blocking}
+      onConfirm={() => void block()}
+      onCancel={() => { if (!blocking) onClose() }}
+    >
+      <ul className="block-effects">
+        <li>{t('You cannot send each other direct messages or friend requests. If you are friends, that ends.')}</li>
+        <li>{t('In servers and groups their messages are folded; you can still open them.')}</li>
+        <li>{t('In voice they are muted for you.')}</li>
+      </ul>
+      <p>{t('They are not told. You can unblock them at any time in Settings > Privacy & Data.')}</p>
+    </ConfirmDialog>
   )
 }
 

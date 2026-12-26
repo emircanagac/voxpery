@@ -1,5 +1,6 @@
 import type { DmChannel, DmLastMessage, MessageWithAuthor } from './api'
 import { touchDmChannelActivity } from './friendsList'
+import { blockedMessageText } from './blockedMessages'
 import { getLocaleTag, t } from './i18n'
 import { formatTime } from './dateFormat'
 import { replyTo } from './messageReplies'
@@ -40,9 +41,14 @@ function filesText({ attachment_type: type, attachment_count: count }: DmLastMes
 }
 
 /** The newest message of a conversation on one line, or null when there is none to show. */
-export function lastMessageLine(channel: Pick<DmChannel, 'is_group' | 'last_message'>, myUserId: string | undefined): string | null {
+export function lastMessageLine(
+  channel: Pick<DmChannel, 'is_group' | 'last_message'>,
+  myUserId: string | undefined,
+  blocked?: ReadonlySet<string>,
+): string | null {
   const message = channel.last_message
   if (!message) return null
+  if (channel.is_group && blocked?.has(message.author_id)) return blockedMessageText()
   const mine = message.author_id === myUserId
   // In a conversation of two the other one needs no name.
   const name = channel.is_group ? message.author : null

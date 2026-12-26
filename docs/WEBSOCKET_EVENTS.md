@@ -211,8 +211,8 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
 ### Friends
 
 - `FriendUpdate`
-  - Targeted to each affected user after request, accept, reject, cancel, or remove operations.
-  - Clients refresh friend/request snapshots from this event, with reconnect, foreground, and a five-minute visible-session fallback for recovery; do not add short-interval polling.
+  - Targeted to each affected user after request, accept, reject, cancel, or remove operations, and to the caller after blocking or unblocking someone. A blocked person receives it only when a friendship or pending request ended.
+  - Clients refresh friend, request and block snapshots from this event, with reconnect, foreground, and a five-minute visible-session fallback for recovery; do not add short-interval polling.
 
 ### Direct Messages
 

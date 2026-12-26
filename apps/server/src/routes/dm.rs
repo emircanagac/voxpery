@@ -426,6 +426,10 @@ async fn list_dm_channels(
                         ON r.channel_id = c.id AND r.user_id = $1
                       WHERE m.channel_id = c.id
                         AND m.user_id <> $1
+                        AND NOT EXISTS (
+                          SELECT 1 FROM user_blocks b
+                          WHERE b.blocker_id = $1 AND b.blocked_id = m.user_id
+                        )
                         AND (r.read_at IS NULL OR m.created_at > r.read_at)
                     ) as unread_count
              FROM dm_channels c
@@ -561,6 +565,10 @@ async fn load_group_dm_infos(
                         ON r.channel_id = c.id AND r.user_id = $1
                       WHERE m.channel_id = c.id
                         AND m.user_id <> $1
+                        AND NOT EXISTS (
+                          SELECT 1 FROM user_blocks b
+                          WHERE b.blocker_id = $1 AND b.blocked_id = m.user_id
+                        )
                         AND (r.read_at IS NULL OR m.created_at > r.read_at)
                     ) as unread_count
              FROM dm_channels c
@@ -664,6 +672,8 @@ async fn check_can_dm_peer(
     if peer_is_system {
         return Err(AppError::Forbidden(DELETED_ACCOUNT_DM_MESSAGE.into()));
     }
+
+    crate::services::blocks::ensure_can_write(&state.db, sender_id, peer_id).await?;
 
     // "everyone" is open; anything else (including the retired "server_members") is friends-only.
     if peer_dm_privacy == "everyone" {
@@ -840,6 +850,10 @@ async fn get_or_create_dm_channel(
                       ON r.channel_id = c.id AND r.user_id = $1
                     WHERE m.channel_id = c.id
                       AND m.user_id <> $1
+                      AND NOT EXISTS (
+                        SELECT 1 FROM user_blocks b
+                        WHERE b.blocker_id = $1 AND b.blocked_id = m.user_id
+                      )
                       AND (r.read_at IS NULL OR m.created_at > r.read_at)
                   ) as unread_count,
                   self_m.pinned_at,
@@ -1117,6 +1131,7 @@ async fn notify_offline_dm_members(
     .unwrap_or_default();
     crate::services::web_push::notify_users(
         state.clone(),
+        sender_id,
         members,
         crate::services::web_push::PushPayload::Dm {
             sender: sender.to_string(),

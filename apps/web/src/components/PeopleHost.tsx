@@ -39,7 +39,7 @@ export default function PeopleHost() {
   return (
     <>
       {menu && <PersonMenu key={menu.member.user_id} target={menu} onMessage={message} onAddFriend={addFriend} onDialog={setDialog} />}
-      {profile && <PersonProfile key={profile.member.user_id} target={profile} onMessage={message} onAddFriend={addFriend} />}
+      {profile && <PersonProfile key={profile.member.user_id} target={profile} onMessage={message} onAddFriend={addFriend} onDialog={setDialog} />}
       {dialog && <PersonDialogs dialog={dialog} onClose={() => setDialog(null)} />}
     </>
   )

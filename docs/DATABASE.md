@@ -209,6 +209,11 @@ Uniqueness (case-insensitive):
 
 - `idx_messages_search_trgm` and `idx_dm_messages_search_trgm` (migration `070`) are `pg_trgm` GIN indexes for substring search on `translate(content, 'İIı', 'iii')`, so the Turkish I/ı and İ/i match each other; a query must compare that same expression to use them. Terms shorter than three characters cannot use them and fall back to the channel index. A server-wide search on 1.2 million messages (1 million in the 40 channels searched) took under 1 ms for a rare word, 0.45 s for a word in every third message, and 0.6 s for one or two letters.
 
+### `user_blocks`
+
+- `blocker_id`, `blocked_id` (primary key together), `created_at`; index on `blocked_id`
+- Whom a user blocked. A block works in both directions for direct messages and friend requests, but only the blocker can see it. Both references cascade. Added in migration `077`.
+
 ### `dm_friendship_ends`
 
 - `user_a`, `user_b` (canonicalized like `friendships`), `ended_at`

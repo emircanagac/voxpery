@@ -6,9 +6,11 @@ import type { NavigateFunction } from 'react-router'
 import { ArrowRight, Settings, Users } from 'lucide-react'
 import type { DmChannel, Friend, Message, Server, UserPublic } from '../api'
 import ChatArea from './ChatArea'
+import BlockedPersonNotice from './BlockedPersonNotice'
 import type { MessageSearchOptions } from './MessageSearchPanel'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useAppStore } from '../stores/app'
+import { useBlocksStore } from '../stores/blocks'
 import OnboardingCard from './OnboardingCard'
 import { replyTo, type ReplyTarget } from '../messageReplies'
 import { setPersistedSocialView, type SocialView } from '../socialView'
@@ -128,6 +130,7 @@ export default function DmConversation(props: DmConversationProps) {
   } = props
   const compactLayout = useCompactLayout()
   const setMobileSidebarPanel = useAppStore((state) => state.setMobileSidebarPanel)
+  const blockedIds = useBlocksStore((state) => state.ids)
   const dmChannel = activeDmChannelId ? storeDmChannels.find((c) => c.id === activeDmChannelId) : null
   if (showSocialBootstrapLoading) {
     return (
@@ -170,6 +173,7 @@ export default function DmConversation(props: DmConversationProps) {
     )
   }
   const isGroupDm = !!dmChannel.is_group
+  const blockedPeer = !isGroupDm && blockedIds.has(dmChannel.peer_id)
   const groupMembers = dmChannel.members ?? []
   const syntheticChannel = {
     id: dmChannel.id,
@@ -229,16 +233,18 @@ export default function DmConversation(props: DmConversationProps) {
       mentionUsers={dmMentionUsers}
       replyingTo={replyingToDm}
       onCancelReply={() => setReplyingToDm(null)}
-      onReplyToMessage={(msg) => setReplyingToDm(replyTo(msg))}
+      onReplyToMessage={blockedPeer ? undefined : (msg) => setReplyingToDm(replyTo(msg))}
+      canSendMessages={!blockedPeer}
+      composerNotice={blockedPeer ? <BlockedPersonNotice userId={dmChannel.peer_id} username={dmChannel.peer_username} /> : undefined}
       isViewActive={isMessagesView}
       searchQuery={dmSearch}
       onSearchChange={setDmSearch}
       pinnedMessages={dmPins}
       onGoToPinnedMessage={(messageId) => { void goToDmSearchResult(messageId) }}
       pinnedJumpLoadingId={dmSearchJumpLoadingId}
-      onPinMessage={handlePinDmMessage}
+      onPinMessage={blockedPeer ? undefined : handlePinDmMessage}
       onUnpinMessage={handleUnpinDmMessage}
-      onToggleReaction={handleToggleDmReaction}
+      onToggleReaction={blockedPeer ? undefined : handleToggleDmReaction}
       onRemoveLinkPreviews={handleRemoveDmLinkPreviews}
       emptyStateTitle={isGroupDm ? t('Welcome to {{name}}', { name: dmChannel.peer_username }) : t('Start your conversation with {{name}}', { name: dmChannel.peer_username })}
       emptyStateDescription={isGroupDm ? t('This is the beginning of this group conversation.') : t('This is the beginning of your direct message history.')}

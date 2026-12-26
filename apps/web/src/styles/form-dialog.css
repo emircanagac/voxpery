@@ -494,3 +494,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* What blocking someone changes. */
+.block-effects {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding-left: 18px;
+}

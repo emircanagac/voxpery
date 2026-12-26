@@ -170,6 +170,15 @@ export function parseReplyContent(content: string): { replyUsername: string; rep
     return { replyUsername: match[1].trim(), replyQuote: cleanReplyQuotePreview(match[2]), replyBody }
 }
 
+/** The line that messages of blocked people stand folded behind (`.blocked-messages`). */
+const FOLDED_LINE_PX = 35
+
+/** The height of a row whose message is folded, or undefined for one that shows its message. */
+export function estimateFoldedRowHeight(row: { count: number | null; shown: boolean } | undefined): number | undefined {
+    if (!row || row.shown) return undefined
+    return row.count === null ? 1 : FOLDED_LINE_PX
+}
+
 export function estimateMessageRowHeight(
     messages: UiMessage[],
     index: number,

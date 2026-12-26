@@ -7,6 +7,7 @@
 
 mod attachments;
 mod auth;
+mod blocks;
 mod direct_messages;
 mod invites;
 mod messages;

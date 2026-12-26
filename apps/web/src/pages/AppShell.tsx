@@ -40,6 +40,7 @@ import { showVoiceJoinNotice } from '../voiceJoinNotices'
 import type { WsEventDataMap } from '../types'
 import { isSocialDmViewVisible } from '../socialView'
 import { isChannelKeptUnread, loadNotificationState } from '../notificationSync'
+import { isBlocked, syncBlocks } from '../stores/blocks'
 import { isTauri } from '../secureStorage'
 import { getDesktopAppVersion, installUpdateOnQuit } from '../updater'
 import { ROUTES } from '../routes'
@@ -265,6 +266,12 @@ export default function AppShell() {
     return () => unsubscribe()
   }, [])
 
+  const syncServerUnread = useCallback(() => loadNotificationState(token, () => {
+    const openId = shownChatChannelId(useAppStore.getState())
+    const beingRead = currentPathnameRef.current.startsWith(ROUTES.servers) && !isAppBackgrounded()
+    return openId && beingRead && !isChannelKeptUnread(openId) ? openId : null
+  }), [token])
+
   const syncSocial = useCallback(async function runSocialSync(force = false) {
     if (!userId) return
     if (!force && Date.now() - lastSocialSyncAtRef.current < SOCIAL_FOREGROUND_STALE_MS) return
@@ -273,6 +280,10 @@ export default function AppShell() {
       return socialSyncInFlightRef.current
     }
 
+    // Messages of blocked people do not count as unread.
+    syncBlocks(token).then((changed) => changed ? syncServerUnread() : undefined).catch(() => {
+      // Keep the latest list; a server from before 1.1.0 has none.
+    })
     const request = Promise.all([
       dmApi.listChannels(token),
       friendApi.list(token),
@@ -294,7 +305,7 @@ export default function AppShell() {
     })
     socialSyncInFlightRef.current = request
     return request
-  }, [setDmChannelIds, setDmChannels, setDmUnreadFromChannels, setFriends, setSocialDataReady, token, userId])
+  }, [setDmChannelIds, setDmChannels, setDmUnreadFromChannels, setFriends, setSocialDataReady, syncServerUnread, token, userId])
 
   useEffect(() => {
     if (!userId) return
@@ -335,11 +346,7 @@ export default function AppShell() {
       }
       if (dmUnread[channelId] || remaining !== listed) reload('dm', () => syncSocial(true) ?? Promise.resolve())
       if (serverUnreadByChannel[channelId]) {
-        reload('channel', () => loadNotificationState(token, () => {
-          const openId = shownChatChannelId(useAppStore.getState())
-          const beingRead = currentPathnameRef.current.startsWith(ROUTES.servers) && !isAppBackgrounded()
-          return openId && beingRead && !isChannelKeptUnread(openId) ? openId : null
-        }))
+        reload('channel', syncServerUnread)
       }
     })
     return () => {
@@ -347,7 +354,7 @@ export default function AppShell() {
       window.clearTimeout(timers.channel)
       window.clearTimeout(timers.dm)
     }
-  }, [setDmChannels, subscribe, syncSocial, token, userId])
+  }, [setDmChannels, subscribe, syncServerUnread, syncSocial, userId])
 
   useChannelSubscriptions(dmChannelIds, isConnected, send)
 
@@ -528,6 +535,8 @@ export default function AppShell() {
               setDmChannels(nextChannels)
               setDmChannelIds(nextChannels.map((c) => c.id))
             }
+            // In a group, a blocked person's message stands folded and calls for no attention.
+            if (isBlocked(authorId)) return
 
             const canAutoReadActiveDm =
               isSocialDmViewVisible(currentPathnameRef.current)

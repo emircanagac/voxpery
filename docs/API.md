@@ -450,6 +450,19 @@ Web Push for direct messages, mentions and joins of chosen voice channels while 
 - `POST /api/friends/requests/:request_id/accept`
 - `POST /api/friends/requests/:request_id/reject`
 
+## Blocking Endpoints
+
+- `GET /api/blocks`
+  - The people the caller blocked, newest first: `id`, `username`, `avatar_url`, `blocked_at`. No endpoint tells anyone that they are blocked.
+- `PUT /api/blocks/:user_id`
+  - Blocks someone (at most 1,000 people) and ends their friendship and pending friend requests with the caller. `400` for the caller's own id, `404` for an unknown user; a repeated call changes nothing.
+- `DELETE /api/blocks/:user_id`
+  - Lifts the block. The friendship does not come back by itself.
+- Both changes share a limit of 30 per minute. The caller's sessions receive `FriendUpdate`; the other person receives it only when a friendship or pending request ended.
+- While either person blocks the other, opening their one-to-one DM and sending, editing, pinning, reacting and typing in it are refused in both directions, and so are friend requests (`403`). The person who was blocked gets a general answer that does not mention a block.
+- Only friends can be added to a group, so the two cannot add each other; a third person can still put both into one. In servers and groups a block changes nothing for others: the blocker's unread and mention counts, Web Push notifications and voice join notices leave out the blocked person.
+- The data export lists the caller's own blocks as `relationships.blocked_users`. Rows disappear with either account.
+
 ## Direct Message Endpoints
 
 - `GET /api/dm/channels`
@@ -532,6 +545,7 @@ Current key limits (Redis-backed):
 - Profile update: 12/min per user
 - Change password: 5/hour per user
 - Friend request: 5/min per user
+- Block and unblock: 30/min per user, together
 - DM channel create: 5/min per user
 - Server and DM message search: 30/min per user/channel, and 30/min per user and server for a whole server
 - Message send: `MESSAGE_RATE_LIMIT_MAX` / `MESSAGE_RATE_LIMIT_WINDOW_SECS`

@@ -3,8 +3,10 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Channel, Friend, MemberInfo, Server } from '../api'
 import { friendApi, serverApi } from '../api'
+import { blockApi } from '../api/blocks'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
+import { isBlocked } from '../stores/blocks'
 import { openPersonMenu, usePeopleStore, type PersonPlace, type ServerPermissions } from '../stores/people'
 import { useSocketStore } from '../stores/socket'
 import { getRemotePlaybackVolume, readRemotePlaybackVolumes, writeRemotePlaybackVolumes } from '../webrtc/remotePlaybackVolume'
@@ -71,7 +73,7 @@ describe('person menu', () => {
     const menu = open(junior)
     expect(menu).toHaveTextContent('Online · in Lounge')
     expect(within(menu).getAllByRole('menuitem').map((entry) => entry.textContent)).toEqual([
-      'Profile', 'Message', 'Note', 'Mute for me', 'Add friend', 'Report',
+      'Profile', 'Message', 'Note', 'Mute for me', 'Add friend', 'Report', 'Block…',
     ])
     fireEvent.click(item('Message'))
     expect(screen.getByTestId('location')).toHaveTextContent('/dm {"openDmUserId":"junior-1"}')
@@ -107,6 +109,27 @@ describe('person menu', () => {
     fireEvent.click(item('Unmute for me'))
     expect(level()).toBe(140)
     expect(useSocketStore.getState().send).not.toHaveBeenCalled()
+  })
+
+  it('blocks a person after a question and then offers only to unblock them', async () => {
+    const block = vi.spyOn(blockApi, 'block').mockResolvedValue(undefined)
+    const unblock = vi.spyOn(blockApi, 'unblock').mockResolvedValue(undefined)
+    open(junior)
+    fireEvent.click(item('Block…'))
+    const question = screen.getByRole('dialog', { name: 'Block junior?' })
+    expect(block).not.toHaveBeenCalled()
+    fireEvent.click(within(question).getByRole('button', { name: 'Block' }))
+    await waitFor(() => expect(question).not.toBeInTheDocument())
+    expect(block).toHaveBeenCalledWith(junior.user_id, 'token')
+
+    open(junior)
+    noItem('Message')
+    noItem('Add friend')
+    noItem('Block…')
+    expect(item('Unmute for me')).toBeVisible()
+    fireEvent.click(item('Unblock'))
+    await waitFor(() => expect(isBlocked(junior.user_id)).toBe(false))
+    expect(unblock).toHaveBeenCalledWith(junior.user_id, 'token')
   })
 
   it('groups what changes for everyone and folds the moderation of a voice moderator', () => {
@@ -176,7 +199,7 @@ describe('person menu', () => {
       useAppStore.setState({ members: [me], voiceStates: {} })
     })
     const menu = open(junior, { serverId: server.id })
-    expect(within(menu).getAllByRole('menuitem').map((entry) => entry.textContent)).toEqual(['Profile', 'Message', 'Note', 'Add friend'])
+    expect(within(menu).getAllByRole('menuitem').map((entry) => entry.textContent)).toEqual(['Profile', 'Message', 'Note', 'Add friend', 'Block…'])
   })
 
   it('removes a friend only after a question, from the places outside servers', async () => {

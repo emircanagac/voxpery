@@ -127,7 +127,8 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
 }
 
 /// GET /api/notifications/state — unread and mention counts of the caller's server channels and
-/// what they muted. Channels the caller cannot see are left out.
+/// what they muted. Channels the caller cannot see and messages of people they blocked are left
+/// out.
 async fn get_notification_state(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
@@ -140,24 +141,31 @@ async fn get_notification_state(
            INNER JOIN server_members sm ON sm.server_id = c.server_id AND sm.user_id = $1
            LEFT JOIN channel_reads r ON r.channel_id = c.id AND r.user_id = $1
            CROSS JOIN LATERAL (SELECT COALESCE(r.last_read_at, sm.joined_at) AS at) mark
+           CROSS JOIN (
+               SELECT ARRAY(SELECT blocked_id FROM user_blocks WHERE blocker_id = $1) AS ids
+           ) blocked
            CROSS JOIN LATERAL (
                SELECT
                    (SELECT COUNT(*) FROM (
                         SELECT 1 FROM messages m
                         WHERE m.channel_id = c.id AND m.created_at > mark.at AND m.user_id <> $1
+                          AND m.user_id <> ALL(blocked.ids)
                         LIMIT $2
                     ) unread_messages) AS unread,
                    LEAST($2,
                        (SELECT COUNT(*) FROM (
                             SELECT 1 FROM message_mentions mm
+                            INNER JOIN messages m ON m.id = mm.message_id
                             WHERE mm.user_id = $1 AND mm.channel_id = c.id
                               AND mm.created_at > mark.at
+                              AND m.user_id <> ALL(blocked.ids)
                             LIMIT $2
                         ) named)
                        + (SELECT COUNT(*) FROM (
                             SELECT 1 FROM messages m
                             WHERE m.channel_id = c.id AND m.mention_everyone
                               AND m.created_at > mark.at AND m.user_id <> $1
+                              AND m.user_id <> ALL(blocked.ids)
                             LIMIT $2
                         ) everyone)
                    ) AS mentions
@@ -426,7 +434,8 @@ async fn mark_channel_unread(
 
     let unread_count: i64 = sqlx::query_scalar(
         r#"SELECT COUNT(*) FROM messages
-           WHERE channel_id = $1 AND created_at > $2 AND user_id <> $3"#,
+           WHERE channel_id = $1 AND created_at > $2 AND user_id <> $3
+             AND user_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = $3)"#,
     )
     .bind(channel_id)
     .bind(last_read_at)

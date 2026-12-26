@@ -1,3 +1,4 @@
+import { isBlocked } from '../stores/blocks'
 import { t } from '../i18n'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useAuthStore } from '../stores/auth'
@@ -147,9 +148,10 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const isCurrentVisibleChannel =
                     incomingChannelId === chatChannelIdRef.current
                     && isViewActive
+                const callsForAttention = incoming.author?.user_id !== user?.id && !isBlocked(incoming.author?.user_id)
                 if (isHistorical(incomingChannelId)) {
                     // An older page is loaded: the new message is not next to it, so it is only counted.
-                    onMessageBelowHistory(incoming.author?.user_id !== user?.id)
+                    onMessageBelowHistory(callsForAttention)
                 } else if (isCurrentVisibleChannel) {
                     setMessages((prev) => {
                         const next = applyIncomingMessage(prev, incoming, d.client_request_id, user?.id)
@@ -168,7 +170,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 }
                 // An open channel only reads its messages while the app is in the foreground.
                 if (!isCurrentVisibleChannel || isAppBackgrounded()) {
-                    if (incoming.author?.user_id !== user?.id) {
+                    if (callsForAttention) {
                         const incomingServerId = channelServerMapRef.current[incomingChannelId]
                         const isMention = messageMentionsUser(incoming.content, user?.username)
                         const isMutedServer = !!incomingServerId && mutedServerIds.includes(incomingServerId)

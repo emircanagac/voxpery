@@ -1,5 +1,6 @@
 import type { StatusMessage } from '../types'
 import SkeletonRows from '../components/Skeleton'
+import { isBlocked } from '../stores/blocks'
 import { t } from '../i18n'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -744,7 +745,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       if (channelId !== activeDmChannelIdRef.current) return
       const incoming = payload.message as MessageWithAuthor
       if (isDmHistorical(channelId)) {
-        noteDmArrival(incoming.author?.user_id !== user?.id)
+        noteDmArrival(incoming.author?.user_id !== user?.id && !isBlocked(incoming.author?.user_id))
         return
       }
       setDmMessages((prev) => {

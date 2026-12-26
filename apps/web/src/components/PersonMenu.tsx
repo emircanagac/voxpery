@@ -1,18 +1,20 @@
 import { useState } from 'react'
 import {
-  ArrowRight, Ban, Flag, Headphones, HeadphoneOff, MessageCircle, Mic, MicOff, NotebookPen, PhoneOff, Settings2, Shield,
+  ArrowRight, Ban, CircleSlash, Flag, Headphones, HeadphoneOff, MessageCircle, Mic, MicOff, NotebookPen, PhoneOff, Settings2, Shield,
   Timer, TimerOff, UserMinus, UserPlus, UserRound, UserX, Video, VideoOff, Volume2, VolumeX,
 } from 'lucide-react'
 import { serverApi } from '../api'
 import { t } from '../i18n'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
+import { useIsBlocked } from '../stores/blocks'
 import { usePeopleStore, type PersonTarget } from '../stores/people'
 import { useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
 import { openUserSettings } from '../openUserSettings'
 import { createSecureId } from '../secureId'
 import { activeTimeoutUntil } from '../timeouts'
+import { unblockWithNotice } from '../unblock'
 import { presenceLabel } from '../pages/homeSocialModel'
 import type { MenuAnchor } from '../useViewportMenu'
 import { getRemotePlaybackVolume, readRemotePlaybackVolumes, remoteVoiceVolumeLimit, saveVoiceVolume, setVoiceMutedForMe } from '../webrtc/remotePlaybackVolume'
@@ -49,6 +51,7 @@ export default function PersonMenu({ target, onMessage, onAddFriend, onDialog }:
   const voiceChannelId = useAppStore((state) => state.voiceStates[userId] ?? null)
   const voice = useAppStore((state) => state.voiceControls[userId])
   const sendWs = useSocketStore((state) => state.send)
+  const blocked = useIsBlocked(userId)
 
   const liveMember = members?.find((entry) => entry.user_id === userId)
   const member = { ...target.member, ...liveMember }
@@ -216,11 +219,11 @@ export default function PersonMenu({ target, onMessage, onAddFriend, onDialog }:
       />
       <MenuTiles label={t('Shortcuts')}>
         <MenuTile icon={<UserRound size={18} />} label={t('Profile')} onSelect={() => profile()} />
-        {!inDm && <MenuTile icon={<MessageCircle size={18} />} label={t('Message')} onSelect={() => onMessage(userId)} />}
+        {!inDm && !blocked && <MenuTile icon={<MessageCircle size={18} />} label={t('Message')} onSelect={() => onMessage(userId)} />}
         <MenuTile icon={<NotebookPen size={18} />} label={t('Note')} onSelect={() => profile(true)} />
       </MenuTiles>
       {canHear && <VoiceVolume userId={userId} username={username} />}
-      {!friend && !requestPending && (
+      {!friend && !requestPending && !blocked && (
         <MenuItem icon={<UserPlus size={16} />} onSelect={() => onAddFriend(username)}>{t('Add friend')}</MenuItem>
       )}
       {friend && !serverId && <InviteToServerItem userId={userId} username={username} />}
@@ -256,11 +259,14 @@ export default function PersonMenu({ target, onMessage, onAddFriend, onDialog }:
           )}
         </>
       ) : serverItems}
+      <MenuSeparator />
       {friend && !serverId && (
-        <>
-          <MenuSeparator />
-          <MenuItem danger icon={<UserMinus size={16} />} onSelect={() => onDialog({ kind: 'remove-friend', friend })}>{t('Remove friend…')}</MenuItem>
-        </>
+        <MenuItem danger icon={<UserMinus size={16} />} onSelect={() => onDialog({ kind: 'remove-friend', friend })}>{t('Remove friend…')}</MenuItem>
+      )}
+      {blocked ? (
+        <MenuItem icon={<CircleSlash size={16} />} onSelect={() => { void unblockWithNotice(member) }}>{t('Unblock')}</MenuItem>
+      ) : (
+        <MenuItem danger icon={<CircleSlash size={16} />} onSelect={() => onDialog({ kind: 'block', userId, username, avatarUrl: member.avatar_url ?? null })}>{t('Block…')}</MenuItem>
       )}
     </Menu>
   )

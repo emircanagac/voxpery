@@ -8,6 +8,7 @@ import { formatDateTime } from '../dateFormat'
 import { normalizePresence } from '../friendsList'
 import { t } from '../i18n'
 import { formatBadgeCount } from '../formatUnreadBadgeCount'
+import { useBlocksStore } from '../stores/blocks'
 
 function presenceText(channel: DmChannel): string {
   const presence = normalizePresence(channel.peer_status)
@@ -27,7 +28,8 @@ export default function DmListItem({ channel, active, unread, muted, myUserId, o
   onHide: () => void
 }) {
   const name = channel.peer_username
-  const line = lastMessageLine(channel, myUserId)
+  const blocked = useBlocksStore((state) => state.ids)
+  const line = lastMessageLine(channel, myUserId, blocked)
   return (
     <div
       className={`social-dm-item${active ? ' active' : ''}${unread > 0 && !muted ? ' is-unread' : ''}`}

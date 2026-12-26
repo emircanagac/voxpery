@@ -1,5 +1,6 @@
 import type { Page, Request, Route } from '@playwright/test'
 import type {
+  BlockedUser,
   Channel,
   DmChannel,
   Friend,
@@ -35,6 +36,7 @@ export interface MockCoreState {
   user: UserPublic
   features: SystemFeatures
   friends: Friend[]
+  blockedUsers: BlockedUser[]
   incomingRequests: FriendRequest[]
   outgoingRequests: FriendRequest[]
   dmChannels: DmChannel[]
@@ -359,6 +361,7 @@ export function createMockCoreState(overrides: Partial<MockCoreState> = {}): Moc
     user,
     features: DEFAULT_FEATURES,
     friends: buildFriends(24),
+    blockedUsers: [],
     incomingRequests: buildRequests(10, 'incoming'),
     outgoingRequests: buildRequests(8, 'outgoing'),
     dmChannels: [],
@@ -1224,6 +1227,24 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
 
   if (pathname === '/api/friends' && method === 'GET') {
     await json(route, state.friends)
+    return
+  }
+
+  if (pathname === '/api/blocks' && method === 'GET') {
+    await json(route, state.blockedUsers)
+    return
+  }
+
+  const blockMatch = pathname.match(/^\/api\/blocks\/([^/]+)$/)
+  if (blockMatch) {
+    const [, userId] = blockMatch
+    const username = Object.values(state.membersByServerId).flat().find((member) => member.user_id === userId)?.username ?? userId
+    state.blockedUsers = state.blockedUsers.filter((person) => person.id !== userId)
+    if (method === 'PUT') {
+      state.friends = state.friends.filter((friend) => friend.id !== userId)
+      state.blockedUsers.unshift({ id: userId, username, avatar_url: null, blocked_at: new Date().toISOString() })
+    }
+    await json(route, {})
     return
   }
 

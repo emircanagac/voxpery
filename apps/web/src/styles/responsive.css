@@ -859,6 +859,11 @@ textarea {
     --chat-bottom-space: calc(var(--composer-height, 46px) + 4px + var(--composer-mobile-bottom-gap) + var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
   }
 
+  /* Its notice is part of the column, unlike the message box, which floats over it. */
+  .chat-area:has(> .blocked-person-notice) {
+    --chat-bottom-space: calc(var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
+  }
+
   .message-input-container {
     position: fixed;
     left: calc(var(--server-bar-width) + var(--composer-mobile-side-gap));

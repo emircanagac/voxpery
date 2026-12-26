@@ -10,6 +10,7 @@ import {
     excerptAround, markMatches, parseMessageSearchInput, SEARCH_DAYS, SEARCH_RESULT_LIMIT, withSearchAuthor, withSearchFiles,
 } from '../searchFilters'
 import AvatarImage from './AvatarImage'
+import { blockedMessageText } from '../blockedMessages'
 import { parseReplyContent } from './chatMessageLayout'
 import Menu, { MenuItem, type MenuAnchor } from './Menu'
 
@@ -86,6 +87,7 @@ export default function MessageSearchPanel({
     scopeLabel,
     options,
     people = [],
+    foldedAuthorIds,
     onQueryChange,
     jumpingMessageId,
     onGoToMessage,
@@ -101,6 +103,8 @@ export default function MessageSearchPanel({
     options?: MessageSearchOptions
     /** User names to choose from; whoever wrote a result comes first. */
     people?: string[]
+    /** People whose messages stand folded; a result only says that there is one. */
+    foldedAuthorIds?: ReadonlySet<string>
     /** The person and file filters are part of the typed text, as `from:` and `has:attachment`. */
     onQueryChange?: (query: string) => void
     jumpingMessageId?: string | null
@@ -204,6 +208,7 @@ export default function MessageSearchPanel({
                         const channel = scope?.wholeServer ? scope.labelOf(message.channel_id) : undefined
                         const color = message.author?.role_color
                         const files = message.attachments?.length ?? 0
+                        const folded = !!foldedAuthorIds?.has(message.author?.user_id ?? '')
                         const text = excerptAround(messagePreviewText(message.content, Infinity), filters.text)
                         return (
                             <li key={message.id}>
@@ -226,7 +231,7 @@ export default function MessageSearchPanel({
                                                 <span className="chat-search-panel-item-date">{formatResultDate(message.created_at)}</span>
                                             )}
                                         </span>
-                                        <span className="chat-search-panel-item-content">
+                                        <span className="chat-search-panel-item-content">{folded ? blockedMessageText() : <>
                                             {replyAuthorName(message) && (
                                                 <span className="chat-search-panel-item-reply">{t('Reply to @')}{replyAuthorName(message)} </span>
                                             )}
@@ -237,7 +242,7 @@ export default function MessageSearchPanel({
                                                     {files === 1 ? t('{{count}} file', { count: files }) : t('{{count}} files', { count: files })}
                                                 </span>
                                             )}
-                                        </span>
+                                        </>}</span>
                                     </span>
                                     <ChevronRight size={15} className="chat-search-panel-item-go" aria-hidden />
                                 </button>

@@ -1,5 +1,8 @@
 import { getLocaleTag, t } from '../i18n'
 import SkeletonRows, { SkeletonConversation } from './Skeleton'
+import BlockedMessages from './BlockedMessages'
+import { foldedAuthors, foldedRows } from '../blockedMessages'
+import { useBlocksStore } from '../stores/blocks'
 import { formatDay } from '../dateFormat'
 import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -31,7 +34,7 @@ import MessageReplyQuote from './MessageReplyQuote'
 import LinkPreviewCards from './LinkPreviewCards'
 import LinkText from './LinkText'
 import type { ReplyTarget } from '../messageReplies'
-import { captureVisibleMessageAnchor, estimateMessageRowHeight, extractEmbeddedMediaMarkdown, getEmojiOnlyCount, isMessageGroupedAt, parseReplyContent } from './chatMessageLayout'
+import { captureVisibleMessageAnchor, estimateFoldedRowHeight, estimateMessageRowHeight, extractEmbeddedMediaMarkdown, getEmojiOnlyCount, isMessageGroupedAt, isNewMessageDayAt, parseReplyContent } from './chatMessageLayout'
 import { ReactionButton } from './MessageReactionButton'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { describeSendError } from '../messageSendError'
@@ -162,6 +165,8 @@ interface ChatAreaProps {
     canSendMessages?: boolean
     /** Shown in place of the composer placeholder when sending is blocked (for example a timeout). */
     composerBlockedMessage?: string | null
+    /** Stands in place of the message box when nothing can be written here. */
+    composerNotice?: React.ReactNode
     typingIndicatorLabel?: string | null
     seenMessageId?: string | null
     showMemberSheetButton?: boolean
@@ -245,6 +250,7 @@ export default function ChatArea({
     onRemoveLinkPreviews,
     canSendMessages = true,
     composerBlockedMessage = null,
+    composerNotice,
     typingIndicatorLabel: typingIndicatorLabelProp = null,
     seenMessageId = null,
     showMemberSheetButton = false,
@@ -270,6 +276,10 @@ export default function ChatArea({
         () => typeof window !== 'undefined' ? window.innerWidth <= 520 : false
     )
     const useMobileMessageLayout = useCompactLayout()
+    const blockedIds = useBlocksStore((state) => state.ids)
+    const foldedAuthorIds = useMemo(() => foldedAuthors(blockedIds, { isDm, isGroupDm }), [blockedIds, isDm, isGroupDm])
+    /** Messages of blocked people the user chose to read. */
+    const [shownBlockedIds, setShownBlockedIds] = useState<ReadonlySet<string>>(new Set())
     const chatAreaRef = useRef<HTMLDivElement | null>(null)
     const messagesScrollRef = useRef<HTMLDivElement>(null)
     const virtualListSpacerRef = useRef<HTMLDivElement | null>(null)
@@ -686,6 +696,18 @@ export default function ChatArea({
         const index = playing ? messages.findIndex((message) => message.attachments?.some((attachment) => attachment.id === playing)) : -1
         return index < 0 || rows.includes(index) ? rows : [...rows, index].sort((a, b) => a - b)
     }
+    const folded = useMemo(
+        () => foldedRows(messages, foldedAuthorIds, shownBlockedIds, (index) => isNewMessageDayAt(messages, index) || index === firstUnreadIndex),
+        [firstUnreadIndex, foldedAuthorIds, messages, shownBlockedIds],
+    )
+    const toggleBlockedMessages = (index: number, count: number, show: boolean) => setShownBlockedIds((current) => {
+        const next = new Set(current)
+        for (const { id } of messages.slice(index, index + count)) {
+            if (show) next.add(id)
+            else next.delete(id)
+        }
+        return next
+    })
     const rowVirtualizer = useVirtualizer({
         rangeExtractor: rowsWithPlayer,
         count: virtualCount,
@@ -693,7 +715,7 @@ export default function ChatArea({
         getItemKey: (index) => messages[index]?.id ?? (index === messages.length ? 'typing-indicator' : index),
         // Keep newly-added rows close to their final measured height so bottom-locked
         // chats do not visibly settle after the virtualizer's first measurement.
-        estimateSize: (index) => estimateMessageRowHeight(
+        estimateSize: (index) => estimateFoldedRowHeight(folded.get(messages[index]?.id ?? '')) ?? estimateMessageRowHeight(
             messages,
             index,
             firstUnreadIndex,
@@ -1359,6 +1381,8 @@ export default function ChatArea({
         userScrollIntentUntilRef.current = 0
         if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
         setHighlightedMessageId(messageId)
+        // Going to a message asks to read it, also when it stands folded.
+        setShownBlockedIds((current) => current.has(messageId) ? current : new Set([...current, messageId]))
         highlightTimeoutRef.current = setTimeout(() => {
             setHighlightedMessageId(null)
             highlightTimeoutRef.current = null
@@ -2068,7 +2092,7 @@ export default function ChatArea({
         if (!reply) return text
         return (
             <div className="message-reply-block">
-                <MessageReplyQuote reply={reply} isLoading={!!reply.id && searchJumpingMessageId === reply.id} onGoToMessage={goToMessage} />
+                <MessageReplyQuote reply={reply} fromBlocked={foldedAuthorIds.has(reply.author?.user_id ?? '')} isLoading={!!reply.id && searchJumpingMessageId === reply.id} onGoToMessage={goToMessage} />
                 {content.trim() ? text : null}
             </div>
         )
@@ -2138,6 +2162,7 @@ export default function ChatArea({
               pinnedDropdownRef={pinnedDropdownRef}
               pinnedJumpLoadingId={pinnedJumpLoadingId}
               pinnedMessages={pinnedMessages}
+              foldedAuthorIds={foldedAuthorIds}
               pinnedOpen={pinnedOpen}
               scrollToMessageId={scrollToMessageId}
               searchDropdownRef={searchDropdownRef}
@@ -2162,6 +2187,7 @@ export default function ChatArea({
                     scopeLabel={searchScopeLabel}
                     options={searchOptions}
                     people={mentionUsers.map((user) => user.username)}
+                    foldedAuthorIds={foldedAuthorIds}
                     onQueryChange={onSearchChange}
                     jumpingMessageId={searchJumpingMessageId}
                     onClose={closeSearch}
@@ -2253,7 +2279,9 @@ export default function ChatArea({
                             const showDayDivider = isNewMessageDay(virtualRow.index)
                             const showUnreadDivider = firstUnreadIndex >= 0 && virtualRow.index === firstUnreadIndex
                             const isGrouped = isGroupedMessage(virtualRow.index)
-                            const messageInlineActions = !msg.clientId ? (
+                            const fold = folded.get(msg.id)
+                            const isHidden = !!fold && !fold.shown
+                            const messageInlineActions = !msg.clientId && !isHidden ? (
                                 <MessageInlineActions
                                     messageId={msg.id}
                                     currentUserId={currentUserId}
@@ -2298,7 +2326,7 @@ export default function ChatArea({
                                     key={msg.id}
                                     data-index={virtualRow.index}
                                     data-message-id={msg.id}
-                                    onContextMenu={(event) => openMessageMenu(event, msg)}
+                                    onContextMenu={isHidden ? undefined : (event) => openMessageMenu(event, msg)}
                                     ref={rowVirtualizer.measureElement}
                                     className={`virtual-list-item ${virtualRow.index === 0 ? 'virtual-list-item-first' : ''}`}
                                 >
@@ -2312,7 +2340,14 @@ export default function ChatArea({
                                             <span>{t('New messages')}</span>
                                         </div>
                                     )}
-                                    <div className={`message${isGrouped ? ' message-compact' : ''}${highlightedMessageId === msg.id ? ' message-highlight-jump' : ''}`}>
+                                    {fold && fold.count !== null && (
+                                        <BlockedMessages
+                                            count={fold.count}
+                                            shown={fold.shown}
+                                            onToggle={() => toggleBlockedMessages(virtualRow.index, fold.count ?? 1, !fold.shown)}
+                                        />
+                                    )}
+                                    {!isHidden && <div className={`message${isGrouped ? ' message-compact' : ''}${highlightedMessageId === msg.id ? ' message-highlight-jump' : ''}`}>
                                         <div
                                             className="message-avatar"
                                             aria-hidden={isGrouped ? 'true' : undefined}
@@ -2420,7 +2455,7 @@ export default function ChatArea({
                                                 <div className="dm-seen">{t('Seen')}</div>
                                             )}
                                         </div>
-                                    </div>
+                                    </div>}
                                 </div>
                             )
                         })}
@@ -2437,7 +2472,7 @@ export default function ChatArea({
                 )}
             </div>
 
-            <ChatComposer
+            {composerNotice ?? <ChatComposer
               activeChannel={activeChannel}
               applyMention={applyMention}
               attachmentInputRef={attachmentInputRef}
@@ -2485,10 +2520,12 @@ export default function ChatArea({
               useCompactMobileTimestamp={useCompactMobileTimestamp}
               userReadingHistoryRef={userReadingHistoryRef}
               userScrollIntentUntilRef={userScrollIntentUntilRef}
-            />
+            />}
             {filesHeld && <ChatFileDrop place={isDm || isVoiceChat ? activeChannel.name : `#${activeChannel.name}`} />}
             <ImageGallery
-                messages={openedImage?.pinned ? pinnedMessages : messages}
+                messages={(openedImage?.pinned ? pinnedMessages : messages).filter((message) => (
+                    message.id === openedImage?.messageId || !foldedAuthorIds.has(message.author?.user_id ?? '') || folded.get(message.id)?.shown
+                ))}
                 opened={openedImage}
                 onOpen={openedImage?.pinned ? openPinnedImage : openImage}
                 place={isGroupDm || isVoiceChat ? activeChannel.name : isDm ? undefined : `#${activeChannel.name}`}

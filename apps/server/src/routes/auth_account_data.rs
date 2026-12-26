@@ -356,6 +356,18 @@ pub(super) async fn export_my_data(
     .fetch_all(&state.db)
     .await?;
 
+    // Only the caller's own blocks: that someone blocked the caller is that person's data.
+    let blocked_users = sqlx::query_as::<_, (String, crate::timestamp::Timestamp)>(
+        r#"SELECT u.username, b.created_at
+           FROM user_blocks b
+           INNER JOIN users u ON u.id = b.blocked_id
+           WHERE b.blocker_id = $1
+           ORDER BY b.created_at DESC"#,
+    )
+    .bind(claims.sub)
+    .fetch_all(&state.db)
+    .await?;
+
     let personal_notes = sqlx::query_as::<
         _,
         (
@@ -683,6 +695,9 @@ pub(super) async fn export_my_data(
             })
         }).collect::<Vec<_>>(),
         "relationships": {
+            "blocked_users": blocked_users.iter().map(|(username, blocked_at)| {
+                serde_json::json!({ "username": username, "blocked_at": blocked_at })
+            }).collect::<Vec<_>>(),
             "friends": friends.iter().map(|friend| {
                 serde_json::json!({
                     "username": friend.username,

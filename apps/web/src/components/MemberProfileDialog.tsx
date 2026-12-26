@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import { useEffect, useRef } from 'react'
-import { CalendarDays, LogIn, MessageCircle, Settings, UserPlus, X } from 'lucide-react'
+import { CalendarDays, CircleSlash, LogIn, MessageCircle, Settings, UserPlus, X } from 'lucide-react'
 import AvatarImage from './AvatarImage'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { formatDate } from '../dateFormat'
@@ -38,6 +38,9 @@ interface MemberProfileDialogProps {
     canAddFriend: boolean
     onSendDm?: () => void
     onAddFriend?: () => void
+    /** The user blocked them; the button then lifts the block. */
+    blocked?: boolean
+    onBlock?: () => void
   }
 }
 
@@ -159,15 +162,26 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
                 <button type="button" className="btn btn-primary member-profile-action" onClick={onEditProfile}><Settings size={16} />{t('Edit profile')}</button>
               </div>
             )}
-            {(canSendDm || canAddFriend) && (
+            {actions && (canSendDm || canAddFriend || actions.onBlock) && (
               <div className="member-profile-actions" role="group" aria-label={t('Actions for {{username}}', { username: member.username })}>
+                {actions.blocked && (
+                  <button type="button" className="btn btn-secondary member-profile-action" onClick={actions.onBlock}>
+                    <CircleSlash size={16} />
+                    {t('Unblock')}
+                  </button>
+                )}
+                {!actions.blocked && actions.onBlock && (
+                  <button type="button" className="btn btn-secondary member-profile-action is-icon" aria-label={t('Block…')} title={t('Block…')} onClick={actions.onBlock}>
+                    <CircleSlash size={18} />
+                  </button>
+                )}
                 {canAddFriend && (
-                  <button type="button" className="btn btn-secondary member-profile-action is-icon" aria-label={t('Add friend')} title={t('Add friend')} onClick={actions?.onAddFriend}>
+                  <button type="button" className="btn btn-secondary member-profile-action is-icon" aria-label={t('Add friend')} title={t('Add friend')} onClick={actions.onAddFriend}>
                     <UserPlus size={18} />
                   </button>
                 )}
                 {canSendDm && (
-                  <button type="button" className="btn btn-primary member-profile-action" onClick={actions?.onSendDm}>
+                  <button type="button" className="btn btn-primary member-profile-action" onClick={actions.onSendDm}>
                     <MessageCircle size={16} />
                     {t('Message')}
                   </button>

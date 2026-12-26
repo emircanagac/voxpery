@@ -42,6 +42,10 @@ async fn listeners(
              AND u.status <> 'dnd'
              AND u.disabled_at IS NULL
              AND NOT EXISTS (
+                 SELECT 1 FROM user_blocks b
+                 WHERE b.blocker_id = w.user_id AND b.blocked_id = $3
+             )
+             AND NOT EXISTS (
                  SELECT 1 FROM notification_mutes nm
                  WHERE nm.user_id = w.user_id
                    AND (nm.server_id = $2 OR nm.channel_id = $1)
@@ -137,6 +141,7 @@ async fn tell(state: &Arc<AppState>, channel_id: Uuid, joined_id: Uuid) -> Resul
     }
     web_push::notify_users(
         state.clone(),
+        joined_id,
         listeners,
         PushPayload::VoiceJoin {
             sender: people[0].username.clone(),

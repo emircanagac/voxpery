@@ -32,6 +32,8 @@ interface ChatHeaderProps {
   pinnedDropdownRef: RefObject<HTMLDivElement | null>
   pinnedJumpLoadingId: string | null
   pinnedMessages: Message[]
+  /** People whose messages stand folded. */
+  foldedAuthorIds: ReadonlySet<string>
   pinnedOpen: boolean
   scrollToMessageId: (messageId: string) => void
   searchDropdownRef: RefObject<HTMLDivElement | null>
@@ -67,6 +69,7 @@ export default function ChatHeader({
   pinnedDropdownRef,
   pinnedJumpLoadingId,
   pinnedMessages,
+  foldedAuthorIds,
   pinnedOpen,
   scrollToMessageId,
   searchDropdownRef,
@@ -208,6 +211,7 @@ export default function ChatHeader({
                                       <PinnedMessage
                                           key={m.id}
                                           message={m}
+                                          folded={foldedAuthorIds.has(m.author?.user_id ?? '')}
                                           date={formatPinnedDate(m.created_at)}
                                           isLoading={pinnedJumpLoadingId === m.id}
                                           onOpenImage={onOpenImage}

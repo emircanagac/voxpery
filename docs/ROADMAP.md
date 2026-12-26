@@ -49,7 +49,7 @@ The app should feel calm and dependable during normal use:
 - 0.8.0: a Turkish interface, shareable addresses for channels and messages, keyboard shortcuts, a message menu with Mark unread, a message text size setting, a member list grouped by role, and steadier voice tiles.
 - 0.7.0: listening in voice without a microphone, phone calls that go on in the background, a typing indicator, invite previews for visitors, timeouts that cover voice, account disabling for operators, arm64 server images, system notifications on Windows, and steadier chat switching.
 - 0.6.0 and 0.6.1: notifications while Voxpery is closed, unread badges kept by the server across devices, one-command setup with HTTPS, invite link reset, registration modes for self-hosters, and short network drops that keep the call.
-- Community safety: reports, bans, timeouts, AutoMod (blocked keywords, invite and link filters, mention spam, exempt roles and channels), raid protection for join, message and invite bursts, and a filterable audit log.
+- Community safety: reports, bans, timeouts, blocking a user, AutoMod (blocked keywords, invite and link filters, mention spam, exempt roles and channels), raid protection for join, message and invite bursts, and a filterable audit log.
 - Desktop: Tauri 3 apps for Windows, macOS and Linux (including Flatpak), signed updates, OAuth deep links, keyring sessions, and voice on Linux through Chromium.
 - Hosted service: legal notices checked against the code, a self-service data export, and 14-day retention for logs and backups.
 - Quality gates: lint, unit tests, core UI smoke in Chromium and Firefox, mobile smoke, server integration tests, desktop checks, CodeQL and dependency audits on every PR.
@@ -59,16 +59,13 @@ The app should feel calm and dependable during normal use:
 1. **Getting to the first groups**
    - Clear README and home page, a short demo, a tested install guide, and the first public announcement.
 
-2. **Blocking users**
-   - Let anyone block someone who bothers them: no direct messages or friend requests in either direction.
+2. **Calls in direct messages**
+   - Voice, camera and screen sharing in one-to-one and group direct messages.
 
-3. **Calls in direct messages**
-   - Voice, camera and screen sharing in one-to-one and group direct messages, after blocking is in place.
-
-4. **Operator tools**
+3. **Operator tools**
    - A small admin screen for health, accounts and storage quotas on self-hosted servers.
 
-5. **Lighter screen sharing and faster starts**
+4. **Lighter screen sharing and faster starts**
    - Measure CPU use while sharing and how long the desktop app takes to start, then fix what the numbers show.
 
 ## Later Exploration

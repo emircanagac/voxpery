@@ -41,7 +41,7 @@ Versions of the bundled services are pinned in `docker-compose.yml`.
 
 - `routes/` REST endpoints, one module per area: authentication and accounts (`auth*`,
   `google_registration`, `desktop_registration`, `registration_pages`, `captcha_frame`), servers and
-  moderation (`servers*`), `channels`, `messages`, `dm`, `friends`, `user_notes`, `attachments`,
+  moderation (`servers*`), `channels`, `messages`, `dm`, `friends`, `blocks`, `user_notes`, `attachments`,
   `images` (avatar and image proxy), `webrtc` (LiveKit tokens), `releases` and `system` (public
   feature flags, observability intake).
 - `ws/` the WebSocket protocol: `handler` (connections, subscriptions), `voice_commands`, `access`

@@ -257,7 +257,7 @@ Tauri/mobile: independent direct <audio> output per source
 Speaker
 ```
 
-- **Output volume**: Global 1-100%, per-peer microphone 0-200% (0-100% on phones), and per-screen-share audio 0-100%.
+- **Output volume**: Global 1-100%, per-peer microphone 0-200% (0-100% on phones), and per-screen-share audio 0-100%. A person the user blocked starts muted; unmuting them from their menu is remembered on that device until the block ends, and their own level stays saved.
 - **Desktop-safe playback**: Tauri plays each remote microphone and watched screen-share track through its own direct media element. This avoids routing incoming audio through a WebView-specific `MediaStreamAudioDestination` bridge while preserving source-level mute, volume, output-device, and playback recovery controls.
 - **Stable startup**: Output-device changes are serialized per media element, and an unchanged remote track has at most one pending playback start. Initial LiveKit subscription and mute-state events therefore cannot restart watched screen audio while the first playback promise settles.
 - **Source-aware browser dynamics**: Browser microphone amplification keeps its peak limiter, while screen-share audio bypasses voice compression so music and game dynamics are preserved. Tauri and mobile web keep the more resilient direct media path.

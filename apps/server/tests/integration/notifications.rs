@@ -14,7 +14,7 @@ async fn add_push_subscription(state: &AppState, user_id: Uuid) {
 
 /// Whether a push of this payload would reach the user's browser.
 async fn push_wanted(state: &AppState, user_id: Uuid, payload: &PushPayload) -> bool {
-    !wanted_subscriptions(&state.db, &[user_id], payload)
+    !wanted_subscriptions(&state.db, Uuid::new_v4(), &[user_id], payload)
         .await
         .unwrap()
         .is_empty()
@@ -497,6 +497,11 @@ async fn a_member_hears_of_joins_in_the_voice_channels_they_chose() {
         (
             "INSERT INTO notification_mutes (user_id, channel_id) SELECT $1, channel_id FROM voice_join_watches WHERE user_id = $1",
             "DELETE FROM notification_mutes WHERE user_id = $1",
+            user_id,
+        ),
+        (
+            "INSERT INTO user_blocks (blocker_id, blocked_id) SELECT $1, s.owner_id FROM voice_join_watches w JOIN channels c ON c.id = w.channel_id JOIN servers s ON s.id = c.server_id WHERE w.user_id = $1",
+            "DELETE FROM user_blocks WHERE blocker_id = $1",
             user_id,
         ),
         // `@everyone` may no longer see the channel; the owner still can.

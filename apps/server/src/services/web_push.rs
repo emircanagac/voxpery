@@ -248,7 +248,13 @@ fn send_slots() -> &'static Semaphore {
 /// Notifies the given users' browsers in the background, after the message is stored. Users
 /// with an open connection anywhere get the message in the app instead and are skipped, as are
 /// those whose choices rule it out (`wanted_subscriptions`).
-pub fn notify_users(state: Arc<AppState>, user_ids: Vec<Uuid>, payload: PushPayload) {
+/// `cause_id` is who wrote the message or joined.
+pub fn notify_users(
+    state: Arc<AppState>,
+    cause_id: Uuid,
+    user_ids: Vec<Uuid>,
+    payload: PushPayload,
+) {
     if state.web_push.is_none() || user_ids.is_empty() {
         return;
     }
@@ -260,7 +266,7 @@ pub fn notify_users(state: Arc<AppState>, user_ids: Vec<Uuid>, payload: PushPayl
         if offline.is_empty() {
             return;
         }
-        let subscriptions = wanted_subscriptions(&state.db, &offline, &payload).await;
+        let subscriptions = wanted_subscriptions(&state.db, cause_id, &offline, &payload).await;
         let subscriptions = match subscriptions {
             Ok(rows) => rows,
             Err(error) => {
@@ -293,11 +299,13 @@ pub fn notify_users(state: Arc<AppState>, user_ids: Vec<Uuid>, payload: PushPayl
     });
 }
 
-/// The subscriptions of those users who want to hear of the payload: not in Do Not Disturb, the
-/// server or conversation not muted and, for mentions, not "Nothing" chosen for the server. A
-/// voice channel was chosen by itself, so the level of its server does not matter.
+/// The subscriptions of those users who want to hear of the payload: `cause_id` not blocked, not in
+/// Do Not Disturb, the server or conversation not muted and, for mentions, not "Nothing" chosen
+/// for the server. A voice channel was chosen by itself, so the level of its server does not
+/// matter.
 pub async fn wanted_subscriptions(
     db: &sqlx::PgPool,
+    cause_id: Uuid,
     user_ids: &[Uuid],
     payload: &PushPayload,
 ) -> Result<Vec<(Uuid, String, String, String)>, sqlx::Error> {
@@ -322,12 +330,17 @@ pub async fn wanted_subscriptions(
              AND NOT EXISTS (
                  SELECT 1 FROM server_notification_levels nl
                  WHERE nl.user_id = ps.user_id AND nl.server_id = $4 AND nl.level = 'none'
+             )
+             AND NOT EXISTS (
+                 SELECT 1 FROM user_blocks b
+                 WHERE b.blocker_id = ps.user_id AND b.blocked_id = $5
              )"#,
     )
     .bind(user_ids)
     .bind(server_id)
     .bind(dm_channel_id)
     .bind(level_server_id)
+    .bind(cause_id)
     .fetch_all(db)
     .await
 }

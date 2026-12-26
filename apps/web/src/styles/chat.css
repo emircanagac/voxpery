@@ -941,6 +941,73 @@
   white-space: nowrap;
 }
 
+/* Messages of blocked people. Its height is FOLDED_LINE_PX in chatMessageLayout.ts. */
+.blocked-messages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 32px);
+  min-height: 34px;
+  margin: 0 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.blocked-messages > svg {
+  flex-shrink: 0;
+}
+
+.blocked-messages__action {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.blocked-messages:hover .blocked-messages__action {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.blocked-messages:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--accent-primary);
+}
+
+.chat-header-pinned-item .blocked-messages {
+  width: 100%;
+  margin: 0;
+}
+
+.blocked-person-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.blocked-person-notice > svg,
+.blocked-person-notice .btn {
+  flex-shrink: 0;
+}
+
+.blocked-person-notice .btn {
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
 .message-unread-divider {
   position: relative;
   display: flex;

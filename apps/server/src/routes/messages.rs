@@ -1095,6 +1095,7 @@ async fn send_message(
                 };
                 crate::services::web_push::notify_users(
                     state,
+                    author_id,
                     recipients,
                     crate::services::web_push::PushPayload::Mention {
                         sender,

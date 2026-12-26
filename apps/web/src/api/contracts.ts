@@ -225,6 +225,13 @@ export interface Friend {
     status_message?: StatusMessage | null
 }
 
+export interface BlockedUser {
+    id: string
+    username: string
+    avatar_url: string | null
+    blocked_at: string
+}
+
 export interface FriendRequest {
     id: string
     requester_id: string
