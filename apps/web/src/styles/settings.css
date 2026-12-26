@@ -2286,7 +2286,8 @@ textarea.settings-input {
   margin-top: -8px;
 }
 
-.settings-window.is-phone :is(.settings-sensitivity__level, .settings-sensitivity__track::before) {
+.settings-window.is-phone .settings-sensitivity__level,
+.settings-window.is-phone .settings-sensitivity__track::before {
   top: 19px;
   bottom: 19px;
 }

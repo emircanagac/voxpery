@@ -3,7 +3,7 @@ import { formatDay } from '../dateFormat'
 import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { COMPACT_LAYOUT_MAX_WIDTH } from '../layout'
-import { AtSign, Hash, Volume2, X, Save, Search, ChevronLeft, Users, Star } from 'lucide-react'
+import { AtSign, Hash, Volume2, Search, ChevronLeft, Users, Star } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { Attachment, MessageReply } from '../types'
 import type { GifOption } from '../emoji'
@@ -21,11 +21,10 @@ import { openPersonMenu, openProfile } from '../stores/people'
 import { pointerAnchor } from '../menuAnchor'
 import type { MenuAnchor } from '../useViewportMenu'
 import { getFavoriteGifs, toggleFavoriteGif, getLastExpressionMode } from '../expressionPreferences'
-import { countMessageCharacters, hasVisibleText, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
+import { countMessageCharacters, hasVisibleText, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
 import { AttachmentLink } from './MessageAttachments'
 import { getAttachmentIdentity } from './chatAttachmentCache'
 import type { UiMessage } from './chatMessageLayout'
-import AutoGrowTextarea from './AutoGrowTextarea'
 import MessageReplyQuote from './MessageReplyQuote'
 import LinkPreviewCards from './LinkPreviewCards'
 import type { ReplyTarget } from '../messageReplies'
@@ -50,6 +49,7 @@ const VOICE_JOIN_STAGE_TEXT: Record<VoiceJoinStage, string> = {
     connectionMs: t('Connecting to the voice server.'),
     publicationMs: t('Starting your microphone.'),
 }
+import MessageEditor from './MessageEditor'
 import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatComposer'
 import ChatHeader from './ChatHeader'
 import { focusMessageComposerSoon } from '../messageComposerFocus'
@@ -2450,40 +2450,12 @@ export default function ChatArea({
                                                 </div>
                                                 )}
                                             {editingMessageId === msg.id ? (
-                                                <div className="dm-edit-row">
-                                                    <AutoGrowTextarea
-                                                        className="home-search"
-                                                        aria-label={t('Edit message')}
-                                                        autoFocus
-                                                        value={editingContent}
-                                                        onChange={(e) => onEditingContentChange?.(truncateMessage(e.target.value, MESSAGE_MAX_CHARACTERS))}
-                                                        onKeyDown={(e) => {
-                                                            if (e.nativeEvent.isComposing) return
-                                                            if (e.key === 'Enter' && !e.shiftKey) {
-                                                                e.preventDefault()
-                                                                if (hasVisibleText(editingContent)) onSaveEdit?.()
-                                                            }
-                                                            if (e.key === 'Escape') {
-                                                                e.preventDefault()
-                                                                onCancelEdit?.()
-                                                            }
-                                                        }}
-                                                    />
-                                                    {MESSAGE_MAX_CHARACTERS - countMessageCharacters(editingContent) <= MESSAGE_COUNTER_THRESHOLD && (() => {
-                                                        const left = MESSAGE_MAX_CHARACTERS - countMessageCharacters(editingContent)
-                                                        return (
-                                                            <span className={`message-character-count${left <= 0 ? ' is-at-limit' : ''}`} aria-label={t('Characters remaining')}>{left}</span>
-                                                        )
-                                                    })()}
-                                                    <div className="message-edit-actions">
-                                                        <button type="button" className="message-menu-btn dm-msg-btn" onClick={onSaveEdit} title={t('Save')} disabled={!hasVisibleText(editingContent)}>
-                                                            <Save size={14} />{' '}{t('Save')}
-                                                        </button>
-                                                        <button type="button" className="message-menu-btn dm-msg-btn" onClick={onCancelEdit} title={t('Cancel')}>
-                                                            <X size={14} />{' '}{t('Cancel')}
-                                                        </button>
-                                                    </div>
-                                                </div>
+                                                <MessageEditor
+                                                    value={editingContent}
+                                                    onChange={(value) => onEditingContentChange?.(value)}
+                                                    onSave={() => onSaveEdit?.()}
+                                                    onCancel={() => onCancelEdit?.()}
+                                                />
                                             ) : (
                                                 renderMessageContent(msg)
                                             )}

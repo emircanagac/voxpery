@@ -139,6 +139,7 @@
   "Edit rule {{number}}": "{{number}}. kuralı düzenle",
   "Edit {{name}}": "Düzenle: {{name}}",
   "Email verification is disabled because email delivery is not configured": "E-posta gönderimi ayarlanmadığı için e-posta doğrulama kapalı",
+  "Emoji suggestions": "Emoji önerileri",
   "Enter invite": "Davet gir",
   "Enter their username. They get a request and appear in your list once they accept it.": "Kullanıcı adını yaz. Bir istek alır; kabul edince listende görünür.",
   "Every surface takes its tone from this color.": "Bütün yüzeyler tonunu bu renkten alır.",

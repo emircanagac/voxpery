@@ -49,11 +49,16 @@ export function newerEmojiHexcodes(versions: Record<string, string[]>, maxVersio
     return newer
 }
 
+/** The shortcode list leaves out the variation selector that the emoji list has. */
+const bareHexcode = (hexcode: string) => hexcode.replaceAll('-FE0F', '')
+
 export function buildEmojiCatalog(
     entries: Array<CompactEmojiEntry & { hexcode?: string }>,
     newer: Set<string>,
     turkishKeywords: Record<string, string[]>,
+    shortcodes: Record<string, string | string[]> = {},
 ): EmojiCatalog {
+    const shortcodesByEmoji = new Map(Object.entries(shortcodes).map(([hexcode, names]) => [bareHexcode(hexcode), [names].flat()]))
     const byGroup = new Map<number, EmojiOption[]>()
     const sorted = [...entries].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     for (const entry of sorted) {
@@ -64,6 +69,7 @@ export function buildEmojiCatalog(
             emoji: entry.unicode,
             label: entry.label,
             keywords: [...(entry.tags ?? []), ...emoticons, ...(turkishKeywords[entry.unicode] ?? [])],
+            shortcodes: entry.hexcode ? shortcodesByEmoji.get(bareHexcode(entry.hexcode)) : undefined,
         }
         const list = byGroup.get(entry.group) ?? []
         list.push(option)
@@ -77,6 +83,8 @@ export function buildEmojiCatalog(
 
 const splitWords = (text: string) => text.split(/[\s:,_-]+/).filter(Boolean)
 
+const CONTAINS_RANK = 4
+
 /** How well an emoji matches a folded query; lower is better, null for no match. */
 function matchRank(option: EmojiOption, needle: string): number | null {
     const label = foldSearchText(option.label)
@@ -86,7 +94,7 @@ function matchRank(option: EmojiOption, needle: string): number | null {
     if (keywords.includes(needle) || keywords.some((keyword) => splitWords(keyword).includes(needle))) return 2
     const words = [label, ...keywords].flatMap(splitWords)
     if (label.startsWith(needle) || words.some((word) => word.startsWith(needle))) return 3
-    if ([label, ...keywords].some((text) => text.includes(needle))) return 4
+    if ([label, ...keywords].some((text) => text.includes(needle))) return CONTAINS_RANK
     return null
 }
 
@@ -96,33 +104,55 @@ function matchRank(option: EmojiOption, needle: string): number | null {
  * that only contains it. Shorter names come first among equals. Case and Turkish letters do
  * not matter.
  */
-export function searchEmojiOptions(options: EmojiOption[], query: string): EmojiOption[] {
+export function searchEmojiOptions(options: EmojiOption[], query: string, worstRank = CONTAINS_RANK): EmojiOption[] {
     const needle = foldSearchText(query.trim())
     if (!needle) return options
     const ranked: Array<{ option: EmojiOption; rank: number; index: number }> = []
     options.forEach((option, index) => {
         const rank = matchRank(option, needle)
-        if (rank !== null) ranked.push({ option, rank, index })
+        if (rank !== null && rank <= worstRank) ranked.push({ option, rank, index })
     })
     return ranked
         .sort((a, b) => a.rank - b.rank || a.option.label.length - b.option.label.length || a.index - b.index)
         .map((entry) => entry.option)
 }
 
+/** The name shown for an emoji in the message box, such as `:smile:`. */
+export function emojiShortcode(option: EmojiOption): string {
+    return `:${option.shortcodes?.[0] ?? option.label.toLowerCase().split(/[\s:,-]+/).join('_')}:`
+}
+
+/**
+ * Emoji for a name being typed after a colon: those whose own name is or starts with it, shortest
+ * first, then the best of the search. Text that only contains it is left out, so letters after a
+ * colon that name no emoji offer nothing.
+ */
+export function suggestEmoji(options: EmojiOption[], typed: string, limit: number): EmojiOption[] {
+    const name = foldSearchText(typed)
+    const named = options.flatMap((option) => {
+        const matches = (option.shortcodes ?? []).filter((shortcode) => shortcode.startsWith(name))
+        return matches.length ? [{ option, length: Math.min(...matches.map((shortcode) => shortcode.length)) }] : []
+    }).sort((a, b) => a.length - b.length).map((entry) => entry.option)
+    const searched = searchEmojiOptions(options, name.replaceAll('_', ' '), CONTAINS_RANK - 1)
+    return [...new Set([...named, ...searched])].slice(0, limit)
+}
+
 let loadedCatalog: EmojiCatalog | null = null
 let catalogRequest: Promise<EmojiCatalog> | null = null
 
-/** Loads the full emoji list once, as its own chunk, the first time a picker opens. */
+/** Loads the full emoji list once, as its own chunk, the first time a picker opens or an emoji name is typed. */
 export function loadEmojiCatalog(): Promise<EmojiCatalog> {
     catalogRequest ??= Promise.all([
         import('emojibase-data/en/compact.json'),
         import('emojibase-data/versions/emoji.json'),
         import('./emojiTurkishKeywords'),
-    ]).then(([data, versions, turkish]) => {
+        import('emojibase-data/en/shortcodes/github.json'),
+    ]).then(([data, versions, turkish, shortcodes]) => {
         loadedCatalog = buildEmojiCatalog(
             data.default as Array<CompactEmojiEntry & { hexcode?: string }>,
             newerEmojiHexcodes(versions.default as Record<string, string[]>),
             turkish.TURKISH_EMOJI_KEYWORDS,
+            shortcodes.default as Record<string, string | string[]>,
         )
         return loadedCatalog
     }).catch((error: unknown) => {
@@ -134,14 +164,14 @@ export function loadEmojiCatalog(): Promise<EmojiCatalog> {
     return catalogRequest
 }
 
-/** The emoji list, or null while it loads. */
-export function useEmojiCatalog(): EmojiCatalog | null {
+/** The emoji list, or null while it loads. It is loaded only once `needed`. */
+export function useEmojiCatalog(needed = true): EmojiCatalog | null {
     const [catalog, setCatalog] = useState<EmojiCatalog | null>(loadedCatalog)
     useEffect(() => {
-        if (catalog) return
+        if (catalog || !needed) return
         let active = true
         void loadEmojiCatalog().then((next) => { if (active) setCatalog(next) }).catch(() => { /* The quick list stays. */ })
         return () => { active = false }
-    }, [catalog])
+    }, [catalog, needed])
     return catalog
 }

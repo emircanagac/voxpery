@@ -1668,6 +1668,20 @@ button.message-reply-quote .message-reply-quote-text {
   font-weight: 600;
 }
 
+.mention-suggest-menu.is-floating {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  z-index: 20;
+}
+
+.mention-suggest-emoji {
+  flex: 0 0 28px;
+  font-size: 20px;
+  line-height: 1;
+  text-align: center;
+}
+
 .mention-suggest-item .home-member-avatar {
   --avatar-status-size: 10px;
   width: 28px;
