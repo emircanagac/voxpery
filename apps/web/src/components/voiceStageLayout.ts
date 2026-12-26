@@ -17,12 +17,15 @@ export function stripVisibleCount(count: number, lineWidth: number, tileWidth: n
 }
 
 /**
- * The size of the people under the streams nobody here watches yet: a fifth of the stage, but no
- * smaller than in the strip, and with room for at least three beside each other above that.
+ * The size of the `people` under the streams nobody here watches yet: a fifth of the stage, but no
+ * smaller than in the strip, and above that small enough for all of them on one line, since the
+ * next line has to be scrolled to.
  */
-export function stagePersonTile(box: StageBox, mobile: boolean): { width: number; height: number } {
+export function stagePersonTile(box: StageBox, mobile: boolean, people: number): { width: number; height: number } {
   const smallest = mobile ? THEATER_STRIP_TILE_MOBILE : THEATER_STRIP_TILE
-  const height = Math.floor(Math.min(144, box.height / 5, (box.width - 2 * box.gap) / 3 / STAGE_TILE_ASPECT))
+  const fitsLine = people * (smallest.width + box.gap) - box.gap <= box.width
+  const beside = Math.max(3, fitsLine ? people : 0)
+  const height = Math.floor(Math.min(144, box.height / 5, (box.width - (beside - 1) * box.gap) / beside / STAGE_TILE_ASPECT))
   return height <= smallest.height ? smallest : { width: Math.floor(height * STAGE_TILE_ASPECT), height }
 }
 

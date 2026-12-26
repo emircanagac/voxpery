@@ -80,6 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Self-hosted servers: health checks run once a minute instead of every few seconds once the services are up, which was most of the load of an idle server. Needs Docker Engine 25 or newer.
 - Self-hosted servers send the app's files and API answers compressed, so the first visit downloads about a quarter as much.
 - The Compare page no longer compares memory use with Discord, because Discord is moving to a new desktop app; installer sizes are current, and every number has its date. The website says setup takes a few commands instead of one.
+- While nobody watches a stream yet, the people under it shrink a little so that all of them stay in view, instead of moving some to a line that has to be scrolled to.
+- The product picture shows the new interface, and the game in it no longer has panels that looked like part of Voxpery.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

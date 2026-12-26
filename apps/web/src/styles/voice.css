@@ -1533,7 +1533,7 @@
 }
 
 /* A few pixels up, so the status keeps clear of the edge in low tiles. */
-.screen-share-stage:not(.screen-share-stage--strip) .voice-stage-tile:has(> .voice-stage-status) {
+.screen-share-stage:not(.screen-share-stage--strip, [data-stage-status="hidden"]) .voice-stage-tile:has(> .voice-stage-status) {
   padding-bottom: 10px;
 }
 

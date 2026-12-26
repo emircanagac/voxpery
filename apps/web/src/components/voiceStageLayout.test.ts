@@ -67,9 +67,15 @@ describe('stageGridStyle', () => {
 
 describe('stagePersonTile', () => {
   it('leaves the streams most of the stage and keeps three people beside each other', () => {
-    expect(stagePersonTile({ width: 760, height: 590, gap: 12 }, false)).toEqual({ width: 209, height: 118 })
-    expect(stagePersonTile({ width: 1600, height: 1200, gap: 12 }, false)).toEqual({ width: 256, height: 144 })
-    expect(stagePersonTile({ width: 330, height: 650, gap: 12 }, true)).toEqual({ width: 120, height: 68 })
+    expect(stagePersonTile({ width: 760, height: 590, gap: 12 }, false, 3)).toEqual({ width: 209, height: 118 })
+    expect(stagePersonTile({ width: 1600, height: 1200, gap: 12 }, false, 5)).toEqual({ width: 256, height: 144 })
+    expect(stagePersonTile({ width: 330, height: 650, gap: 12 }, true, 4)).toEqual({ width: 120, height: 68 })
+  })
+
+  it('makes room for everyone on one line where that is possible', () => {
+    expect(stagePersonTile({ width: 940, height: 620, gap: 14 }, false, 5)).toEqual({ width: 176, height: 99 })
+    // Seven would not fit even at the smallest size, so the tiles stay large and wrap.
+    expect(stagePersonTile({ width: 940, height: 620, gap: 14 }, false, 7)).toEqual({ width: 220, height: 124 })
   })
 })
 

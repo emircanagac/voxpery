@@ -1711,7 +1711,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
   const shownStreamCount = remoteScreenSharePlaceholders.length
     + visibleRemoteMediaEntries.filter((entry) => entry.kind === 'screen').length
     + (state.isScreenSharing && state.screenStream ? 1 : 0)
-  const personTile = stageBox && showStreamOffers ? stagePersonTile(stageBox, isMobileViewport) : null
+  const personTile = stageBox && showStreamOffers ? stagePersonTile(stageBox, isMobileViewport, totalStageTiles - shownStreamCount) : null
   const stageFit = stageBox
     ? (isMobileViewport && !hasTheaterFocus && avatarParticipants.length + localFallbackTileCount === totalStageTiles
       && fitPeopleColumns(totalStageTiles, stageBox)) || fitStageGrid(
