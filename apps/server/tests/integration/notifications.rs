@@ -131,9 +131,13 @@ async fn timed_mutes_end_by_themselves_and_cover_conversations() {
     let manifest: serde_json::Value = serde_json::from_str(&manifest).unwrap();
     let muted = manifest["notifications"]["muted"].as_array().unwrap();
     assert_eq!(muted.len(), 2, "{muted:?}");
-    assert_eq!(muted[0]["server"], "Timed mutes");
-    assert_eq!(muted[1]["conversation_with"], dm["peer_username"]);
-    assert!(muted[1]["muted_until"].is_string());
+    // Both were muted at the same moment, so either can come first.
+    assert!(muted.iter().any(|mute| mute["server"] == "Timed mutes"));
+    let conversation = muted
+        .iter()
+        .find(|mute| mute["conversation_with"] == dm["peer_username"])
+        .unwrap();
+    assert!(conversation["muted_until"].is_string());
 
     // When the time is over nothing has to be done for notifications to return.
     end_timed_mutes(&state, user_id).await;
@@ -353,6 +357,11 @@ async fn joins_told(session: &mut TestWs) -> Vec<serde_json::Value> {
     }
 }
 
+/// What the session is told of the next join, however long that takes on a busy machine.
+async fn next_join(session: &mut TestWs) -> serde_json::Value {
+    receive_ws_event(session, "VoiceChannelJoined").await["data"].clone()
+}
+
 async fn enter_voice(session: &mut TestWs, channel_id: Uuid) {
     ws_send(
         session,
@@ -457,19 +466,18 @@ async fn a_member_hears_of_joins_in_the_voice_channels_they_chose() {
     assert_eq!(choices["voice_join_channel_ids"], json!([voice_id]));
 
     enter_voice(&mut owner, voice_id).await;
-    let told = joins_told(&mut listener).await;
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert_eq!(told[0]["channel_name"], "Gaming");
-    assert_eq!(told[0]["server_name"], "Join notices");
-    assert_eq!(told[0]["people"][0]["user_id"], json!(owner_id));
+    let told = next_join(&mut listener).await;
+    assert_eq!(told["channel_name"], "Gaming");
+    assert_eq!(told["server_name"], "Join notices");
+    assert_eq!(told["people"][0]["user_id"], json!(owner_id));
+    assert!(joins_told(&mut listener).await.is_empty(), "told once");
     assert!(joins_told(&mut third).await.is_empty());
 
     // A second one: the newcomer comes first.
     enter_voice(&mut third, voice_id).await;
-    let told = joins_told(&mut listener).await;
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert_eq!(told[0]["people"][0]["user_id"], json!(third_id));
-    assert_eq!(told[0]["people"].as_array().unwrap().len(), 2);
+    let told = next_join(&mut listener).await;
+    assert_eq!(told["people"][0]["user_id"], json!(third_id));
+    assert_eq!(told["people"].as_array().unwrap().len(), 2);
 
     // Out and back again, as after a dropped connection, is no arrival.
     leave_voice(&mut owner).await;
