@@ -719,65 +719,6 @@
   flex-shrink: 0;
 }
 
-.user-profile-preview-actions {
-  position: relative;
-  margin-left: auto;
-  /* Two buttons per row: three beside each other would squeeze the status choices. */
-  max-width: 250px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-
-/* Desktop: overlay the free space under the photo actions instead of reserving a row. */
-.profile-avatar-selection-feedback--inline {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  width: 240px;
-  height: auto;
-  max-height: 36px;
-  text-align: right;
-}
-
-.user-profile-preview-action-group {
-  display: contents;
-}
-
-/* Beside the photo there is room for one row, below the banner's edge. */
-.user-profile-preview-card.has-banner .user-profile-preview-actions {
-  max-width: none;
-  flex-wrap: nowrap;
-}
-
-.user-profile-preview-card.has-banner .user-profile-preview-actions .account-action-btn {
-  width: auto;
-  min-width: 96px;
-  padding-inline: 12px;
-}
-
-.user-profile-preview-actions .account-action-btn {
-  width: 121px;
-  min-width: 121px;
-  height: 32px;
-  padding-inline: 6px;
-}
-
-.profile-image-undo {
-  display: flex;
-  margin-top: 10px;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-}
-
-.profile-image-undo:empty {
-  display: none;
-}
-
 .server-settings-section-intro {
     display: flex;
     align-items: center;
@@ -1456,13 +1397,6 @@
   padding: 10px;
 }
 
-.user-profile-preview-banner img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 .server-settings-option-group__title {
   margin-bottom: 8px;
   color: var(--text-muted);
@@ -2081,25 +2015,9 @@
 
 /* Shared semantic surfaces for server, channel, and category settings. */
 /* Keep settings flat: focus and status cues must not depend on decorative effects. */
-.modal.user-settings-modal {
-  box-shadow: none;
-}
 
-.user-settings-modal .btn,
-.user-settings-modal .account-action-btn,
-.user-settings-modal .user-toggle {
-  box-shadow: none;
-  transition: none;
-}
-
-.user-settings-modal :is(button, input, select, textarea):focus-visible,
 .modal-server-settings :is(button, input, select, textarea):focus-visible {
   outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-.sensitivity-bar-preview-avatar.is-speaking {
-  outline: 2px solid var(--text-positive);
   outline-offset: 2px;
 }
 

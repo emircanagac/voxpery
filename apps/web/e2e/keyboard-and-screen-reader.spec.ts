@@ -41,7 +41,7 @@ test('chooses a microphone with the keyboard alone', async ({ page }) => {
   await voice.click()
   await expect(voice).toHaveAttribute('aria-current', 'true')
 
-  const trigger = page.locator('.device-select-trigger').first()
+  const trigger = page.locator('.settings-select').first()
   const list = page.getByRole('listbox', { name: 'Input device' })
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await trigger.focus()
@@ -104,7 +104,8 @@ test('connects the custom color error to its box in Turkish', async ({ page }) =
   await page.goto('/social')
   await page.getByRole('button', { name: 'Ayarlar', exact: true }).click()
   await page.getByRole('button', { name: 'Görünüm' }).click()
-  const accent = page.locator('.theme-accent-panel .theme-accent-input')
+  await page.getByRole('button', { name: 'Başka bir renk' }).click()
+  const accent = page.locator('.theme-accent-picker .theme-accent-input')
   await accent.fill('#12')
   await accent.blur()
   await expect(accent).toHaveAccessibleDescription('Hex renkler altı rakamdan oluşur.')

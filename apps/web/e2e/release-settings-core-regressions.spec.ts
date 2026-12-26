@@ -8,6 +8,7 @@ import {
   createMockCoreState,
   installMockCoreApi,
 } from './mock-core-api'
+import { openSettingsSection } from './settings-navigation'
 
 test.describe('mocked release and settings regressions', () => {
   test('keeps the first voice ring and reorder slot visible and persists drag order', async ({ page }, testInfo) => {
@@ -403,17 +404,18 @@ test.describe('mocked release and settings regressions', () => {
       const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
       const firstControl = width >= 960
         ? settings.getByRole('button', { name: 'Profile', exact: true })
-        : settings.getByRole('combobox', { name: 'Settings section', exact: true })
+        : settings.getByRole('button', { name: 'Back to Settings', exact: true })
+      const lastControl = settings.locator('.settings-box').last().getByRole('button').last()
       await expect(settings).toHaveAttribute('aria-modal', 'true')
       await expect(firstControl).toBeFocused()
       await expect(page.locator('#root')).toHaveAttribute('inert', '')
-      await settings.getByRole('button', { name: 'Done', exact: true }).focus()
+      await lastControl.focus()
       await page.keyboard.press('Tab')
       await expect(firstControl).toBeFocused()
       await page.keyboard.press('Shift+Tab')
-      await expect(settings.getByRole('button', { name: 'Done', exact: true })).toBeFocused()
+      await expect(lastControl).toBeFocused()
       for (const [row, dialog] of [['Username', 'Change username'], ['Email address', 'Change email'], ['Password', 'Change password']]) {
-        const opener = settings.locator('.user-setting-row').filter({ has: page.getByText(row, { exact: true }) }).getByRole('button', { name: 'Change', exact: true })
+        const opener = settings.locator('.settings-row').filter({ has: page.getByText(row, { exact: true }) }).getByRole('button', { name: 'Change', exact: true })
         for (const dismissal of ['cancel', 'escape', 'backdrop']) {
           await opener.click()
           const account = page.getByRole('dialog', { name: dialog, exact: true })
@@ -454,7 +456,7 @@ test.describe('mocked release and settings regressions', () => {
     await expect(page.getByRole('dialog', { name: state.user.username })).toContainText('Building a community.')
     await page.getByRole('button', { name: 'Edit profile', exact: true }).click()
     await expect(page.locator('.user-settings-modal')).toBeVisible()
-    await page.getByRole('button', { name: 'Done', exact: true }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     const statusButton = page.getByRole('button', { name: 'Set status', exact: true })
     await expect(page.getByRole('button', { name: 'View my profile', exact: true })).toHaveCount(1)
     await expect(statusButton).toContainText(state.user.username)
@@ -517,10 +519,10 @@ test.describe('mocked release and settings regressions', () => {
     })
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    const profile = page.locator('.user-settings-section--profile')
+    const profile = page.locator('.settings-profile')
     const profileLayout = () => profile.evaluate(element => {
       const root = element.getBoundingClientRect()
-      return ['.user-profile-preview-card', '#profile-about-me'].map(selector => {
+      return ['.settings-profile__card', '#profile-about-me'].map(selector => {
         const box = element.querySelector(selector)!.getBoundingClientRect()
         return { top: Math.round(box.top - root.top), width: box.width, height: box.height }
       })
@@ -602,7 +604,7 @@ test.describe('mocked release and settings regressions', () => {
     expect(uploads).toBe(2)
     // PNG sources keep transparency, so Chromium saves the crop as WebP rather than JPEG.
     expect(submittedDataUrl).toMatch(/^data:image\/webp;base64,/)
-    const savedAvatar = profile.locator('.user-profile-preview-avatar img')
+    const savedAvatar = profile.locator('.settings-profile__avatar img')
     await expect(savedAvatar).toBeVisible()
     await expect(savedAvatar).toHaveAttribute('src', submittedDataUrl)
     const dimensions = await savedAvatar.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])
@@ -632,7 +634,7 @@ test.describe('mocked release and settings regressions', () => {
     await page.route('**/api/images/users/**', (route) => route.fulfill({ contentType: 'image/gif', body: gif }))
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    const profile = page.locator('.user-settings-section--profile')
+    const profile = page.locator('.settings-profile')
     const input = profile.locator('input[type="file"]')
     await input.setInputFiles({ name: 'large.gif', mimeType: 'image/gif', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) })
     await expect(profile.getByRole('alert')).toContainText('Profile photo must be 5 MB or smaller.')
@@ -644,10 +646,10 @@ test.describe('mocked release and settings regressions', () => {
     await expect(editor).toHaveCount(0)
     expect(submitted).toBe(`data:image/gif;base64,${gif.toString('base64')}`)
     // It plays in the open profile and shows its first frame elsewhere.
-    await expect(profile.locator('.user-profile-preview-avatar img')).toHaveAttribute('src', /-gif$/)
+    await expect(profile.locator('.settings-profile__avatar img')).toHaveAttribute('src', /-gif$/)
     await expect(page.locator('.user-panel .user-avatar-image')).toHaveAttribute('src', /-gif&still=1$/)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(profile.locator('.user-profile-preview-avatar img')).toHaveAttribute('src', /still=1$/)
+    await expect(profile.locator('.settings-profile__avatar img')).toHaveAttribute('src', /still=1$/)
   })
 
   test('saves a ready-made drawing as the profile photo', async ({ page }) => {
@@ -659,12 +661,16 @@ test.describe('mocked release and settings regressions', () => {
     })
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    const profile = page.locator('.user-settings-section--profile')
-    await profile.getByRole('button', { name: 'Drawings', exact: true }).click()
+    const profile = page.locator('.settings-profile')
+    const photoMenu = async (item: string) => {
+      await profile.getByRole('button', { name: 'Change profile photo' }).click()
+      await page.getByRole('menu', { name: 'Profile photo' }).getByRole('menuitem', { name: item }).click()
+    }
+    await photoMenu('Choose a drawing')
     const drawings = profile.getByRole('group', { name: 'Drawings to use as your photo' })
     await expect(drawings.getByRole('button')).toHaveCount(12)
     await drawings.getByRole('button', { name: 'Use the Fox drawing' }).click()
-    const saved = profile.locator('.user-profile-preview-avatar img')
+    const saved = profile.locator('.settings-profile__avatar img')
     await expect(saved).toHaveAttribute('src', /^data:image\/png;base64,/)
     expect(await saved.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([256, 256])
     const fox = await saved.getAttribute('src')
@@ -674,7 +680,7 @@ test.describe('mocked release and settings regressions', () => {
     await profile.getByRole('status').filter({ hasText: 'Profile photo changed.' }).getByRole('button', { name: 'Undo' }).click()
     await expect(saved).toHaveAttribute('src', fox!)
     await expect(profile.getByRole('button', { name: 'Undo' })).toHaveCount(0)
-    await profile.getByRole('group', { name: 'Profile photo' }).getByRole('button', { name: 'Remove photo' }).click()
+    await photoMenu('Remove photo')
     await expect(saved).toHaveCount(0)
     await profile.getByRole('status').filter({ hasText: 'Profile photo removed.' }).getByRole('button', { name: 'Undo' }).click()
     await expect(saved).toHaveAttribute('src', fox!)
@@ -698,7 +704,7 @@ test.describe('mocked release and settings regressions', () => {
     })
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    const profile = page.locator('.user-settings-section--profile')
+    const profile = page.locator('.settings-profile')
     const source = await page.evaluate(() => {
       const canvas = document.createElement('canvas')
       canvas.width = 400
@@ -711,7 +717,7 @@ test.describe('mocked release and settings regressions', () => {
     await (await chooser).setFiles({ name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from(source, 'base64') })
     await expect(profile.getByRole('heading', { name: 'Edit banner' })).toBeVisible()
     await profile.getByRole('button', { name: 'Save banner' }).click()
-    await expect(profile.locator('.user-profile-preview-banner img')).toBeVisible()
+    await expect(profile.locator('.settings-profile__banner img')).toBeVisible()
     expect(await page.evaluate(async (url) => {
       const image = new Image()
       image.src = url
@@ -719,11 +725,11 @@ test.describe('mocked release and settings regressions', () => {
       return [image.naturalWidth, image.naturalHeight]
     }, banner)).toEqual([960, 320])
     await profile.getByRole('button', { name: 'Remove banner' }).click()
-    await expect(profile.locator('.user-profile-preview-banner')).toHaveCount(0)
+    await expect(profile.locator('.settings-profile__banner img')).toHaveCount(0)
     // Shown once, and read once more so that Undo can bring it back.
     expect(bannerRequests).toBe(2)
     await profile.getByRole('status').filter({ hasText: 'Banner removed.' }).getByRole('button', { name: 'Undo' }).click()
-    await expect(profile.locator('.user-profile-preview-banner img')).toBeVisible()
+    await expect(profile.locator('.settings-profile__banner img')).toBeVisible()
     expect(banner).toMatch(/^data:image\/svg\+xml;base64,/)
   })
 
@@ -774,7 +780,7 @@ test.describe('mocked release and settings regressions', () => {
     await expect(statusButton).toContainText('Online')
   })
 
-  test('changes the status message on a phone from the profile settings', async ({ page }) => {
+  test('changes the status message on a phone from the settings list', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 })
     const state = createMockCoreState()
     Object.assign(state.user, { status_message: { text: 'On the train', expires_at: null } })
@@ -788,17 +794,18 @@ test.describe('mocked release and settings regressions', () => {
     await page.getByRole('button', { name: 'View my profile', exact: true }).click()
     await page.getByRole('button', { name: 'Edit profile', exact: true }).click()
     const settings = page.locator('.user-settings-modal')
-    await settings.getByRole('button', { name: 'Change status message: On the train' }).click()
+    await settings.getByRole('button', { name: 'Back to Settings' }).click()
+    await settings.getByRole('button', { name: 'Status message On the train' }).click()
     const dialog = page.getByRole('dialog', { name: 'Status message' })
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(settings).toBeVisible()
-    await settings.getByRole('button', { name: 'Change status message: On the train' }).click()
+    await settings.getByRole('button', { name: 'Status message On the train' }).click()
     await dialog.getByLabel('What are you up to?').fill('Home')
     await dialog.getByRole('button', { name: 'Save' }).click()
-    await settings.getByRole('button', { name: 'Change status message: Home' }).waitFor()
-    await settings.getByRole('button', { name: 'Remove status message' }).click()
-    await expect(settings.getByRole('button', { name: 'Set status message' })).toBeVisible()
+    await settings.getByRole('button', { name: 'Status message Home' }).click()
+    await dialog.getByRole('button', { name: 'Remove status message' }).click()
+    await expect(settings.getByRole('button', { name: 'Status message Not set' })).toBeVisible()
   })
 
   test('asks before leaving an unsaved profile photo and can save it from the prompt', async ({ page }) => {
@@ -813,7 +820,7 @@ test.describe('mocked release and settings regressions', () => {
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     const settings = page.locator('.user-settings-modal')
-    const profile = page.locator('.user-settings-section--profile')
+    const profile = page.locator('.settings-profile')
     const source = await page.evaluate(() => {
       const canvas = document.createElement('canvas')
       canvas.width = 64
@@ -827,7 +834,7 @@ test.describe('mocked release and settings regressions', () => {
 
     await profile.locator('input[type="file"]').setInputFiles(file)
     await expect(editor.getByRole('button', { name: 'Save photo' })).toBeEnabled()
-    await settings.getByRole('button', { name: 'Done', exact: true }).click()
+    await settings.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(prompt).toBeVisible()
     await prompt.getByRole('button', { name: 'Keep editing' }).click()
     await expect(prompt).toHaveCount(0)
@@ -842,7 +849,7 @@ test.describe('mocked release and settings regressions', () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await profile.locator('input[type="file"]').setInputFiles(file)
     await expect(editor.getByRole('button', { name: 'Save photo' })).toBeEnabled()
-    await settings.getByRole('button', { name: 'Done', exact: true }).click()
+    await settings.getByRole('button', { name: 'Close', exact: true }).click()
     await prompt.getByRole('button', { name: 'Save photo' }).click()
     await expect(settings).toHaveCount(0)
     expect(uploads).toBe(1)
@@ -1014,6 +1021,7 @@ test.describe('mocked release and settings regressions', () => {
     await page.locator('.theme-option', { hasText: 'Light' }).click()
     await page.locator('.theme-option', { hasText: 'Custom' }).click()
     await expect(page.locator('html')).toHaveAttribute('data-custom-theme-mode', 'light')
+    await page.getByRole('button', { name: 'Another color' }).click()
     await page.getByRole('textbox', { name: 'Custom accent hex color' }).fill('#ffffee')
     await page.getByRole('textbox', { name: 'Custom accent hex color' }).press('Enter')
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--text-link').trim())).not.toBe('#ffffee')
@@ -1093,33 +1101,28 @@ test.describe('mocked release and settings regressions', () => {
         }
         return {
           modal: { y: element.getBoundingClientRect().y, height: element.getBoundingClientRect().height },
-          header: box('.user-settings-header'),
-          nav: box('.user-settings-nav'),
-          scroll: box('.user-settings-scroll'),
-          footer: box('.user-settings-footer'),
+          header: box('.settings-window__header'),
+          content: box('.settings-window__content'),
         }
       })
       const initial = await readFrame()
       if (viewport.width < 960) {
-        expect(initial.scroll.height).toBeGreaterThan(250)
-        expect(initial.nav.height).toBeLessThan(70)
-        await expect(modal.getByRole('combobox', { name: 'Settings section' })).toBeFocused()
-        await expect(modal.getByRole('button', { name: 'About Voxpery', exact: true })).toBeVisible()
+        expect(initial.modal).toEqual({ y: 0, height: viewport.height })
+        expect(initial.content.height).toBeGreaterThan(250)
+        await expect(modal.getByRole('button', { name: 'Back to Settings' })).toBeFocused()
       }
       for (const tab of ['Appearance', 'Communication', 'Voice & Microphone', 'Privacy & Data', 'Profile']) {
-        if (viewport.width < 960) {
-          await modal.getByRole('combobox', { name: 'Settings section' }).selectOption({ label: tab })
-        } else await modal.getByRole('button', { name: tab, exact: true }).click()
+        await openSettingsSection(modal, tab)
         const frame = await readFrame()
-        for (const region of ['modal', 'header', 'nav', 'scroll', 'footer'] as const) {
+        for (const region of ['modal', 'header', 'content'] as const) {
           expect(frame[region].y, `${viewport.width}px ${tab} ${region} top`).toBeCloseTo(initial[region].y, 0)
           expect(frame[region].height, `${viewport.width}px ${tab} ${region} height`).toBeCloseTo(initial[region].height, 0)
         }
-        await expect(modal.getByRole('button', { name: 'Done', exact: true })).toBeVisible()
-        await expectNoHorizontalOverflow(modal.locator('.user-settings-scroll'))
+        await expect(modal.getByRole('button', { name: 'Close', exact: true })).toBeVisible()
+        await expectNoHorizontalOverflow(modal.locator('.settings-window__content'))
         await expectFlatSettingsSurfaces(modal)
       }
-      await modal.getByRole('button', { name: 'Done', exact: true }).click()
+      await modal.getByRole('button', { name: 'Close', exact: true }).click()
     }
   })
   test('keeps the version badge flat and readable', async ({ page }, testInfo) => {
@@ -1162,7 +1165,7 @@ test.describe('mocked release and settings regressions', () => {
       await page.getByRole('button', { name: 'Settings', exact: true }).click()
       await page.getByRole('button', { name: 'Appearance', exact: true }).click()
       await page.locator('.user-settings-modal .theme-option', { hasText: theme }).click()
-      await page.getByRole('button', { name: 'Done', exact: true }).click()
+      await page.getByRole('button', { name: 'Close', exact: true }).click()
       const row = page.locator('.social-dm-item').first()
       const border = (element: HTMLElement | SVGElement) => {
         const style = getComputedStyle(element)
@@ -1239,7 +1242,7 @@ test.describe('mocked release and settings regressions', () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.getByRole('button', { name: 'Voice & Microphone', exact: true }).click()
     const modal = page.locator('.user-settings-modal')
-    const row = modal.locator('.user-setting-row', { hasText: 'Toggle microphone mute' })
+    const row = modal.locator('.settings-row', { hasText: 'Mute shortcut' })
     await expect(row).toContainText('Also works in other apps while you are in a voice channel.')
     await row.getByRole('button', { name: 'Set shortcut' }).click()
     await page.keyboard.down('F5')
@@ -1268,8 +1271,7 @@ test.describe('mocked release and settings regressions', () => {
     await page.getByRole('button', { name: 'Settings' }).click()
 
     const modal = page.locator('.user-settings-modal')
-    await expect(modal.locator('.user-settings-subtitle')).toContainText('account, appearance, communication, voice, and privacy')
-    await expect(modal.locator('.user-settings-subtitle')).not.toContainText('desktop')
+    await expect(modal.getByRole('button', { name: 'Desktop', exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: 'Communication' }).click()
     await expect(modal.getByText('Browser notifications', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Voice & Microphone' }).click()
@@ -1282,8 +1284,8 @@ test.describe('mocked release and settings regressions', () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.getByRole('button', { name: 'Voice & Microphone' }).click()
     const modal = page.locator('.user-settings-modal')
-    await modal.getByRole('combobox', { name: 'Activation mode', exact: true }).selectOption('push_to_talk')
-    const key = modal.locator('.user-setting-row').filter({ hasText: 'Push-to-talk key' }).getByRole('button').first()
+    await modal.getByRole('radio', { name: 'Push to Talk', exact: true }).click()
+    const key = modal.locator('.settings-row').filter({ hasText: 'Push-to-talk key' }).getByRole('button').first()
     const label = await key.innerText()
     await key.click()
     await expect(key).not.toHaveText(label)
@@ -1318,12 +1320,12 @@ test.describe('mocked release and settings regressions', () => {
     for (const name of ['Input volume', 'Output volume']) {
       await expect(modal.getByRole('slider', { name, exact: true })).toBeVisible()
     }
-    for (const name of ['Input sensitivity preset', 'Activation mode']) {
-      await expect(modal.getByRole('combobox', { name, exact: true })).toBeVisible()
+    for (const name of ['Input sensitivity preset', 'When your microphone turns on']) {
+      await expect(modal.getByRole('radiogroup', { name, exact: true })).toBeVisible()
     }
     await modal.getByRole('button', { name: 'Communication', exact: true }).click()
-    for (const name of ['Server message notifications', 'Who can send you DMs']) {
-      await expect(modal.getByRole('combobox', { name, exact: true })).toBeVisible()
+    for (const name of ['Server messages', 'Who can send you DMs']) {
+      await expect(modal.getByRole('radiogroup', { name, exact: true })).toBeVisible()
     }
   })
 
@@ -1383,14 +1385,13 @@ test.describe('mocked release and settings regressions', () => {
     const modal = page.locator('.user-settings-modal')
     const themeGroup = modal.getByRole('group', { name: 'Theme' })
     await expect(themeGroup.locator('.theme-option')).toHaveCount(4)
-    await expect(themeGroup.locator('.theme-option-label')).toHaveText(['Default', 'Custom', 'Dark', 'Light'])
+    await expect(themeGroup.locator('.theme-option__label')).toHaveText(['Default', 'Dark', 'Light', 'Custom'])
     await expect(themeGroup.getByRole('button', { name: /Default/ })).toBeVisible()
     await expect(themeGroup.getByRole('button', { name: /Dark/ })).toBeVisible()
     await expect(themeGroup.getByRole('button', { name: /Light/ })).toBeVisible()
     await expect(themeGroup.getByRole('button', { name: /Custom/ })).toBeVisible()
-    await expect(modal.locator('.theme-custom-panel')).toHaveCount(0)
+    await expect(modal.getByText('Custom theme color', { exact: true })).toHaveCount(0)
     await modal.getByRole('button', { name: /Custom/ }).click()
-    await expect(modal.locator('.theme-custom-panel')).toBeVisible()
     const customThemeInput = modal.getByRole('textbox', { name: 'Custom theme hex color' })
     await expect(customThemeInput).toHaveAttribute('maxlength', '7')
     await customThemeInput.fill('7b3fc6')
@@ -1400,14 +1401,15 @@ test.describe('mocked release and settings regressions', () => {
     await expect(page.locator('html')).toHaveAttribute('data-custom-theme-mode', 'dark')
     await expect(modal.getByText('Custom theme color', { exact: true })).toBeVisible()
     await expect(modal.getByText('Background style', { exact: true })).toHaveCount(0)
+    await modal.getByRole('button', { name: 'Another color' }).click()
     const customAccentInput = modal.getByRole('textbox', { name: 'Custom accent hex color' })
     await expect(customAccentInput).toBeVisible()
     // The theme and accent controls fit without scrolling; Message text size and Language below
     // them may need it at this height.
     const accentBottom = (await customAccentInput.boundingBox())!
-    const scrollArea = (await modal.locator('.user-settings-scroll').boundingBox())!
+    const scrollArea = (await modal.locator('.settings-window__content').boundingBox())!
     expect(accentBottom.y + accentBottom.height).toBeLessThanOrEqual(scrollArea.y + scrollArea.height)
-    expect(await modal.locator('.user-settings-scroll').evaluate((element) => element.scrollTop)).toBe(0)
+    expect(await modal.locator('.settings-window__content').evaluate((element) => element.scrollTop)).toBe(0)
     await expect(customAccentInput).toHaveAttribute('maxlength', '7')
     await customAccentInput.fill('#2f9b78')
     await customAccentInput.press('Enter')
@@ -1544,37 +1546,30 @@ test.describe('mocked release and settings regressions', () => {
 
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings' }).click()
-    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
-
-    const profileScrollMetrics = await page.locator('.user-settings-scroll').evaluate((element) => ({
+    const profileScrollMetrics = await page.locator('.settings-window__content').evaluate((element) => ({
       clientHeight: element.clientHeight,
       scrollHeight: element.scrollHeight,
     }))
     expect(profileScrollMetrics.scrollHeight).toBeLessThanOrEqual(profileScrollMetrics.clientHeight + 1)
 
-    const profileActionSizes = await page.locator(
-      '.user-settings-scroll .account-action-btn, .user-settings-scroll .user-profile-save-button',
-    ).evaluateAll((elements) => elements.map((element) => {
-      const style = getComputedStyle(element)
-      return { width: style.width, height: style.height }
-    }))
-    expect(profileActionSizes.length).toBeGreaterThan(3)
-    expect(new Set(profileActionSizes.map(({ width }) => width))).toEqual(new Set(['121px']))
-    expect(new Set(profileActionSizes.map(({ height }) => height))).toEqual(new Set(['32px']))
+    const profileActionHeights = await page.locator('.settings-window__content .settings-button')
+      .evaluateAll((elements) => elements.map((element) => getComputedStyle(element).height))
+    expect(profileActionHeights.length).toBeGreaterThan(2)
+    expect(new Set(profileActionHeights)).toEqual(new Set(['34px']))
 
-    const profileCard = page.locator('.user-profile-preview-card')
+    const profileCard = page.locator('.settings-profile__card')
     const aboutMe = profileCard.getByLabel('About me')
     await expect(aboutMe).toBeVisible()
     await expect(profileCard.getByRole('button', { name: 'Save about me' })).toBeVisible()
     const aboutMeLayout = await aboutMe.evaluate((element) => {
       const style = getComputedStyle(element)
-      return { height: style.height, minHeight: style.minHeight, maxHeight: style.maxHeight, resize: style.resize }
+      return { height: style.height, resize: style.resize }
     })
-    expect(aboutMeLayout).toEqual({ height: '72px', minHeight: '72px', maxHeight: '72px', resize: 'none' })
+    expect(aboutMeLayout).toEqual({ height: '60px', resize: 'none' })
     await aboutMe.fill('a'.repeat(190))
-    await expect(page.locator('.user-profile-field-count')).toHaveText('190/190')
+    await expect(profileCard.getByText('190/190')).toBeVisible()
 
-    await page.locator('.user-setting-row', { hasText: 'Password' }).getByRole('button', { name: 'Change' }).click()
+    await page.locator('.settings-row', { hasText: 'Password' }).getByRole('button', { name: 'Change' }).click()
     const passwordModal = page.locator('.pw-modal', { hasText: 'Change password' })
     await expect(passwordModal).toBeVisible()
 
@@ -1611,7 +1606,7 @@ test.describe('mocked release and settings regressions', () => {
     await expect(modal).toContainText('Data export')
     await expect(modal).toContainText('Delete account')
 
-    await modal.locator('.user-setting-row', { hasText: 'Data export' }).getByRole('button', { name: /Export/ }).click()
+    await modal.locator('.settings-row', { hasText: 'Data export' }).getByRole('button', { name: /Export/ }).click()
     const exportModal = page.locator('.data-export-modal')
     await expect(exportModal).toBeVisible()
     await expect(exportModal).toContainText('not encrypted')
@@ -1627,7 +1622,7 @@ test.describe('mocked release and settings regressions', () => {
 
     await expect(modal).toBeVisible()
     await expect(modal).toContainText('Data export')
-    await modal.locator('.user-setting-row', { hasText: 'Delete account' }).getByRole('button', { name: 'Manage' }).click()
+    await modal.locator('.settings-row', { hasText: 'Delete account' }).getByRole('button', { name: 'Delete…' }).click()
     const deleteModal = page.locator('.delete-account-modal')
     await expect(deleteModal).toBeVisible()
     const deleteButton = deleteModal.getByRole('button', { name: 'Delete account' })
@@ -1650,8 +1645,8 @@ test.describe('mocked release and settings regressions', () => {
     await page.getByRole('button', { name: 'View my profile', exact: true }).click()
     await page.getByRole('button', { name: 'Edit profile', exact: true }).click()
     const settings = page.locator('.user-settings-modal')
-    await settings.getByRole('combobox', { name: 'Settings section' }).selectOption('privacy')
-    for (const [action, title] of [['Export', 'Create data export'], ['Manage', 'Delete account']]) {
+    await openSettingsSection(settings, 'Privacy & Data')
+    for (const [action, title] of [['Export', 'Create data export'], ['Delete…', 'Delete account']]) {
     const opener = settings.getByRole('button', { name: action, exact: true })
     for (const dismissal of ['cancel', 'escape', 'backdrop']) {
       await opener.click()
@@ -1690,8 +1685,9 @@ test.describe('mocked release and settings regressions', () => {
   })
 })
 
+// The plain profile banner stands for the picture of the profile card and looks like it does there.
 async function expectFlatSettingsSurfaces(modal: Locator) {
-  expect(await modal.evaluate(element => [element, ...element.querySelectorAll('*')].flatMap(node => {
+  expect(await modal.evaluate(element => [element, ...element.querySelectorAll('*:not(.settings-profile__banner)')].flatMap(node => {
     const styles = ['', '::before', '::after'].map(pseudo => getComputedStyle(node, pseudo || null))
     return styles.filter(style => /gradient\(/.test(style.backgroundImage) || style.backdropFilter !== 'none' || style.filter !== 'none')
       .map(() => node.className)
@@ -1733,7 +1729,7 @@ async function readAppearanceThemeSnapshot(page: import('@playwright/test').Page
 
     return {
       modalSurface: backgroundOf('.user-settings-modal'),
-      activeSettingsNavigation: backgroundOf('.user-settings-nav__item--active'),
+      activeSettingsNavigation: backgroundOf('.settings-nav-item[aria-current="true"]'),
       serverActions: backgroundOf('.server-sidebar-actions'),
       releaseBadge: backgroundOf('.shell-brand-release'),
       jumpToLatest: backgroundOf('.theme-contract-probe'),

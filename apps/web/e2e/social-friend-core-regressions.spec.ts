@@ -118,7 +118,7 @@ test.describe('mocked social friend UI regressions', () => {
         await color.press('Enter')
         await expect(page.locator('html')).toHaveAttribute('data-custom-theme-mode', 'light')
       }
-      await page.getByRole('button', { name: 'Done', exact: true }).click()
+      await page.locator('.settings-window__close').click()
       const main = page.locator('.social-content--friends')
       const row = main.locator('.home-member-row')
       await expect(row).toHaveCount(1)

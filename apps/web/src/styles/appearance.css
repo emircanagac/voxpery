@@ -59,7 +59,6 @@
 
 .user-status-cue,
 .user-panel-icon-btn,
-.sensitivity-bar-subtitle,
 .message-send-state,
 .message-input::placeholder,
 .screen-share-label,
@@ -70,9 +69,6 @@
 .user-info-btn:focus-visible,
 .pw-input-wrap:focus-within,
 .delete-account-modal .delete-account-input-wrap:focus-within,
-.sensitivity-bar-track:focus-visible,
-.device-select-trigger.is-open,
-.user-select:focus,
 .home-member-main:focus-visible,
 .home-member-action:focus-visible,
 .home-add-row .home-search:focus {
@@ -81,9 +77,6 @@
   box-shadow: var(--focus-ring);
 }
 
-.voice-settings-inline-value,
-.sensitivity-bar-db-chip,
-.profile-status-btn.is-active,
 .quick-switcher-item:hover,
 .quick-switcher-item.active {
   border-color: var(--accent-border);
@@ -94,26 +87,6 @@
 .quick-switcher {
   background: radial-gradient(circle at top left, var(--accent-soft-hover), transparent 52%), var(--bg-popover);
   border-color: rgba(var(--ui-contrast-rgb), 0.1);
-}
-
-.user-slider {
-  accent-color: var(--accent-primary);
-}
-
-.sensitivity-bar-preview-avatar.is-listening {
-  border-color: var(--accent-border);
-  box-shadow: none;
-}
-
-.sensitivity-bar-level,
-.sensitivity-bar-live-marker,
-.sensitivity-bar-threshold-handle,
-.sensitivity-bar-threshold-handle:hover {
-  box-shadow: none;
-}
-
-.sensitivity-bar-live-marker {
-  background: var(--text-primary);
 }
 
 .chat-header-search-help-panel button:hover,
@@ -316,7 +289,6 @@
 }
 
 .pw-modal-footer .btn:disabled,
-.user-settings-modal .btn.btn-primary:disabled,
 .server-delete-confirm-modal .btn:disabled {
   border-color: rgba(var(--ui-contrast-rgb), 0.14);
   background: rgba(var(--ui-contrast-rgb), 0.08);

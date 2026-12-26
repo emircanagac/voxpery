@@ -19,5 +19,6 @@
 @import './styles/server-settings.css';
 @import './styles/appearance.css';
 @import './styles/menu.css';
+@import './styles/settings.css';
 @import './styles/responsive.css';
 @import './styles/gates.css';

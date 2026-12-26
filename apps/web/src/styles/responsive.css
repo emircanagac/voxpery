@@ -29,45 +29,8 @@ textarea {
 :root[data-custom-accent='true'] .dm-peer-avatar,
 :root[data-custom-accent='true'] .home-member-avatar,
 :root[data-custom-accent='true'] .friends-request-avatar,
-:root[data-custom-accent='true'] .message-avatar,
-:root[data-custom-accent='true'] .user-profile-preview-avatar {
+:root[data-custom-accent='true'] .message-avatar {
   color: var(--user-accent-contrast);
-}
-
-/* One segmented control: the options sit in a single track and the chosen one is filled. */
-.theme-mode-control {
-  display: inline-flex;
-  gap: 2px;
-  margin-top: 6px;
-  padding: 2px;
-  border: var(--border-subtle);
-  border-radius: 6px;
-  background: var(--bg-input);
-}
-
-.theme-mode-control button {
-  padding: 4px 10px;
-  background: transparent;
-  color: var(--text-secondary);
-  border: 0;
-  border-radius: 4px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.theme-mode-control button:hover:not([aria-pressed='true'], [aria-checked='true']) {
-  background: rgba(var(--ui-contrast-rgb), 0.06);
-  color: var(--text-primary);
-}
-
-.theme-mode-control button:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 1px;
-}
-
-.theme-mode-control button:is([aria-pressed='true'], [aria-checked='true']) {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
 }
 
 @media (max-width: 959px) {
@@ -1109,7 +1072,6 @@ textarea {
     padding: 16px;
   }
 
-  .modal-overlay:has(.modal.user-settings-modal),
   .modal-overlay:has(.modal.modal-server-settings),
   .modal-overlay:has(.modal.channel-settings-modal),
   .modal-overlay:has(.modal.category-permissions-modal) {
@@ -1132,12 +1094,6 @@ textarea {
     border-radius: 14px;
   }
 
-  .modal.user-settings-modal {
-    width: min(100vw - 24px, 560px);
-    height: min(90vh, 760px);
-  }
-
-  .modal.user-settings-modal,
   .modal.modal-server-settings,
   .modal.channel-settings-modal,
   .modal.category-permissions-modal,
@@ -1145,10 +1101,6 @@ textarea {
     overflow-x: hidden;
   }
 
-  .modal.user-settings-modal input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-  .modal.user-settings-modal textarea,
-  .modal.user-settings-modal select,
-  .modal.user-settings-modal button,
   .modal.modal-server-settings input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
   .modal.modal-server-settings textarea,
   .modal.modal-server-settings select,
@@ -1164,9 +1116,6 @@ textarea {
     max-width: 100%;
   }
 
-  .modal.user-settings-modal input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-  .modal.user-settings-modal textarea,
-  .modal.user-settings-modal select,
   .modal.modal-server-settings input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
   .modal.modal-server-settings textarea,
   .modal.modal-server-settings select,
@@ -1177,85 +1126,6 @@ textarea {
   .modal.category-permissions-modal textarea,
   .modal.category-permissions-modal select {
     min-width: 0;
-  }
-
-  .user-settings-header {
-    padding: 10px 14px;
-  }
-
-  .user-settings-modal--voice .user-settings-header {
-    padding: 10px 14px;
-  }
-
-  .user-settings-subtitle {
-    display: none;
-  }
-
-  .user-settings-header h2 {
-    font-size: 17px;
-  }
-
-  .user-settings-body {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .user-settings-nav {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 42px;
-    justify-content: stretch;
-    gap: 8px;
-    padding: 10px 14px;
-    border-right: 0;
-    border-bottom: 1px solid rgba(var(--ui-contrast-rgb), 0.08);
-    overflow: visible;
-    flex: 0 0 auto;
-  }
-
-  .user-settings-section-select {
-    width: 100%;
-    min-width: 0;
-    height: 42px;
-  }
-
-  .user-settings-about-btn {
-    display: grid;
-    place-items: center;
-    width: 42px;
-    height: 42px;
-    padding: 0;
-    border: var(--border-subtle);
-    border-radius: 6px;
-    background: var(--btn-secondary-bg);
-    color: var(--text-secondary);
-    cursor: pointer;
-  }
-
-  .user-settings-about-btn:hover {
-    background: var(--btn-secondary-bg-hover);
-    color: var(--text-primary);
-  }
-
-  .user-settings-about-btn:focus-visible {
-    outline: 2px solid var(--accent-primary);
-    outline-offset: 2px;
-  }
-
-  .user-settings-nav__item {
-    width: 100%;
-    align-self: stretch;
-    justify-content: flex-start;
-    height: 42px;
-    min-height: 42px;
-    gap: 7px;
-    padding: 0 10px;
-    font-size: 12px;
-  }
-
-  .user-settings-nav__item span:last-child {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .server-settings-nav__item,
@@ -1285,109 +1155,9 @@ textarea {
     overflow-wrap: anywhere;
   }
 
-  .user-settings-scroll {
-    padding: 14px 14px 16px;
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-x: hidden;
-    scrollbar-gutter: auto;
-  }
-
-  .user-settings-modal--voice .user-settings-scroll {
-    padding: 14px 14px 16px;
-  }
-
-  .user-settings-section--voice {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-    overflow: hidden;
-  }
-
-  .user-settings-section--voice .voice-settings-block,
-  .user-settings-section--voice .voice-settings-grid,
-  .user-settings-section--voice .user-setting-row,
-  .user-settings-section--voice .user-setting-row > div {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .voice-settings-banner {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .user-settings-section .user-setting-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-
-  .user-settings-modal .user-setting-row > .user-setting-actions {
-    width: 100%;
-  }
-
-  .user-profile-preview-header {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .user-profile-preview-meta {
-    flex: 1 1 calc(100% - 78px);
-  }
-
-  /* The photo covers the lower left of a small banner, so its buttons sit at the top. */
-  .user-profile-preview-banner {
-    aspect-ratio: 2.4;
-  }
-
-  .user-profile-preview-banner-actions {
-    top: 8px;
-    right: 8px;
-    bottom: auto;
-    gap: 6px;
-  }
-
-  .user-profile-preview-banner-actions .user-toggle {
-    width: auto;
-    min-width: 0;
-    padding-inline: 8px;
-    white-space: nowrap;
-  }
-
-  .user-profile-preview-card.has-banner .user-profile-preview-actions {
-    flex-wrap: wrap;
-  }
-
-  .user-profile-preview-card.has-banner .user-profile-preview-actions .account-action-btn {
-    padding-inline: 6px;
-  }
-
-  .profile-status-actions {
-    flex-wrap: wrap;
-    gap: 4px;
-    width: 100%;
-  }
-
   .profile-avatar-editor__actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .profile-avatar-editor__actions .user-toggle {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .profile-avatar-editor__actions .user-toggle:first-child {
-    grid-column: 1 / -1;
-  }
-
-  .profile-status-btn {
-    flex: 1 1 auto;
-    padding: 0 8px;
-    font-size: 11px;
   }
 
   .avatar-drawings {
@@ -1399,57 +1169,6 @@ textarea {
     width: 100%;
     height: auto;
     aspect-ratio: 1;
-  }
-
-  .user-profile-preview-actions {
-    width: 100%;
-    max-width: none;
-    margin-left: 0;
-    justify-content: stretch;
-    flex-wrap: wrap;
-  }
-
-  /* Compact layouts scroll anyway; keep a reserved row so errors do not shift content. */
-  .profile-avatar-selection-feedback--inline {
-    position: static;
-    flex: 1 0 100%;
-    width: 100%;
-    height: 36px;
-    max-height: none;
-    text-align: left;
-  }
-
-  .user-profile-preview-actions .account-action-btn {
-    flex: 1 1 calc(50% - 4px);
-    width: auto;
-    min-width: 0;
-  }
-
-  .user-setting-actions {
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    margin-left: 0;
-  }
-
-  .user-settings-modal .user-select,
-  .user-settings-modal .device-select-trigger,
-  .user-slider {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .user-settings-section--voice .device-select-trigger__label {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .user-settings-footer {
-    padding: 10px 14px 14px;
-  }
-
-  .user-settings-modal--voice .user-settings-footer {
-    padding: 10px 14px 14px;
   }
 
   .message-day-divider {
@@ -1725,7 +1444,6 @@ textarea {
 }
 
 @media (max-width: 959px) {
-  .modal.user-settings-modal,
   .modal.modal-server-settings {
     max-width: none;
   }

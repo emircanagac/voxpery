@@ -118,7 +118,7 @@ test.describe('mocked invite and desktop runtime regressions', () => {
     await expect(aboutTab).toHaveURL(/\/about$/)
     await expect(aboutTab.getByRole('heading', { name: 'Voxpery', level: 1 })).toBeVisible()
     await expect(page).toHaveURL(/\/social$/)
-    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
     await aboutTab.close()
   })
 
@@ -367,10 +367,7 @@ test.describe('mocked invite and desktop runtime regressions', () => {
 
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings' }).click()
-    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
-
     const settingsModal = page.locator('.user-settings-modal')
-    await expect(settingsModal.locator('.user-settings-subtitle')).toContainText('voice, desktop, and privacy')
     await page.getByRole('button', { name: 'Communication' }).click()
     await expect(settingsModal.getByText('Desktop notifications', { exact: true })).toBeVisible()
 
@@ -408,9 +405,9 @@ test.describe('mocked invite and desktop runtime regressions', () => {
           labelTransform: getComputedStyle(label).textTransform,
         }
       })
-      expect(looks.inputHeight, theme).toBeCloseTo(30, 0)
+      expect(looks.inputHeight, theme).toBeGreaterThanOrEqual(looks.checkHeight)
       expect(looks.inputBackground, theme).toBe(looks.expectedBackground)
-      expect(looks.checkClass, theme).toContain('account-action-btn')
+      expect(looks.checkClass, theme).toContain('settings-button')
       expect(looks.checkHeight, theme).toBeCloseTo(looks.checkNowHeight, 0)
       expect(looks.labelTransform, theme).toBe('none')
     }

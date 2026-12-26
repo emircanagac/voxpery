@@ -1,4 +1,6 @@
 import { getLanguage, LANGUAGE_STORAGE_KEY, t, type Language } from '../i18n'
+import { Languages } from 'lucide-react'
+import { SettingsBox, SettingsRow, SettingsSegmented } from './settings/SettingsParts'
 
 // Each language is named in itself. A new language also needs its loader in i18n.ts.
 const LANGUAGE_OPTIONS: ReadonlyArray<{ id: Language; label: string }> = [
@@ -20,28 +22,20 @@ function chooseLanguage(next: Language) {
 export default function LanguageSetting() {
   const current = getLanguage()
   return (
-    <div className="appearance-group appearance-setting-row language-setting">
-      <div className="theme-settings-copy">
-        <strong id="language-setting-title">{t('Language')}</strong>
-        <span>{t('Menus, buttons and notices. Messages stay as they were written. The page reloads; saved on this device.')}</span>
-      </div>
-      <div className="theme-mode-control" role="radiogroup" aria-labelledby="language-setting-title">
-        {LANGUAGE_OPTIONS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="radio"
-            lang={option.id}
-            aria-checked={current === option.id}
-
-            onClick={() => {
-              if (option.id !== current) chooseLanguage(option.id)
-            }}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <SettingsBox>
+      <SettingsRow
+        icon={<Languages size={18} />}
+        title={t('Language')}
+        description={t('Menus, buttons and notices. The page reloads.')}
+        wrapControl
+      >
+        <SettingsSegmented
+          label={t('Language')}
+          value={current}
+          options={LANGUAGE_OPTIONS.map(({ id, label }) => ({ value: id, label, lang: id }))}
+          onChange={chooseLanguage}
+        />
+      </SettingsRow>
+    </SettingsBox>
   )
 }

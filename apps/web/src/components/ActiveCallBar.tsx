@@ -51,6 +51,7 @@ import {
 } from '../webrtc/livekitVideoAttachment'
 import { isTauri } from '../secureStorage'
 import { syncDesktopWindowFullscreen } from '../desktopFullscreen'
+import { SettingsSegmented } from './settings/SettingsParts'
 import ModalSurface from './ModalSurface'
 import {
   readScreenShareQuality,
@@ -1770,21 +1771,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       <ModalSurface name={t('Share screen')} className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setScreenShareSetupQuality(null)}>
         <h3>{t('Share screen')}</h3>
         <div className="screen-share-start-quality">
-          <strong id="screen-share-start-quality-title">{t('Stream quality')}</strong>
-          <div className="theme-mode-control" role="radiogroup" aria-labelledby="screen-share-start-quality-title">
-            {SCREEN_SHARE_QUALITIES.map((quality) => (
-              <button
-                key={quality}
-                type="button"
-                role="radio"
-                aria-checked={quality === screenShareSetupQuality}
-                aria-pressed={quality === screenShareSetupQuality}
-                onClick={() => setScreenShareSetupQuality(quality)}
-              >
-                {screenShareQualityLabel(quality)}
-              </button>
-            ))}
-          </div>
+          <strong>{t('Stream quality')}</strong>
+          <SettingsSegmented
+            label={t('Stream quality')}
+            value={screenShareSetupQuality}
+            options={SCREEN_SHARE_QUALITIES.map((quality) => ({ value: quality, label: screenShareQualityLabel(quality) }))}
+            onChange={setScreenShareSetupQuality}
+          />
           <span>{t('You can change it while sharing from your stream tile.')}</span>
         </div>
         <div className="modal-actions">

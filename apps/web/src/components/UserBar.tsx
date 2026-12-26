@@ -173,7 +173,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   )
   const [deviceMenu, setDeviceMenu] = useState<{ kind: VoiceDeviceMenu; anchor: MenuAnchor } | null>(null)
   const [showSettingsPanel, setShowSettingsPanel] = useState(false)
-  const [activeSettingsSection, setActiveSettingsSection] = useState<SettingsSection>(DEFAULT_SETTINGS_SECTION)
+  const [activeSettingsSection, setActiveSettingsSection] = useState<SettingsSection | null>(DEFAULT_SETTINGS_SECTION)
   const [statusSaving, setStatusSaving] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [pushNotificationsEnabled, setPushNotificationsEnabledState] = useState(true)
@@ -284,7 +284,6 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   useDialogFocus(emailModalRef, showEmailModal)
   useDialogFocus(usernameModalRef, showUsernameModal)
   useDialogFocus(passwordModalRef, showPwModal)
-  const settingsScrollRef = useRef<HTMLDivElement>(null)
   const desktopStartupTargetLabel = getDesktopStartupTargetLabel()
 
   const markVoiceProfileCustom = useCallback(() => {
@@ -432,7 +431,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     closeSettingsPanel()
   }, [avatarDraft, closeSettingsPanel])
 
-  const changeSettingsSection = useCallback((section: SettingsSection) => {
+  const changeSettingsSection = useCallback((section: SettingsSection | null) => {
     if (avatarDraft && section !== activeSettingsSection) {
       setPhotoLeavePrompt({ action: 'section', section })
       return
@@ -471,11 +470,12 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     navigate(ROUTES.login, { replace: true })
   }, [closeSettingsPanel, disconnect, logout, navigate])
 
-  const openSettingsPanel = useCallback((section: SettingsSection = DEFAULT_SETTINGS_SECTION) => {
+  // Phones start at the list of sections unless something asks for one.
+  const openSettingsPanel = useCallback((section: SettingsSection | null = isMobileViewport ? null : DEFAULT_SETTINGS_SECTION) => {
     settingsReturnFocusRef.current = settingsButtonRef.current ?? profileButtonRef.current
     setActiveSettingsSection(section)
     setShowSettingsPanel(true)
-  }, [])
+  }, [isMobileViewport])
 
   useEffect(() => {
     const open = (event: Event) => openSettingsPanel((event as CustomEvent<SettingsSection>).detail)
@@ -1294,34 +1294,6 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   // While invisible nobody sees the message, so the bar keeps saying that.
   const statusLine = statusMessageText && !isInvisible ? statusMessageText : statusLabel(user?.status)
 
-  // Phones change the status in the settings window, so the message is there too.
-  const statusMessageRow = (
-    <div className="user-status-message-row">
-      <button
-        type="button"
-        className="user-status-message-edit"
-        onClick={() => setShowStatusMessageDialog(true)}
-        disabled={statusSaving}
-        aria-label={statusMessageText ? t('Change status message: {{text}}', { text: statusMessageText }) : undefined}
-      >
-        <MessageSquareText size={16} aria-hidden="true" />
-        <span title={statusMessageText ?? undefined}>{statusMessageText ?? t('Set status message')}</span>
-      </button>
-      {statusMessageText && (
-        <button
-          type="button"
-          className="user-status-message-remove"
-          onClick={() => void removeStatusMessage()}
-          disabled={statusSaving}
-          title={t('Remove status message')}
-          aria-label={t('Remove status message')}
-        >
-          <X size={14} aria-hidden="true" />
-        </button>
-      )}
-    </div>
-  )
-
   const settingsButton = (
     <button
       type="button"
@@ -1427,6 +1399,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
         <StatusMessageDialog
           current={user?.status_message}
           onSave={updateStatusMessage}
+          onRemove={removeStatusMessage}
           onClose={() => setShowStatusMessageDialog(false)}
           returnFocusRef={statusButtonRef}
         />
@@ -1436,7 +1409,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
           member={{ user_id: user.id, username: user.username, avatar_url: user.avatar_url, banner_url: user.banner_url, about_me: user.about_me, status: user.status, account_created_at: user.created_at, role: '' }}
           isServerOwner={false}
           onClose={() => setShowOwnProfile(false)}
-          onEditProfile={() => { setShowOwnProfile(false); openSettingsPanel() }}
+          onEditProfile={() => { setShowOwnProfile(false); openSettingsPanel('profile') }}
         />,
         document.body,
       )}
@@ -1451,7 +1424,6 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             isMobileViewport,
             changeSettingsSection,
             openAboutPage,
-            settingsScrollRef,
             soundEnabled,
             setSoundEnabled,
             pushNotificationPermission,
@@ -1530,7 +1502,8 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             setAvatarSelectionError,
             updateProfileImage,
             updateMyStatus,
-            statusMessageRow,
+            statusMessageText,
+            openStatusMessageDialog: () => setShowStatusMessageDialog(true),
             statusSaving,
             aboutMe,
             setAboutMe,

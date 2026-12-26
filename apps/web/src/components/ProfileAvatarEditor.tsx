@@ -157,11 +157,11 @@ export default function ProfileAvatarEditor({ file, onChooseAnother, onCancel, o
       {file.type === 'image/gif' && !uncropped && <p className="profile-avatar-editor__note">{t('Animated GIFs are saved as a still image.')}</p>}
       {error && <p className="profile-avatar-editor__error" role="alert">{error && t(error)}</p>}
       <div className="profile-avatar-editor__actions">
-        <button type="button" className="user-toggle" onClick={onChooseAnother} disabled={saving}>
+        <button type="button" className="settings-button" onClick={onChooseAnother} disabled={saving}>
           <ImagePlus size={15} aria-hidden="true" />{' '}{t('Choose another')}
         </button>
-        <button type="button" className="user-toggle" onClick={onCancel} disabled={saving}>{t('Cancel')}</button>
-        <button type="button" className="user-toggle user-profile-save-button profile-avatar-editor__save" onClick={() => void save()}
+        <button type="button" className="settings-button" onClick={onCancel} disabled={saving}>{t('Cancel')}</button>
+        <button type="button" className="settings-button is-primary" onClick={() => void save()}
           disabled={!geometry || saving} aria-busy={saving}>
           {saving ? t('Saving...') : isBanner ? t('Save banner') : t('Save photo')}
         </button>

@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { closeSettings, openSettingsSection } from './settings-navigation'
 
 export async function installMockNotificationPermission(page: Page) {
   await page.clock.install()
@@ -22,15 +23,13 @@ export async function installMockNotificationPermission(page: Page) {
 export async function enableNotificationsFromSettings(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
-  const selector = settings.getByRole('combobox', { name: 'Settings section', exact: true })
-  if (await selector.count()) await selector.selectOption('communication')
-  else await settings.getByRole('button', { name: 'Communication', exact: true }).click()
+  await openSettingsSection(settings, 'Communication')
   expect(await page.evaluate(() => Reflect.get(window, '__notificationRequests'))).toBe(0)
-  const toggle = settings.getByRole('button', { name: 'Browser notifications', exact: true })
+  const toggle = settings.getByRole('switch', { name: 'Browser notifications', exact: true })
   await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
   expect(await page.evaluate(() => Reflect.get(window, '__notificationRequests'))).toBe(1)
   expect(await page.evaluate(() => localStorage.getItem('voxpery-settings-push-enabled'))).toBe('1')
   expect(await page.evaluate(() => localStorage.getItem('voxpery-settings-push-explicit'))).toBe('1')
-  await settings.getByRole('button', { name: 'Done', exact: true }).click()
+  await closeSettings(settings)
 }

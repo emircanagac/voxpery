@@ -291,7 +291,7 @@ test.describe('mocked auth and account regressions', () => {
 
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings' }).click()
-    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
     await expect(page.getByText(/localuser@example\.test/)).toBeVisible()
     await expect(page.getByText(/Not verified/)).toBeVisible()
 
@@ -315,7 +315,7 @@ test.describe('mocked auth and account regressions', () => {
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings' }).click()
     const settings = page.locator('.user-settings-modal')
-    await settings.locator('.user-setting-row').filter({ has: page.getByText('Email address', { exact: true }) })
+    await settings.locator('.settings-row').filter({ has: page.getByText('Email address', { exact: true }) })
       .getByRole('button', { name: 'Change', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Change email', exact: true })
     await expect(dialog.getByLabel('Current password')).toHaveCount(0)

@@ -7,6 +7,8 @@ import {
 } from '../theme'
 import ThemeSettings from './ThemeSettings'
 
+const openAccentPicker = () => fireEvent.click(screen.getByRole('button', { name: 'Another color' }))
+
 describe('ThemeSettings', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -64,6 +66,7 @@ describe('ThemeSettings', () => {
     expect(document.documentElement.dataset.customTheme).toBe('true')
     expect(document.documentElement.dataset.customThemeMode).toBe('dark')
     expect(screen.queryByText('Background style')).not.toBeInTheDocument()
+    openAccentPicker()
     expect(screen.getByRole('textbox', { name: 'Custom accent hex color' })).toBeVisible()
   })
 
@@ -83,6 +86,7 @@ describe('ThemeSettings', () => {
     expect(themeInput).toHaveValue('#7b3fc6')
     expect(localStorage.getItem(THEME_CUSTOM_COLOR_STORAGE_KEY)).toBe('#7b3fc6')
 
+    openAccentPicker()
     const accentInput = screen.getByRole('textbox', { name: 'Custom accent hex color' })
     fireEvent.paste(accentInput, {
       clipboardData: { getData: () => '#2F9B78' },
@@ -93,6 +97,7 @@ describe('ThemeSettings', () => {
 
   it('explains incomplete values and prevents overlong hex input', () => {
     render(<ThemeSettings />)
+    openAccentPicker()
     const accentInput = screen.getByRole('textbox', { name: 'Custom accent hex color' })
 
     fireEvent.change(accentInput, { target: { value: '12ab' } })
@@ -113,6 +118,7 @@ describe('ThemeSettings', () => {
     expect(localStorage.getItem(THEME_ACCENT_STORAGE_KEY)).toBe('#2f9b78')
     expect(document.documentElement.dataset.customAccent).toBe('true')
 
+    openAccentPicker()
     fireEvent.click(screen.getByRole('button', { name: 'Reset accent color' }))
 
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')

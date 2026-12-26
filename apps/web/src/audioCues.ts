@@ -1,4 +1,5 @@
 import { holdSharedAudioContextFor } from './sharedAudioContext'
+import { soundGain } from './soundVolumes'
 
 export type CueTone = {
   from: number
@@ -83,12 +84,14 @@ export function cueStackDuration(tones: readonly CueTone[]): number {
 }
 
 /** Plays a cue in the shared AudioContext, which runs only for the cue's length (sharedAudioContext.ts). */
-export function playSharedCueStack(tones: readonly CueTone[]): void {
+export function playSharedCueStack(tones: readonly CueTone[], gain = 1): void {
+  if (gain <= 0) return
   const ctx = holdSharedAudioContextFor(cueStackDuration(tones))
-  if (ctx) playCueStack(ctx, [...tones])
+  if (ctx) playCueStack(ctx, tones, gain)
 }
 
-export function playCueStack(ctx: AudioContext, tones: CueTone[]): void {
+/** `gain` scales the cue's own level; `destination` is the default output unless given. */
+export function playCueStack(ctx: AudioContext, tones: readonly CueTone[], gain = 1, destination: AudioNode = ctx.destination): void {
   const startBase = ctx.currentTime
 
   tones.forEach((tone) => {
@@ -96,7 +99,7 @@ export function playCueStack(ctx: AudioContext, tones: CueTone[]): void {
     const endAt = startAt + tone.durationSec
     const attack = Math.min(0.012, tone.durationSec * 0.2)
     const releaseStart = Math.max(startAt + attack, endAt - Math.max(0.028, tone.durationSec * 0.55))
-    const peak = tone.peak ?? 0.03
+    const peak = (tone.peak ?? 0.03) * gain
     const filterHz = tone.filterHz ?? Math.max(1200, tone.from * 2.8)
     const q = tone.q ?? 0.7
     const overtoneGain = tone.overtoneGain ?? 0.28
@@ -133,7 +136,7 @@ export function playCueStack(ctx: AudioContext, tones: CueTone[]): void {
     overtoneOsc.connect(overtoneMix)
     overtoneMix.connect(mix)
     mix.connect(filter)
-    filter.connect(ctx.destination)
+    filter.connect(destination)
 
     mainOsc.onended = () => {
       mainOsc.disconnect()
@@ -151,5 +154,5 @@ export function playCueStack(ctx: AudioContext, tones: CueTone[]): void {
 }
 
 export function playVoiceCueStack(kind: VoiceCueKind): void {
-  playSharedCueStack(VOICE_CUE_TONES[kind])
+  playSharedCueStack(VOICE_CUE_TONES[kind], soundGain('voice'))
 }

@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Right-click a name or picture anywhere, such as in messages, mentions, the voice stage, Friend Activity or friend requests, for the menu of that person.
 - Mute one person in voice only for yourself, and control your own microphone, sound and camera from your name in the channel list.
 - Mark a channel as read and copy its link from its menu; voice channels now have a menu for every member.
+- The volume of message sounds and of voice join and leave sounds can be set under Settings > Communication.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
@@ -24,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Screen sharing: viewers on a slower connection now get 720p instead of 360p; a share never gets smaller than that.
 - Profile card: the photo, name, status and buttons share the top, roles, dates and your note follow without extra headings, and the whole card fits a small laptop without scrolling.
 - All menus share one new look and work the same way with the mouse, the keyboard and on phones.
+- Settings are one large window with the sections on the left and the settings in boxes; on phones they fill the screen, start with the list of sections, and the back button of the phone goes one step back.
+- Settings > Profile shows the profile card as others see it while you edit it, and Settings > Voice & Microphone tests the microphone and the speaker in one place.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

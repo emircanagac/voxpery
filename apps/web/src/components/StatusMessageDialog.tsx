@@ -17,11 +17,13 @@ type Props = {
   current: StatusMessage | null | undefined
   /** Resolves to an error text, or `null` once saved. */
   onSave: (text: string, durationSecs: number | undefined) => Promise<string | null>
+  /** Takes the current message away; offered while there is one. */
+  onRemove?: () => Promise<void>
   onClose: () => void
   returnFocusRef?: RefObject<HTMLElement | null>
 }
 
-export default function StatusMessageDialog({ current, onSave, onClose, returnFocusRef }: Props) {
+export default function StatusMessageDialog({ current, onSave, onRemove, onClose, returnFocusRef }: Props) {
   // A message that ends while the dialog is open keeps its text here, ready to be saved again.
   const [initial] = useState(() => (statusMessageText(current) ? current : null))
   const [text, setText] = useState(initial?.text ?? '')
@@ -119,6 +121,9 @@ export default function StatusMessageDialog({ current, onSave, onClose, returnFo
         </div>
         {error && <div className="pw-error" role="alert">{error}</div>}
         <div className="modal-actions">
+          {initial && onRemove && (
+            <button type="button" className="btn btn-secondary status-message-remove" onClick={() => { void onRemove(); onClose() }} disabled={saving}>{t('Remove status message')}</button>
+          )}
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>{t('Cancel')}</button>
           <button type="submit" className="btn btn-primary" disabled={saving || !text.trim()}>{saving ? t('Saving...') : t('Save')}</button>
         </div>

@@ -138,10 +138,6 @@
   color: var(--text-primary);
 }
 
-.screen-share-start-quality .theme-mode-control {
-  margin-top: 0;
-}
-
 .screen-share-start-quality span {
   font-size: 12px;
   color: var(--text-muted);

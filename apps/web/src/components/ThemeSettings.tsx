@@ -1,8 +1,9 @@
 import { t } from '../i18n'
-import { Check, RotateCcw } from 'lucide-react'
+import { Check, Pipette, RotateCcw } from 'lucide-react'
 import MessageTextSizeSetting from './MessageTextSizeSetting'
 import LinkPreviewSetting from './LinkPreviewSetting'
 import LanguageSetting from './LanguageSetting'
+import { SettingsBox, SettingsButton, SettingsRow, SettingsSegmented } from './settings/SettingsParts'
 import { useState, type CSSProperties } from 'react'
 import {
   createCustomThemePalette,
@@ -17,12 +18,7 @@ import {
   type ThemePreference,
 } from '../theme'
 
-const THEME_GRID_OPTIONS = [
-  THEME_OPTIONS.find((option) => option.id === 'voxpery')!,
-  'custom',
-  THEME_OPTIONS.find((option) => option.id === 'dark')!,
-  THEME_OPTIONS.find((option) => option.id === 'light')!,
-] as const
+const BUILT_IN_THEMES = (['voxpery', 'dark', 'light'] as const).map((id) => THEME_OPTIONS.find((option) => option.id === id)!)
 
 const ACCENT_SWATCHES = [
   { label: t('Default blue'), color: '#4f7fd8' },
@@ -39,6 +35,35 @@ function getHexColorError(value: string): string {
   if (/^#[0-9a-f]+$/i.test(draft) && draft.length < 7) return t('Hex colors need six digits.')
   if (/^#[0-9a-f]+$/i.test(draft) && draft.length > 7) return t('Hex colors use exactly six digits.')
   return t('Use only the numbers 0-9 and letters A-F.')
+}
+
+/** A small drawing of the app in a theme's own colors. */
+function ThemeOption({ label, selected, colors, onSelect }: {
+  label: string
+  selected: boolean
+  colors: { background: string; surface: string; accent: string; text: string }
+  onSelect: () => void
+}) {
+  return (
+    <button type="button" className="theme-option" onClick={onSelect} aria-pressed={selected}>
+      <span
+        className="theme-option__preview"
+        style={{
+          '--theme-preview-bg': colors.background,
+          '--theme-preview-surface': colors.surface,
+          '--theme-preview-accent': colors.accent,
+          '--theme-preview-text': colors.text,
+        } as CSSProperties}
+        aria-hidden
+      >
+        <span /><span /><span /><span />
+      </span>
+      <span className="theme-option__label">
+        {label}
+        {selected && <Check size={14} aria-hidden />}
+      </span>
+    </button>
+  )
 }
 
 interface HexColorControlProps {
@@ -132,6 +157,7 @@ export default function ThemeSettings() {
     : activeTheme.defaultAccent
   const [accentDraft, setAccentDraft] = useState(preference.customAccent ?? automaticAccent)
   const [accentError, setAccentError] = useState<string | null>(null)
+  const [accentPickerOpen, setAccentPickerOpen] = useState(false)
   const isDefaultPreference = preference.theme === DEFAULT_THEME
     && !preference.customThemeColor
     && !preference.customAccent
@@ -204,113 +230,58 @@ export default function ThemeSettings() {
     })
   }
 
-  return (
-    <section className="user-settings-section theme-settings" aria-labelledby="appearance-settings-title">
-      <h3 className="user-settings-section-title" id="appearance-settings-title">{t('Appearance')}</h3>
-      <LanguageSetting />
-      <div className="appearance-group">
-        <div className="theme-settings-heading">
-          <div className="theme-settings-copy">
-            <strong>{t('Theme')}</strong>
-            <span>{t('Choose how Voxpery looks.')}</span>
-          </div>
-          <button
-            type="button"
-            className="theme-reset-defaults"
-            onClick={resetDefaults}
-            disabled={isDefaultPreference}
-          >
-            <RotateCcw size={14} aria-hidden />
-            {t('Reset defaults')}
-          </button>
-        </div>
-        <div className="theme-option-grid" role="group" aria-label={t('Theme')}>
-          {THEME_GRID_OPTIONS.map((option) => {
-            if (option === 'custom') {
-              return (
-                <button
-                  key="custom"
-                  type="button"
-                  className={`theme-option ${preference.customThemeColor ? 'is-selected' : ''}`}
-                  onClick={() => selectCustomThemeColor(themeColorDraft)}
-                  aria-pressed={Boolean(preference.customThemeColor)}
-                >
-                  <span
-                    className="theme-option-preview"
-                    style={{
-                      '--theme-preview-bg': customThemePalette.backgroundColor,
-                      '--theme-preview-surface': customThemePalette.surfaceColor,
-                      '--theme-preview-accent': customThemePalette.accentColor,
-                      '--theme-preview-text': customThemePalette.textColor,
-                    } as CSSProperties}
-                    aria-hidden
-                  >
-                    <span className="theme-option-preview-sidebar" />
-                    <span className="theme-option-preview-content">
-                      <span />
-                      <span />
-                    </span>
-                  </span>
-                  <span className="theme-option-meta">
-                    <span className="theme-option-label">
-                      {t('Custom')}
-                      {preference.customThemeColor && <Check size={14} aria-hidden />}
-                    </span>
-                  </span>
-                </button>
-              )
-            }
-            const selected = !preference.customThemeColor && preference.theme === option.id
-            return (
-              <button
-                key={option.id}
-                type="button"
-                className={`theme-option ${selected ? 'is-selected' : ''}`}
-                onClick={() => selectTheme(option.id)}
-                aria-pressed={selected}
-              >
-                <span
-                  className="theme-option-preview"
-                  style={{
-                    '--theme-preview-bg': option.backgroundColor,
-                    '--theme-preview-surface': option.surfaceColor,
-                    '--theme-preview-accent': option.defaultAccent,
-                    '--theme-preview-text': option.textColor,
-                  } as CSSProperties}
-                  aria-hidden
-                >
-                  <span className="theme-option-preview-sidebar" />
-                  <span className="theme-option-preview-content">
-                    <span />
-                    <span />
-                  </span>
-                </span>
-                <span className="theme-option-meta">
-                  <span className="theme-option-label">
-                    {option.id === 'voxpery' ? t('Default') : option.label}
-                    {selected && <Check size={14} aria-hidden />}
-                  </span>
-                </span>
-              </button>
-            )
-          })}
-        </div>
+  const customAccentIsPreset = ACCENT_SWATCHES.some(({ color }) => color === preference.customAccent)
 
-        {preference.customThemeColor && <div className="theme-custom-panel is-active" aria-label={t('Custom theme controls')}>
-          <div className="theme-custom-panel-copy">
-            <strong>{t('Custom theme color')}</strong>
-            <div className="theme-mode-control" role="group" aria-label={t('Custom theme mode')}>
-              {(['light', 'dark'] as const).map((mode) => (
-                <button key={mode} type="button" aria-pressed={preference.customThemeMode === mode}
-                  onClick={() => {
-                    savePreference({ ...preference, customThemeMode: mode })
-                    if (!preference.customAccent) setAccentDraft(createCustomThemePalette(preference.customThemeColor!, mode).accentColor)
-                  }}>
-                  {mode === 'light' ? t('Light') : t('Dark')}
-                </button>
-              ))}
-            </div>
-          </div>
+  return <>
+    <SettingsBox
+      title={t('Theme')}
+      className="theme-settings"
+      action={(
+        <SettingsButton tone="outline" onClick={resetDefaults} disabled={isDefaultPreference}>
+          <RotateCcw size={14} aria-hidden />
+          {t('Reset defaults')}
+        </SettingsButton>
+      )}
+    >
+      <div className="theme-options" role="group" aria-label={t('Theme')}>
+        {BUILT_IN_THEMES.map((option) => (
+          <ThemeOption
+            key={option.id}
+            label={option.id === 'voxpery' ? t('Default') : option.label}
+            selected={!preference.customThemeColor && preference.theme === option.id}
+            colors={{ background: option.backgroundColor, surface: option.surfaceColor, accent: option.defaultAccent, text: option.textColor }}
+            onSelect={() => selectTheme(option.id)}
+          />
+        ))}
+        <ThemeOption
+          label={t('Custom')}
+          selected={Boolean(preference.customThemeColor)}
+          colors={{
+            background: customThemePalette.backgroundColor,
+            surface: customThemePalette.surfaceColor,
+            accent: customThemePalette.accentColor,
+            text: customThemePalette.textColor,
+          }}
+          onSelect={() => selectCustomThemeColor(themeColorDraft)}
+        />
+      </div>
+
+      {preference.customThemeColor && (
+        <SettingsRow
+          title={t('Custom theme color')}
+          description={t('Every surface takes its tone from this color.')}
+          wrapControl
+          below={themeColorError && <div className="theme-color-error" id="custom-theme-hex-color-error" role="alert">{t(themeColorError)}</div>}
+        >
+          <SettingsSegmented
+            label={t('Custom theme mode')}
+            value={preference.customThemeMode}
+            options={[{ value: 'light', label: t('Light') }, { value: 'dark', label: t('Dark') }]}
+            onChange={(mode) => {
+              savePreference({ ...preference, customThemeMode: mode })
+              if (!preference.customAccent) setAccentDraft(createCustomThemePalette(preference.customThemeColor!, mode).accentColor)
+            }}
+          />
           <HexColorControl
             draft={themeColorDraft}
             error={themeColorError}
@@ -324,51 +295,66 @@ export default function ThemeSettings() {
             }}
             onCommit={selectCustomThemeColor}
           />
-        </div>}
-        {themeColorError && <div className="theme-accent-error" id="custom-theme-hex-color-error" role="alert">{themeColorError && t(themeColorError)}</div>}
-      </div>
+        </SettingsRow>
+      )}
 
-      <div className="appearance-group theme-accent-panel" aria-labelledby="theme-accent-title">
-        <div className="theme-settings-copy">
-          <strong id="theme-accent-title">{t('Accent color')}</strong>
-          <span>{t('Changes buttons, links, and selections.')}</span>
-        </div>
-        <div className="theme-accent-controls">
-          <div className="theme-accent-swatches" role="group" aria-label={t('Accent color presets')}>
-            {ACCENT_SWATCHES.map(({ label, color }) => {
-              const selected = preference.customAccent === color
-              return <button
-                key={color}
-                type="button"
-                className={`theme-accent-swatch ${selected ? 'is-selected' : ''}`}
-                style={{ '--accent-swatch-color': color } as CSSProperties}
-                onClick={() => selectAccent(color)}
-                title={`${label} (${color})`}
-                aria-label={t('Use {{label}} accent', { label })}
-                aria-pressed={selected}
-              />
-            })}
+      <SettingsRow
+        title={t('Accent color')}
+        description={t('Buttons, links and selections.')}
+        wrapControl
+        below={accentPickerOpen && (
+          <div className="theme-accent-picker" id="theme-accent-picker">
+            <HexColorControl
+              draft={accentDraft}
+              error={accentError}
+              fallbackColor={automaticAccent}
+              pickerLabel={t("Choose accent color")}
+              inputLabel={t("Custom accent hex color")}
+              errorId="custom-accent-hex-color-error"
+              onDraftChange={(value) => {
+                setAccentDraft(value)
+                setAccentError(null)
+              }}
+              onCommit={selectAccent}
+              onReset={resetAccent}
+              resetDisabled={!preference.customAccent}
+            />
+            {accentError && <div className="theme-color-error" id="custom-accent-hex-color-error" role="alert">{t(accentError)}</div>}
           </div>
-          <HexColorControl
-            draft={accentDraft}
-            error={accentError}
-            fallbackColor={automaticAccent}
-            pickerLabel={t("Choose accent color")}
-            inputLabel={t("Custom accent hex color")}
-            errorId="custom-accent-hex-color-error"
-            onDraftChange={(value) => {
-              setAccentDraft(value)
-              setAccentError(null)
-            }}
-            onCommit={selectAccent}
-            onReset={resetAccent}
-            resetDisabled={!preference.customAccent}
-          />
+        )}
+      >
+        <div className="theme-accent-swatches" role="group" aria-label={t('Accent color presets')}>
+          {ACCENT_SWATCHES.map(({ label, color }) => (
+            <button
+              key={color}
+              type="button"
+              className="theme-accent-swatch"
+              style={{ '--accent-swatch-color': color } as CSSProperties}
+              onClick={() => selectAccent(color)}
+              title={`${label} (${color})`}
+              aria-label={t('Use {{label}} accent', { label })}
+              aria-pressed={(preference.customAccent ?? automaticAccent) === color}
+            />
+          ))}
+          <button
+            type="button"
+            className={`theme-accent-swatch is-picker ${preference.customAccent && !customAccentIsPreset ? 'is-custom' : ''}`}
+            style={{ '--accent-swatch-color': preference.customAccent ?? automaticAccent } as CSSProperties}
+            title={t('Another color')}
+            aria-label={t('Another color')}
+            aria-expanded={accentPickerOpen}
+            aria-controls={accentPickerOpen ? 'theme-accent-picker' : undefined}
+            onClick={() => setAccentPickerOpen((open) => !open)}
+          >
+            <Pipette size={14} aria-hidden />
+          </button>
         </div>
-        {accentError && <div className="theme-accent-error" id="custom-accent-hex-color-error" role="alert">{accentError && t(accentError)}</div>}
-      </div>
+      </SettingsRow>
+    </SettingsBox>
+    <SettingsBox title={t('Messages')}>
       <MessageTextSizeSetting />
       <LinkPreviewSetting />
-    </section>
-  )
+    </SettingsBox>
+    <LanguageSetting />
+  </>
 }
