@@ -532,6 +532,7 @@ async fn a_member_hears_of_joins_in_the_voice_channels_they_chose() {
     // Nor while the listener is in voice themselves.
     forget_departures(&state).await;
     enter_voice(&mut listener, voice_id).await;
+    ws_barrier(&mut listener).await;
     enter_voice(&mut owner, voice_id).await;
     assert!(joins_told(&mut listener).await.is_empty());
     leave_voice(&mut listener).await;
