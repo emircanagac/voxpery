@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashMap,
-    io::Cursor,
+    io::{Cursor, SeekFrom},
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -15,7 +15,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::{
     fs,
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
     net::TcpStream,
     sync::{Semaphore, SemaphorePermit},
     time::timeout,
@@ -26,7 +26,10 @@ use uuid::Uuid;
 use crate::{
     config::Config,
     errors::AppError,
-    services::object_storage::{ObjectStore, ObjectStoreConfig},
+    services::{
+        byte_range::ByteRange,
+        object_storage::{ObjectStore, ObjectStoreConfig},
+    },
 };
 
 const MAX_URL_LEN: usize = 2048;
@@ -470,6 +473,14 @@ impl AttachmentService {
         )
     }
 
+    /// The address a video or audio player reads the file from.
+    pub fn media_url(&self, attachment_id: Uuid, grant: &str) -> String {
+        format!(
+            "{}/api/attachments/media/{attachment_id}?grant={grant}",
+            self.public_base_url
+        )
+    }
+
     pub fn verify_signed_content_url(
         &self,
         attachment_id: Uuid,
@@ -683,7 +694,7 @@ impl AttachmentService {
         LocalAttachmentStorageKey::parse(storage_key, &self.key_prefix)?;
         let bytes = self
             .required_object_store()?
-            .get(storage_key)
+            .get(storage_key, None)
             .await?
             .bytes()
             .await
@@ -691,18 +702,29 @@ impl AttachmentService {
         Ok(bytes.to_vec())
     }
 
-    /// A response body that streams a stored file.
+    /// A response body that streams a stored file, or one part of it.
     pub async fn attachment_body(
         &self,
         storage_backend: &str,
         storage_key: &str,
+        range: Option<ByteRange>,
     ) -> Result<axum::body::Body, AppError> {
         if storage_backend != "s3" {
-            let file = self.open_local_attachment_file(storage_key).await?;
+            let mut file = self.open_local_attachment_file(storage_key).await?;
+            if let Some(range) = range {
+                file.seek(SeekFrom::Start(range.start))
+                    .await
+                    .map_err(|e| AppError::Internal(format!("Attachment read failed: {e}")))?;
+                let part = file.take(range.length());
+                return Ok(axum::body::Body::from_stream(ReaderStream::new(part)));
+            }
             return Ok(axum::body::Body::from_stream(ReaderStream::new(file)));
         }
         LocalAttachmentStorageKey::parse(storage_key, &self.key_prefix)?;
-        let response = self.required_object_store()?.get(storage_key).await?;
+        let response = self
+            .required_object_store()?
+            .get(storage_key, range)
+            .await?;
         Ok(axum::body::Body::from_stream(response.bytes_stream()))
     }
 

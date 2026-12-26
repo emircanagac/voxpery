@@ -102,6 +102,7 @@ This release has no database migration. Take a fresh database backup before the 
 - [ ] Keyboard shortcuts in the desktop app: Alt+Up/Down, Alt+Shift+Up/Down, Shift+Esc and Ctrl+/ (Shift+Esc opens the Chrome task manager in Chrome, so check it in the desktop app and Firefox).
 - [ ] The member list groups online members by role in role order; members without a role stay under "ONLINE" and everyone offline under "OFFLINE". In a server with more than 25 members, the search box above it finds an offline member, says when nobody matches, and Escape clears it (desktop and phone).
 - [ ] A direct message shows the other person on the right; switching conversations switches the person, a group shows Friend Activity, and a note written there appears on that person's profile card. In Settings > Profile, the banner and photo can each be changed and removed with the buttons on and beside them.
+- [ ] Send an mp4, a webm and an mp3 in a channel and a DM; on Chrome, Safari and the Windows app each plays after pressing play, seeks to the middle, and starting another pauses the first. Without pressing play the network log shows no request for them. A video opened 20 minutes after the page still plays.
 - [ ] The emoji picker finds emoji by Turkish words (for example "kalp", "gülmek") and shows every category tab without a scrollbar.
 
 ### v0.7.0 checks

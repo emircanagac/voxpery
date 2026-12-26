@@ -4,7 +4,7 @@ import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutE
 import { createPortal } from 'react-dom'
 import { COMPACT_LAYOUT_MAX_WIDTH } from '../layout'
 import { AtSign, Hash, Volume2, Search, ChevronLeft, Users, Star } from 'lucide-react'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { Attachment, MessageReply } from '../types'
 import type { GifOption } from '../emoji'
 import type { MessageWithAuthor, Channel } from '../api'
@@ -50,6 +50,7 @@ const VOICE_JOIN_STAGE_TEXT: Record<VoiceJoinStage, string> = {
     publicationMs: t('Starting your microphone.'),
 }
 import MessageEditor from './MessageEditor'
+import { playingAttachmentId } from '../mediaPlayback'
 import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatComposer'
 import ChatHeader from './ChatHeader'
 import { focusMessageComposerSoon } from '../messageComposerFocus'
@@ -689,7 +690,15 @@ export default function ChatArea({
         })
     }, [runProgrammaticScroll])
 
+    // The message whose video or sound was started stays drawn, so reading on does not stop it.
+    const rowsWithPlayer = (range: Range) => {
+        const rows = defaultRangeExtractor(range)
+        const playing = playingAttachmentId()
+        const index = playing ? messages.findIndex((message) => message.attachments?.some((attachment) => attachment.id === playing)) : -1
+        return index < 0 || rows.includes(index) ? rows : [...rows, index].sort((a, b) => a - b)
+    }
     const rowVirtualizer = useVirtualizer({
+        rangeExtractor: rowsWithPlayer,
         count: virtualCount,
         getScrollElement: () => messagesScrollRef.current,
         getItemKey: (index) => messages[index]?.id ?? (index === messages.length ? 'typing-indicator' : index),

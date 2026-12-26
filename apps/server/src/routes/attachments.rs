@@ -1,10 +1,11 @@
 use std::{sync::Arc, time::Duration};
 
 use axum::{
+    body::Body,
     extract::{multipart::MultipartError, DefaultBodyLimit, Multipart, Path, Query, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode},
     middleware,
-    response::IntoResponse,
+    response::Response,
     routing::{get, post},
     Extension, Json, Router,
 };
@@ -15,8 +16,11 @@ use crate::{
     errors::AppError,
     middleware::auth::{require_auth_and_current_legal_consent, Claims},
     services::{
+        attachments::UploadedAttachmentRecord,
         attachments::{file_extension, is_office_mime, AttachmentResponseItem, PreparedAttachment},
+        byte_range::{self, RequestedRange},
         idempotency::acquire_transaction_lock,
+        image_proxy_grant, media_grant,
         permissions::{self, Permissions},
         rate_limit::enforce_rate_limit,
         upload_spool::UploadSpool,
@@ -27,6 +31,9 @@ use crate::{
 const UPLOAD_FORM_BYTES: usize = 1024 * 1024;
 const ATTACHMENT_CONTENT_USER_RATE_LIMIT_MAX: usize = 240;
 const ATTACHMENT_CONTENT_ITEM_RATE_LIMIT_MAX: usize = 30;
+const ATTACHMENT_LINK_RATE_LIMIT_MAX: usize = 120;
+/// A player asks for a new part on every seek, some browsers for many small ones.
+const ATTACHMENT_MEDIA_RATE_LIMIT_MAX: usize = 600;
 const ATTACHMENT_CONTENT_RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 
 pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
@@ -43,12 +50,16 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
 
     let content = Router::new()
         .route("/content/{attachment_id}", get(get_attachment_content))
+        .route("/link/{attachment_id}", get(get_attachment_link))
         .route_layer(middleware::from_fn_with_state(
             state,
             require_auth_and_current_legal_consent,
         ));
 
-    protected.merge(content)
+    // The grant in the address stands for the session: a player sends no Bearer token.
+    let media = Router::new().route("/media/{attachment_id}", get(get_attachment_media));
+
+    protected.merge(content).merge(media)
 }
 
 /// A quota for people: whole gigabytes or megabytes when it is one, bytes otherwise.
@@ -464,7 +475,8 @@ async fn get_attachment_content(
     Extension(claims): Extension<Claims>,
     Path(attachment_id): Path<Uuid>,
     Query(query): Query<AttachmentContentQuery>,
-) -> Result<impl IntoResponse, AppError> {
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
     enforce_rate_limit(
         &state.redis,
         format!("attachments:content:user:{}", claims.sub),
@@ -491,23 +503,153 @@ async fn get_attachment_content(
     if !allowed {
         return Err(AppError::Forbidden("Attachment access denied".into()));
     }
-    ensure_attachment_view_access(&state, claims.sub, attachment_id).await?;
+    let row = viewable_attachment(&state, claims.sub, attachment_id).await?;
+    attachment_response(&state, &row, &headers).await
+}
 
-    let row = state
+#[derive(Debug, serde::Serialize)]
+struct AttachmentLinkResponse {
+    /// A new signed address of the file; the one in a message works for a few minutes.
+    url: String,
+    /// For a video or sound: the address a player reads it from.
+    media_url: Option<String>,
+}
+
+fn is_media(content_type: &str) -> bool {
+    content_type.starts_with("video/") || content_type.starts_with("audio/")
+}
+
+/// GET /api/attachments/link/{attachment_id} — new addresses of a file the user can see.
+async fn get_attachment_link(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path(attachment_id): Path<Uuid>,
+) -> Result<
+    (
+        [(HeaderName, &'static str); 1],
+        Json<AttachmentLinkResponse>,
+    ),
+    AppError,
+> {
+    enforce_rate_limit(
+        &state.redis,
+        format!("attachments:link:{}", claims.sub),
+        ATTACHMENT_LINK_RATE_LIMIT_MAX,
+        ATTACHMENT_CONTENT_RATE_LIMIT_WINDOW,
+        "Attachment content rate limit exceeded. Please retry shortly.",
+    )
+    .await?;
+    let row = viewable_attachment(&state, claims.sub, attachment_id).await?;
+    let service = &state.attachment_service;
+    let media_url = is_media(&row.content_type).then(|| {
+        let grant = media_grant::issue(
+            &state.jwt_secret,
+            attachment_id,
+            &image_proxy_grant::GrantSession::from_claims(&claims),
+            crate::timestamp::Timestamp::now().timestamp(),
+        );
+        service.media_url(attachment_id, &grant)
+    });
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(AttachmentLinkResponse {
+            url: service.signed_content_url(attachment_id, &state.jwt_secret),
+            media_url,
+        }),
+    ))
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct AttachmentMediaQuery {
+    grant: String,
+}
+
+/// GET /api/attachments/media/{attachment_id} — a video or sound for a player, whole or in parts.
+async fn get_attachment_media(
+    State(state): State<Arc<AppState>>,
+    Path(attachment_id): Path<Uuid>,
+    Query(query): Query<AttachmentMediaQuery>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let session = media_grant::verify(
+        &state.jwt_secret,
+        &query.grant,
+        attachment_id,
+        crate::timestamp::Timestamp::now().timestamp(),
+    )
+    .ok_or_else(|| AppError::Forbidden("Attachment access denied".into()))?;
+    enforce_rate_limit(
+        &state.redis,
+        format!("attachments:media:{}", session.user_id),
+        ATTACHMENT_MEDIA_RATE_LIMIT_MAX,
+        ATTACHMENT_CONTENT_RATE_LIMIT_WINDOW,
+        "Attachment content rate limit exceeded. Please retry shortly.",
+    )
+    .await?;
+    if !image_proxy_grant::session_is_active(&state.db, &state.redis, &session).await {
+        return Err(AppError::Forbidden("Attachment access denied".into()));
+    }
+    let row = viewable_attachment(&state, session.user_id, attachment_id).await?;
+    if !is_media(&row.content_type) {
+        return Err(AppError::NotFound("Attachment not found".into()));
+    }
+    attachment_response(&state, &row, &headers).await
+}
+
+async fn viewable_attachment(
+    state: &Arc<AppState>,
+    viewer_id: Uuid,
+    attachment_id: Uuid,
+) -> Result<UploadedAttachmentRecord, AppError> {
+    ensure_attachment_view_access(state, viewer_id, attachment_id).await?;
+    state
         .attachment_service
         .get_clean_attachment_by_id(&state.db, attachment_id)
         .await?
-        .ok_or_else(|| AppError::NotFound("Attachment not found".into()))?;
+        .ok_or_else(|| AppError::NotFound("Attachment not found".into()))
+}
+
+/// The file, or the part of it the request's `Range` header names.
+async fn attachment_response(
+    state: &Arc<AppState>,
+    row: &UploadedAttachmentRecord,
+    request_headers: &HeaderMap,
+) -> Result<Response, AppError> {
+    let size = u64::try_from(row.size_bytes).unwrap_or_default();
+    let requested = request_headers
+        .get(header::RANGE)
+        .and_then(|value| value.to_str().ok());
+    let (status, range, length) = match byte_range::parse(requested, size) {
+        RequestedRange::Whole => (StatusCode::OK, None, size),
+        RequestedRange::Part(range) => (StatusCode::PARTIAL_CONTENT, Some(range), range.length()),
+        RequestedRange::Unsatisfiable => {
+            return Response::builder()
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(header::CONTENT_RANGE, format!("bytes */{size}"))
+                .body(Body::empty())
+                .map_err(|e| AppError::Internal(format!("Attachment response failed: {e}")));
+        }
+    };
 
     let body = state
         .attachment_service
-        .attachment_body(&row.storage_backend, &row.storage_key)
+        .attachment_body(&row.storage_backend, &row.storage_key, range)
         .await?;
 
     let content_type = HeaderValue::from_str(&row.content_type)
         .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
-    let mut headers = HeaderMap::new();
+    let mut response = Response::new(body);
+    *response.status_mut() = status;
+    let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, content_type);
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    if let Some(range) = range {
+        let value = format!("bytes {}-{}/{size}", range.start, range.end);
+        if let Ok(value) = HeaderValue::from_str(&value) {
+            headers.insert(header::CONTENT_RANGE, value);
+        }
+    }
     headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, max-age=300, immutable"),
@@ -516,9 +658,6 @@ async fn get_attachment_content(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    if let Ok(content_length) = HeaderValue::from_str(&row.size_bytes.to_string()) {
-        headers.insert(header::CONTENT_LENGTH, content_length);
-    }
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
@@ -532,7 +671,7 @@ async fn get_attachment_content(
         headers.insert(header::CONTENT_DISPOSITION, value);
     }
 
-    Ok((headers, body))
+    Ok(response)
 }
 
 async fn ensure_attachment_view_access(

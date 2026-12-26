@@ -1010,10 +1010,20 @@ async fn befriend(state: &AppState, one: Uuid, other: Uuid) {
 }
 
 async fn upload_text_file(app: &mut axum::Router, auth: &str, name: &str, bytes: &[u8]) -> Uuid {
+    upload_file(app, auth, name, "text/plain", bytes).await
+}
+
+async fn upload_file(
+    app: &mut axum::Router,
+    auth: &str,
+    name: &str,
+    content_type: &str,
+    bytes: &[u8],
+) -> Uuid {
     let boundary = format!("----voxperyrelease{}", Uuid::new_v4());
     let body = [
         format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{name}\"\r\nContent-Type: text/plain\r\n\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{name}\"\r\nContent-Type: {content_type}\r\n\r\n"
         )
         .into_bytes(),
         bytes.to_vec(),

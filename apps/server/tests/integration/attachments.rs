@@ -1057,6 +1057,110 @@ async fn image_grants_end_with_the_session() {
     );
 }
 
+#[tokio::test]
+async fn a_player_reads_parts_of_a_sound_while_its_listener_may_see_it() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (owner, _, _) = register_named_user(&mut app, "mediaowner").await;
+    let (listener, listener_id, _) = register_named_user(&mut app, "medialistener").await;
+    let (outsider, _, _) = register_named_user(&mut app, "mediaoutsider").await;
+    let (server_id, channel_id, _) =
+        create_server_with_default_text_channel(&mut app, &state, &owner, "Media").await;
+    sqlx::query("INSERT INTO server_members (server_id, user_id) VALUES ($1, $2)")
+        .bind(server_id)
+        .bind(listener_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let sound = [b"RIFF\x24\0\0\0WAVEfmt ".as_slice(), &[7; 84]].concat();
+    let attachment = upload_file(&mut app, &owner, "clip.wav", "audio/wav", &sound).await;
+    let text = upload_text_file(&mut app, &owner, "notes.txt", b"plain words").await;
+    send_with_attachment(&mut app, &owner, channel_id, attachment).await;
+    send_with_attachment(&mut app, &owner, channel_id, text).await;
+
+    let link = format!("/api/attachments/link/{attachment}");
+    let (status, _) = api_json(&mut app, "GET", &link, &outsider, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, links) = api_json(&mut app, "GET", &link, &listener, None).await;
+    assert_eq!(status, StatusCode::OK, "{links}");
+    let local = |url: &serde_json::Value| {
+        url.as_str()
+            .unwrap()
+            .strip_prefix("http://localhost:3001")
+            .unwrap()
+            .to_string()
+    };
+    let (status, _) = api_json(&mut app, "GET", &local(&links["url"]), &outsider, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let media = local(&links["media_url"]);
+    let (_, text_links) = api_json(
+        &mut app,
+        "GET",
+        &format!("/api/attachments/link/{text}"),
+        &listener,
+        None,
+    )
+    .await;
+    assert!(text_links["media_url"].is_null());
+
+    // A player sends no token, only the range it wants.
+    let player = app.clone();
+    let play = |uri: String, range: Option<&'static str>| {
+        let app = player.clone();
+        async move {
+            let mut request = Request::builder().uri(uri);
+            if let Some(range) = range {
+                request = request.header("range", range);
+            }
+            let response = app
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            let status = response.status();
+            let headers = response.headers().clone();
+            let body = response.into_body().collect().await.unwrap().to_bytes();
+            (status, headers, body)
+        }
+    };
+    let (status, headers, body) = play(media.clone(), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["accept-ranges"], "bytes");
+    assert_eq!(headers["content-type"], "audio/wav");
+    assert_eq!(body.as_ref(), sound.as_slice());
+    let (status, headers, body) = play(media.clone(), Some("bytes=8-11")).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(headers["content-range"], "bytes 8-11/100");
+    assert_eq!(headers["content-length"], "4");
+    assert_eq!(body.as_ref(), b"WAVE");
+    let (status, headers, _) = play(media.clone(), Some("bytes=100-")).await;
+    assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE);
+    assert_eq!(headers["content-range"], "bytes */100");
+
+    // The grant is for this file only, and a file that is no media cannot be played.
+    let other = media.replace(&attachment.to_string(), &text.to_string());
+    assert_eq!(play(other, None).await.0, StatusCode::FORBIDDEN);
+    let forged = format!("{media}x");
+    assert_eq!(play(forged, None).await.0, StatusCode::FORBIDDEN);
+
+    // Out of the server, and after signing out, the address stops working.
+    sqlx::query("DELETE FROM server_members WHERE server_id = $1 AND user_id = $2")
+        .bind(server_id)
+        .bind(listener_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(play(media, None).await.0, StatusCode::FORBIDDEN);
+    let (_, links) = api_json(&mut app, "GET", &link, &owner, None).await;
+    let own = local(&links["media_url"]);
+    assert_eq!(play(own.clone(), None).await.0, StatusCode::OK);
+    let (status, _) = api_json(&mut app, "POST", "/api/auth/logout", &owner, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(play(own, None).await.0, StatusCode::FORBIDDEN);
+}
+
 /// Runs against a real S3 compatible server when TEST_S3_ENDPOINT is set.
 #[tokio::test]
 async fn attachments_work_end_to_end_on_object_storage() {
@@ -1124,7 +1228,7 @@ async fn attachments_work_end_to_end_on_object_storage() {
         .await
         .unwrap();
     assert!(
-        store.get(&avatar_key).await.is_ok(),
+        store.get(&avatar_key, None).await.is_ok(),
         "the avatar is an object"
     );
 
@@ -1134,13 +1238,22 @@ async fn attachments_work_end_to_end_on_object_storage() {
         .signed_content_url(attachment, &state.jwt_secret);
     let path = url.split_once("3001").unwrap().1.to_string();
     let request = Request::builder()
-        .uri(path)
+        .uri(&path)
         .header("Authorization", &auth)
         .body(Body::empty())
         .unwrap();
     let (status, body) = oneshot(&mut app, request).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(&body[..], b"bytes in a bucket");
+    let request = Request::builder()
+        .uri(&path)
+        .header("Authorization", &auth)
+        .header("range", "bytes=6-7")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = oneshot(&mut app, request).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(&body[..], b"in");
 
     // The data export reads the object.
     let request = Request::builder()
@@ -1175,11 +1288,11 @@ async fn attachments_work_end_to_end_on_object_storage() {
     .await;
     assert_eq!(status, StatusCode::OK, "delete failed: {body}");
     assert!(
-        store.get(&storage_key).await.is_err(),
+        store.get(&storage_key, None).await.is_err(),
         "object must be gone"
     );
     assert!(
-        store.get(&avatar_key).await.is_err(),
+        store.get(&avatar_key, None).await.is_err(),
         "the avatar must be gone"
     );
     let remaining: i64 =

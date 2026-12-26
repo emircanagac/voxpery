@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Send a server invite to a friend: Invite people lists friends who are not in the server, and a friend's menu has Invite to server. The invite arrives as a direct message.
 - A shortcut for turning your sound off and on (Settings > Voice & Microphone), beside the mute shortcut. In the desktop app it also works in other programs and games.
 - Type a colon and a name (:smile, :heart, also in Turkish) to pick an emoji without opening the picker, in channels, direct messages and while editing a message.
+- Videos and sounds in messages play in the chat, with seeking. Nothing is downloaded until you press play, and the download button stays.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
@@ -61,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Desktop app: a person's volume above 100% is now really louder. On phones, which cannot amplify a voice, the slider ends at 100%.
 - Text boxes such as the private note, kick reasons and channel descriptions can no longer be dragged over the page; they grow with the text up to a limit.
 - Copied message links in the desktop app now open on the web.
+- Downloading a file, or seeing a picture for the first time, more than 15 minutes after its message was loaded failed until the page was reloaded.
 
 ## [1.0.0] - 2026-12-24
 

@@ -1,6 +1,7 @@
 import type { Attachment } from '../types'
 import { type MessageWithAuthor } from '../api'
 import { cleanReplyQuotePreview } from '../replyPreview'
+import { playableKind } from '../mediaPlayback'
 import { isImageAttachment } from './chatAttachmentCache'
 import { MESSAGE_LINE_HEIGHT_PX, type MessageTextSize } from '../messageTextSize'
 import { linkPreviewsShown } from '../linkPreviewPreference'
@@ -51,6 +52,8 @@ export const MESSAGE_ROW_SIZE_METRICS: Record<MessageTextSize, { desktop: { grou
 export const ESTIMATED_REPLY_QUOTE_PX = 56
 
 export const ESTIMATED_ATTACHMENT_ROW_PX = 36
+/** The boxes of social.css with their gap. */
+const PLAYER_ROW_PX = { video: 290, audio: 104, none: 0 }
 
 export const ESTIMATED_MEDIA_ROW_PX = 228
 
@@ -146,8 +149,12 @@ export function estimateEmbeddedMediaHeight(content: string) {
     return extra
 }
 
-export function estimateAttachmentHeight(attachments?: Attachment[]) {
+export function estimateAttachmentHeight(attachments?: Attachment[]): number {
     if (!Array.isArray(attachments) || attachments.length === 0) return 0
+    const files = attachments.filter((attachment) => !playableKind(attachment))
+    if (files.length < attachments.length) {
+        return attachments.reduce((height, attachment) => height + PLAYER_ROW_PX[playableKind(attachment) ?? 'none'], estimateAttachmentHeight(files))
+    }
     const hasImage = attachments.some(isImageAttachment)
     if (hasImage) return ESTIMATED_MEDIA_ROW_PX
     return ESTIMATED_ATTACHMENT_ROW_PX * Math.ceil(attachments.length / 2)

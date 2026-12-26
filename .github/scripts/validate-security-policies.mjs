@@ -49,6 +49,8 @@ function validateNginx(path, { production }) {
   requireText(label, config, 'camera=(self), microphone=(self), display-capture=(self)')
   requireText(label, config, "object-src 'none'")
   requireText(label, config, "base-uri 'self'")
+  // Videos and sounds of messages are played from the API's address.
+  requireText(label, config, "media-src 'self' blob: ")
   requireText(label, config, "form-action 'self'")
   requireText(label, config, "frame-ancestors 'none'")
   requireText(label, config, "script-src 'self' 'wasm-unsafe-eval'")
@@ -114,8 +116,8 @@ function validateTauri(path, { production }) {
 // showing itself and being dragged.
 function validateShareBarCapability(path) {
   const { windows, permissions } = JSON.parse(readFileSync(path, 'utf8'))
-  if (JSON.stringify(windows) !== JSON.stringify(['share-bar-*'])) {
-    failures.push(`${path} must cover only the share bar's windows`)
+  if (JSON.stringify(windows) !== JSON.stringify(['share-bar'])) {
+    failures.push(`${path} must cover only the share bar's window`)
   }
   const allowed = new Set([
     'core:window:allow-start-dragging',

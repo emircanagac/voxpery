@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Check, CircleAlert, FileArchive, FileText, Image, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import { resolveAttachmentUrl } from '../api'
 import type { DraftAttachmentItem } from '../draftAttachments'
+import { fileSize } from '../fileSize'
 import { useAuthStore } from '../stores/auth'
 
 type Props = {
@@ -12,12 +13,6 @@ type Props = {
 }
 
 const previewTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
-
-function fileSize(size: number) {
-  if (size < 1024) return `${size} B`
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`
-}
 
 export default function DraftAttachmentCard({ attachment, onRemove, onRetry }: Props) {
   const { file, name, size, type, url, uploadStatus, uploadError, refused } = attachment

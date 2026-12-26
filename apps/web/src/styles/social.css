@@ -1275,6 +1275,158 @@ button.message-author {
   padding: 4px 6px;
 }
 
+/* A video or sound of a message; closed and open it takes the same room. */
+.attachment-player {
+  display: flex;
+  flex-direction: column;
+  width: 426px;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+.attachment-player.is-audio {
+  width: 380px;
+}
+
+.attachment-player__stage {
+  position: relative;
+  display: grid;
+  background: linear-gradient(135deg, var(--bg-surface-hover), var(--bg-tertiary));
+  place-items: center;
+}
+
+.is-video > .attachment-player__stage {
+  aspect-ratio: 16 / 9;
+}
+
+.is-audio > .attachment-player__stage {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  padding: 0 10px;
+  background: none;
+}
+
+.attachment-player video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  object-fit: contain;
+}
+
+.attachment-player audio {
+  width: 100%;
+  height: 40px;
+}
+
+.attachment-player__art {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  color: var(--text-muted);
+  opacity: 0.35;
+}
+
+.attachment-player__play {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  cursor: pointer;
+  place-items: center;
+}
+
+.is-audio .attachment-player__play {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+}
+
+.attachment-player__play:hover:not(:disabled) {
+  background: var(--btn-primary-bg-hover);
+}
+
+.attachment-player__play:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.attachment-player__play .is-spinning {
+  animation: spin 1s linear infinite;
+}
+
+.attachment-player__line {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(var(--ui-contrast-rgb), 0.18);
+}
+
+.attachment-player__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 4px 0 12px;
+  color: var(--text-muted);
+}
+
+.attachment-player__text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.attachment-player__name,
+.attachment-player__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-player__name {
+  flex: 0 1 auto;
+  min-width: 56px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.attachment-player__detail {
+  flex: 0 1000 auto;
+  font-size: 12px;
+}
+
+.attachment-player__download {
+  display: grid;
+  flex: 0 0 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  place-items: center;
+}
+
+.attachment-player__download:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
 .chat-file-download {
   display: inline-flex;
   flex-direction: column;

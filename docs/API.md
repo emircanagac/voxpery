@@ -315,8 +315,13 @@ are unchanged. Category names in URL path segments must be percent-encoded
   - Each user has 1 GB of upload storage by default (`ATTACHMENTS_USER_QUOTA_BYTES`); an operator can also cap all uploads together (`ATTACHMENTS_TOTAL_QUOTA_BYTES`). Either limit refuses the upload with `400` and a message naming it. Files that no message uses any more (after message, channel or server deletion) are deleted and their size is returned to the quota; files that were never sent are deleted 24 hours after their last upload. See `docs/DATABASE.md`.
 - `GET /api/attachments/content/:attachment_id?exp=...&sig=...`
   - Auth-required endpoint guarded by signature + expiry + attachment ACL checks.
-  - Streams attachment media in chat without exposing permanent public file URLs.
+  - Streams attachment media in chat without exposing permanent public file URLs. Follows a `Range` header with one part (`206`, or `416` past the end).
   - ZIP archives, Office documents and text files other than notes (`.txt`, `.md`, `.log`) come with `Content-Disposition: attachment` and a sanitized filename, so browsers download them instead of opening a new tab.
+
+- `GET /api/attachments/link/:attachment_id` (auth required)
+  - Returns `{ url, media_url }` with `Cache-Control: no-store`, for a file the user can see: a new signed content URL (the one in a message works for `ATTACHMENTS_URL_TTL_SECS`, 15 minutes by default) and, for a video or sound, the address a player reads it from (`null` for other files). At most 120 requests per user per minute.
+- `GET /api/attachments/media/:attachment_id?grant=...`
+  - For `<video>` and `<audio>`, which cannot send the desktop Bearer token. The grant from `link` covers this file for the sign-in that asked, for at most 4 hours; signing out, a password change or losing access to the message ends it (`403`). Supports `Range` like the content route. At most 600 requests per user per minute.
 
 ## Image Proxy Endpoint
 

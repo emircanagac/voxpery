@@ -6,6 +6,9 @@ import { X } from 'lucide-react'
 import type { Attachment } from '../types'
 import { resolveAttachmentUrl } from '../api'
 import { useAuthStore } from '../stores/auth'
+import { downloadStateText, useAttachmentDownload } from '../hooks/useAttachmentDownload'
+import { playableKind } from '../mediaPlayback'
+import AttachmentPlayer from './AttachmentPlayer'
 import type { AttachmentResolutionState } from './chatAttachmentCache'
 import { attachmentImageDisplaySize, attachmentResolutionCache, decodeAttachmentImage, decodedAttachmentImageCache, defaultAttachmentResolution, getAttachmentImageSize, getAttachmentImageSizeKey, getAttachmentResolutionCacheKey, isImageAttachment, rememberAttachmentImageSize, rememberAttachmentResolution, rememberDecodedAttachmentImage } from './chatAttachmentCache'
 
@@ -71,12 +74,17 @@ export function AttachmentImagePreviewModal({
 }
 
 export function AttachmentLink({ attachment, index }: { attachment: Attachment; index: number }) {
+    const media = playableKind(attachment)
+    return media
+        ? <AttachmentPlayer attachment={attachment} kind={media} />
+        : <FileAttachment attachment={attachment} index={index} />
+}
+
+function FileAttachment({ attachment, index }: { attachment: Attachment; index: number }) {
     const token = useAuthStore((s) => s.token)
+    const { downloadState, startDownload } = useAttachmentDownload(attachment)
     const userId = useAuthStore((s) => s.user?.id ?? null)
     const [previewOpen, setPreviewOpen] = useState(false)
-    const [downloadState, setDownloadState] = useState<'idle' | 'loading' | 'started' | 'error'>('idle')
-    const downloadBusyRef = useRef(false)
-    const downloadCooldownRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const fallbackInFlightRef = useRef(false)
     const isImage = isImageAttachment(attachment)
     const cacheKey = getAttachmentResolutionCacheKey(attachment, token ?? null, userId)
@@ -114,6 +122,7 @@ export function AttachmentLink({ attachment, index }: { attachment: Attachment; 
 
         resolveAttachmentUrl(attachment.url, token ?? null, {
             fallbackMimeType: attachment.type,
+            attachmentId: attachment.id,
         })
             .then((nextUrl) => {
                 if (cancelled) {
@@ -149,37 +158,7 @@ export function AttachmentLink({ attachment, index }: { attachment: Attachment; 
         return () => {
             cancelled = true
         }
-    }, [attachment.type, attachment.url, cacheKey, isImage, token])
-
-    useEffect(() => () => {
-        if (downloadCooldownRef.current) clearTimeout(downloadCooldownRef.current)
-    }, [])
-
-    const startDownload = async () => {
-        if (downloadBusyRef.current) return
-        downloadBusyRef.current = true
-        setDownloadState('loading')
-        try {
-            const url = await resolveAttachmentUrl(attachment.url, token ?? null, {
-                forceAuthenticatedFetch: true,
-                fallbackMimeType: attachment.type,
-            })
-            const link = document.createElement('a')
-            link.href = url
-            link.download = attachment.name || 'attachment'
-            document.body.appendChild(link)
-            link.click()
-            link.remove()
-            if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 60_000)
-            setDownloadState('started')
-            downloadCooldownRef.current = setTimeout(() => {
-                downloadBusyRef.current = false
-            }, 2000)
-        } catch {
-            downloadBusyRef.current = false
-            setDownloadState('error')
-        }
-    }
+    }, [attachment.id, attachment.type, attachment.url, cacheKey, isImage, token])
 
     useEffect(() => {
         fallbackInFlightRef.current = false
@@ -230,6 +209,7 @@ export function AttachmentLink({ attachment, index }: { attachment: Attachment; 
                 void resolveAttachmentUrl(attachment.url, token ?? null, {
                     forceAuthenticatedFetch: true,
                     fallbackMimeType: attachment.type,
+                    attachmentId: attachment.id,
                 })
                     .then((nextUrl) => {
                         setResolution((current) => {
@@ -348,9 +328,7 @@ export function AttachmentLink({ attachment, index }: { attachment: Attachment; 
                 {attachment.name || t('Attachment {{value}}', { value: index + 1 })}
             </a>
             <span className="chat-file-download-status" role="status">
-                {downloadState === 'loading' && t('Preparing download...')}
-                {downloadState === 'started' && t('Download started')}
-                {downloadState === 'error' && t('Download failed. Click to retry.')}
+                {downloadStateText(downloadState)}
             </span>
         </span>
     )
