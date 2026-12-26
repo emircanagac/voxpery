@@ -444,6 +444,24 @@
   cursor: pointer;
 }
 
+.verify-email__actions {
+  display: grid;
+  gap: 12px;
+}
+
+.verify-email__actions :is(.auth-btn, .auth-btn-google) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin: 0;
+  text-decoration: none;
+}
+
+.auth-card .verify-email__sent {
+  color: var(--text-success);
+}
+
 .auth-footer {
   text-align: center;
   margin-top: 16px;

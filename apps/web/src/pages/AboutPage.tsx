@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { Download, Globe2, Server, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Code2, Download, Globe2, MonitorUp, Server, ShieldCheck } from 'lucide-react'
 import type { LatestReleaseResponse } from '../api'
 // Imported directly so the About page's API call stays out of the startup bundle.
 import { releaseApi } from '../api/releases'
@@ -10,7 +10,7 @@ import { useAuthStore } from '../stores/auth'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { PUBLIC_SITE_COMPACT_QUERY } from '../layout'
 import productPreviewUrl from '../assets/voxpery.png?url'
-import { DEPLOY_URL, PublicSiteFooter, PublicSiteHeader, RELEASE_URL } from './PublicSiteChrome'
+import { DEPLOY_URL, PublicSiteFooter, PublicSiteHeader, RELEASE_URL, REPO_URL } from './PublicSiteChrome'
 import { usePublicPageMetadata } from './publicPageMetadata'
 import '../styles/about.css'
 
@@ -117,6 +117,45 @@ export default function AboutPage() {
             </figure>
           </div>
 
+        </section>
+
+        <section className="about-reasons" aria-label="Why Voxpery">
+          <article>
+            <span className="about-reason-icon" aria-hidden="true"><Server size={20} /></span>
+            <h2>A server you own</h2>
+            <p>Your messages and calls stay on a machine you choose. One command sets it up.</p>
+            <a href={DEPLOY_URL} target="_blank" rel="noreferrer">Self-host guide <ArrowRight size={15} aria-hidden="true" /></a>
+          </article>
+          <article>
+            <span className="about-reason-icon" aria-hidden="true"><Code2 size={20} /></span>
+            <h2>Open source</h2>
+            <p>Read the code, change it, or help build it. Nothing is hidden.</p>
+            <a href={REPO_URL} target="_blank" rel="noreferrer">See the source <ArrowRight size={15} aria-hidden="true" /></a>
+          </article>
+          <article>
+            <span className="about-reason-icon" aria-hidden="true"><MonitorUp size={20} /></span>
+            <h2>Free 1080p60 sharing</h2>
+            <p>Show games and videos smoothly. There are no ads and no paid tier.</p>
+            <Link to={ROUTES.compare}>Compare with Discord <ArrowRight size={15} aria-hidden="true" /></Link>
+          </article>
+        </section>
+
+        <section className="about-steps" aria-labelledby="about-steps-title">
+          <h2 id="about-steps-title">Start in three steps</h2>
+          <ol>
+            <li>
+              <h3>Create an account</h3>
+              <p>In the browser, with nothing to install.</p>
+            </li>
+            <li>
+              <h3>Make a server</h3>
+              <p>Add text and voice channels for your group.</p>
+            </li>
+            <li>
+              <h3>Send the link</h3>
+              <p>Friends can join from the browser.</p>
+            </li>
+          </ol>
         </section>
       </main>
 

@@ -399,6 +399,37 @@ test.describe('mocked auth and account regressions', () => {
     await expect(page.getByText('Invalid email verification token')).toBeHidden()
   })
 
+  test('says what to do when a verification link does not work', { tag: '@core' }, async ({ page }) => {
+    const state = createMockCoreState({ authenticated: false, features: AUTH_FEATURES, validEmailVerificationTokens: [] })
+    await installMockCoreApi(page, state)
+    await page.goto('/verify-email')
+    await expect(page.getByRole('heading', { name: 'This link is incomplete' })).toBeVisible()
+    await page.goto('/verify-email?token=used-token')
+    await expect(page.getByRole('heading', { name: 'This link no longer works' })).toBeVisible()
+    await page.getByRole('link', { name: 'Sign in and send a new email' }).click()
+    await expect(page).toHaveURL(/\/login/)
+  })
+
+  test('sends a new verification email from a dead link while signed in', { tag: '@core' }, async ({ page }) => {
+    const state = createMockCoreState({
+      features: AUTH_FEATURES,
+      validEmailVerificationTokens: [],
+      user: { ...createMockCoreState().user, email_verified: false },
+    })
+    await installMockCoreApi(page, state)
+    let requests = 0
+    await page.route('**/api/auth/email/request-verification', (route) => {
+      requests += 1
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'ok' }) })
+    })
+    await page.goto('/verify-email?token=used-token')
+    const send = page.getByRole('button', { name: 'Send a new email' })
+    await send.click()
+    await expect(page.getByText('A new verification link is on its way.')).toBeVisible()
+    await expect(send).toBeDisabled()
+    expect(requests).toBe(1)
+  })
+
   test('keeps forgot-password and reset-password flows wired to the API', { tag: '@core' }, async ({ page }) => {
     const state = createMockCoreState({ authenticated: false, features: AUTH_FEATURES })
     await installMockCoreApi(page, state)

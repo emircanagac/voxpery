@@ -316,6 +316,132 @@
   height: auto;
 }
 
+/* The reasons and steps stand below the picture. */
+.about-page--landing .about-main {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.about-reasons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 52px;
+}
+
+.about-reasons article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 24px;
+  border: 1px solid rgba(var(--ui-contrast-rgb), 0.12);
+  border-radius: 14px;
+  background: rgba(var(--ui-contrast-rgb), 0.04);
+}
+
+.about-reason-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--text-link);
+  place-items: center;
+}
+
+.about-reasons h2 {
+  margin: 16px 0 6px;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 26px;
+}
+
+.about-reasons p,
+.about-steps p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.about-reasons a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  margin-top: auto;
+  padding-top: 14px;
+  color: var(--text-link);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.about-reasons a:hover { text-decoration: underline; }
+
+.about-steps {
+  margin: 56px 0 40px;
+}
+
+.about-steps > h2 {
+  margin: 0 0 26px;
+  color: var(--text-primary);
+  font-size: 26px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.about-steps ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+  list-style: none;
+}
+
+.about-steps li {
+  position: relative;
+  padding-left: 52px;
+  counter-increment: step;
+}
+
+.about-steps li::before {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font-size: 15px;
+  font-weight: 700;
+  place-items: center;
+  content: counter(step);
+}
+
+.about-steps h3 {
+  margin: 0 0 2px;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 22px;
+}
+
+@media (max-width: 759px) {
+  .about-reasons,
+  .about-steps ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .about-reasons { margin-top: 36px; }
+  .about-steps { margin-top: 44px; }
+}
+
 @media (max-width: 959px) {
   .about-topbar {
     width: calc(100% - 28px);

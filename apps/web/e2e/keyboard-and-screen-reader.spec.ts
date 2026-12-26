@@ -29,7 +29,7 @@ test('tells screen readers about the username hint and the email verification re
   await expect(username).toHaveAccessibleDescription('')
 
   await page.goto('/verify-email')
-  await expect(page.getByRole('status')).toHaveText('This verification link is missing a token.')
+  await expect(page.getByRole('status')).toContainText('Open the newest email from Voxpery')
 })
 
 test('chooses a microphone with the keyboard alone', async ({ page }) => {
