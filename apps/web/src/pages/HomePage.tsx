@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
-import { Clock3, MessageCircle, Pin, Plus, Users, X } from 'lucide-react'
+import { BellOff, Clock3, MessageCircle, Pin, Plus, Users, X } from 'lucide-react'
 import {
   dmApi,
   friendApi,
@@ -91,6 +91,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     setServers,
     setActiveServer,
     dmUnread,
+    mutedDmChannelIds,
     clearDmUnread,
     activeDmChannelId,
     setActiveDmChannelId,
@@ -112,6 +113,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       setServers: s.setServers,
       setActiveServer: s.setActiveServer,
       dmUnread: s.dmUnread,
+      mutedDmChannelIds: s.mutedDmChannelIds,
       clearDmUnread: s.clearDmUnread,
       activeDmChannelId: s.activeDmChannelId,
       setActiveDmChannelId: s.setActiveDmChannelId,
@@ -1344,6 +1346,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                 </div>
               </button>
               <div className="social-dm-actions">
+                {mutedDmChannelIds.includes(channel.id) && (
+                  <span className="social-dm-muted" role="img" aria-label={t('Muted conversation')} title={t('Muted conversation')}><BellOff size={13} aria-hidden="true" /></span>
+                )}
                 {(dmUnread[channel.id] ?? 0) > 0 && <span className="social-dm-unread">{formatBadgeCount(dmUnread[channel.id] ?? 0)}</span>}
                 <button
                   type="button"

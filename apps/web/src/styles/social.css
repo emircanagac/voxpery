@@ -690,6 +690,11 @@
   flex: 0 0 auto;
 }
 
+.social-dm-muted {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
 .social-dm-actions .home-member-action {
   width: 28px;
   height: 28px;

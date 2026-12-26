@@ -37,7 +37,8 @@ import {
     saveMessageDraft,
 } from '../messageDrafts'
 import { isAppBackgrounded } from '../pushNotifications'
-import { isChannelKeptUnread, keepChannelUnread, loadNotificationState, releaseChannelUnread, scheduleChannelRead, startMuteSync } from '../notificationSync'
+import { isChannelKeptUnread, keepChannelUnread, loadNotificationState, releaseChannelUnread, scheduleChannelRead } from '../notificationSync'
+import { watchMutes } from '../notificationChoices'
 import { adjacentId, sidebarTextChannelIds } from '../channelNavigation'
 import { isEditableShortcutTarget } from '../voiceShortcuts'
 import { getMemberPanelOpen, setMemberPanelOpen } from '../memberPanelPreference'
@@ -335,12 +336,17 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
     }, [isLoggedIn, token, setServers, setServersLoading])
 
-    // Unread counts, mention counts and mutes are kept by the server: load them at sign-in and
-    // send this window's mute changes back.
+    // Unread counts, mention counts and mutes are kept by the server: load them at sign-in,
+    // and again when something stops being muted.
     useEffect(() => {
         if (!isLoggedIn) return
         void loadNotificationState(token, () => (isViewActive ? activeChannelIdRef.current : null)).catch(() => {})
-        return startMuteSync(() => tokenRef.current ?? null)
+        return watchMutes(() => {
+            void loadNotificationState(
+                tokenRef.current ?? null,
+                () => (isViewActiveRef.current ? activeChannelIdRef.current : null),
+            ).catch(() => {})
+        })
         // The view state is read when the response arrives; it must not restart the load.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isLoggedIn, token])

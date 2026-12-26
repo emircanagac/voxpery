@@ -215,7 +215,7 @@ fn send_slots() -> &'static Semaphore {
 
 /// Notifies the given users' browsers in the background, after the message is stored. Users
 /// with an open connection anywhere get the message in the app instead and are skipped, as are
-/// users in Do Not Disturb and, for mentions, users who muted the server.
+/// those whose choices rule it out (`wanted_subscriptions`).
 pub fn notify_users(state: Arc<AppState>, user_ids: Vec<Uuid>, payload: PushPayload) {
     if state.web_push.is_none() || user_ids.is_empty() {
         return;
@@ -228,26 +228,7 @@ pub fn notify_users(state: Arc<AppState>, user_ids: Vec<Uuid>, payload: PushPayl
         if offline.is_empty() {
             return;
         }
-        let muted_server = match &payload {
-            PushPayload::Mention { server_id, .. } => Some(*server_id),
-            PushPayload::Dm { .. } => None,
-        };
-        let subscriptions = sqlx::query_as::<_, (Uuid, String, String, String)>(
-            r#"SELECT ps.id, ps.endpoint, ps.p256dh, ps.auth
-               FROM push_subscriptions ps
-               INNER JOIN users u ON u.id = ps.user_id
-               WHERE ps.user_id = ANY($1)
-                 AND u.status <> 'dnd'
-                 AND u.disabled_at IS NULL
-                 AND ($2::uuid IS NULL OR NOT EXISTS (
-                     SELECT 1 FROM notification_mutes nm
-                     WHERE nm.user_id = ps.user_id AND nm.server_id = $2
-                 ))"#,
-        )
-        .bind(&offline)
-        .bind(muted_server)
-        .fetch_all(&state.db)
-        .await;
+        let subscriptions = wanted_subscriptions(&state.db, &offline, &payload).await;
         let subscriptions = match subscriptions {
             Ok(rows) => rows,
             Err(error) => {
@@ -272,6 +253,42 @@ pub fn notify_users(state: Arc<AppState>, user_ids: Vec<Uuid>, payload: PushPayl
             });
         }
     });
+}
+
+/// The subscriptions of those users who want to hear of the payload: not in Do Not Disturb, the
+/// server or conversation not muted and, for mentions, not "Nothing" chosen for the server.
+pub async fn wanted_subscriptions(
+    db: &sqlx::PgPool,
+    user_ids: &[Uuid],
+    payload: &PushPayload,
+) -> Result<Vec<(Uuid, String, String, String)>, sqlx::Error> {
+    let (server_id, dm_channel_id) = match payload {
+        PushPayload::Mention { server_id, .. } => (Some(*server_id), None),
+        PushPayload::Dm { channel_id, .. } => (None, Some(*channel_id)),
+    };
+    sqlx::query_as::<_, (Uuid, String, String, String)>(
+        r#"SELECT ps.id, ps.endpoint, ps.p256dh, ps.auth
+           FROM push_subscriptions ps
+           INNER JOIN users u ON u.id = ps.user_id
+           WHERE ps.user_id = ANY($1)
+             AND u.status <> 'dnd'
+             AND u.disabled_at IS NULL
+             AND NOT EXISTS (
+                 SELECT 1 FROM notification_mutes nm
+                 WHERE nm.user_id = ps.user_id
+                   AND (nm.server_id = $2 OR nm.dm_channel_id = $3)
+                   AND (nm.muted_until IS NULL OR nm.muted_until > NOW())
+             )
+             AND NOT EXISTS (
+                 SELECT 1 FROM server_notification_levels nl
+                 WHERE nl.user_id = ps.user_id AND nl.server_id = $2 AND nl.level = 'none'
+             )"#,
+    )
+    .bind(user_ids)
+    .bind(server_id)
+    .bind(dm_channel_id)
+    .fetch_all(db)
+    .await
 }
 
 async fn deliver(

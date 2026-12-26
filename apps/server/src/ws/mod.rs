@@ -45,6 +45,10 @@ pub enum WsEvent {
         user_id: Uuid,
         last_read_at: crate::timestamp::Timestamp,
     },
+    /// The current user changed what is muted or a server's notification level on one device.
+    NotificationChoicesUpdated {
+        choices: crate::services::notification_choices::NotificationChoices,
+    },
     /// A message was deleted in a server channel.
     MessageDeleted { channel_id: Uuid, message_id: Uuid },
     /// A message was edited or its reactions changed, in a server channel or a DM.

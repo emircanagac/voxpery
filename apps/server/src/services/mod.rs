@@ -19,6 +19,7 @@ pub mod mentions;
 pub mod message_content;
 pub mod metrics;
 pub mod moderation;
+pub mod notification_choices;
 pub mod object_storage;
 pub mod observability;
 pub mod permissions;

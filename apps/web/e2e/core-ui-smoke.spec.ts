@@ -1144,13 +1144,14 @@ test.describe('mocked core UI smoke', () => {
     await noiseToggle.click()
     await expect(noiseToggle).toHaveAttribute('aria-checked', initialNoiseState === 'true' ? 'false' : 'true')
     await expect(modal.getByText('Mute shortcut')).toBeVisible()
-    await expect(page.getByText(/Works while this Voxpery tab is focused/)).toBeVisible()
-    await page.getByRole('button', { name: 'Set shortcut' }).click()
+    await expect(page.getByText(/Works while this Voxpery tab is focused/)).toHaveCount(2)
+    // The mute shortcut; the second one is for deafening.
+    await page.getByRole('button', { name: 'Set shortcut' }).first().click()
     await page.keyboard.press('Control+Shift+M')
     await expect(modal.getByText(/^Ctrl\/Cmd\+Shift\+M\./)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Rebind' })).toBeVisible()
     await page.getByRole('button', { name: 'Clear' }).click()
-    await expect(page.getByText(/Not assigned/)).toBeVisible()
+    await expect(page.getByText(/Not assigned/)).toHaveCount(2)
 
     const hasHorizontalOverflow = await modal.evaluate((element) => {
       return element.scrollWidth > element.clientWidth + 1

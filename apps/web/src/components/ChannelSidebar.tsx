@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { BellOff, Bell, CheckCheck, ChevronDown, FolderPlus, Hash, HeadphoneOff, Link2, Lock, MicOff, Pencil, Plus, Radio, Trash2, Video, Volume2, VolumeX } from 'lucide-react'
+import { CheckCheck, ChevronDown, FolderPlus, Hash, HeadphoneOff, Link2, Lock, MicOff, Pencil, Plus, Radio, Trash2, Video, Volume2, VolumeX } from 'lucide-react'
 import { useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { copyChannelLink, markChannelAsRead } from '../channelActions'
 import { pointerAnchor, rowAnchor } from '../menuAnchor'
@@ -16,6 +16,7 @@ import { formatBadgeCount } from '../formatUnreadBadgeCount'
 import VoiceChannelDuration from './VoiceChannelDuration'
 import ServerHeaderMenu from './ServerHeaderMenu'
 import type { MemberProfileMember } from './MemberProfileDialog'
+import { MuteItem } from './NotificationItems'
 import Menu, { MenuItem, MenuSeparator, type MenuAnchor } from './Menu'
 import { orderChannelsForSidebar } from '../channelNavigation'
 import { joinVoiceChannelFromNavigation } from './voiceChannelNavigation'
@@ -74,7 +75,7 @@ export default function ChannelSidebar({
     loading = false,
 }: ChannelSidebarProps) {
     const user = useAuthStore((state) => state.user)
-    const { servers, activeServerId, activeChannelId, channels, members, membersByServerId, voiceStates, voiceStateServerIds, voiceChannelActiveSince, mutedChannelIds, setActiveChannel, toggleMutedChannel, closeMobileSidebar } = useAppStore(
+    const { servers, activeServerId, activeChannelId, channels, members, membersByServerId, voiceStates, voiceStateServerIds, voiceChannelActiveSince, mutedChannelIds, setActiveChannel, closeMobileSidebar } = useAppStore(
         useShallow((s) => ({
             servers: s.servers,
             activeServerId: s.activeServerId,
@@ -87,7 +88,6 @@ export default function ChannelSidebar({
             voiceChannelActiveSince: s.voiceChannelActiveSince,
             mutedChannelIds: s.mutedChannelIds,
             setActiveChannel: s.setActiveChannel,
-            toggleMutedChannel: s.toggleMutedChannel,
             closeMobileSidebar: s.closeMobileSidebar,
         }))
     )
@@ -543,7 +543,6 @@ export default function ChannelSidebar({
                 const channel = visibleChannels.find((entry) => entry.id === menu.channelId)
                 if (!channel) return null
                 const isTextChannel = channel.channel_type === 'text'
-                const isMuted = mutedChannelIds.includes(channel.id)
                 return (
                     <Menu anchor={menu.anchor} label={t('Actions for {{name}}', { name: channel.name })} onClose={closeMenu}>
                         {isTextChannel && (
@@ -551,11 +550,7 @@ export default function ChannelSidebar({
                                 {t('Mark as read')}
                             </MenuItem>
                         )}
-                        {isTextChannel && (
-                            <MenuItem icon={isMuted ? <Bell size={16} /> : <BellOff size={16} />} onSelect={() => toggleMutedChannel(channel.id)}>
-                                {isMuted ? t('Unmute channel') : t('Mute channel')}
-                            </MenuItem>
-                        )}
+                        {isTextChannel && <MuteItem kind="channel" id={channel.id} />}
                         <MenuItem icon={<Link2 size={16} />} onSelect={() => copyChannelLink(channel)}>{t('Copy channel link')}</MenuItem>
                         {canManageChannels && (
                             <>

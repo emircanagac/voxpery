@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A shortcut for turning your sound off and on (Settings > Voice & Microphone), beside the mute shortcut. In the desktop app it also works in other programs and games.
 - Type a colon and a name (:smile, :heart, also in Turkish) to pick an emoji without opening the picker, in channels, direct messages and while editing a message.
 - Videos and sounds in messages play in the chat, with seeking. Nothing is downloaded until you press play, and the download button stays.
+- Each server can have its own notification choice (all messages, mentions only or nothing), and servers, channels and conversations can be muted for 1, 8 or 24 hours. Both are the same on all your devices.
+- Direct messages and groups can be muted and marked as read from their menu; a muted conversation keeps its count but makes no sound.
+- Mark all channels of a server as read at once from its right-click menu.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.

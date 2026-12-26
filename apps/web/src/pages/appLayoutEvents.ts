@@ -10,7 +10,8 @@ import { withPinUpdate } from '../messagePins'
 import { withoutMessage, withUpdatedMessage } from '../messageReplies'
 import { applyIncomingMessage } from '../messageResilience'
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
-import { getServerNotificationPreference, shouldNotifyForServerMessage, shouldTrackServerUnread } from '../notificationPreferences'
+import { applyNotificationChoices, notificationPreferenceForServer } from '../notificationChoices'
+import { shouldNotifyForServerMessage, shouldTrackServerUnread } from '../notificationPreferences'
 import { isAppBackgrounded, shouldShowPushNotification, showPushNotification } from '../pushNotifications'
 import { applyProfileFields } from '../knownProfiles'
 import { handleVoiceMemberMoveRequested } from '../webrtc/voiceMemberMove'
@@ -178,7 +179,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                         if (
                             incomingServerId
                             && shouldNotifyForServerMessage({
-                                preference: getServerNotificationPreference(),
+                                preference: notificationPreferenceForServer(incomingServerId),
                                 isMention,
                                 isMutedServer,
                                 isMutedChannel,
@@ -329,6 +330,10 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const store = useAppStore.getState()
                 store.clearServerUnread(d.channel_id)
                 store.clearServerMention(d.channel_id)
+                break
+            }
+            case 'NotificationChoicesUpdated': {
+                if (event.data.choices) applyNotificationChoices(event.data.choices)
                 break
             }
             case 'ServerUpdated': {

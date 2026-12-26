@@ -66,6 +66,9 @@ export interface MockCoreState {
     channels: Array<{ channel_id: string; server_id: string; unread_count: number; mention_count: number }>
     muted_server_ids: string[]
     muted_channel_ids: string[]
+    muted_dm_channel_ids?: string[]
+    mute_seconds_left?: Record<string, number>
+    server_levels?: Record<string, 'all' | 'mentions' | 'none'>
   }
   /** Channel ids in the order `POST /api/notifications/channels/:id/read` was called. */
   channelReadMarks: string[]
@@ -733,19 +736,40 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
   }
 
   if (pathname === '/api/notifications/mutes' && method === 'PUT') {
-    const body = parseJsonBody<{ server_ids?: string[]; channel_ids?: string[]; muted?: boolean }>(request)
-    const update = (current: string[], ids: string[] | undefined) => body.muted
-      ? [...current, ...(ids ?? []).filter((id) => !current.includes(id))]
-      : current.filter((id) => !(ids ?? []).includes(id))
-    state.notificationState = {
-      ...state.notificationState,
-      muted_server_ids: update(state.notificationState.muted_server_ids, body.server_ids),
-      muted_channel_ids: update(state.notificationState.muted_channel_ids, body.channel_ids),
+    const body = parseJsonBody<{ server_ids?: string[]; channel_ids?: string[]; dm_channel_ids?: string[]; muted?: boolean; minutes?: number | null }>(request)
+    const update = (current: string[], ids: string[] = []) => [...current.filter((id) => !ids.includes(id)), ...(body.muted ? ids : [])]
+    const { channels, ...choices } = { muted_dm_channel_ids: [], mute_seconds_left: {}, server_levels: {}, ...state.notificationState }
+    const changed = [...body.server_ids ?? [], ...body.channel_ids ?? [], ...body.dm_channel_ids ?? []]
+    const secondsLeft = Object.fromEntries(Object.entries(choices.mute_seconds_left).filter(([id]) => !changed.includes(id)))
+    if (body.muted && body.minutes) for (const id of changed) secondsLeft[id] = body.minutes * 60
+    const next = {
+      ...choices,
+      muted_server_ids: update(choices.muted_server_ids, body.server_ids),
+      muted_channel_ids: update(choices.muted_channel_ids, body.channel_ids),
+      muted_dm_channel_ids: update(choices.muted_dm_channel_ids, body.dm_channel_ids),
+      mute_seconds_left: secondsLeft,
     }
-    await json(route, {
-      muted_server_ids: state.notificationState.muted_server_ids,
-      muted_channel_ids: state.notificationState.muted_channel_ids,
-    })
+    state.notificationState = { channels, ...next }
+    await json(route, next)
+    return
+  }
+
+  const serverNotificationMatch = pathname.match(/^\/api\/notifications\/servers\/([^/]+)\/(level|read)$/)
+  if (serverNotificationMatch) {
+    const serverId = decodeURIComponent(serverNotificationMatch[1] ?? '')
+    const { channels, ...choices } = { muted_dm_channel_ids: [], mute_seconds_left: {}, server_levels: {}, ...state.notificationState }
+    if (serverNotificationMatch[2] === 'read') {
+      const read = channels.filter((entry) => entry.server_id === serverId).map((entry) => entry.channel_id)
+      state.notificationState = { ...choices, channels: channels.filter((entry) => entry.server_id !== serverId) }
+      await json(route, { channel_ids: read })
+      return
+    }
+    const { level } = parseJsonBody<{ level: 'all' | 'mentions' | 'none' | null }>(request)
+    const levels = Object.fromEntries(Object.entries(choices.server_levels).filter(([id]) => id !== serverId))
+    if (level) levels[serverId] = level
+    const next = { ...choices, server_levels: levels }
+    state.notificationState = { channels, ...next }
+    await json(route, next)
     return
   }
 

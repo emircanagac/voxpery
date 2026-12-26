@@ -180,9 +180,10 @@ test('opens the server icon menu from the keyboard and returns focus on Escape',
   await icon.press('Shift+F10')
   const menu = page.getByRole('menu', { name: `Actions for ${server.name}` })
   const items = menu.getByRole('menuitem')
-  await expect(items.first()).toBeFocused()
-  await page.keyboard.press('ArrowDown')
+  // Nothing is unread, so the first action ("Mark all as read") is off and skipped.
   await expect(items.nth(1)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(items.nth(2)).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(icon).toBeFocused()

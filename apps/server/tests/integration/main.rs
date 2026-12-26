@@ -11,6 +11,7 @@ mod direct_messages;
 mod invites;
 mod messages;
 mod moderation;
+mod notifications;
 mod ownership;
 mod platform;
 mod realtime;

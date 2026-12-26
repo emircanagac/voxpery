@@ -213,7 +213,7 @@ export default function AppShell() {
   useEffect(() => {
     const syncUnreadFeedback = (state: ReturnType<typeof useAppStore.getState>) => {
       const dmTotal = state.dmChannels.reduce(
-        (sum, channel) => sum + (state.dmUnread[channel.id] ?? 0),
+        (sum, channel) => sum + (state.mutedDmChannelIds.includes(channel.id) ? 0 : state.dmUnread[channel.id] ?? 0),
         0,
       )
       const serverTotal = state.servers.reduce((sum, server) => {
@@ -270,6 +270,7 @@ export default function AppShell() {
         || state.servers !== prev.servers
         || state.mutedServerIds !== prev.mutedServerIds
         || state.mutedChannelIds !== prev.mutedChannelIds
+        || state.mutedDmChannelIds !== prev.mutedDmChannelIds
       ) {
         syncUnreadFeedback(state)
       }
@@ -542,7 +543,7 @@ export default function AppShell() {
               incrementDmUnread(channel.id)
             }
 
-            if (!canAutoReadActiveDm) {
+            if (!useAppStore.getState().mutedDmChannelIds.includes(channel.id)) {
               if (shouldPlayNotificationSound(myStatus)) {
                 playMessageNotificationSound()
               }

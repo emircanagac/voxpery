@@ -1,3 +1,5 @@
+import type { NotificationChoices } from '../api/notifications'
+
 /** A short text under the name; `expires_at` is `null` when it stays until changed. */
 export interface StatusMessage {
     text: string;
@@ -117,6 +119,8 @@ export interface WsEventDataMap {
     NewMessage: { channel_id: string; channel_type: string; message: Message; client_request_id?: string | null };
     DmRead: { channel_id: string; user_id: string; last_read_message_id: string | null };
     ChannelRead: { channel_id: string; user_id: string; last_read_at: string };
+    /** What this account muted or chose changed on one of its devices. */
+    NotificationChoicesUpdated: { choices: NotificationChoices };
     MessageDeleted: { channel_id: string; message_id: string };
     /** `message.reactions[].reacted` is computed for `viewer_id`, the user who made the change. */
     MessageUpdated: { channel_id: string; message: Message; viewer_id: string };

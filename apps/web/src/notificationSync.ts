@@ -1,21 +1,19 @@
 import { notificationApi, type NotificationState } from './api/notifications'
 import type { AuthToken } from './api/contracts'
+import { choicesForStore } from './notificationChoices'
 import { shouldTrackServerUnread } from './notificationPreferences'
 import { useAppStore } from './stores/app'
 
 /**
  * Keeps server-channel unread counts, mention counts and mutes in step with the server, which
  * owns them: badges survive a closed app and agree between devices. The store stays the place
- * the UI reads from; this module loads it from the server and reports local changes back.
+ * the UI reads from; this module loads it from the server (changes: notificationChoices.ts).
  */
 
 /** Set once per browser: the mutes stored here before the server kept them were sent up. */
 const MUTES_IMPORTED_KEY = 'voxpery-notification-mutes-imported'
 const READ_MARK_DELAY_MS = 800
 const MUTE_IMPORT_BATCH = 200
-
-/** True while the store is being filled from the server, so that fill is not sent back. */
-let applyingRemoteState = false
 
 function readFlag(key: string): boolean {
     try {
@@ -86,17 +84,11 @@ export async function loadNotificationState(
     const now = useAppStore.getState()
     keepArrivedMeanwhile(counts.unread, unreadBefore, now.serverUnreadByChannel)
     keepArrivedMeanwhile(counts.mentions, mentionsBefore, now.serverMentionsByChannel)
-    applyingRemoteState = true
-    try {
-        useAppStore.getState().applyServerNotificationState({
-            unread: counts.unread,
-            mentions: counts.mentions,
-            mutedServerIds: state.muted_server_ids,
-            mutedChannelIds: state.muted_channel_ids,
-        })
-    } finally {
-        applyingRemoteState = false
-    }
+    useAppStore.getState().applyServerNotificationState({
+        unread: counts.unread,
+        mentions: counts.mentions,
+        ...choicesForStore(state),
+    })
 }
 
 function keepArrivedMeanwhile(
@@ -154,35 +146,4 @@ export function releaseChannelUnread(channelId: string) {
 
 export function isChannelKeptUnread(channelId: string): boolean {
     return keptUnreadChannels.has(channelId)
-}
-
-function difference(next: string[], previous: string[]): string[] {
-    const known = new Set(previous)
-    return next.filter((id) => !known.has(id))
-}
-
-/**
- * Sends mute changes made in this window to the server. Returns the function that stops it.
- * A failed request leaves the local choice in place; the next load takes the server's list.
- */
-export function startMuteSync(getToken: () => AuthToken): () => void {
-    return useAppStore.subscribe((state, previous) => {
-        if (applyingRemoteState) return
-        if (state.mutedServerIds === previous.mutedServerIds && state.mutedChannelIds === previous.mutedChannelIds) return
-        const muted = {
-            server_ids: difference(state.mutedServerIds, previous.mutedServerIds),
-            channel_ids: difference(state.mutedChannelIds, previous.mutedChannelIds),
-        }
-        const unmuted = {
-            server_ids: difference(previous.mutedServerIds, state.mutedServerIds),
-            channel_ids: difference(previous.mutedChannelIds, state.mutedChannelIds),
-        }
-        const token = getToken()
-        if (muted.server_ids.length || muted.channel_ids.length) {
-            notificationApi.setMutes(muted, true, token).catch(() => {})
-        }
-        if (unmuted.server_ids.length || unmuted.channel_ids.length) {
-            notificationApi.setMutes(unmuted, false, token).catch(() => {})
-        }
-    })
 }

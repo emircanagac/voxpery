@@ -186,8 +186,14 @@ Uniqueness (case-insensitive):
 
 ### `notification_mutes`
 
-- `user_id`, `server_id`, `channel_id`, `created_at`; exactly one of `server_id`/`channel_id` is set (`CHECK num_nonnulls(...) = 1`)
-- Partial unique indexes on `(user_id, server_id)` and `(user_id, channel_id)`. All references cascade. Rows of a server the user left stay and apply again on rejoin. Added in migration `066`.
+- `user_id`, `server_id`, `channel_id`, `dm_channel_id`, `created_at`, `muted_until`; exactly one of the three targets is set (`CHECK num_nonnulls(...) = 1`)
+- `muted_until` is `NULL` for a mute without an end. An ended mute counts as no mute everywhere (`muted_until > NOW()`); its row is removed with the account's next mute change.
+- Partial unique indexes on `(user_id, server_id)`, `(user_id, channel_id)` and `(user_id, dm_channel_id)`. All references cascade. Rows of a server the user left stay and apply again on rejoin. Added in migration `066`; `dm_channel_id` and `muted_until` in `075`.
+
+### `server_notification_levels`
+
+- `user_id`, `server_id` (primary key together), `level` (`all`, `mentions` or `none`), `updated_at`
+- A server without a row follows the notification setting of the device. Both references cascade. Added in migration `075`.
 
 ### `user_notes`
 

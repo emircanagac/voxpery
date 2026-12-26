@@ -1,4 +1,5 @@
 import type { Channel } from './api'
+import { dmApi } from './api/dm'
 import { notificationApi } from './api/notifications'
 import { conversationLink } from './conversationPaths'
 import { t } from './i18n'
@@ -23,14 +24,30 @@ export function copyChannelLink(channel: Pick<Channel, 'id' | 'server_id'>) {
 }
 
 /** Clears the unread count of a channel here and on the person's other devices. */
-export async function markChannelAsRead(channelId: string) {
+async function markAsRead(channelIds: string[], request: Promise<unknown>) {
     const store = useAppStore.getState()
-    releaseChannelUnread(channelId)
-    store.clearServerUnread(channelId)
-    store.clearServerMention(channelId)
+    for (const channelId of channelIds) {
+        releaseChannelUnread(channelId)
+        store.clearServerUnread(channelId)
+        store.clearServerMention(channelId)
+    }
     try {
-        await notificationApi.markChannelRead(channelId, undefined, useAuthStore.getState().token)
+        await request
     } catch {
         useToastStore.getState().pushToast({ level: 'error', title: t('Could not mark as read'), message: t('Try again.') })
     }
+}
+
+export function markChannelAsRead(channelId: string) {
+    return markAsRead([channelId], notificationApi.markChannelRead(channelId, undefined, useAuthStore.getState().token))
+}
+
+export function markServerAsRead(serverId: string) {
+    const channels = useAppStore.getState().channelsByServerId[serverId] ?? []
+    return markAsRead(channels.map((channel) => channel.id), notificationApi.markServerRead(serverId, useAuthStore.getState().token))
+}
+
+export function markConversationAsRead(channelId: string) {
+    useAppStore.getState().clearDmUnread(channelId)
+    return markAsRead([], dmApi.markRead(channelId, useAuthStore.getState().token))
 }

@@ -2,8 +2,17 @@ import type { ServerSettingsPlace } from '../components/settings/server/serverSe
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Server, Channel, MemberInfo, Friend, DmChannel, OwnershipOffer } from '../api/contracts'
+import type { ServerNotificationPreference } from '../notificationPreferences'
 import type { VoiceJoinStage } from '../webrtc/voiceJoinTiming'
 
+
+interface NotificationChoicesState {
+    mutedServerIds: string[]
+    mutedChannelIds: string[]
+    mutedDmChannelIds: string[]
+    muteEndsAt: Record<string, number>
+    serverNotificationLevels: Record<string, ServerNotificationPreference>
+}
 
 interface AppState {
     // Servers
@@ -16,11 +25,14 @@ interface AppState {
     addServer: (server: Server) => void
     removeServer: (id: string) => void
     mutedServerIds: string[]
-    toggleMutedServer: (serverId: string) => void
-    setMutedServer: (serverId: string, muted: boolean) => void
     mutedChannelIds: string[]
-    toggleMutedChannel: (channelId: string) => void
-    setMutedChannel: (channelId: string, muted: boolean) => void
+    mutedDmChannelIds: string[]
+    /** When a mute ends (this device's clock, ms) by server, channel or conversation id; the others last until turned back on. */
+    muteEndsAt: Record<string, number>
+    /** Servers with their own choice; the others follow the setting of the device. */
+    serverNotificationLevels: Record<string, ServerNotificationPreference>
+    /** Unread badges of what becomes muted go away with it. Use the actions in notificationChoices.ts. */
+    setNotificationChoices: (choices: Partial<NotificationChoicesState>) => void
 
     // Channels (current + cache per server for instant switch-back)
     channels: Channel[]
@@ -62,9 +74,7 @@ interface AppState {
     applyServerNotificationState: (state: {
         unread: Record<string, number>
         mentions: Record<string, number>
-        mutedServerIds: string[]
-        mutedChannelIds: string[]
-    }) => void
+    } & NotificationChoicesState) => void
     incomingRequestCount: number
     setIncomingRequestCount: (count: number) => void
     resetIncomingRequestCount: () => void
@@ -170,56 +180,27 @@ export const useAppStore = create<AppState>()(
             addServer: (server) => set((s) => ({ servers: [...s.servers, server] })),
             removeServer: (id) => set((s) => ({ servers: s.servers.filter((srv) => srv.id !== id) })),
             mutedServerIds: [],
-            toggleMutedServer: (serverId) =>
-                set((s) => {
-                    const isMuted = s.mutedServerIds.includes(serverId)
-                    return {
-                        mutedServerIds: isMuted
-                            ? s.mutedServerIds.filter((id) => id !== serverId)
-                            : [...s.mutedServerIds, serverId],
-                    }
-                }),
-            setMutedServer: (serverId, muted) =>
-                set((s) => ({
-                    mutedServerIds: muted
-                        ? (s.mutedServerIds.includes(serverId) ? s.mutedServerIds : [...s.mutedServerIds, serverId])
-                        : s.mutedServerIds.filter((id) => id !== serverId),
-                })),
             mutedChannelIds: [],
-            toggleMutedChannel: (channelId) =>
+            mutedDmChannelIds: [],
+            muteEndsAt: {},
+            serverNotificationLevels: {},
+            setNotificationChoices: (choices) =>
                 set((s) => {
-                    const isMuted = s.mutedChannelIds.includes(channelId)
                     const serverUnreadByChannel = { ...s.serverUnreadByChannel }
                     const serverMentionsByChannel = { ...s.serverMentionsByChannel }
-                    if (!isMuted) {
+                    const newlyMutedChannels = [
+                        ...(choices.mutedChannelIds ?? []).filter((id) => !s.mutedChannelIds.includes(id)),
+                        ...(choices.mutedServerIds ?? [])
+                            .filter((id) => !s.mutedServerIds.includes(id))
+                            .flatMap((id) => (s.channelsByServerId[id] ?? []).map((channel) => channel.id)),
+                    ]
+                    const cleared = newlyMutedChannels.filter((id) => id in serverUnreadByChannel || id in serverMentionsByChannel)
+                    if (cleared.length === 0) return choices
+                    for (const channelId of cleared) {
                         delete serverUnreadByChannel[channelId]
                         delete serverMentionsByChannel[channelId]
                     }
-                    return {
-                        mutedChannelIds: isMuted
-                            ? s.mutedChannelIds.filter((id) => id !== channelId)
-                            : [...s.mutedChannelIds, channelId],
-                        serverUnreadByChannel,
-                        serverMentionsByChannel,
-                    }
-                }),
-            setMutedChannel: (channelId, muted) =>
-                set((s) => {
-                    const isMuted = s.mutedChannelIds.includes(channelId)
-                    if (isMuted === muted) return s
-                    const serverUnreadByChannel = { ...s.serverUnreadByChannel }
-                    const serverMentionsByChannel = { ...s.serverMentionsByChannel }
-                    if (muted) {
-                        delete serverUnreadByChannel[channelId]
-                        delete serverMentionsByChannel[channelId]
-                    }
-                    return {
-                        mutedChannelIds: muted
-                            ? [...s.mutedChannelIds, channelId]
-                            : s.mutedChannelIds.filter((id) => id !== channelId),
-                        serverUnreadByChannel,
-                        serverMentionsByChannel,
-                    }
+                    return { ...choices, serverUnreadByChannel, serverMentionsByChannel }
                 }),
 
             // Channels
@@ -311,12 +292,11 @@ export const useAppStore = create<AppState>()(
                     delete next[channelId]
                     return { serverMentionsByChannel: next }
                 }),
-            applyServerNotificationState: ({ unread, mentions, mutedServerIds, mutedChannelIds }) =>
+            applyServerNotificationState: ({ unread, mentions, ...choices }) =>
                 set({
                     serverUnreadByChannel: unread,
                     serverMentionsByChannel: mentions,
-                    mutedServerIds,
-                    mutedChannelIds,
+                    ...choices,
                 }),
             incomingRequestCount: 0,
             setIncomingRequestCount: (count) => set({ incomingRequestCount: Math.max(0, count) }),
@@ -468,6 +448,9 @@ export const useAppStore = create<AppState>()(
                     serverMentionsByChannel: {},
                     incomingRequestCount: 0,
                     ownershipOffers: [],
+                    mutedDmChannelIds: [],
+                    muteEndsAt: {},
+                    serverNotificationLevels: {},
                     voiceStates: {},
                     voiceChannelActiveSince: {},
                     voiceStateServerIds: {},
@@ -497,6 +480,9 @@ export const useAppStore = create<AppState>()(
                 serverMentionsByChannel: s.serverMentionsByChannel,
                 mutedServerIds: s.mutedServerIds,
                 mutedChannelIds: s.mutedChannelIds,
+                mutedDmChannelIds: s.mutedDmChannelIds,
+                muteEndsAt: s.muteEndsAt,
+                serverNotificationLevels: s.serverNotificationLevels,
             }),
         },
     ),

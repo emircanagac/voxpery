@@ -83,6 +83,19 @@ pub(super) struct ExportDmMessageRow {
     pub(super) edited_at: Option<crate::timestamp::Timestamp>,
 }
 
+/// A muted server, channel or conversation; `participants` is set for conversations only and
+/// holds the other members' usernames.
+#[derive(Debug, sqlx::FromRow)]
+struct MutedTarget {
+    server: Option<String>,
+    channel: Option<String>,
+    is_group: Option<bool>,
+    group_name: Option<String>,
+    participants: Option<Vec<String>>,
+    muted_at: crate::timestamp::Timestamp,
+    muted_until: Option<crate::timestamp::Timestamp>,
+}
+
 pub(super) fn summarize_export_attachments(
     attachments: &Option<serde_json::Value>,
 ) -> Vec<serde_json::Value> {
@@ -529,13 +542,32 @@ pub(super) async fn export_my_data(
 
     // Notification state: what the account muted, how far it read each channel and where it was
     // mentioned. Names instead of identifiers, like the rest of the export.
-    let muted_targets = sqlx::query_as::<_, (String, Option<String>, crate::timestamp::Timestamp)>(
-        r#"SELECT s.name, c.name, nm.created_at
+    let muted_targets = sqlx::query_as::<_, MutedTarget>(
+        r#"SELECT s.name AS server, c.name AS channel, dc.is_group, dc.name AS group_name,
+                  CASE WHEN nm.dm_channel_id IS NULL THEN NULL ELSE ARRAY(
+                      SELECT u.username
+                      FROM dm_channel_members dcm
+                      INNER JOIN users u ON u.id = dcm.user_id
+                      WHERE dcm.channel_id = nm.dm_channel_id AND dcm.user_id <> $1
+                      ORDER BY u.username
+                  ) END AS participants,
+                  nm.created_at AS muted_at, nm.muted_until
            FROM notification_mutes nm
            LEFT JOIN channels c ON c.id = nm.channel_id
-           INNER JOIN servers s ON s.id = COALESCE(nm.server_id, c.server_id)
-           WHERE nm.user_id = $1
+           LEFT JOIN servers s ON s.id = COALESCE(nm.server_id, c.server_id)
+           LEFT JOIN dm_channels dc ON dc.id = nm.dm_channel_id
+           WHERE nm.user_id = $1 AND (nm.muted_until IS NULL OR nm.muted_until > NOW())
            ORDER BY nm.created_at"#,
+    )
+    .bind(claims.sub)
+    .fetch_all(&state.db)
+    .await?;
+    let server_levels = sqlx::query_as::<_, (String, String, crate::timestamp::Timestamp)>(
+        r#"SELECT s.name, nl.level, nl.updated_at
+           FROM server_notification_levels nl
+           INNER JOIN servers s ON s.id = nl.server_id
+           WHERE nl.user_id = $1
+           ORDER BY nl.updated_at"#,
     )
     .bind(claims.sub)
     .fetch_all(&state.db)
@@ -660,8 +692,20 @@ pub(super) async fn export_my_data(
             "direct": dm_messages
         },
         "notifications": {
-            "muted": muted_targets.iter().map(|(server, channel, muted_at)| {
-                serde_json::json!({ "server": server, "channel": channel, "muted_at": muted_at })
+            "muted": muted_targets.iter().map(|target| {
+                let mut entry = match &target.participants {
+                    None => serde_json::json!({ "server": target.server, "channel": target.channel }),
+                    Some(people) if target.is_group == Some(true) => {
+                        serde_json::json!({ "group_name": target.group_name, "participants": people })
+                    }
+                    Some(people) => serde_json::json!({ "conversation_with": people.first() }),
+                };
+                entry["muted_at"] = serde_json::json!(target.muted_at);
+                entry["muted_until"] = serde_json::json!(target.muted_until);
+                entry
+            }).collect::<Vec<_>>(),
+            "server_levels": server_levels.iter().map(|(server, level, chosen_at)| {
+                serde_json::json!({ "server": server, "notify_about": level, "chosen_at": chosen_at })
             }).collect::<Vec<_>>(),
             "channel_read_marks": channel_read_marks.iter().map(|(server, channel, read_up_to)| {
                 serde_json::json!({ "server": server, "channel": channel, "read_up_to": read_up_to })

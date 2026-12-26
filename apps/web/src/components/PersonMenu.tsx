@@ -18,6 +18,7 @@ import type { MenuAnchor } from '../useViewportMenu'
 import { getRemotePlaybackVolume, readRemotePlaybackVolumes, remoteVoiceVolumeLimit, saveVoiceVolume, setVoiceMutedForMe } from '../webrtc/remotePlaybackVolume'
 import AvatarImage from './AvatarImage'
 import InviteToServerItem from './InviteToServerItem'
+import { MuteItem } from './NotificationItems'
 import Menu, { MenuGroup, MenuHeader, MenuItem, MenuSeparator, MenuTile, MenuTiles, Submenu } from './Menu'
 import type { PersonDialog } from './PersonDialogs'
 
@@ -44,6 +45,7 @@ export default function PersonMenu({ target, onMessage, onAddFriend, onDialog }:
   const members = useAppStore((state) => serverId === state.activeServerId ? state.members : (serverId && state.membersByServerId[serverId]) || undefined)
   const channels = useAppStore((state) => serverId === state.activeServerId ? state.channels : (serverId && state.channelsByServerId[serverId]) || undefined)
   const friend = useAppStore((state) => state.friends.find((entry) => entry.id === userId))
+  const conversation = useAppStore((state) => state.dmChannels.find((channel) => !channel.is_group && channel.peer_id === userId))
   const voiceChannelId = useAppStore((state) => state.voiceStates[userId] ?? null)
   const voice = useAppStore((state) => state.voiceControls[userId])
   const sendWs = useSocketStore((state) => state.send)
@@ -222,6 +224,7 @@ export default function PersonMenu({ target, onMessage, onAddFriend, onDialog }:
         <MenuItem icon={<UserPlus size={16} />} onSelect={() => onAddFriend(username)}>{t('Add friend')}</MenuItem>
       )}
       {friend && !serverId && <InviteToServerItem userId={userId} username={username} />}
+      {friend && !serverId && conversation && <MuteItem kind="dm" id={conversation.id} />}
       {moderatesVoice ? (
         <>
           <MenuSeparator />

@@ -46,6 +46,7 @@ export default function UnifiedLayout() {
     setOpenServerSettingsForServerId,
     setOpenServerSettingsForServerTab,
     dmUnread,
+    mutedDmChannelIds,
     servers,
     incomingRequestCount,
     setIncomingRequestCount,
@@ -59,6 +60,7 @@ export default function UnifiedLayout() {
       setOpenServerSettingsForServerId: s.setOpenServerSettingsForServerId,
       setOpenServerSettingsForServerTab: s.setOpenServerSettingsForServerTab,
       dmUnread: s.dmUnread,
+      mutedDmChannelIds: s.mutedDmChannelIds,
       servers: s.servers,
       incomingRequestCount: s.incomingRequestCount,
       setIncomingRequestCount: s.setIncomingRequestCount,
@@ -102,8 +104,8 @@ export default function UnifiedLayout() {
   }, [isServerView, activeServerId, servers, setActiveServer, navigate])
 
   const totalDmUnread = useMemo(
-    () => Object.values(dmUnread).reduce((acc, n) => acc + n, 0),
-    [dmUnread]
+    () => Object.entries(dmUnread).reduce((sum, [id, count]) => (mutedDmChannelIds.includes(id) ? sum : sum + count), 0),
+    [dmUnread, mutedDmChannelIds]
   )
   const previousIncomingCountRef = useRef(incomingRequestCount)
   const pathnameRef = useRef(location.pathname)

@@ -2,18 +2,20 @@ import type { ServerSettingsPlace } from './settings/server/serverSections'
 import { t } from '../i18n'
 import { tRich } from '../i18nRich'
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
-import { Bell, BellOff, LogOut, Settings2, Volume2 } from 'lucide-react'
+import { CheckCheck, LogOut, Settings2, Volume2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../stores/auth'
 import { useRevealActiveItem } from '../hooks/useRevealActiveItem'
 import { useAppStore } from '../stores/app'
 import { resolveServerIconUrl, serverApi } from '../api'
+import { markServerAsRead } from '../channelActions'
 import { formatBadgeCount } from '../formatUnreadBadgeCount'
 import ModalSurface from './ModalSurface'
 import ServerAddMenu from './ServerAddMenu'
 import ServerLetters from './ServerLetters'
 import { pointerAnchor, rowAnchor } from '../menuAnchor'
 import { isContextMenuKey } from '../menuKeyboardNavigation'
+import { MuteItem, ServerNotificationsItem } from './NotificationItems'
 import Menu, { MenuItem, MenuSeparator, type MenuAnchor } from './Menu'
 
 interface ServerSidebarProps {
@@ -48,10 +50,8 @@ export default function ServerSidebar({
         setMembersForServer,
         serverUnreadByChannel,
         serverMentionsByChannel,
-        clearServerUnread,
         mutedServerIds,
         mutedChannelIds,
-        toggleMutedServer,
         voiceStates,
         voiceStateServerIds,
     } = useAppStore(
@@ -66,10 +66,8 @@ export default function ServerSidebar({
             setMembersForServer: s.setMembersForServer,
             serverUnreadByChannel: s.serverUnreadByChannel,
             serverMentionsByChannel: s.serverMentionsByChannel,
-            clearServerUnread: s.clearServerUnread,
             mutedServerIds: s.mutedServerIds,
             mutedChannelIds: s.mutedChannelIds,
-            toggleMutedServer: s.toggleMutedServer,
             voiceStates: s.voiceStates,
             voiceStateServerIds: s.voiceStateServerIds,
         })),
@@ -287,16 +285,6 @@ export default function ServerSidebar({
         }
     }
 
-    const handleToggleMuteServer = (serverId: string) => {
-        const willMute = !mutedServerIds.includes(serverId)
-        toggleMutedServer(serverId)
-        if (willMute) {
-            const serverChannels = channelsByServerId[serverId] ?? []
-            serverChannels.forEach((channel) => clearServerUnread(channel.id))
-        }
-        setContextMenu(null)
-    }
-
     const leaveServerConfirmTarget = leaveServerConfirmId
         ? servers.find((s) => s.id === leaveServerConfirmId) ?? null
         : null
@@ -434,12 +422,13 @@ export default function ServerSidebar({
                 const server = servers.find((s) => s.id === contextMenu.id)
                 const isOwner = !!(server && user && server.owner_id === user.id)
                 if (!server) return null
-                const muted = mutedServerIds.includes(server.id)
                 return (
                     <Menu anchor={contextMenu.anchor} label={t('Actions for {{name}}', { name: server.name })} onClose={() => setContextMenu(null)}>
-                        <MenuItem icon={muted ? <Bell size={16} /> : <BellOff size={16} />} onSelect={() => handleToggleMuteServer(server.id)}>
-                            {muted ? t('Unmute server') : t('Mute server')}
+                        <MenuItem icon={<CheckCheck size={16} />} disabled={!serverUnreadCounts[server.id]} onSelect={() => { void markServerAsRead(server.id) }}>
+                            {t('Mark all as read')}
                         </MenuItem>
+                        <ServerNotificationsItem serverId={server.id} />
+                        <MuteItem kind="server" id={server.id} />
                         {isOwner && onOpenServerSettings && (
                             <>
                                 <MenuSeparator />
