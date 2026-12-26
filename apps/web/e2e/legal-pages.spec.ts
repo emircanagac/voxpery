@@ -15,11 +15,12 @@ test.describe('public landing and comparison', () => {
         await page.setViewportSize(viewport)
         await page.goto('/about')
         const host = page.locator('.about-page')
-        const image = page.getByRole('img', { name: 'Voxpery voice channel interface' })
-        await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+        // A browser that cannot play the film shows the picture in its place.
+        const demo = page.locator('.about-product-preview').locator('video, img')
+        await expect.poll(() => demo.evaluate(el => el instanceof HTMLVideoElement ? el.currentTime : (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
         // What Voxpery is and how to get it needs no scrolling; the reasons and steps come below.
         await expect(page.getByRole('link', { name: /Download/ })).toBeInViewport()
-        await expect(image).toBeInViewport()
+        await expect(demo).toBeInViewport()
         await page.getByRole('link', { name: 'Terms of Service', exact: true }).scrollIntoViewIfNeeded()
         await expect(page.getByRole('link', { name: 'Terms of Service', exact: true })).toBeInViewport()
         expect(await host.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)

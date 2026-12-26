@@ -30,6 +30,8 @@ function isCacheableStaticAsset(request) {
   if (url.pathname === '/' || url.pathname.endsWith('.html')) return false
   // Several megabytes that the browser's own cache keeps across builds, while their content is the same.
   if (url.pathname.startsWith('/assets/rnnoise-')) return false
+  // A video is asked for in parts, which this cache cannot answer.
+  if (url.pathname.endsWith('.mp4')) return false
 
   return (
     url.pathname.startsWith('/assets/') ||

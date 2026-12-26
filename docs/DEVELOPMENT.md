@@ -198,7 +198,7 @@ The specs in `e2e/` use a mock API. Tests marked `@core` run on every change (`t
 
 ### Product picture
 
-`apps/web/src/assets/voxpery.png` (README, landing page, Flatpak store entry) and `apps/web/public/social-preview.png` (link previews) are the same picture of the real app. After a visible change to the voice screen, take it again:
+`apps/web/src/assets/voxpery.png` (sign-in page, Flatpak store entry, and the landing page where the demo does not play) and `apps/web/public/social-preview.png` (link previews) are the same picture of the real app. After a visible change to the voice screen, take it again:
 
 ```bash
 npm run product-shot
@@ -212,7 +212,7 @@ The silent, looping demo film shows the same people chatting, joining a voice ch
 npm run product-demo -- <output folder>
 ```
 
-It writes `voxpery-demo.mp4`, `voxpery-demo.gif` and a first picture, `voxpery-demo.jpg`. The app in it is real; the shared game and the cameras are drawn over the videos picture by picture, so the film says nothing about stream quality. Its steps are in `demo-steps.mjs`; captions, zoom and timing in `demo-render.mjs`. To change only those, keep the pictures of one run with `PRODUCT_DEMO_FRAMES=<folder>` and run `node scripts/product-shots/demo-render.mjs <folder> <output folder>`.
+It writes `voxpery-demo.mp4` and its first picture `voxpery-demo.jpg` (landing page, `apps/web/src/assets`) and `voxpery-demo.gif` (README, `docs/assets`); copy them there. The desktop release leaves the video out of the installers. The app in it is real; the shared game and the cameras are drawn over the videos picture by picture, so the film says nothing about stream quality. Its steps are in `demo-steps.mjs`; captions, zoom and timing in `demo-render.mjs`. To change only those, keep the pictures of one run with `PRODUCT_DEMO_FRAMES=<folder>` and run `node scripts/product-shots/demo-render.mjs <folder> <output folder>`.
 
 Appearance changes must follow the semantic token and startup rules in [THEMING.md](THEMING.md).
 

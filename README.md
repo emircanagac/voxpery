@@ -16,8 +16,8 @@ Open source, for the browser, Windows, macOS and Linux. A Discord alternative yo
 [Try it in your browser](https://voxpery.com/register) · [Run your own server](#run-your-own-server) · [Download the desktop app](https://github.com/emircanagac/voxpery/releases/latest)
 
 <img
-  src="apps/web/src/assets/voxpery.png"
-  alt="Voxpery voice channel interface"
+  src="docs/assets/voxpery-demo.gif"
+  alt="Voxpery demo: chatting, joining a voice channel and watching a shared screen"
   width="900"
 />
 

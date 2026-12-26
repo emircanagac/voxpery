@@ -302,6 +302,7 @@
 }
 
 .about-product-preview {
+  position: relative;
   margin: 0;
   border: 1px solid rgba(var(--ui-contrast-rgb), 0.28);
   border-radius: 8px;
@@ -310,10 +311,41 @@
   display: flex;
 }
 
-.about-product-preview img {
+.about-product-preview img,
+.about-product-preview video {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* On the film, which is dark in every theme. */
+.about-demo-toggle {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(12, 16, 34, 0.72);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.about-demo-toggle:hover,
+.about-demo-toggle:focus-visible {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .about-demo-toggle {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 /* The reasons and steps stand below the picture. */

@@ -147,7 +147,11 @@ jobs:
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY || secrets.VITE_TURNSTILE_SITE_KEY }}
           VITE_GIPHY_API_KEY: ${{ vars.VITE_GIPHY_API_KEY }}
-        run: npm run build
+        shell: bash
+        run: |
+          npm run build
+          # The demo film of the landing page, which the app does not open; it would only add to the installer.
+          rm -f dist/assets/voxpery-demo-*.mp4
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable

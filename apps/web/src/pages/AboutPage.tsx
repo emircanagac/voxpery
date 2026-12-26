@@ -9,7 +9,7 @@ import { ROUTES } from '../routes'
 import { useAuthStore } from '../stores/auth'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { PUBLIC_SITE_COMPACT_QUERY } from '../layout'
-import productPreviewUrl from '../assets/voxpery.png?url'
+import ProductDemo from '../components/ProductDemo'
 import { DEPLOY_URL, PublicSiteFooter, PublicSiteHeader, RELEASE_URL, REPO_URL } from './PublicSiteChrome'
 import { usePublicPageMetadata } from './publicPageMetadata'
 import '../styles/about.css'
@@ -113,7 +113,7 @@ export default function AboutPage() {
 
           <div className="about-product-previews" aria-label="Voxpery app preview">
             <figure className="about-product-preview about-product-preview--desktop">
-              <img src={productPreviewUrl} alt="Voxpery voice channel interface" width={1920} height={1080} />
+              <ProductDemo />
             </figure>
           </div>
 

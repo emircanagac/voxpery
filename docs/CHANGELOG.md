@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files can be dragged onto a channel, direct message or group to add them to the message you are writing.
 - Block someone from their menu or profile. You can no longer send each other direct messages or friend requests, a friendship ends, and in voice they are muted for you. In servers and groups their messages are folded into one line that opens with a click, and they no longer notify you. The other person is not told. Blocked people are listed in Settings > Privacy & Data, where you can unblock them.
 - Cameras show who is watching: people who enlarged a camera or opened it in fullscreen appear in its corner, like the viewers of a screen share.
+- The landing page and the README show a short, silent demo of chatting, joining voice and watching a stream. It can be paused, and a still picture stands in where the system asks for less motion.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
