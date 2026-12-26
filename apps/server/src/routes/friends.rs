@@ -33,6 +33,11 @@ pub struct FriendRequestInfo {
     pub receiver_id: Uuid,
     pub requester_username: String,
     pub receiver_username: String,
+    pub requester_avatar_url: Option<String>,
+    pub receiver_avatar_url: Option<String>,
+    /// A server both people are in, for an incoming request. Never the official community, where
+    /// everyone is.
+    pub mutual_server_name: Option<String>,
     pub status: String,
     pub created_at: crate::timestamp::Timestamp,
 }
@@ -122,6 +127,16 @@ async fn list_friend_requests(
         r#"SELECT fr.id, fr.requester_id, fr.receiver_id,
                   req.username as requester_username,
                   rec.username as receiver_username,
+                  public_avatar_url(req.id, req.avatar_version, req.avatar_url) AS requester_avatar_url,
+                  public_avatar_url(rec.id, rec.avatar_version, rec.avatar_url) AS receiver_avatar_url,
+                  (SELECT s.name
+                   FROM server_members mine
+                   INNER JOIN server_members theirs ON theirs.server_id = mine.server_id
+                   INNER JOIN servers s ON s.id = mine.server_id
+                   WHERE mine.user_id = fr.receiver_id AND theirs.user_id = fr.requester_id
+                     AND s.invite_code <> $2
+                   ORDER BY GREATEST(mine.joined_at, theirs.joined_at) DESC, s.id
+                   LIMIT 1) AS mutual_server_name,
                   fr.status, fr.created_at
            FROM friend_requests fr
            INNER JOIN users req ON req.id = fr.requester_id
@@ -130,6 +145,7 @@ async fn list_friend_requests(
            ORDER BY fr.created_at DESC"#,
     )
     .bind(claims.sub)
+    .bind(crate::routes::auth::DEFAULT_SERVER_INVITE_CODE)
     .fetch_all(&state.db)
     .await?;
 
@@ -137,6 +153,9 @@ async fn list_friend_requests(
         r#"SELECT fr.id, fr.requester_id, fr.receiver_id,
                   req.username as requester_username,
                   rec.username as receiver_username,
+                  public_avatar_url(req.id, req.avatar_version, req.avatar_url) AS requester_avatar_url,
+                  public_avatar_url(rec.id, rec.avatar_version, rec.avatar_url) AS receiver_avatar_url,
+                  NULL::text AS mutual_server_name,
                   fr.status, fr.created_at
            FROM friend_requests fr
            INNER JOIN users req ON req.id = fr.requester_id

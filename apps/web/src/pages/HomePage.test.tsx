@@ -212,7 +212,7 @@ describe('HomePage friends list', () => {
     backgroundMocks.isAppBackgrounded.mockReturnValue(false)
   })
 
-  it('separates pending requests from the Add Friend form without a duplicate header action', async () => {
+  it('separates pending requests from the Add friend form without a duplicate header action', async () => {
     apiMocks.listFriendRequests.mockResolvedValue({ incoming: [{ id: 'in', requester_username: 'Alice', requester_id: 'alice' }], outgoing: [] })
     const { container } = renderHomePage()
     const pending = await screen.findByRole('button', { name: 'Requests, 1 waiting for you' })
@@ -221,7 +221,7 @@ describe('HomePage friends list', () => {
     expect(pending).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Accept friend request from Alice' })).toBeVisible()
     expect(screen.queryByRole('textbox', { name: 'Friend username' })).toBeNull()
-    const add = screen.getByRole('button', { name: 'Add Friend' })
+    const add = screen.getByRole('button', { name: 'Add friend' })
     fireEvent.click(add)
     expect(add).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('textbox', { name: 'Friend username' })).toHaveFocus()
@@ -251,7 +251,7 @@ describe('HomePage friends list', () => {
 
   it('never submits blank or whitespace-only usernames and disables the empty button', async () => {
     renderHomePage()
-    fireEvent.click(screen.getByRole('button', { name: /^Add Friend/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add friend' }))
     const input = screen.getByRole('textbox', { name: 'Friend username' })
     const send = screen.getByRole('button', { name: 'Send Request' })
     expect(send).toBeDisabled()
@@ -272,7 +272,7 @@ describe('HomePage friends list', () => {
     apiMocks.sendFriendRequest.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
     renderHomePage()
     await screen.findByRole('button', { name: 'Message cilo' })
-    fireEvent.click(screen.getByRole('button', { name: /^Add Friend/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add friend' }))
     const input = screen.getByRole('textbox', { name: 'Friend username' })
     expect(input).toHaveFocus()
     fireEvent.change(input, { target: { value: '  alice  ' } })
@@ -284,14 +284,14 @@ describe('HomePage friends list', () => {
     await act(async () => finish())
     await screen.findByText('Friend request sent.')
     expect(input).toBeEnabled()
-    fireEvent.click(screen.getByRole('button', { name: /^Add Friend/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add friend' }))
     expect(input).toHaveFocus()
   })
 
   it('restores the request controls after a failed send and allows retry', async () => {
     apiMocks.sendFriendRequest.mockRejectedValueOnce(new Error('User not found')).mockResolvedValueOnce(undefined)
     renderHomePage()
-    fireEvent.click(screen.getByRole('button', { name: /^Add Friend/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add friend' }))
     const input = screen.getByRole('textbox', { name: 'Friend username' })
     fireEvent.change(input, { target: { value: 'alice' } })
     fireEvent.submit(input.closest('form')!)
@@ -305,7 +305,7 @@ describe('HomePage friends list', () => {
 
   it.each([
     ['accept', 'Accept friend request from Alice', 'Could not accept request', apiMocks.acceptFriendRequest],
-    ['reject', 'Reject friend request from Alice', 'Could not reject request', apiMocks.rejectFriendRequest],
+    ['reject', 'Decline friend request from Alice', 'Could not reject request', apiMocks.rejectFriendRequest],
     ['cancel', 'Cancel request to Bob', 'Could not cancel request', apiMocks.rejectFriendRequest],
   ])('says why a request could not be answered, keeps its row and sends it once (%s)', async (_action, name, title, request) => {
     let fail!: (error: Error) => void

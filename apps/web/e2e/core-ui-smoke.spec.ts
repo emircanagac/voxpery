@@ -492,7 +492,7 @@ test.describe('mocked core UI smoke', () => {
       })
       await installMockCoreApi(page, state)
       await page.goto('/social')
-      await page.getByRole('button', { name: alreadyJoined ? 'Open community' : 'Join community' }).focus()
+      await page.getByRole('button', { name: alreadyJoined ? 'Open the Voxpery community' : 'Join the Voxpery community' }).focus()
       await page.keyboard.press('Enter')
       await expect(page).toHaveURL(/\/servers$/)
       await expect(page.locator('.channel-header-title')).toHaveText('Voxpery')
@@ -544,11 +544,10 @@ test.describe('mocked core UI smoke', () => {
     await page.goto('/social')
 
     await expect(page.getByRole('button', { name: /Online/ })).toBeVisible()
-    await expect(page.getByText('Online Friends — 30')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Online 30' })).toBeVisible()
     await expectScrollable(page.locator('.home-friends-scroll').first())
 
     await page.getByRole('button', { name: /All/ }).click()
-    await expect(page.getByText('All Friends — 30')).toBeVisible()
     await expectScrollable(page.locator('.home-friends-scroll').first())
     await expect(page.getByRole('button', { name: 'More actions for Friend 01' })).toBeVisible()
 
@@ -557,9 +556,9 @@ test.describe('mocked core UI smoke', () => {
     await expect(page.getByText('Friend 30')).toBeVisible()
 
     await page.getByRole('button', { name: /^Requests/ }).click()
-    const requestScroller = page.locator('.home-friends-scroll--requests')
-    await expect(page.getByText('Incoming')).toBeVisible()
-    await expect(page.getByText('Outgoing')).toBeVisible()
+    const requestScroller = page.locator('.home-friends-scroll')
+    await expect(page.getByRole('heading', { name: 'Wants to be your friend 36' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Sent by you 30' })).toBeVisible()
     await expectScrollable(requestScroller)
 
     await requestScroller.evaluate((element) => element.scrollTo(0, element.scrollHeight))
@@ -599,7 +598,7 @@ test.describe('mocked core UI smoke', () => {
 
     await expect(page.getByRole('button', { name: /Online/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /All/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Add Friend/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add friend' })).toBeVisible()
 
     await page.getByRole('button', { name: /All/ }).click()
     await expect(page.getByRole('button', { name: 'Message Friend 01' })).toBeVisible()

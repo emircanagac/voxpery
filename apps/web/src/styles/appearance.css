@@ -69,9 +69,7 @@
 .user-info-btn:focus-visible,
 .pw-input-wrap:focus-within,
 .delete-account-modal .delete-account-input-wrap:focus-within,
-.home-member-main:focus-visible,
-.home-member-action:focus-visible,
-.home-add-row .home-search:focus {
+.home-member-action:focus-visible {
   border-color: var(--accent-border-strong);
   outline-color: var(--accent-primary);
   box-shadow: var(--focus-ring);
@@ -177,14 +175,6 @@
 .voice-stage-hidden-media-show:hover {
   border-color: var(--accent-border-strong);
   background: var(--accent-soft-hover);
-}
-
-.home-member-row.is-clickable:hover {
-  background: color-mix(in srgb, var(--accent-primary) 6%, transparent);
-}
-
-.home-presence-pill-offline {
-  color: var(--status-offline);
 }
 
 .server-welcome-guide {

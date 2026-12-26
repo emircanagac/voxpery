@@ -482,7 +482,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     }
   }, [navigate, pushToast, setActiveServer, setServers, token, voxperyServer])
 
-  const onlineFriends = useMemo(() => getVisibleFriendsForFilter(friends, 'online'), [friends])
   const visibleFriends = useMemo(
     () => (friendsFilter === 'requests' || friendsFilter === 'add' ? [] : getVisibleFriendsForFilter(friends, friendsFilter, friendsSearch)),
     [friends, friendsFilter, friendsSearch],
@@ -1417,7 +1416,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           showLatestDmMessages={showLatestDmMessages}
           navigate={navigate}
           notificationJumpMessageId={notificationJumpMessageId}
-          onlineFriends={onlineFriends}
           openAddFriend={openAddFriend}
           openMessageForFriend={openMessageForFriend}
           openOfficialCommunity={openOfficialCommunity}
@@ -1425,7 +1423,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           pendingRequestIds={pendingRequestIds}
           rejectRequest={rejectRequest}
           replyingToDm={replyingToDm}
-          requestQuery={requestQuery}
           saveDmEdit={saveDmEdit}
           sendFriendRequest={sendFriendRequest}
           sendingFriendRequest={sendingFriendRequest}

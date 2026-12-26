@@ -1,8 +1,7 @@
 import { t } from '../i18n'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Activity, Radio } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
 import { resolveAvatarUrl } from '../api'
 import { ROUTES } from '../routes'
 import { getSocialActivity, type SocialActivityEntry } from '../socialActivity'
@@ -10,6 +9,7 @@ import { canJoinVoice } from '../voiceRooms'
 import { joinVoiceChannelInPlace } from './voiceChannelNavigation'
 import { pointerAnchor } from '../menuAnchor'
 import { FRIENDS_PLACE, openPersonMenu } from '../stores/people'
+import { useSocialActivity } from '../hooks/useSocialActivity'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
@@ -27,16 +27,11 @@ function ActivityAvatar({ entry }: { entry: SocialActivityEntry }) {
 export default function SocialActivityPanel() {
   const navigate = useNavigate()
   const userId = useAuthStore(state => state.user?.id)
-  const { connected, connectionId } = useSocketStore(useShallow(state => ({ connected: state.isConnected, connectionId: state.connectionId })))
-  const source = useAppStore(useShallow(state => ({
-    servers: state.servers, channelsByServerId: state.channelsByServerId, friends: state.friends,
-    voiceStates: state.voiceStates, voiceStateServerIds: state.voiceStateServerIds,
-    voiceControls: state.voiceControls, voiceActivityConnectionIds: state.voiceActivityConnectionIds,
-  })))
+  const connected = useSocketStore(state => state.isConnected)
   const loading = useAppStore(state => state.serversLoading || !state.socialDataReady)
   const joinedChannelId = useAppStore(state => state.joinedVoiceChannelId)
   const joining = useAppStore(state => state.joiningVoiceChannelId !== null)
-  const activity = useMemo(() => getSocialActivity(source, userId, connectionId), [source, userId, connectionId])
+  const activity = useSocialActivity()
 
   const openChannel = (entry: SocialActivityEntry) => {
     if (!useSocketStore.getState().isConnected || useAuthStore.getState().user?.id !== userId) return

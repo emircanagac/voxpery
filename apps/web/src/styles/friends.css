@@ -1,12 +1,12 @@
+/* ─── Friends page ─── */
 .home-main .social-content--friends {
-  gap: 18px;
+  gap: 16px;
   padding: 20px 24px;
 }
 
 .friends-page-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   flex: 0 0 auto;
   min-height: 38px;
@@ -18,39 +18,41 @@
 .friends-page-title > svg { flex-shrink: 0; color: var(--text-secondary); }
 .friends-page-title h1 { margin: 0; color: var(--text-primary); font-size: 22px; line-height: 28px; letter-spacing: 0; }
 
-.friends-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto; }
-/* Tracks keep their widths when there is room and shrink to their content in narrow desktop columns. */
-.social-content--friends .home-chip-row { grid-template-columns: minmax(min-content, 90px) minmax(min-content, 72px) max-content minmax(min-content, 120px); gap: 4px; margin: 0; flex: 0 1 auto; }
-.social-content--friends .home-chip {
-  min-height: 38px;
-  padding: 6px 10px;
-  border: 1px solid var(--btn-secondary-border);
-  border-radius: 4px;
-  background: var(--bg-surface);
-  gap: 6px;
+.friends-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: 0 0 auto; }
+
+.friends-tabs { display: inline-flex; gap: 2px; margin-right: auto; padding: 3px; border-radius: 12px; background: var(--bg-surface); }
+.friends-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
   color: var(--text-secondary);
-  box-shadow: none;
-  transition: none;
+  font: inherit;
   font-size: 13px;
-  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
 }
-.social-content--friends .home-chip:hover { border-color: color-mix(in srgb, var(--text-secondary) 50%, transparent); background: var(--bg-surface-hover); }
-.social-content--friends .home-chip.active { border-color: color-mix(in srgb, var(--accent-primary) 65%, transparent); background: var(--accent-soft); color: var(--text-primary); box-shadow: none; }
-.social-content--friends .home-chip svg { flex-shrink: 0; }
-.social-content--friends .home-chip-badge { margin-left: 0; flex-shrink: 0; }
+.friends-tabs button:hover { color: var(--text-primary); }
+.friends-tabs button[aria-pressed='true'] { background: var(--accent-soft-hover); color: var(--text-primary); font-weight: 600; }
+.friends-count { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: rgba(var(--ui-contrast-rgb), 0.1); color: var(--text-secondary); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.friends-tabs .has-new .friends-count { background: var(--btn-danger-bg); color: var(--btn-danger-text); }
 
 .friends-search {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 200px;
-  width: 100%;
-  max-width: 320px;
+  flex: 1 1 160px;
+  max-width: 260px;
   min-width: 0;
   height: 38px;
   padding: 0 8px 0 12px;
   border: 1px solid var(--btn-secondary-border);
-  border-radius: 4px;
+  border-radius: 10px;
   background: var(--bg-input);
   color: var(--text-secondary);
 }
@@ -58,107 +60,128 @@
 .friends-search input { flex: 1; width: 100%; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: var(--text-primary); font: inherit; font-size: 13px; }
 .friends-search input::-webkit-search-cancel-button { display: none; }
 .friends-search input::placeholder { color: var(--text-muted); }
-.friends-search > button { display: grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; border: 0; border-radius: 4px; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.friends-search > button { display: grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); cursor: pointer; }
 .friends-search > button:disabled { visibility: hidden; }
 .friends-search > button:hover { background: var(--bg-surface-hover); }
 .friends-search:focus-within { border-color: var(--accent-primary); outline: 1px solid var(--accent-primary); }
 
-.social-content--friends .home-list-group { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.social-content--friends .home-list-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 8px; border-bottom: var(--border-subtle); background: transparent; font-size: 12px; line-height: 18px; letter-spacing: 0; }
-.friends-filter-total { color: var(--text-secondary); font-weight: 400; }
-.social-content--friends .home-friends-scroll { padding-bottom: 96px; }
-.social-content--friends .home-member-row { min-height: 72px; padding: 12px 8px; border-top: 0; border-bottom: var(--border-subtle); border-radius: 0; transition: none; cursor: default; }
-.social-content--friends .home-member-row:hover { background: var(--bg-surface-hover); }
-.social-content--friends .home-member-avatar { width: 40px; height: 40px; box-shadow: none; }
-.social-content--friends .home-member-main { align-self: stretch; }
-.social-content--friends .home-member-meta > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.social-content--friends .home-member-meta > span { flex-wrap: nowrap; overflow: hidden; }
-.social-content--friends .home-presence-pill { display: block; min-height: 18px; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: transparent; color: var(--text-secondary); font-size: 12px; line-height: 18px; font-weight: 400; letter-spacing: 0; }
-.social-content--friends .home-presence-pill-dot { display: none; }
-.social-content--friends .home-member-actions { gap: 6px; }
-.social-content--friends .home-member-action { width: 36px; height: 36px; border: 1px solid var(--btn-secondary-border); border-radius: 4px; background: var(--btn-secondary-bg); color: var(--text-secondary); box-shadow: none; transition: none; }
-.social-content--friends .home-member-action:hover { border-color: var(--btn-secondary-border-hover); background: var(--bg-surface-hover); color: var(--text-primary); }
+.social-content--friends .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: auto; min-height: 36px; margin: 0; padding: 0 14px; border-radius: 10px; font-size: 13px; white-space: nowrap; }
+.social-content--friends .friends-add { min-height: 38px; }
+.friends-tabs + .friends-add { margin-left: auto; }
 
-.friends-empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 200px; padding: 32px 12px; color: var(--text-secondary); text-align: center; }
-.friends-empty-state h3 { margin: 0; font-size: 15px; line-height: 22px; color: var(--text-primary); }
-.social-content--friends .home-onboarding-card { border: 0; border-radius: 0; box-shadow: none; background: transparent; padding: 32px 12px; min-height: 200px; }
-.social-content--friends { --avatar-ring: var(--bg-chat); }
-.social-content--friends .home-onboarding-btn { border-radius: 4px; background: var(--btn-primary-bg); border-color: var(--btn-primary-border); color: var(--btn-primary-text); transition: none; }
-.social-content--friends .home-onboarding-btn--secondary { background: var(--btn-secondary-bg); border-color: var(--btn-secondary-border); color: var(--text-primary); }
+/* The scrollbar takes the page's margin, so the boxes end where the toolbar does. */
+.home-friends-scroll { margin-right: -10px; padding-bottom: 96px; }
+.friends-group { min-width: 0; }
+.friends-group + .friends-group { margin-top: 18px; }
+.friends-group__title { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 0 2px; color: var(--text-secondary); font-size: 13px; font-weight: 600; line-height: 18px; }
+.friends-box { --avatar-ring: var(--bg-surface); overflow: hidden; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-surface); }
+.friends-box .home-member-avatar { width: 40px; height: 40px; box-shadow: none; }
+
+.home-member-row { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 14px; }
+.home-member-row + .home-member-row,
+.request-row + .request-row { border-top: 1px solid var(--border-color); }
+.home-member-row:hover { background: var(--bg-surface-hover); }
+.home-member-row.is-loading { opacity: 0.72; }
+.home-member-main { display: flex; align-items: center; align-self: stretch; flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.home-member-main:disabled { cursor: wait; }
+.home-member-main .home-member-meta { gap: 2px; }
+.home-member-main .home-member-meta > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 18px; color: var(--text-secondary); }
+.home-member-main .home-member-meta > strong { color: var(--text-primary); font-size: 14px; font-weight: 600; line-height: 20px; }
+.home-member-main .home-member-meta > .friend-voice { display: flex; align-items: center; flex-wrap: nowrap; gap: 5px; color: var(--text-success); }
+.friend-voice > svg { flex: none; }
+.friend-voice > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.home-member-actions { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.home-member-row .home-member-action { width: 34px; height: 34px; border: 0; border-radius: 10px; background: rgba(var(--ui-contrast-rgb), 0.06); }
+.home-member-row .home-member-action:hover { background: rgba(var(--ui-contrast-rgb), 0.13); color: var(--text-primary); }
+/* Friend Activity, beside the list on wider windows, has this button. */
+.friend-join { display: none; }
+
+.request-row { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px 14px; }
+.request-row__picture { display: grid; place-items: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 11px; font-size: 14px; font-weight: 600; }
+.request-row__picture img { width: 100%; height: 100%; object-fit: cover; }
+.request-row__copy { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
+.request-row__copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-size: 14px; font-weight: 600; line-height: 20px; }
+.request-row__copy > span { overflow-wrap: anywhere; color: var(--text-secondary); font-size: 12px; line-height: 18px; }
+.request-row__actions { display: flex; flex: none; gap: 8px; }
+.ownership-note { display: flex; gap: 10px; margin: 0; }
+.ownership-note > svg { flex: none; margin-top: 3px; color: var(--accent); }
+
+.friends-none { margin: 0; padding: 48px 12px; color: var(--text-secondary); font-size: 14px; text-align: center; }
+.friends-empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 240px; padding: 32px 12px; color: var(--text-secondary); text-align: center; }
+.friends-empty-state h2 { margin: 0; color: var(--text-primary); font-size: 15px; line-height: 22px; }
+
+.friends-add-form { display: grid; gap: 12px; padding: 16px; }
+.friends-add-form p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 20px; }
+.friends-add-form form { display: flex; gap: 10px; }
+.friends-add-form input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--btn-secondary-border); border-radius: 10px; background: var(--bg-input); color: var(--text-primary); font: inherit; font-size: 14px; }
+.friends-add-form input:focus-visible { border-color: var(--accent-primary); outline: 1px solid var(--accent-primary); }
+.friends-add-form .btn { min-width: 140px; min-height: 40px; transition: none; }
+/* Clearly not ready to press yet, unlike a dimmed primary button. */
+.friends-add-form .btn:disabled { border-color: var(--btn-secondary-border); background: var(--btn-secondary-bg); color: var(--text-secondary); opacity: 1; cursor: not-allowed; }
+.friends-add-message { font-size: 13px; line-height: 20px; }
+.friends-add-message.is-success { color: var(--text-success); }
+.friends-add-message.is-error { color: var(--text-danger); }
+
+.friends-welcome { display: flex; flex-direction: column; align-items: center; max-width: 720px; min-height: 100%; margin: 0 auto; padding: 24px 0; justify-content: center; text-align: center; }
+.friends-welcome > h2 { margin: 12px 0 6px; color: var(--text-primary); font-size: 24px; line-height: 32px; overflow-wrap: anywhere; }
+.friends-welcome > p { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 21px; }
+.friends-welcome__ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; width: 100%; margin: 24px 0 16px; text-align: left; }
+.friends-welcome__way { display: flex; flex-direction: column; padding: 16px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-surface); }
+.friends-welcome__icon { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 12px; border-radius: 10px; background: var(--accent-soft); color: var(--text-link); }
+.friends-welcome__way h3 { margin: 0; color: var(--text-primary); font-size: 14px; line-height: 20px; }
+.friends-welcome__way p { margin: 2px 0 14px; color: var(--text-secondary); font-size: 13px; line-height: 19px; }
+.friends-welcome__way .btn { width: 100%; margin-top: auto; }
+.friends-welcome__name { --avatar-ring: var(--bg-input); display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 8px 8px 14px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-input); color: var(--text-secondary); font-size: 13px; line-height: 20px; text-align: left; }
+.friends-welcome__name > span:not(.home-member-avatar) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.friends-welcome__name strong { color: var(--text-primary); }
+.friends-welcome__name .home-member-avatar { width: 28px; height: 28px; box-shadow: none; font-size: 12px; }
+.friends-welcome > .friends-welcome__community { margin-top: 18px; font-size: 13px; }
+.friends-welcome__community button { padding: 0; border: 0; background: transparent; color: var(--text-link); font: inherit; cursor: pointer; }
+.friends-welcome__community button:hover { text-decoration: underline; }
+/* The bottom bar offers the same two buttons. */
+:root:has(.friends-welcome) :is(.voice-rooms-hint, .voice-rooms-start) { display: none; }
+
 .social-content--friends .home-list-skeleton-row { animation: none; background: var(--accent-soft); }
 .social-content--friends .home-list-skeleton-row::after { content: none; animation: none; }
 
-.social-content--friends .home-friends-scroll--requests { gap: 20px; }
-.social-content--friends .home-add-row { padding: 16px 8px; gap: 10px; max-width: 620px; }
-.social-content--friends .home-search { border-color: var(--btn-secondary-border); border-radius: 4px; min-width: 0; }
-.social-content--friends .home-search:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
-.social-content--friends .home-add-row .home-search { height: 40px; background: var(--bg-input); font: inherit; font-size: 13px; }
-.social-content--friends .home-send-request-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 40px;
-  min-width: 140px;
-  padding: 0 12px;
-  border-radius: 4px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 20px;
-  white-space: nowrap;
-  transition: none;
-  box-shadow: none;
-}
-.social-content--friends .home-send-request-btn > svg { flex-shrink: 0; }
-.social-content--friends .home-send-request-btn:hover { transform: none; }
-.social-content--friends .home-send-request-btn:disabled,
-.social-content--friends .home-send-request-btn:disabled:hover {
-  background: var(--btn-secondary-bg);
-  border-color: var(--btn-secondary-border);
-  color: var(--text-secondary);
-  cursor: not-allowed;
-  opacity: 1;
-}
-.social-content--friends .home-send-request-btn:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
-.social-content--friends .home-list-count { margin-left: auto; border-radius: 0; background: transparent; color: var(--text-secondary); }
-.social-content--friends .home-request-row { min-height: 64px; gap: 12px; padding: 12px 8px; border-top: 0; border-bottom: var(--border-subtle); transition: none; }
-.friends-request-person { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.friends-request-person > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.friends-request-avatar { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border-radius: var(--avatar-border-radius); background: var(--accent-gradient); color: var(--accent-gradient-text); font-size: 14px; font-weight: 600; }
-.friends-request-copy { display: flex; flex-direction: column; gap: 3px; }
-.friends-request-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
-.friends-request-copy > span { color: var(--text-secondary); font-size: 12px; }
-.social-content--friends .home-request-actions { flex-shrink: 0; }
-.social-content--friends .home-request-btn { width: 36px; height: 36px; border-radius: 4px; border: 1px solid var(--btn-secondary-border); background: var(--btn-secondary-bg); color: var(--text-secondary); transition: none; }
-.social-content--friends .home-request-btn:hover { background: var(--bg-surface-hover); box-shadow: none; transform: none; }
-.social-content--friends .home-request-btn.accept:hover { color: var(--status-online); }
-.social-content--friends .home-request-btn.reject:hover { color: var(--text-danger); }
+.friends-tabs button:focus-visible,
 .friends-search > button:focus-visible,
-.social-content--friends .home-chip:focus-visible,
-.social-content--friends .home-member-action:focus-visible,
-.social-content--friends .home-request-btn:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+.home-member-row .home-member-action:focus-visible,
+.friends-welcome__community button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+.home-member-main:focus-visible { border-radius: 8px; outline: 2px solid var(--accent-primary); outline-offset: -2px; }
 
 @media (max-width: 959px) {
   .home-main:not(.home-main-dm) .social-content--friends { padding: 12px 12px calc(12px + var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px)); gap: 12px; }
   .friends-page-title h1 { font-size: 20px; }
-  .friends-toolbar { gap: 10px; }
-  .social-content--friends .home-chip-row { width: 100%; grid-template-columns: repeat(4, auto); }
-  .social-content--friends .home-chip { min-height: 40px; padding: 6px 4px; gap: 4px; font-size: 12px; }
-  .social-content--friends .home-chip svg { display: none; }
-  .friends-search { flex-basis: 100%; max-width: none; height: 40px; }
-  .social-content--friends .home-friends-scroll { padding-bottom: 12px; }
-  .social-content--friends .home-member-row { min-height: 72px; gap: 8px; padding: 10px 4px; }
-  .social-content--friends .home-member-actions { gap: 4px; }
-  .social-content--friends .home-member-action { width: 36px; height: 40px; }
-  .social-content--friends .home-request-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .social-content--friends .home-request-btn { width: 36px; height: 40px; }
+  .friends-tabs button { min-height: 36px; }
+  .friends-search { max-width: none; height: 42px; }
+  .social-content--friends .friends-add { min-height: 42px; }
+  .home-friends-scroll { margin-right: 0; padding-bottom: 12px; }
+  .home-member-row { gap: 10px; padding: 0 10px; }
+  .home-member-row .home-member-action { width: 38px; height: 40px; }
+  .friend-join { display: inline-block; height: 40px; }
+}
+
+@media (max-width: 480px) {
+  /* The name stays for screen readers; the picture says it beside the tabs. */
+  .friends-add > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .friends-tabs { width: 100%; }
+  .friends-tabs button { flex: 1 1 auto; justify-content: center; gap: 6px; padding: 0 8px; }
+  /* A tap on the row already opens the conversation; the channel's name needs the room more. */
+  .friend-join + .home-member-action--message { display: none; }
+  .request-row { flex-wrap: wrap; }
+  .request-row__copy { flex-basis: calc(100% - 60px); }
+  .request-row__actions { width: 100%; }
+  .social-content--friends .request-row__actions .btn { flex: 1 1 0; min-height: 40px; }
+  .friends-add-form form { flex-direction: column; }
+  .friends-add-form input { flex: none; }
 }
 
 @media (max-width: 360px) {
-  .social-content--friends .home-chip { font-size: 11px; }
-  .social-content--friends .home-member-avatar { width: 36px; height: 36px; }
-  .social-content--friends .home-member-action { width: 32px; }
+  .friends-tabs button { gap: 4px; padding: 0 4px; font-size: 12px; }
+  .friends-count { min-width: 18px; padding: 0 4px; }
+  .friends-box .home-member-avatar { width: 36px; height: 36px; }
+  .home-member-row .home-member-action { width: 32px; }
 }
 
 /* New DM / group DM dialogs */
@@ -202,29 +225,4 @@ label.dm-picker-row { position: relative; }
 @media (max-width: 959px) {
   .dm-picker-row { min-height: 52px; }
   .dm-picker-search { height: 42px; }
-}
-
-/* Requests that wait for an answer: one box per kind, a row each. */
-.request-group { display: grid; gap: 8px; margin-bottom: 20px; }
-.request-group__title { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-secondary); font-size: 13px; font-weight: 600; line-height: 18px; }
-.social-content--friends .request-group__title .home-list-count { min-width: 20px; height: 20px; margin-left: 0; border-radius: 10px; background: var(--bg-surface-hover); font-size: 12px; line-height: 20px; text-align: center; }
-.request-box { overflow: hidden; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-surface); }
-.request-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
-.request-row + .request-row { border-top: 1px solid var(--border-color); }
-.request-row__picture { display: grid; place-items: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 11px; font-size: 14px; font-weight: 600; }
-.request-row__picture img { width: 100%; height: 100%; object-fit: cover; }
-.request-row__copy { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
-.request-row__copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.request-row__copy strong { color: var(--text-primary); font-size: 14px; }
-.request-row__copy > span { color: var(--text-secondary); font-size: 12px; }
-.request-row__actions { display: flex; flex: none; gap: 8px; }
-.request-row__actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-height: 34px; margin: 0; padding: 0 14px; font-size: 13px; }
-.ownership-note { display: flex; gap: 10px; margin: 0; }
-.ownership-note > svg { flex: none; margin-top: 3px; color: var(--accent); }
-
-@media (max-width: 480px) {
-  .request-row { flex-wrap: wrap; }
-  .request-row__copy { flex-basis: calc(100% - 60px); }
-  .request-row__actions { width: 100%; }
-  .request-row__actions .btn { flex: 1 1 0; min-height: 40px; }
 }

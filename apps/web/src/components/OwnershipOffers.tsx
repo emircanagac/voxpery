@@ -10,6 +10,7 @@ import { useToastStore } from '../stores/toast'
 import { timeLeft } from '../timeLeft'
 import ConfirmDialog from './ConfirmDialog'
 import ServerPicture from './ServerPicture'
+import RequestGroup, { RequestRow } from './friends/RequestGroup'
 
 /** Servers whose owner wants to hand them to this person, above the friend requests. */
 export default function OwnershipOffers() {
@@ -39,31 +40,25 @@ export default function OwnershipOffers() {
   }
 
   return (
-    <section className="request-group" aria-labelledby="ownership-offers-title">
-      <h3 className="request-group__title" id="ownership-offers-title">
-        {t('Wants to give you a server')}
-        <span className="home-list-count">{offers.length}</span>
-      </h3>
-      <div className="request-box">
+    <>
+      <RequestGroup title={t('Wants to give you a server')} count={offers.length}>
         {offers.map((offer) => (
-          <div key={offer.server_id} className="request-row">
-            <ServerPicture server={{ id: offer.server_id, name: offer.server_name, icon_url: offer.server_icon_url ?? undefined }} className="request-row__picture" />
-            <div className="request-row__copy">
-              <strong>{offer.server_name}</strong>
-              <span>{t('From {{username}}', { username: offer.from_username })} · {timeLeft(offer.expires_at)}</span>
-            </div>
-            <div className="request-row__actions">
-              <button type="button" className="btn btn-secondary" disabled={busy} aria-label={t('Decline {{name}}', { name: offer.server_name })} onClick={() => void answer(offer, false)}>
-                {t('Decline')}
-              </button>
-              <button type="button" className="btn btn-primary" disabled={busy} aria-label={t('Accept {{name}}', { name: offer.server_name })} onClick={() => setAccepting(offer)}>
-                <Check size={15} aria-hidden="true" />
-                {t('Accept')}
-              </button>
-            </div>
-          </div>
+          <RequestRow
+            key={offer.server_id}
+            picture={<ServerPicture server={{ id: offer.server_id, name: offer.server_name, icon_url: offer.server_icon_url ?? undefined }} className="request-row__picture" />}
+            name={offer.server_name}
+            note={`${t('From {{username}}', { username: offer.from_username })} · ${timeLeft(offer.expires_at)}`}
+          >
+            <button type="button" className="btn btn-secondary" disabled={busy} aria-label={t('Decline {{name}}', { name: offer.server_name })} onClick={() => void answer(offer, false)}>
+              {t('Decline')}
+            </button>
+            <button type="button" className="btn btn-primary" disabled={busy} aria-label={t('Accept {{name}}', { name: offer.server_name })} onClick={() => setAccepting(offer)}>
+              <Check size={15} aria-hidden="true" />
+              {t('Accept')}
+            </button>
+          </RequestRow>
         ))}
-      </div>
+      </RequestGroup>
       {accepting && (
         <ConfirmDialog tone="primary" title={t('Take over {{name}}', { name: accepting.server_name })} confirmLabel={t('Take over')} onCancel={() => setAccepting(null)} onConfirm={() => void answer(accepting, true)}>
           <p className="ownership-note">
@@ -74,6 +69,6 @@ export default function OwnershipOffers() {
           </p>
         </ConfirmDialog>
       )}
-    </section>
+    </>
   )
 }

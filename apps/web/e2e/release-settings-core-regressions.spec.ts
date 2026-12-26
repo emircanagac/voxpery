@@ -1202,11 +1202,12 @@ test.describe('mocked release and settings regressions', () => {
         await page.setViewportSize({ width, height: 844 })
         const filters = page.getByRole('group', { name: 'Friends filters' })
         await expect(filters).toBeVisible()
-        for (const name of ['Online', 'All', 'Requests', 'Add Friend']) {
-          const button = filters.getByRole('button', { name: name === 'Requests' ? /^Requests/ : name, exact: name !== 'Requests' })
-          const outline = await button.evaluate(border)
-          expect(outline.width).toBe('1px')
-          expect(outline.color).not.toBe('rgba(0, 0, 0, 0)')
+        for (const button of [
+          filters.getByRole('button', { name: 'Online', exact: true }),
+          filters.getByRole('button', { name: 'All', exact: true }),
+          filters.getByRole('button', { name: /^Requests/ }),
+          page.getByRole('button', { name: 'Add friend', exact: true }),
+        ]) {
           await button.click()
           await expect(button).toHaveAttribute('aria-pressed', 'true')
           expect(await button.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)

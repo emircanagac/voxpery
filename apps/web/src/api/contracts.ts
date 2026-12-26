@@ -231,6 +231,10 @@ export interface FriendRequest {
     receiver_id: string
     requester_username: string
     receiver_username: string
+    requester_avatar_url: string | null
+    receiver_avatar_url: string | null
+    /** A server both people are in, when the request is an incoming one. */
+    mutual_server_name: string | null
     status: string
     created_at: string
 }

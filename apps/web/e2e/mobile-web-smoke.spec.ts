@@ -445,7 +445,7 @@ test.describe('mocked mobile web smoke', () => {
 
     await expect(page.getByRole('button', { name: /Online/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /All/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Add Friend/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add friend' })).toBeVisible()
     await expectNoHorizontalOverflow(page.locator('.shell-layout'))
 
     await page.getByRole('button', { name: /All/ }).click()
@@ -462,7 +462,7 @@ test.describe('mocked mobile web smoke', () => {
 
     await page.goto('/social')
     await page.getByRole('button', { name: /^Requests/ }).click()
-    const requestsScroller = page.locator('.home-friends-scroll--requests')
+    const requestsScroller = page.locator('.home-friends-scroll')
     await expectScrollable(requestsScroller)
     await requestsScroller.evaluate((element) => element.scrollTo(0, element.scrollHeight))
     await expect(page.getByText('Request Out 18')).toBeVisible()

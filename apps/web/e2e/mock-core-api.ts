@@ -120,6 +120,9 @@ export function buildRequests(count: number, direction: 'incoming' | 'outgoing')
       receiver_id: direction === 'incoming' ? 'user-local' : `receiver-${n}`,
       requester_username: direction === 'incoming' ? label : 'You',
       receiver_username: direction === 'incoming' ? 'You' : label,
+      requester_avatar_url: null,
+      receiver_avatar_url: null,
+      mutual_server_name: null,
       status: 'pending',
       created_at: new Date(Date.UTC(2026, 0, n)).toISOString(),
     }

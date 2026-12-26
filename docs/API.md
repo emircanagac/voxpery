@@ -424,6 +424,7 @@ Web Push for direct messages and mentions while the recipient has no open connec
 - `GET /api/friends`
 - `DELETE /api/friends/:friend_id`
 - `GET /api/friends/requests`
+  - Returns `incoming` and `outgoing`. Each request has both usernames and avatar URLs. `mutual_server_name` names one server that both people are in, for incoming requests only; it is `null` when there is none, and never names the official community.
 - `POST /api/friends/requests`
   - Concurrent requests for the same unordered user pair create at most one pending request.
 - `POST /api/friends/requests/:request_id/accept`

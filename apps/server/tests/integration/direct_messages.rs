@@ -696,6 +696,79 @@ async fn dm_message_search_rate_limit_matches_server_search() {
     );
 }
 
+/// A request shows the sender's photo and a server both people are in, and never names a server the
+/// receiver is not in.
+#[tokio::test]
+async fn friend_requests_show_photos_and_only_a_mutual_server() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (sender_auth, sender_id, _) = register_named_user(&mut app, "sender").await;
+    let (receiver_auth, receiver_id, _) = register_named_user(&mut app, "receiver").await;
+    let receiver: String = sqlx::query_scalar("SELECT username FROM users WHERE id = $1")
+        .bind(receiver_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET avatar_url = 'https://example.com/fox.png' WHERE id = $1")
+        .bind(sender_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/friends/requests")
+        .header("Authorization", &sender_auth)
+        .header("content-type", "application/json")
+        .body(Body::from(json!({ "username": receiver }).to_string()))
+        .unwrap();
+    assert_eq!(oneshot(&mut app, request).await.0, StatusCode::OK);
+
+    let list = |auth: &str| {
+        Request::builder()
+            .uri("/api/friends/requests")
+            .header("Authorization", auth)
+            .body(Body::empty())
+            .unwrap()
+    };
+    // The sender's own server is none of the receiver's business.
+    let server_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO servers (id, name, owner_id, invite_code) VALUES ($1, 'Night Crew', $2, $3)",
+    )
+    .bind(server_id)
+    .bind(sender_id)
+    .bind(&server_id.simple().to_string()[..12])
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let join = "INSERT INTO server_members (server_id, user_id) VALUES ($1, $2)";
+    for (member, expected) in [
+        (sender_id, serde_json::Value::Null),
+        (receiver_id, json!("Night Crew")),
+    ] {
+        sqlx::query(join)
+            .bind(server_id)
+            .bind(member)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        let (status, body) = oneshot(&mut app, list(&receiver_auth)).await;
+        assert_eq!(status, StatusCode::OK);
+        let requests: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let request = &requests["incoming"][0];
+        assert_eq!(request["mutual_server_name"], expected);
+        assert!(request["requester_avatar_url"].is_string());
+        assert!(request["receiver_avatar_url"].is_null());
+    }
+
+    let (_, body) = oneshot(&mut app, list(&sender_auth)).await;
+    let requests: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(requests["outgoing"][0]["mutual_server_name"].is_null());
+}
+
 #[tokio::test]
 async fn concurrent_friend_requests_create_one_pending_pair() {
     let Some(_) = test_db_url() else {
