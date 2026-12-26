@@ -245,6 +245,26 @@ fn make_unread_tray_icon(variant: bool) -> Option<tauri::image::Image<'static>> 
     Some(tauri::image::Image::new_owned(rgba, width, height))
 }
 
+/// The dot Windows draws over the corner of the taskbar button. Windows has no badge count there
+/// (`set_badge_count` does nothing), only this small picture.
+#[cfg(any(target_os = "windows", test))]
+fn make_unread_overlay_icon() -> tauri::image::Image<'static> {
+    const SIZE: i32 = 32;
+    let mut rgba = vec![0; (SIZE * SIZE * 4) as usize];
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            // Distances in half pixels from the middle, so the circle is even on all sides.
+            let (dx, dy) = (2 * x + 1 - SIZE, 2 * y + 1 - SIZE);
+            let distance = ((dx * dx + dy * dy) as f32).sqrt() / 2.0;
+            let coverage = |radius: f32| ((radius + 0.5 - distance).clamp(0.0, 1.0) * 255.0) as u8;
+            let idx = ((y * SIZE + x) * 4) as usize;
+            blend_pixel(&mut rgba, idx, 10, 17, 28, coverage(15.0));
+            blend_pixel(&mut rgba, idx, 116, 220, 255, coverage(12.0));
+        }
+    }
+    tauri::image::Image::new_owned(rgba, SIZE as u32, SIZE as u32)
+}
+
 fn refresh_tray_icon(tray: &tauri::tray::TrayIcon, unread: bool, variant: bool) {
     let _ = if unread {
         tray.set_icon(make_unread_tray_icon(!variant))
@@ -344,6 +364,9 @@ async fn desktop_update_unread_feedback(
     state: tauri::State<'_, DesktopRuntimeState>,
 ) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(target_os = "windows")]
+        let _ = window.set_overlay_icon((unread_count > 0).then(make_unread_overlay_icon));
+        #[cfg(not(target_os = "windows"))]
         let _ = window.set_badge_count(if unread_count > 0 { Some(1) } else { None });
         let window_focused = window.is_focused().unwrap_or(false);
         let _ = window.request_user_attention(if unread_increased && !window_focused {
@@ -779,7 +802,18 @@ mod update_relaunch_tests {
 
 #[cfg(test)]
 mod icon_tests {
-    use super::{make_base_tray_icon, make_unread_tray_icon};
+    use super::{make_base_tray_icon, make_unread_overlay_icon, make_unread_tray_icon};
+
+    #[test]
+    fn taskbar_dot_is_a_disc_on_a_transparent_square() {
+        let icon = make_unread_overlay_icon();
+        let pixel = |x: usize, y: usize| &icon.rgba()[(y * 32 + x) * 4..][..4];
+        assert_eq!((icon.width(), icon.height()), (32, 32));
+        assert_eq!(pixel(16, 16), [116, 220, 255, 255]);
+        assert_eq!(pixel(0, 0)[3], 0);
+        assert_eq!(pixel(31, 31)[3], 0);
+        assert_eq!(pixel(1, 16), pixel(30, 15));
+    }
 
     #[test]
     fn tray_artwork_has_visible_color_and_transparent_margins() {

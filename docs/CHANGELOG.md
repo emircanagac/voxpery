@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voice: with noise suppression on, words are no longer cut or muffled, most of all on headsets while someone else talks, and quiet voices are as loud as others.
 - Screen shares and cameras return to full quality within seconds after a short connection problem, on either side, instead of staying blurry for up to a minute; the tile says whose connection is weak meanwhile.
 - Screen sharing on a slow upload switches to a smooth 720p instead of a blocky, stuttering 1080p.
+- Windows app: the taskbar button shows a dot while there are unread messages.
 
 ## [1.0.0] - 2026-12-24
 
