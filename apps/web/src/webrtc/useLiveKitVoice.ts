@@ -778,6 +778,10 @@ export function useLiveKitVoice() {
     })
     return () => recovery.stop()
   }, [hasRemoteVideo])
+  /** What the media server last heard, whatever this device plays. */
+  const isRemoteParticipantSpeaking = useCallback((peerId: string) => (
+    roomRef.current?.remoteParticipants.get(peerId)?.isSpeaking === true
+  ), [])
   const retryRemoteScreenShare = useCallback((peerId: string) => {
     remoteScreenWatchdogRef.current?.retry(peerId)
   }, [])
@@ -2876,6 +2880,7 @@ export function useLiveKitVoice() {
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
     retryRemoteScreenShare,
+    isRemoteParticipantSpeaking,
     playVoiceCue,
     networkProbe,
   }

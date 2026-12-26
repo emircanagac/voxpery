@@ -38,6 +38,8 @@ import {
   readRemotePlaybackVolumes,
   writePreviousScreenPlaybackVolume,
   writeRemotePlaybackVolumes,
+  remoteVoiceVolumeLimit,
+  resetVoiceBoostForTests,
 } from '../webrtc/remotePlaybackVolume'
 
 vi.mock('../webrtc/useLiveKitVoice', () => ({
@@ -124,6 +126,9 @@ type MockAudioContextInstance = {
 
 let restoreAudioContextMock: (() => void) | null = null
 
+/** What analysers of the (shared) AudioContext read. */
+let receivedSample = 0.1
+
 function installAudioContextMock(options: { failMediaStreamSource?: boolean } = {}): MockAudioContextInstance[] {
   const original = Object.getOwnPropertyDescriptor(window, 'AudioContext')
   const instances: MockAudioContextInstance[] = []
@@ -134,6 +139,7 @@ function installAudioContextMock(options: { failMediaStreamSource?: boolean } = 
     createMediaStreamSource = vi.fn(() => {
       if (options.failMediaStreamSource) throw new Error('Web Audio source unavailable')
       return {
+        context: this,
         connect: vi.fn(),
         disconnect: vi.fn(),
       }
@@ -148,6 +154,11 @@ function installAudioContextMock(options: { failMediaStreamSource?: boolean } = 
         setValueAtTime: vi.fn(),
         setTargetAtTime: vi.fn(),
       },
+    }))
+    createAnalyser = vi.fn(() => ({
+      fftSize: 2048,
+      disconnect: vi.fn(),
+      getFloatTimeDomainData: vi.fn((samples: Float32Array) => { samples.fill(receivedSample) }),
     }))
     createDynamicsCompressor = vi.fn(() => ({
       connect: vi.fn(),
@@ -235,6 +246,7 @@ function renderActiveCallBar(
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed: vi.fn(),
     retryRemoteScreenShare: vi.fn(),
+    isRemoteParticipantSpeaking: vi.fn(() => false),
     playVoiceCue: vi.fn(),
   }
   setRemoteMicrophonePlaybackMuted.mockImplementation((muted) => {
@@ -1852,6 +1864,38 @@ describe('ActiveCallBar regressions', () => {
 
     expect(remoteMicOutput.muted).toBe(true)
     expect(remoteScreenOutput.muted).toBe(false)
+  })
+
+  it.each([
+    ['keeps a voice above 100 percent amplified in Tauri while its sound arrives', 0.1, true],
+    ['plays it directly again when the webview gives Web Audio only silence', 0, false],
+  ])('%s', async (_name, sample, staysAmplified) => {
+    receivedSample = sample
+    vi.useFakeTimers()
+    try {
+      installAudioContextMock()
+      ;(window as Window & { __TAURI_INTERNALS__?: Record<string, unknown> }).__TAURI_INTERNALS__ = {}
+      writeRemotePlaybackVolumes({ 'voice:peer-1': 200 })
+      const remoteMic = mediaTrack('audio', 'loud-peer-mic')
+      markRemoteAudioTrackSource(remoteMic, 'voice')
+      const { container, voice } = renderActiveCallBar({
+        joinedChannelId: 'voice-1',
+        remoteStreams: new Map([['peer-1', new MediaStream([remoteMic])]]),
+      })
+      vi.mocked(voice.isRemoteParticipantSpeaking).mockReturnValue(true)
+      const output = container.querySelector('audio[data-remote-audio-kind="mic"]') as HTMLAudioElement
+      const playsDirectly = () => (output.srcObject as MediaStream).getAudioTracks()[0] === remoteMic
+      expect(playsDirectly()).toBe(false)
+
+      await act(() => vi.advanceTimersByTimeAsync(3_000))
+      expect(playsDirectly()).toBe(!staysAmplified)
+      expect(remoteVoiceVolumeLimit()).toBe(staysAmplified ? 200 : 100)
+      // The choice stays saved for the next start.
+      expect(readRemotePlaybackVolumes()['voice:peer-1']).toBe(200)
+    } finally {
+      resetVoiceBoostForTests()
+      vi.useRealTimers()
+    }
   })
 
   it('uses the configured shortcut while the web tab is focused', () => {

@@ -1,9 +1,34 @@
+import { shouldUseLightweightMobileVoicePipeline } from './mobileVoicePipeline'
+
 export const REMOTE_PLAYBACK_VOLUME_STORAGE_KEY = 'voxpery-voice-peer-volume'
 export const REMOTE_SCREEN_PREVIOUS_VOLUME_STORAGE_KEY = 'voxpery-screen-peer-previous-volume'
 export const REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT = 'voxpery-voice-peer-volume-changed'
 export const DEFAULT_REMOTE_PLAYBACK_VOLUME = 100
 export const MAX_REMOTE_VOICE_PLAYBACK_VOLUME = 200
 export const MAX_REMOTE_SCREEN_PLAYBACK_VOLUME = 100
+
+/** Set when an amplified voice stayed silent on this device (ActiveCallBar), until the app starts again. */
+let voiceBoostFailed = false
+
+export function reportVoiceBoostFailed() {
+  if (voiceBoostFailed) return
+  voiceBoostFailed = true
+  window.dispatchEvent(new CustomEvent(REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT))
+}
+
+export function resetVoiceBoostForTests() {
+  voiceBoostFailed = false
+}
+
+/**
+ * How loud a person's voice can be played here. Above 100 % it goes through Web Audio, which phones
+ * leave out for the sake of smooth playback. A louder saved value counts as this limit and stays saved.
+ */
+export function remoteVoiceVolumeLimit(): number {
+  return voiceBoostFailed || shouldUseLightweightMobileVoicePipeline()
+    ? DEFAULT_REMOTE_PLAYBACK_VOLUME
+    : MAX_REMOTE_VOICE_PLAYBACK_VOLUME
+}
 
 export type RemotePlaybackVolumeKind = 'voice' | 'screen'
 
@@ -85,7 +110,7 @@ export function getRemotePlaybackVolume(
 ): number {
   const value = volumes[remotePlaybackVolumeKey(kind, userId)]
   return kind === 'voice'
-    ? normalizeRemoteVoicePlaybackVolume(value)
+    ? Math.min(normalizeRemoteVoicePlaybackVolume(value), remoteVoiceVolumeLimit())
     : normalizeRemoteScreenPlaybackVolume(value)
 }
 

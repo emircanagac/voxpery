@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Screen shares and cameras return to full quality within seconds after a short connection problem, on either side, instead of staying blurry for up to a minute; the tile says whose connection is weak meanwhile.
 - Screen sharing on a slow upload switches to a smooth 720p instead of a blocky, stuttering 1080p.
 - Windows app: the taskbar button shows a dot while there are unread messages.
+- Desktop app: a person's volume above 100% is now really louder. On phones, which cannot amplify a voice, the slider ends at 100%.
 
 ## [1.0.0] - 2026-12-24
 

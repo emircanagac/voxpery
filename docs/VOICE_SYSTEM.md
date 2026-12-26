@@ -256,7 +256,7 @@ Tauri/mobile: independent direct <audio> output per source
 Speaker
 ```
 
-- **Output volume**: Global 1-100%, per-peer microphone 0-200%, and per-screen-share audio 0-100%.
+- **Output volume**: Global 1-100%, per-peer microphone 0-200% (0-100% on phones), and per-screen-share audio 0-100%.
 - **Desktop-safe playback**: Tauri plays each remote microphone and watched screen-share track through its own direct media element. This avoids routing incoming audio through a WebView-specific `MediaStreamAudioDestination` bridge while preserving source-level mute, volume, output-device, and playback recovery controls.
 - **Stable startup**: Output-device changes are serialized per media element, and an unchanged remote track has at most one pending playback start. Initial LiveKit subscription and mute-state events therefore cannot restart watched screen audio while the first playback promise settles.
 - **Source-aware browser dynamics**: Browser microphone amplification keeps its peak limiter, while screen-share audio bypasses voice compression so music and game dynamics are preserved. Tauri and mobile web keep the more resilient direct media path.
@@ -280,7 +280,7 @@ Speaker
 - Permission failures, devices that are temporarily busy, and output-selection policy failures do not overwrite a valid custom preference.
 - The same microphone fallback is used by call preflight, LiveKit capture, the microphone test, and the legacy WebRTC path.
 - Mobile browsers use their hardware/browser AEC and noise suppression with a lightweight Web Audio gain path. They skip the desktop RNNoise analyser/refinement loop and play remote microphone tracks through the browser's direct media path, so capture and multiple remote playbacks do not compete for the mobile main thread.
-- Desktop browsers also play remote microphone and watched screen audio directly at normal volume. The independent Web Audio voice gain path is created only for an explicit per-user voice level above 100%; screen audio remains direct and independently controlled from 0% to 100%.
+- Desktop browsers and the desktop app also play remote microphone and watched screen audio directly at normal volume. The independent Web Audio voice gain path is created only for an explicit per-user voice level above 100%; screen audio remains direct and independently controlled from 0% to 100%. In the desktop app the amplified path is watched, because some webviews gave Web Audio only silence for received voice: when the media server reports the person as speaking for 1.5 seconds while Web Audio gets nothing, every voice returns to direct playback and the slider ends at 100% until the app starts again. Phones never amplify, so their slider ends at 100% too; a louder saved value counts as 100% there and stays saved.
 
 ## Screen Sharing
 

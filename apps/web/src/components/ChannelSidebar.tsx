@@ -18,7 +18,7 @@ import VoiceChannelDuration from './VoiceChannelDuration'
 import ServerHeaderMenu from './ServerHeaderMenu'
 import {
     getRemotePlaybackVolume,
-    MAX_REMOTE_VOICE_PLAYBACK_VOLUME,
+    remoteVoiceVolumeLimit,
     normalizeRemoteVoicePlaybackVolume,
     readRemotePlaybackVolumes,
     remotePlaybackVolumeKey,
@@ -1074,7 +1074,7 @@ export default function ChannelSidebar({
                             <input
                                 type="range"
                                 min={0}
-                                max={MAX_REMOTE_VOICE_PLAYBACK_VOLUME}
+                                max={remoteVoiceVolumeLimit()}
                                 step={5}
                                 value={currentVolume}
                                 onChange={(e) => savePeerVolume(participantMenu.userId, Number(e.target.value))}

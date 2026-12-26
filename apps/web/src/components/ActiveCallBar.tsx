@@ -9,7 +9,6 @@ import { useNavigate } from 'react-router'
 import { useLiveKitVoice } from '../webrtc/useLiveKitVoice'
 import { MicrophoneBlockedError } from '../webrtc/microphoneBlocked'
 import { SCREEN_SHARE_CAPTURE_READY_EVENT } from '../webrtc/hooks/useLocalMedia'
-import { shouldUseLightweightMobileVoicePipeline } from '../webrtc/mobileVoicePipeline'
 import { useDesktopTrayVoice } from '../hooks/useDesktopTrayVoice'
 import { useWindowsShareBar } from '../hooks/useWindowsShareBar'
 import { useShallow } from 'zustand/react/shallow'
@@ -72,6 +71,7 @@ import {
   getRemotePlaybackVolume,
   readRemotePlaybackVolumes,
   REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT,
+  reportVoiceBoostFailed,
 } from '../webrtc/remotePlaybackVolume'
 import { isBrowserReloadKey } from '../desktopReloadKey'
 import VoiceStage, { remoteTheaterKey, RemoteVideoTrack, type RemoteMediaPlaceholder, type RemoteVideoTrackEntry } from './VoiceStage'
@@ -87,6 +87,9 @@ interface RemoteAudioPlaybackGraph {
   source: MediaStreamAudioSourceNode
   gain: GainNode
   limiter: DynamicsCompressorNode | null
+  /** Desktop app: hears what arrives, to notice a webview that gives Web Audio only silence. */
+  analyser: AnalyserNode | null
+  silentChecks: number
   destination: MediaStreamAudioDestinationNode
 }
 
@@ -160,7 +163,6 @@ const RemoteAudioPlaybackLayer = memo(function RemoteAudioPlaybackLayer({
 
 export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId, idle }: ActiveCallBarProps) {
   const navigate = useNavigate()
-  const lightweightMobileVoice = useMemo(() => shouldUseLightweightMobileVoicePipeline(), [])
   const desktopRuntime = useMemo(() => isTauri(), [])
   const {
     state,
@@ -178,6 +180,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
     retryRemoteScreenShare,
+    isRemoteParticipantSpeaking,
     playVoiceCue,
     networkProbe,
   } = useLiveKitVoice()
@@ -437,6 +440,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     graph.source.disconnect()
     graph.gain.disconnect()
     graph.limiter?.disconnect()
+    graph.analyser?.disconnect()
     graph.destination.disconnect()
     graph.destination.stream.getTracks().forEach((track) => track.stop())
     remotePlaybackGraphsRef.current.delete(playbackKey)
@@ -472,8 +476,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     const playbackVolumeFactor = getPlaybackVolumeFactor(peerId, kind)
     if (shouldUseDirectRemoteAudioPlayback(
       kind,
-      lightweightMobileVoice,
-      desktopRuntime,
       playbackStream.getAudioTracks().length,
       playbackVolumeFactor,
     )) {
@@ -508,6 +510,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       const gain = context.createGain()
       const destination = context.createMediaStreamDestination()
       const limiter = kind === 'mic' ? context.createDynamicsCompressor() : null
+      let analyser: AnalyserNode | null = null
       gain.gain.value = shouldMuteRemoteAudioPlayback(kind, deafenedRef.current)
         ? 0
         : playbackVolumeFactor
@@ -520,10 +523,15 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
         limiter.release.value = 0.1
         gain.connect(limiter)
         limiter.connect(destination)
+        if (desktopRuntime) {
+          analyser = context.createAnalyser()
+          analyser.fftSize = 2048
+          source.connect(analyser)
+        }
       } else {
         gain.connect(destination)
       }
-      const graph = { trackIds, source, gain, limiter, destination }
+      const graph = { trackIds, source, gain, limiter, analyser, silentChecks: 0, destination }
       remotePlaybackGraphsRef.current.set(playbackKey, graph)
       remotePlaybackHoldRef.current ??= holdSharedAudioContext().release
       element.srcObject = destination.stream
@@ -535,7 +543,28 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       element.muted = shouldMuteRemoteAudioPlayback(kind, deafenedRef.current)
       element.__voxpery_trackIds = trackIds
     }
-  }, [desktopRuntime, disposeRemotePlaybackGraph, getPlaybackVolumeFactor, getRemoteAudioContext, lightweightMobileVoice, parseRemoteAudioPlaybackKey])
+  }, [desktopRuntime, disposeRemotePlaybackGraph, getPlaybackVolumeFactor, getRemoteAudioContext, parseRemoteAudioPlaybackKey])
+
+  // Some desktop webviews gave Web Audio only silence for received voice. While the media server
+  // hears a person whose amplified voice is silent here, amplification is given up: every voice
+  // plays directly again, at most at 100 %.
+  useEffect(() => {
+    if (!desktopRuntime || !state.joinedChannelId) return
+    const samples = new Float32Array(2048)
+    const timer = window.setInterval(() => {
+      for (const [playbackKey, graph] of remotePlaybackGraphsRef.current) {
+        if (!graph.analyser) continue
+        graph.analyser.getFloatTimeDomainData(samples)
+        const silent = graph.source.context.state !== 'running' || samples.every((sample) => sample === 0)
+        const { peerId } = parseRemoteAudioPlaybackKey(playbackKey)
+        graph.silentChecks = silent && isRemoteParticipantSpeaking(peerId) ? graph.silentChecks + 1 : 0
+        if (graph.silentChecks < 3) continue
+        reportVoiceBoostFailed()
+        return
+      }
+    }, 500)
+    return () => window.clearInterval(timer)
+  }, [desktopRuntime, isRemoteParticipantSpeaking, parseRemoteAudioPlaybackKey, state.joinedChannelId])
 
   const ensureRemoteAudioPlayback = useCallback((
     playbackKey: string,
@@ -929,8 +958,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
         const prevTrackIds = el.__voxpery_trackIds
         const directPlaybackExpected = shouldUseDirectRemoteAudioPlayback(
           kind,
-          lightweightMobileVoice,
-          desktopRuntime,
           playbackStream.getAudioTracks().length,
           getPlaybackVolumeFactor(peerId, kind),
         )
@@ -955,7 +982,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       if (!state.remoteStreams.has(peerId)) disposeRemotePlaybackGraph(playbackKey)
     }
     applyOutputVolumeToElements(outputVolumeRef.current / 100)
-  }, [applyOutputVolumeToElements, attachRemoteAudioPlaybackStream, desktopRuntime, disposeRemotePlaybackGraph, getPlaybackVolumeFactor, lightweightMobileVoice, parseRemoteAudioPlaybackKey, watchedRemoteScreenPeerIds, remoteAudioPlaybackKey, stablePeerIds, remoteAudioTrackCount, ensureRemoteAudioPlayback, state.remoteStreams])
+  }, [applyOutputVolumeToElements, attachRemoteAudioPlaybackStream, disposeRemotePlaybackGraph, getPlaybackVolumeFactor, parseRemoteAudioPlaybackKey, watchedRemoteScreenPeerIds, remoteAudioPlaybackKey, stablePeerIds, remoteAudioTrackCount, ensureRemoteAudioPlayback, state.remoteStreams])
 
   useEffect(() => {
     const retryTimers = remoteAudioRetryTimerRef.current
@@ -998,8 +1025,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             const currentTrackIds = playbackStream.getTracks().map(t => t.id).sort().join(',')
             const directPlaybackExpected = shouldUseDirectRemoteAudioPlayback(
               kind,
-              lightweightMobileVoice,
-              desktopRuntime,
               playbackStream.getAudioTracks().length,
               getPlaybackVolumeFactor(peerId, kind),
             )
@@ -1039,7 +1064,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
         }}
       />
     )
-  }, [attachRemoteAudioPlaybackStream, desktopRuntime, ensureRemoteAudioPlayback, getPlaybackVolumeFactor, lightweightMobileVoice, remoteAudioPlaybackKey])
+  }, [attachRemoteAudioPlaybackStream, ensureRemoteAudioPlayback, getPlaybackVolumeFactor, remoteAudioPlaybackKey])
 
   const showActiveCallBar = !!(state.joinedChannelId || state.localStream || state.isJoining)
   const channelParticipants = useMemo(() => {
