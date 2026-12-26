@@ -1039,6 +1039,60 @@ async fn dm_edits_and_deletions_reach_every_member_session() {
 }
 
 #[tokio::test]
+async fn group_members_see_each_other_come_online() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (owner_auth, owner_id, _) = register_named_user(&mut app, "gpowner").await;
+    let (amy_auth, amy_id, _) = register_named_user(&mut app, "gpamy").await;
+    let (ben_auth, ben_id, _) = register_named_user(&mut app, "gpben").await;
+    let (cara_auth, cara_id, _) = register_named_user(&mut app, "gpcara").await;
+    for friend in [amy_id, ben_id, cara_id] {
+        befriend(&state, owner_id, friend).await;
+    }
+    let (status, group) = api_json(
+        &mut app,
+        "POST",
+        "/api/dm/groups",
+        &owner_auth,
+        Some(json!({ "member_ids": [amy_id, ben_id] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "create group failed: {group}");
+
+    // Amy and Ben share nothing but the group, not even the server new accounts join; Cara is
+    // not in it.
+    sqlx::query("DELETE FROM server_members WHERE user_id = ANY($1)")
+        .bind(vec![amy_id, ben_id, cara_id])
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let addr = spawn_ws_app(&state).await;
+    let mut ben_ws = connect_ws(addr, &ben_auth).await;
+    ws_barrier(&mut ben_ws).await;
+    let mut cara_ws = connect_ws(addr, &cara_auth).await;
+    ws_barrier(&mut cara_ws).await;
+    let mut amy_ws = connect_ws(addr, &amy_auth).await;
+    ws_barrier(&mut amy_ws).await;
+    loop {
+        let event = receive_ws_event(&mut ben_ws, "PresenceUpdate").await;
+        if event["data"]["user_id"] == json!(amy_id) {
+            assert_eq!(event["data"]["status"], "online");
+            break;
+        }
+    }
+    assert_no_ws_event_mentioning(
+        &mut cara_ws,
+        "PresenceUpdate",
+        &amy_id.to_string(),
+        std::time::Duration::from_millis(500),
+    )
+    .await;
+}
+
+#[tokio::test]
 async fn group_dms_are_built_from_friends_and_follow_membership() {
     let Some(_) = test_db_url() else {
         eprintln!("SKIP: DATABASE_URL not set");

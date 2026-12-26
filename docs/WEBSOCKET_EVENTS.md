@@ -202,6 +202,7 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
 ### Presence/User
 
 - `PresenceUpdate` (`online`, `dnd`, `offline`)
+  - Reaches the user's friends, the members of their servers and the members of their group conversations, like `UserUpdated`.
   - Sent when a user connects or disconnects, and when a connected user changes status. A status change made while the user has no open connection is only saved; it is announced when they connect.
   - Carries the user's current `status_message` (`{ text, expires_at }`), or `null` without one and whenever `status` is `offline`. No event is sent when a message ends; clients hide it at `expires_at`.
 - `UserUpdated`

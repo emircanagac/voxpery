@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Search a whole server, not only the open channel, and only messages of the last day, week, month or year. Results name their channel and open there; channels you cannot see are never searched.
 - Voice channels: "Tell me when someone joins" in the menu of a voice channel shows a card with a "Join" button, plays the notification sound and, with Voxpery in the background or closed, sends a notification. Off by default, and quiet while you are in voice, in Do Not Disturb or have muted the server or the channel.
 - Alone in a voice channel, you can now invite online friends to it with one click, or copy the server's invite link.
+- An open group shows its members on the right: who is online, who owns it, and buttons to add people and open its settings.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
@@ -78,6 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Text boxes such as the private note, kick reasons and channel descriptions can no longer be dragged over the page; they grow with the text up to a limit.
 - Copied message links in the desktop app now open on the web.
 - Downloading a file, or seeing a picture for the first time, more than 15 minutes after its message was loaded failed until the page was reloaded.
+- Group members who share nothing but the group see each other come online and change their profile right away.
 
 ## [1.0.0] - 2026-12-24
 

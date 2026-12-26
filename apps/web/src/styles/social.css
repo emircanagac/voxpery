@@ -1803,3 +1803,87 @@ button.message-author {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The people of the open group. */
+.group-panel { padding-inline: 12px; }
+
+.group-panel :is(.dm-peer-avatar, .dm-peer-name, .dm-peer-status) {
+  margin-inline: auto;
+  text-align: center;
+}
+
+.group-panel__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0 4px;
+}
+
+.group-panel__actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 8px;
+}
+
+.group-panel__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 8px 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.group-panel__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-panel__person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-panel__person:hover { background: rgba(var(--ui-contrast-rgb), 0.06); }
+
+.group-panel__person:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
+.group-panel__person.is-offline { color: var(--text-secondary); }
+.group-panel__person.is-offline .home-member-avatar :is(img, canvas) { opacity: 0.6; }
+
+.group-panel__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-panel__owner {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}

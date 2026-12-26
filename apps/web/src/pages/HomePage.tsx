@@ -152,7 +152,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const pendingRequestIdsRef = useRef<ReadonlySet<string>>(pendingRequestIds)
   const [openingDmPeerId, setOpeningDmPeerId] = useState<string | null>(null)
   const [newDmPickerOpen, setNewDmPickerOpen] = useState(false)
-  const [groupDmDialog, setGroupDmDialog] = useState<{ kind: 'settings' | 'add'; channelId: string } | null>(null)
+  const [groupDmDialog, setGroupDmDialog] = useState<{ kind: 'settings' | 'add'; channelId: string; fromSettings?: boolean } | null>(null)
   const [groupDmBusy, setGroupDmBusy] = useState(false)
   const newDmButtonRef = useRef<HTMLButtonElement | null>(null)
   const [updatingDmPreferenceId, setUpdatingDmPreferenceId] = useState<string | null>(null)
@@ -1445,6 +1445,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         if (!channel) return null
         const members = channel.members ?? []
         if (groupDmDialog.kind === 'add') {
+          const closeAdd = () => setGroupDmDialog(groupDmDialog.fromSettings ? { kind: 'settings', channelId: channel.id } : null)
           return (
             <DmFriendPicker
               mode="add"
@@ -1454,9 +1455,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
               busy={groupDmBusy}
               onSubmit={(selectedIds) => void runGroupDmAction(t('Add members failed'), async () => {
                 applyDmChannel(await groupDmApi.addMembers(channel.id, selectedIds, token))
-                setGroupDmDialog({ kind: 'settings', channelId: channel.id })
+                closeAdd()
               })}
-              onClose={() => setGroupDmDialog({ kind: 'settings', channelId: channel.id })}
+              onClose={closeAdd}
             />
           )
         }
@@ -1473,7 +1474,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
               await groupDmApi.removeMember(channel.id, memberId, token)
               applyDmChannel({ ...channel, members: members.filter((member) => member.id !== memberId) })
             })}
-            onAddMembers={() => setGroupDmDialog({ kind: 'add', channelId: channel.id })}
+            onAddMembers={() => setGroupDmDialog({ kind: 'add', channelId: channel.id, fromSettings: true })}
             onLeave={() => void handleLeaveGroupDm(channel.id)}
             onClose={() => setGroupDmDialog(null)}
           />
@@ -1481,10 +1482,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       })()}
 
       <SocialInfoPanel
-        // Groups and deleted accounts have no one person to show.
-        peerChannel={view === 'dm'
-          ? dmChannels.find((channel) => channel.id === activeDmChannelId && !channel.is_group && channel.peer_id !== DELETED_PEER_ID)
+        // A deleted account has nothing to show.
+        channel={view === 'dm'
+          ? dmChannels.find((channel) => channel.id === activeDmChannelId && (channel.is_group || channel.peer_id !== DELETED_PEER_ID))
           : undefined}
+        onGroupDialog={(kind) => { if (activeDmChannelId) setGroupDmDialog({ kind, channelId: activeDmChannelId }) }}
       />
 
       {deleteDmConfirmMessageId &&
