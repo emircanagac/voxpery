@@ -37,7 +37,7 @@ fn allowed_parent(state: &AppState, parent: &str) -> bool {
 }
 
 fn frame_html(site_key: &str, parent: &str, nonce: &str) -> String {
-    let site_key = escape_html_attribute(site_key);
+    let site_key = escape_html(site_key);
     let parent = javascript_string_literal(parent);
     format!(
         r#"<!DOCTYPE html>

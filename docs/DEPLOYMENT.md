@@ -174,6 +174,7 @@ Optional integrations note:
 - `OBSERVABILITY_RATE_LIMIT_MAX` and `OBSERVABILITY_RATE_LIMIT_WINDOW_SECS` control the
   unauthenticated event endpoint's per-network-fingerprint limit. Defaults are `120` and `60`.
 - Email delivery is disabled unless `SMTP_HOST`, `SMTP_USER`, and `SMTP_PASSWORD` are all set.
+- Verification and password emails carry their picture inside the email and also go out as plain text; their links open `FRONTEND_URL` of your own server (the first `CORS_ORIGINS` address when it is not set). The texts are in `apps/server/src/services/email_content.rs`.
 - SMTP delivery uses STARTTLS on submission port 587 and forces an IPv4 outbound connection, matching hosts that do not provide Docker IPv6 routing.
 - Failed deliveries are logged by kind and reply code only (for example `permanent SMTP error (550)`); the mail server's reply text is not logged because it often contains the recipient address. Look it up in the mail provider's logs.
 - Password reset and email verification depend on email delivery.

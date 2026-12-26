@@ -87,7 +87,7 @@ pub(super) fn desktop_oauth_handoff_html(
     succeeded: bool,
     csp_nonce: &str,
 ) -> String {
-    let href = escape_html_attribute(redirect_url);
+    let href = escape_html(redirect_url);
     let app_url = javascript_string_literal(redirect_url);
     // The code only works together with the PKCE verifier held by the app that started the
     // sign-in, once, within a few minutes, so showing it for manual entry is safe.

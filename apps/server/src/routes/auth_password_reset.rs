@@ -1,5 +1,7 @@
 //! Forgotten-password email and password reset.
 use super::*;
+use crate::services::email::{send_email, SmtpAccount};
+use crate::services::email_content::{EmailContent, EmailKind, EmailLanguage};
 
 /// POST /api/auth/forgot-password
 pub(super) async fn forgot_password(
@@ -57,11 +59,12 @@ pub(super) async fn forgot_password(
     struct ResetCandidate {
         id: Uuid,
         email: String,
+        username: String,
     }
 
     // A disabled account gets no reset email: it could not sign in with a new password anyway.
     let user = sqlx::query_as::<_, ResetCandidate>(
-        "SELECT id, email FROM users WHERE lower(email) = $1 AND disabled_at IS NULL",
+        "SELECT id, email, username FROM users WHERE lower(email) = $1 AND disabled_at IS NULL",
     )
     .bind(&email)
     .fetch_optional(&state.db)
@@ -100,15 +103,18 @@ pub(super) async fn forgot_password(
         let frontend_url = frontend_base_url(&state);
         let reset_link = format!("{}/reset-password?token={}", frontend_url, token_plain);
 
-        if let Err(e) = crate::services::email::send_password_reset_email(
-            &user.email,
+        let content = EmailContent::new(
+            EmailKind::ResetPassword,
+            EmailLanguage::from_request(body.language.as_deref()),
+            &user.username,
             &reset_link,
+        );
+        let account = SmtpAccount {
             host,
-            smtp_user,
-            smtp_pass,
-        )
-        .await
-        {
+            user: smtp_user,
+            password: smtp_pass,
+        };
+        if let Err(e) = send_email(&user.email, content, &account).await {
             tracing::error!("Failed to send password reset email: {}", e);
         }
     } else {

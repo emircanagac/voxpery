@@ -98,8 +98,8 @@ pub(super) fn legal_acknowledgement_inputs(state: &AppState, accepted: [bool; 3]
         format!(
             "<label class=check><input type=checkbox name={name} value=true required {}><a href=\"{}\" target=_blank rel=noreferrer>{label}</a></label><input type=hidden name={version_name} value=\"{}\">",
             if accepted[index] { "checked" } else { "" },
-            escape_html_attribute(&href),
-            escape_html_attribute(version),
+            escape_html(&href),
+            escape_html(version),
         )
     })
     .collect()

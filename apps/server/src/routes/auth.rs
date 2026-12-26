@@ -36,6 +36,7 @@ use crate::{
     },
     services::avatar_images::{validate_profile_avatar_url, validate_profile_banner},
     services::client_ip::resolve_client_ip,
+    services::html_text::escape_html,
     services::privacy::{
         current_kvkk_notice_version, current_privacy_notice_version, current_terms_version,
         has_current_legal_consent, legal_documents, record_privacy_event,
@@ -142,15 +143,6 @@ fn append_query_param(path: &str, key: &str, value: &str) -> String {
         out.push_str(fragment);
     }
     out
-}
-
-fn escape_html_attribute(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 
 fn javascript_string_literal(value: &str) -> String {

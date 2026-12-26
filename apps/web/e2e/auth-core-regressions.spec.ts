@@ -438,7 +438,10 @@ test.describe('mocked auth and account regressions', () => {
     await expect(page.getByRole('heading', { name: 'Reset Password' })).toBeVisible()
     await expect(page).toHaveTitle('Reset Password | Voxpery')
     await page.getByPlaceholder('user@example.com').fill('localuser@example.test')
+    const request = page.waitForRequest('**/api/auth/forgot-password')
     await page.getByRole('button', { name: 'Send Reset Link' }).click()
+    // The email comes in the language of the app.
+    expect((await request).postDataJSON()).toEqual({ email: 'localuser@example.test', language: 'en' })
     await expect(page.getByText('If that email exists, a reset link has been sent.')).toBeVisible()
     expect(state.forgotPasswordRequestCount).toBe(1)
 

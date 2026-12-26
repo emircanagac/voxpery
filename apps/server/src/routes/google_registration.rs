@@ -61,13 +61,13 @@ fn page(state: &AppState, pending: &Pending, error: Option<&str>, accepted: [boo
     let nonce = Uuid::new_v4().simple().to_string();
     let options = legal_acknowledgement_inputs(state, accepted);
     let error = error
-        .map(|message| format!("<p role=alert>{}</p>", escape_html_attribute(message)))
+        .map(|message| format!("<p role=alert>{}</p>", escape_html(message)))
         .unwrap_or_default();
     let html = format!(
         r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Complete registration - Voxpery</title>
 <style nonce="{nonce}">*{{box-sizing:border-box}}body{{margin:0;padding:24px;font:16px system-ui;background:#171925;color:#f1f3f8;min-height:100vh;display:grid;place-items:center}}main{{max-width:480px;width:100%}}h1{{font-size:28px}}p{{line-height:1.5}}label{{display:flex;gap:12px;margin:20px 0;align-items:start}}input{{flex:none}}a{{color:#9abdfb}}button{{min-height:44px;width:100%;padding:12px;background:#376bcc;color:white;border:0;border-radius:6px;font:inherit;cursor:pointer}}[role=alert]{{color:#ffb4b4}}</style>
 <main><h1>Complete your Voxpery account</h1><p>Review these documents to finish signing up with Google.</p>{error}<form method="post" action="{PATH}"><input type="hidden" name="csrf_token" value="{}">{options}<button type="submit">Accept and create account</button></form><p>You can close this page to cancel registration.</p></main></html>"#,
-        escape_html_attribute(&pending.csrf_token)
+        escape_html(&pending.csrf_token)
     );
     let mut response = Html(html).into_response();
     response

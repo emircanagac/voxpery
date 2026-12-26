@@ -1,3 +1,4 @@
+import { getLanguage } from '../i18n'
 import { isTauri } from '../secureStorage'
 import { resolvePostAuthRoute } from '../authRedirect'
 import { API_TRANSFER_TIMEOUT_MS, apiDownload, apiFetch, effectiveApiBase } from './client'
@@ -232,14 +233,14 @@ export const authApi = {
     forgotPassword: (email: string) =>
         apiFetch<{ message: string }>('/api/auth/forgot-password', {
             method: 'POST',
-            body: { email },
+            body: { email, language: getLanguage() },
         }),
 
     /** Changing to another address needs `currentPassword` (password accounts) or a recent Google sign-in. */
     requestEmailVerification: (token: string | null, email?: string, currentPassword?: string) =>
         apiFetch<UserPublic>('/api/auth/email/request-verification', {
             method: 'POST',
-            body: email ? { email, ...(currentPassword ? { current_password: currentPassword } : {}) } : {},
+            body: { language: getLanguage(), ...(email ? { email } : {}), ...(email && currentPassword ? { current_password: currentPassword } : {}) },
             token: token ?? undefined,
         }),
 

@@ -117,12 +117,7 @@ fn page(
     let nonce = Uuid::new_v4().simple().to_string();
     let options = legal_acknowledgement_inputs(state, accepted);
     let error = error
-        .map(|message| {
-            format!(
-                "<p class=error role=alert>{}</p>",
-                escape_html_attribute(message)
-            )
-        })
+        .map(|message| format!("<p class=error role=alert>{}</p>", escape_html(message)))
         .unwrap_or_default();
     let captcha = state
         .turnstile_site_key
@@ -130,7 +125,7 @@ fn page(
         .map(|key| {
             format!(
                 "<div class=cf-turnstile id=registration-captcha data-sitekey=\"{}\"></div><p id=registration-captcha-status role=status>Loading CAPTCHA...</p><button type=button id=registration-captcha-retry hidden>Retry CAPTCHA</button>",
-                escape_html_attribute(key)
+                escape_html(key)
             )
         })
         .unwrap_or_default();
@@ -148,7 +143,7 @@ fn page(
     {
         format!(
             "<label for=invite_code>Invite code</label><input id=invite_code name=invite_code type=text maxlength=32 required autocomplete=off value=\"{}\">",
-            escape_html_attribute(prefill.invite_code)
+            escape_html(prefill.invite_code)
         )
     } else {
         String::new()
@@ -165,9 +160,9 @@ fn page(
         nonce = nonce,
         captcha_script = captcha_script.replace("{nonce}", &nonce),
         error = error,
-        csrf = escape_html_attribute(&pending.csrf_token),
-        username = escape_html_attribute(prefill.username),
-        email = escape_html_attribute(prefill.email),
+        csrf = escape_html(&pending.csrf_token),
+        username = escape_html(prefill.username),
+        email = escape_html(prefill.email),
         invite = invite,
         options = options,
     );
