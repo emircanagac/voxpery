@@ -224,6 +224,8 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - `{ server_id, user_id, timed_out_until }`, broadcast to server members when a timeout is set or cleared (`timed_out_until: null`). Clients mark the member and close the composer for their own account until it ends. The reason is never broadcast.
 - `ServerRolesUpdated`
 - `ServerChannelsUpdated`
+- `OwnershipTransferUpdated` (`server_id`)
+  - An ownership offer was made, answered or withdrawn. Sent only to the owner who made it and the member it was made to, who reload it. A completed transfer also sends `ServerRolesUpdated` to every member.
 - `ServerUpdated` (`server_id`, `name`, `icon_url`, `description`)
   - Sent to every member, the owner's other sessions included, when `PATCH /api/servers/:server_id` changes the server. It carries only what members can see; the invite code is not included.
   - Also sent when the invite link is reset. The event never carries the invite code; clients reload `GET /api/servers` to read it.

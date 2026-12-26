@@ -15,8 +15,9 @@ import { useAppStore } from '../stores/app'
 import { useFeatureStore } from '../stores/features'
 import { useToastStore } from '../stores/toast'
 import { isTauri } from '../secureStorage'
-import { authApi, getAuthErrorMessage, getDesktopGoogleAuthUrl, getGoogleAuthUrl, readProfileImage, resolveAvatarUrl } from '../api'
+import { authApi, getAuthErrorMessage, readProfileImage, resolveAvatarUrl } from '../api'
 import { openExternalUrl } from '../openExternalUrl'
+import { signInWithGoogleAgain } from '../googleReauth'
 import { useSocketStore } from '../stores/socket'
 import {
   DEFAULT_SPEAKING_PRESET,
@@ -1072,13 +1073,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   }
 
   const reauthenticateGoogleForExport = async () => {
-    const redirectPath = window.location.pathname
-    if (isTauri()) {
-      const url = await getDesktopGoogleAuthUrl(redirectPath)
-      await openExternalUrl(url)
-      return
-    }
-    window.location.assign(getGoogleAuthUrl(redirectPath))
+    await signInWithGoogleAgain()
   }
 
   const refreshUpdateStatus = async (manual = false) => {

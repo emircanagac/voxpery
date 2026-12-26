@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import {
-  ArrowDownUp, Ban, Clock, Flag, FolderCog, FolderMinus, FolderPlus, Hash, HeadphoneOff, Headphones, KeyRound,
+  ArrowDownUp, Ban, Clock, Crown, Flag, FolderCog, FolderMinus, FolderPlus, Hash, HeadphoneOff, Headphones, KeyRound,
   Link2, ListChecks, ListPlus, ListX, LogOut, MessageSquareOff, Mic, MicOff, MoveRight, Pencil, PhoneOff, Pin,
   PinOff, Settings2, Shield, ShieldAlert, ShieldMinus, ShieldPlus, Siren, Trash2, UserCog, UserRoundCheck, UserX,
   type LucideIcon,
@@ -58,6 +58,10 @@ export const AUDIT_ACTIONS: { value: string; label: string; icon: LucideIcon; to
   { value: 'raid_new_account_join_burst', label: t('Raid alerts: rapid new-account joins'), icon: Siren, tone: 'bad' },
   { value: 'server_update', label: t('Server: settings'), icon: Settings2, tone: 'plain' },
   { value: 'invite_rotate', label: t('Server: reset invite link'), icon: Link2, tone: 'plain' },
+  { value: 'ownership_offer', label: t('Ownership: offer'), icon: Crown, tone: 'people' },
+  { value: 'ownership_offer_withdraw', label: t('Ownership: withdraw offer'), icon: Crown, tone: 'plain' },
+  { value: 'ownership_offer_decline', label: t('Ownership: decline offer'), icon: Crown, tone: 'plain' },
+  { value: 'ownership_transfer', label: t('Ownership: transfer'), icon: Crown, tone: 'people' },
   { value: 'server_onboarding_update', label: t('Server: welcome guide'), icon: ListChecks, tone: 'plain' },
   { value: 'server_rule_create', label: t('Server: add rule'), icon: ListPlus, tone: 'good' },
   { value: 'server_rule_delete', label: t('Server: delete rule'), icon: ListX, tone: 'bad' },
@@ -236,6 +240,10 @@ export function auditText(entry: AuditLogEntry, actorName: string, targetName: s
     case 'automod_rule_delete': return say(tRich('{{actor}} deleted the filter {{name}}', { ...who, name: bold(named(), t('Unknown rule')) }))
     case 'server_update': return say(tRich('{{actor}} updated the server settings', who))
     case 'invite_rotate': return say(tRich('{{actor}} reset the invite link', who))
+    case 'ownership_offer': return say(tRich('{{actor}} offered the server to {{member}}', who))
+    case 'ownership_offer_withdraw': return say(tRich('{{actor}} withdrew the offer of the server to {{member}}', who))
+    case 'ownership_offer_decline': return say(tRich('{{actor}} declined to own the server', who))
+    case 'ownership_transfer': return say(tRich('{{actor}} took the server over from {{member}}', who))
     case 'server_onboarding_update': return say(tRich('{{actor}} updated the welcome guide', who))
     case 'server_rule_create': return say(tRich('{{actor}} added a server rule', who))
     case 'server_rule_delete': return say(tRich('{{actor}} deleted a server rule', who))

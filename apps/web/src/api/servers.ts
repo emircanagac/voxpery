@@ -1,6 +1,6 @@
 import { apiFetch } from './client'
 import { withCurrentMembers } from '../memberProfiles'
-import type { AuditLogPage, AuditLogQuery, AuthToken, AutoModRule, AutoModTriggerType, Channel, MemberInfo, RaidEventEntry, Server, ServerBanEntry, ServerDetail, ServerInvitePreview, ServerOnboardingGuide, ServerReportEntry, ServerRole, ServerRule, ServerTimeoutEntry, ServerVoiceRestrictionEntry, UpdateServerOnboardingGuideRequest } from './contracts'
+import type { AuditLogPage, AuditLogQuery, AuthToken, AutoModRule, AutoModTriggerType, Channel, MemberInfo, OwnershipOffer, OwnershipTransfer, RaidEventEntry, Server, ServerBanEntry, ServerDetail, ServerInvitePreview, ServerOnboardingGuide, ServerReportEntry, ServerRole, ServerRule, ServerTimeoutEntry, ServerVoiceRestrictionEntry, UpdateServerOnboardingGuideRequest } from './contracts'
 
 export const serverApi = {
     getInvitePreview: (inviteCode: string) =>
@@ -44,6 +44,22 @@ export const serverApi = {
 
     delete: (serverId: string, token: AuthToken) =>
         apiFetch<void>(`/api/servers/${serverId}`, { method: 'DELETE', token }),
+
+    ownershipOffers: (token: AuthToken) =>
+        apiFetch<OwnershipOffer[]>('/api/servers/ownership-offers', { token }),
+
+    ownershipTransfer: (serverId: string, token: AuthToken) =>
+        apiFetch<OwnershipTransfer | null>(`/api/servers/${serverId}/ownership-transfer`, { token }),
+
+    offerOwnership: (serverId: string, userId: string, password: string | undefined, token: AuthToken) =>
+        apiFetch<OwnershipTransfer>(`/api/servers/${serverId}/ownership-transfer`, { method: 'POST', body: { user_id: userId, password }, token }),
+
+    /** Withdrawn by the owner, or declined by the member it was made to. */
+    cancelOwnershipTransfer: (serverId: string, token: AuthToken) =>
+        apiFetch<void>(`/api/servers/${serverId}/ownership-transfer`, { method: 'DELETE', token }),
+
+    acceptOwnership: (serverId: string, token: AuthToken) =>
+        apiFetch<void>(`/api/servers/${serverId}/ownership-transfer/accept`, { method: 'POST', token }),
 
     auditLog: (serverId: string, token: AuthToken, query: AuditLogQuery = {}) => {
         const params = new URLSearchParams()

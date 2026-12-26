@@ -1,7 +1,7 @@
 import type { ServerSettingsPlace } from '../components/settings/server/serverSections'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Server, Channel, MemberInfo, Friend, DmChannel } from '../api/contracts'
+import type { Server, Channel, MemberInfo, Friend, DmChannel, OwnershipOffer } from '../api/contracts'
 import type { VoiceJoinStage } from '../webrtc/voiceJoinTiming'
 
 
@@ -68,6 +68,9 @@ interface AppState {
     incomingRequestCount: number
     setIncomingRequestCount: (count: number) => void
     resetIncomingRequestCount: () => void
+    /** Servers whose owner offers them to this person; counted with the friend requests. */
+    ownershipOffers: OwnershipOffer[]
+    setOwnershipOffers: (offers: OwnershipOffer[]) => void
     // Voice presence (user_id -> channel_id | null)
     voiceStates: Record<string, string | null>
     setVoiceState: (userId: string, channelId: string | null, channelActiveSinceMs?: number | null) => void
@@ -318,6 +321,8 @@ export const useAppStore = create<AppState>()(
             incomingRequestCount: 0,
             setIncomingRequestCount: (count) => set({ incomingRequestCount: Math.max(0, count) }),
             resetIncomingRequestCount: () => set({ incomingRequestCount: 0 }),
+            ownershipOffers: [],
+            setOwnershipOffers: (offers) => set({ ownershipOffers: offers }),
             // Voice presence
             voiceStates: {},
             voiceChannelActiveSince: {},
@@ -462,6 +467,7 @@ export const useAppStore = create<AppState>()(
                     serverUnreadByChannel: {},
                     serverMentionsByChannel: {},
                     incomingRequestCount: 0,
+                    ownershipOffers: [],
                     voiceStates: {},
                     voiceChannelActiveSince: {},
                     voiceStateServerIds: {},

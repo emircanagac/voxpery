@@ -510,7 +510,7 @@ export default function ServerSidebar({
                             {tRich('You are the owner of {{name}}. You cannot leave while you are the owner.', { name: <strong>{ownerLeaveGuardTarget.name}</strong> })}
                         </p>
                         <p style={{ marginBottom: 16, color: 'var(--text-muted)', fontSize: 13 }}>
-                            {t('Instead of leaving, open Server Settings and delete the server from Danger Zone.')}
+                            {t('Hand the server over to another member in Danger Zone first, or delete it there.')}
                         </p>
                         <div className="modal-actions">
                             <button

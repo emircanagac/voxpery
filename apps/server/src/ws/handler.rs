@@ -607,6 +607,7 @@ async fn handle_socket(
                         }
                         // Sent to each member directly, never broadcast.
                         WsEvent::DmChannelsUpdated { .. } => false,
+                        WsEvent::OwnershipTransferUpdated { .. } => false,
                         WsEvent::DmRead {
                             user_id: target_user_id,
                             ..

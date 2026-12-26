@@ -844,6 +844,11 @@ pub(super) async fn delete_my_account(
     }
 
     let mut tx = state.db.begin().await?;
+    // Held from the start, so a server cannot pass to this account while it is being deleted.
+    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE")
+        .bind(claims.sub)
+        .execute(&mut *tx)
+        .await?;
     let deleted_placeholder_id = ensure_deleted_placeholder_user(&mut tx).await?;
 
     // Files are removed after the commit; the rows go with the user.

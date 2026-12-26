@@ -175,7 +175,12 @@ Notes:
 - `PATCH /api/servers/:server_id/rules/:rule_id` (requires `MANAGE_SERVER`)
 - `DELETE /api/servers/:server_id/rules/:rule_id` (requires `MANAGE_SERVER`)
   - `rule_text` is 1 to 1000 characters; without `position` a new rule goes to the end.
-- `POST /api/servers/:server_id/leave`
+- `POST /api/servers/:server_id/leave` (`403` for the owner, who transfers or deletes the server first)
+- `GET /api/servers/:server_id/ownership-transfer` (owner): the open offer `{ to_user_id, to_username, created_at, expires_at }`, or `null`.
+- `POST /api/servers/:server_id/ownership-transfer` (owner; body `{ "user_id": "...", "password": "..." }`): offers the server to a member for 7 days. An account without a password sends none and needs a sign-in at most 10 minutes old (`401 REAUTH_REQUIRED`). `409` while another offer is open; 5 attempts per hour.
+- `DELETE /api/servers/:server_id/ownership-transfer`: the owner withdraws the offer, or the member it was made to declines it.
+- `POST /api/servers/:server_id/ownership-transfer/accept` (that member): the server changes hands and the former owner stays as a regular member. `404` once the offer was closed, expired, or either side left the server.
+- `GET /api/servers/ownership-offers`: servers offered to the caller.
   - Returns `403` for the official Voxpery community (identified by its reserved `voxpery` invite code); members can leave other servers as before. Existing unbanned accounts are backfilled by migration `049`; new and returning accounts join on registration or login, including Google OAuth.
 - `GET /api/servers/:server_id/channels`
   - Returns only channels visible to caller (`VIEW_SERVER` at effective channel scope).

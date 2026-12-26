@@ -119,7 +119,7 @@ export default function ServerSettingsWindow({
           onOpenMessage={onOpenMessage}
         />
       )}
-      {section === 'danger' && isOwner && <ServerDangerSection server={server} onDeleted={onClose} />}
+      {section === 'danger' && isOwner && <ServerDangerSection server={server} members={members} onDeleted={onClose} />}
     </SettingsDialog>
   )
 }

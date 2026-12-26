@@ -9,6 +9,7 @@ import type { SocialView } from '../socialView'
 import type { FriendsFilter } from '../friendsList'
 import type { AttachmentDrafts } from '../hooks/useAttachmentDrafts'
 import type { DmChannel, Friend, FriendRequest } from '../api/contracts'
+import OwnershipOffers from '../components/OwnershipOffers'
 import type { CachedDmMessage } from '../dmMessageCache'
 import type { Dispatch, FormEvent, MouseEvent, RefObject, SetStateAction } from 'react'
 import { Activity, Check, ChevronLeft, Compass, Inbox, MessageCircle, MessageSquarePlus, MoreHorizontal, Search, Send, UserPlus, Users, X } from 'lucide-react'
@@ -183,6 +184,7 @@ export default function HomeSocialContent({
   voxperyServer,
 }: HomeSocialContentProps) {
   const compactLayout = useCompactLayout()
+  const incomingCount = useAppStore((state) => state.ownershipOffers.length) + incomingRequests.length
   const setMobileSidebarPanel = useAppStore((state) => state.setMobileSidebarPanel)
   return (
     <>
@@ -227,14 +229,12 @@ export default function HomeSocialContent({
                 type="button"
                 className={`home-chip ${friendsFilter === 'requests' ? 'active' : ''}`}
                 aria-pressed={friendsFilter === 'requests'}
-                aria-label={incomingRequests.length > 0 ? (incomingRequests.length === 1 ? t('Pending, {{count}} incoming friend request', { count: incomingRequests.length }) : t('Pending, {{count}} incoming friend requests', { count: incomingRequests.length })) : t('Pending')}
+                aria-label={incomingCount > 0 ? t('Requests, {{count}} waiting for you', { count: incomingCount }) : t('Requests')}
                 onClick={() => { setFriendsSearch(''); setFriendsFilter('requests') }}
               >
                 <Inbox size={14} />
-                <span className="home-chip-label">{t('Pending')}</span>
-                {incomingRequests.length > 0 && (
-                  <span className="home-chip-badge" aria-hidden="true" title={(incomingRequests.length === 1 ? t('{{count}} incoming friend request', { count: incomingRequests.length }) : t('{{count}} incoming friend requests', { count: incomingRequests.length }))}>{formatBadgeCount(incomingRequests.length)}</span>
-                )}
+                <span className="home-chip-label">{t('Requests')}</span>
+                {incomingCount > 0 && <span className="home-chip-badge" aria-hidden="true">{formatBadgeCount(incomingCount)}</span>}
               </button>
               <button
                 type="button"
@@ -280,6 +280,7 @@ export default function HomeSocialContent({
               </div>
             ) : friendsFilter === 'requests' ? (
               <div className="home-friends-scroll home-friends-scroll--requests">
+                <OwnershipOffers />
                 <div className="home-list-group">
                   <div className="home-list-title home-list-title-with-icon">
                     <Inbox size={16} />

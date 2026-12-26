@@ -215,7 +215,7 @@ describe('HomePage friends list', () => {
   it('separates pending requests from the Add Friend form without a duplicate header action', async () => {
     apiMocks.listFriendRequests.mockResolvedValue({ incoming: [{ id: 'in', requester_username: 'Alice', requester_id: 'alice' }], outgoing: [] })
     const { container } = renderHomePage()
-    const pending = await screen.findByRole('button', { name: 'Pending, 1 incoming friend request' })
+    const pending = await screen.findByRole('button', { name: 'Requests, 1 waiting for you' })
     expect(container.querySelector('.friends-page-header button')).toBeNull()
     fireEvent.click(pending)
     expect(pending).toHaveAttribute('aria-pressed', 'true')
@@ -316,7 +316,7 @@ describe('HomePage friends list', () => {
       outgoing: [{ id: 'out', receiver_username: 'Bob', receiver_id: 'bob' }],
     })
     renderHomePage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Pending, 1 incoming friend request' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Requests, 1 waiting for you' }))
     const button = screen.getByRole('button', { name })
     fireEvent.click(button)
     fireEvent.click(button)

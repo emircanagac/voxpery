@@ -18,6 +18,7 @@ import { shouldShowPushNotification, showPushNotification } from '../pushNotific
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
 import { ROUTES } from '../routes'
 import { useToastStore } from '../stores/toast'
+import { useOwnershipOffers } from '../hooks/useOwnershipOffers'
 
 
 function tryGetStoredServerId(): string | null {
@@ -64,6 +65,9 @@ export default function UnifiedLayout() {
       resetIncomingRequestCount: s.resetIncomingRequestCount,
     }))
   )
+
+  const ownershipOfferCount = useAppStore((s) => s.ownershipOffers.length)
+  useOwnershipOffers()
 
   const isFriendsOrDm = location.pathname === ROUTES.home || location.pathname === ROUTES.dm
   const isServerView = location.pathname === ROUTES.servers || location.pathname.startsWith(`${ROUTES.servers}/`)
@@ -208,7 +212,7 @@ export default function UnifiedLayout() {
         }}
         onOpenServerSettings={handleOpenServerSettings}
         totalDmUnread={totalDmUnread}
-        incomingRequestCount={incomingRequestCount}
+        incomingRequestCount={incomingRequestCount + ownershipOfferCount}
       />
       <div
         className="unified-content unified-content-friends"

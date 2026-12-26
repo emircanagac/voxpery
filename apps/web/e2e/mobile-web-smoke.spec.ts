@@ -461,7 +461,7 @@ test.describe('mocked mobile web smoke', () => {
     await expectNoHorizontalOverflow(page.locator('.shell-layout'))
 
     await page.goto('/social')
-    await page.getByRole('button', { name: /^Pending/ }).click()
+    await page.getByRole('button', { name: /^Requests/ }).click()
     const requestsScroller = page.locator('.home-friends-scroll--requests')
     await expectScrollable(requestsScroller)
     await requestsScroller.evaluate((element) => element.scrollTo(0, element.scrollHeight))

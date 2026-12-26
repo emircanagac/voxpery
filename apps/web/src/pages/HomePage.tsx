@@ -137,6 +137,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
 
   const [view, setView] = useState<SocialView>('friends')
   const isDmConversationVisible = isMessagesView && location.pathname === ROUTES.dm && view === 'dm'
+  const ownershipOfferCount = useAppStore((state) => state.ownershipOffers.length)
   const [friendsFilter, setFriendsFilter] = useState<FriendsFilter>('online')
   const [friendsSearch, setFriendsSearch] = useState('')
   const friendsSearchRef = useRef<HTMLInputElement>(null)
@@ -1258,7 +1259,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         >
           <span className="social-nav-icon"><Users size={16} aria-hidden="true" /></span>
           <span className="social-nav-item-label">{t('Friends')}</span>
-          {incomingRequests.length > 0 && <span className="notif-dot" />}
+          {incomingRequests.length + ownershipOfferCount > 0 && <span className="notif-dot" />}
         </button>
         <div className="social-sidebar-divider" />
         <div className="social-sidebar-title">

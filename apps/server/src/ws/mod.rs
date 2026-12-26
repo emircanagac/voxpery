@@ -116,6 +116,9 @@ pub enum WsEvent {
         icon_url: Option<String>,
         description: Option<String>,
     },
+    /// An ownership offer was made, answered or withdrawn; sent only to the owner who made it and
+    /// the member it was made to, who reload it.
+    OwnershipTransferUpdated { server_id: Uuid },
     /// Voice channel state update.
     VoiceStateUpdate {
         channel_id: Option<Uuid>, // None if left voice

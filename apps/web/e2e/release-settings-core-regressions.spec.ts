@@ -1202,8 +1202,8 @@ test.describe('mocked release and settings regressions', () => {
         await page.setViewportSize({ width, height: 844 })
         const filters = page.getByRole('group', { name: 'Friends filters' })
         await expect(filters).toBeVisible()
-        for (const name of ['Online', 'All', 'Pending', 'Add Friend']) {
-          const button = filters.getByRole('button', { name: name === 'Pending' ? /^Pending/ : name, exact: name !== 'Pending' })
+        for (const name of ['Online', 'All', 'Requests', 'Add Friend']) {
+          const button = filters.getByRole('button', { name: name === 'Requests' ? /^Requests/ : name, exact: name !== 'Requests' })
           const outline = await button.evaluate(border)
           expect(outline.width).toBe('1px')
           expect(outline.color).not.toBe('rgba(0, 0, 0, 0)')

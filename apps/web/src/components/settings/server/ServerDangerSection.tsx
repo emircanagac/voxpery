@@ -5,14 +5,17 @@ import { t } from '../../../i18n'
 import { tRich } from '../../../i18nRich'
 import { useAppStore } from '../../../stores/app'
 import { useAuthStore } from '../../../stores/auth'
+import type { MemberInfo } from '../../../api/contracts'
 import type { Server } from '../../../types'
 import ConfirmDialog from '../../ConfirmDialog'
 import { SettingsBox, SettingsButton, SettingsError, SettingsRow } from '../SettingsParts'
+import TransferOwnership from './TransferOwnership'
 
-export default function ServerDangerSection({ server, onDeleted }: { server: Server; onDeleted: () => void }) {
+export default function ServerDangerSection({ server, members, onDeleted }: { server: Server; members: MemberInfo[]; onDeleted: () => void }) {
   const [deleting, setDeleting] = useState(false)
   return (
     <SettingsBox>
+      <TransferOwnership server={server} members={members} />
       <SettingsRow
         danger
         icon={<Trash2 size={18} />}

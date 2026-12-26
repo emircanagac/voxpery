@@ -8,6 +8,8 @@ import type {
   AutoModRule,
   MemberInfo,
   MessageWithAuthor,
+  OwnershipOffer,
+  OwnershipTransfer,
   RaidEventEntry,
   Server,
   ServerBanEntry,
@@ -38,6 +40,9 @@ export interface MockCoreState {
   dmMessagesByChannelId: Record<string, MessageWithAuthor[]>
   servers: Server[]
   inviteServersByCode: Record<string, Server>
+  /** Servers offered to the signed-in user, and the open offer of a server they own. */
+  ownershipOffers: OwnershipOffer[]
+  ownershipTransferByServerId: Record<string, OwnershipTransfer | null>
   serverPermissionsByServerId: Record<string, number>
   channelsByServerId: Record<string, Channel[]>
   membersByServerId: Record<string, MemberInfo[]>
@@ -351,6 +356,8 @@ export function createMockCoreState(overrides: Partial<MockCoreState> = {}): Moc
     dmMessagesByChannelId: {},
     servers: [],
     inviteServersByCode: {},
+    ownershipOffers: [],
+    ownershipTransferByServerId: {},
     serverPermissionsByServerId: {},
     channelsByServerId: {},
     membersByServerId: {},
@@ -785,6 +792,35 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
     const rotated = { ...target, invite_code: `${target.invite_code}-rotated` }
     state.servers = state.servers.map((item) => (item.id === rotated.id ? rotated : item))
     await json(route, rotated)
+    return
+  }
+
+  if (pathname === '/api/servers/ownership-offers') {
+    await json(route, state.ownershipOffers)
+    return
+  }
+
+  const ownershipMatch = pathname.match(/^\/api\/servers\/([^/]+)\/ownership-transfer(\/accept)?$/)
+  if (ownershipMatch) {
+    const serverId = ownershipMatch[1]
+    if (method === 'POST' && !ownershipMatch[2]) {
+      const body = parseJsonBody<{ user_id?: string; password?: string }>(request)
+      if (body.password !== 'correct-password') {
+        await json(route, { error: 'Current password is incorrect' }, 403)
+        return
+      }
+      const target = state.membersByServerId[serverId]?.find((member) => member.user_id === body.user_id)
+      state.ownershipTransferByServerId[serverId] = {
+        to_user_id: target?.user_id ?? '',
+        to_username: target?.username ?? '',
+        created_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      }
+    } else if (method !== 'GET') {
+      state.ownershipTransferByServerId[serverId] = null
+      state.ownershipOffers = state.ownershipOffers.filter((offer) => offer.server_id !== serverId)
+    }
+    await json(route, state.ownershipTransferByServerId[serverId] ?? null)
     return
   }
 

@@ -89,6 +89,9 @@ export function handleAppLayoutEvent(event: WsEvent, {
                     const store = useAppStore.getState()
                     const members = detail.members ?? []
                     store.setMembersForServer(sid, members)
+                    if (detail.owner_id && store.servers.some((server) => server.id === sid && server.owner_id !== detail.owner_id)) {
+                        store.setServers(store.servers.map((server) => server.id === sid ? { ...server, owner_id: detail.owner_id } : server))
+                    }
                     if (activeServerIdRef.current === sid) {
                         store.setMembers(members)
                         // A role given to an author, or its new color, shows on their messages too.

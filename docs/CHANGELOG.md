@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mark a channel as read and copy its link from its menu; voice channels now have a menu for every member.
 - The volume of message sounds and of voice join and leave sounds can be set under Settings > Communication.
 - Server settings: the overview shows the invite page as you edit it, the welcome guide shows what a new member sees, and AutoMod has a box to try which filter stops a message.
+- Server ownership can be handed to another member: the owner picks them in Danger Zone and confirms with their password, and the server changes hands once that member accepts.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
@@ -30,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings > Profile shows the profile card as others see it while you edit it, and Settings > Voice & Microphone tests the microphone and the speaker in one place.
 - Server settings use the same large window: roles show their color and member count, the audit log is grouped by day in full sentences, and reports put the person and the message first.
 - Channel and category permissions say Deny, Role default and Allow instead of ×, / and ✓, explain each permission, show how many a role has changed, and save at once.
+- The Pending tab on the Friends page is called Requests.
 
 ### Fixed
 - Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".

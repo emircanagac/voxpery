@@ -1450,6 +1450,58 @@ textarea.settings-input {
   pointer-events: none;
 }
 
+/* ─── Server: ownership ─── */
+.ownership-pick,
+.ownership-pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ownership-pick__member {
+  flex: 1 1 220px;
+  max-width: 380px;
+}
+
+.ownership-pick__member > select {
+  min-height: 38px;
+}
+
+.ownership-pick__member > select.has-picture {
+  padding-left: 44px;
+}
+
+.ownership-pick__member > .home-member-avatar {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.settings-window .ownership-pick__member > .home-member-avatar,
+.settings-window .ownership-pending > .home-member-avatar {
+  --avatar-status-size: 0px;
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+  box-shadow: none;
+}
+
+.ownership-pending > p {
+  flex: 1 1 180px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.ownership-pending > p > span {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 /* ─── Server: overview ─── */
 .server-overview {
   display: grid;

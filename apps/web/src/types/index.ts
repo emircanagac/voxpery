@@ -132,6 +132,8 @@ export interface WsEventDataMap {
     ServerRolesUpdated: { server_id: string };
     ServerChannelsUpdated: { server_id: string };
     ServerUpdated: { server_id: string; name: string; icon_url: string | null; description: string | null };
+    /** An ownership offer was made, answered or withdrawn; only its two sides get it. */
+    OwnershipTransferUpdated: { server_id: string };
     VoiceStateUpdate: {
         channel_id: string | null;
         user_id: string;

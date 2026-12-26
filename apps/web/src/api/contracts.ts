@@ -172,6 +172,25 @@ export interface MemberInfo {
     voice_server_deafened?: boolean
 }
 
+/** The owner's open offer to hand the server over. */
+export interface OwnershipTransfer {
+    to_user_id: string
+    to_username: string
+    created_at: string
+    expires_at: string
+}
+
+/** A server whose owner offers it to the signed-in person. */
+export interface OwnershipOffer {
+    server_id: string
+    server_name: string
+    server_icon_url: string | null
+    from_user_id: string
+    from_username: string
+    created_at: string
+    expires_at: string
+}
+
 /** A member with a stored server mute or deafen (Safety tab). */
 export interface ServerVoiceRestrictionEntry {
     user_id: string

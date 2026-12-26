@@ -10,6 +10,7 @@ mod auth;
 mod direct_messages;
 mod messages;
 mod moderation;
+mod ownership;
 mod platform;
 mod realtime;
 mod registration;

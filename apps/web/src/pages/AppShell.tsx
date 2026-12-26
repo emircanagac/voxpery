@@ -230,7 +230,7 @@ export default function AppShell() {
         )
         return sum + serverUnread
       }, 0)
-      const totalUnreadCount = dmTotal + serverTotal + state.incomingRequestCount
+      const totalUnreadCount = dmTotal + serverTotal + state.incomingRequestCount + state.ownershipOffers.length
       setUnreadTotal(totalUnreadCount)
 
       if (!isTauri()) {
@@ -265,6 +265,7 @@ export default function AppShell() {
         || state.serverUnreadByChannel !== prev.serverUnreadByChannel
         || state.serverMentionsByChannel !== prev.serverMentionsByChannel
         || state.incomingRequestCount !== prev.incomingRequestCount
+        || state.ownershipOffers !== prev.ownershipOffers
         || state.channelsByServerId !== prev.channelsByServerId
         || state.servers !== prev.servers
         || state.mutedServerIds !== prev.mutedServerIds
