@@ -76,6 +76,8 @@ pub struct AppState {
     /// Active screen-share viewers keyed by (viewer_id, publisher_id).
     /// Entries are in-memory voice presence and are removed when either user leaves voice.
     pub screen_share_viewers: DashMap<(uuid::Uuid, uuid::Uuid), ()>,
+    /// People who enlarged someone's camera, keyed and removed like `screen_share_viewers`.
+    pub camera_viewers: DashMap<(uuid::Uuid, uuid::Uuid), ()>,
     pub auth_rate_limit_max: usize,
     pub auth_rate_limit_window_secs: u64,
     pub login_failure_max_attempts: usize,

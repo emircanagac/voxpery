@@ -3,6 +3,7 @@ mod audience;
 pub mod bus;
 pub mod cluster;
 pub mod handler;
+pub(crate) mod viewers;
 mod voice_commands;
 
 use serde::{Deserialize, Serialize};
@@ -185,6 +186,14 @@ pub enum WsEvent {
         server_id: Option<Uuid>,
         watching: bool,
     },
+    /// A voice participant enlarged another participant's camera, or made it small again.
+    CameraViewerUpdate {
+        viewer_id: Uuid,
+        publisher_id: Uuid,
+        channel_id: Uuid,
+        server_id: Option<Uuid>,
+        watching: bool,
+    },
     /// User profile details updated (safe public subset only).
     UserUpdated {
         user: crate::models::UserBroadcastProfile,
@@ -345,6 +354,11 @@ pub enum WsClientMessage {
     },
     /// Opt in or out of receiving an active participant's screen share.
     SetScreenShareWatching {
+        publisher_user_id: Uuid,
+        watching: bool,
+    },
+    /// Say that a participant's camera is shown enlarged or in fullscreen, or no longer is.
+    SetCameraWatching {
         publisher_user_id: Uuid,
         watching: bool,
     },

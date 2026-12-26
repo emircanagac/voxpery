@@ -275,6 +275,8 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - Reports an opt-in viewer's current watch state for one active screen-share publisher.
   - Includes `viewer_id`, `publisher_id`, `channel_id`, `server_id`, and `watching`.
   - Delivery is limited to members of the relevant server; the backend accepts updates only when both users are in the same voice channel and the publisher has an active share.
+- `CameraViewerUpdate`
+  - The same for a camera: `watching` is true while the viewer shows it enlarged (focus view or fullscreen), which their client reports with `SetCameraWatching` (`publisher_user_id`, `watching`). Merely receiving a camera does not count.
 
 ### Low-level
 
@@ -297,7 +299,7 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
 - `JoinVoice` uses permission-aware voice checks.
 - LiveKit webhook payloads require a matching API-key issuer, HS256 signature, expiration, and raw-body SHA-256 claim before they can clear voice state.
 - Voice state/control events are filtered by current server membership.
-- Screen-share viewer updates are accepted only for users in the same voice channel and are cleared when either participant leaves or the publisher stops sharing.
+- Screen-share and camera viewer updates are accepted only for users in the same voice channel and are cleared when either participant leaves or the publisher stops that share or camera. The two are kept apart.
 
 ---
 

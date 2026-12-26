@@ -71,9 +71,9 @@ export default function AppShell() {
   const {
     setVoiceState,
     setVoiceControl,
-    setScreenShareViewer,
-    clearScreenShareViewerMembership,
-    clearScreenShareViewersForPublisher,
+    setMediaViewer,
+    clearMediaViewerMembership,
+    clearMediaViewersForPublisher,
     setJoinedVoiceChannelId,
     dmChannelIds,
     dmChannels,
@@ -94,9 +94,9 @@ export default function AppShell() {
     useShallow((s) => ({
       setVoiceState: s.setVoiceState,
       setVoiceControl: s.setVoiceControl,
-      setScreenShareViewer: s.setScreenShareViewer,
-      clearScreenShareViewerMembership: s.clearScreenShareViewerMembership,
-      clearScreenShareViewersForPublisher: s.clearScreenShareViewersForPublisher,
+      setMediaViewer: s.setMediaViewer,
+      clearMediaViewerMembership: s.clearMediaViewerMembership,
+      clearMediaViewersForPublisher: s.clearMediaViewersForPublisher,
       setJoinedVoiceChannelId: s.setJoinedVoiceChannelId,
       dmChannelIds: s.dmChannelIds,
       dmChannels: s.dmChannels,
@@ -399,7 +399,7 @@ export default function AppShell() {
             useAppStore.setState(state => ({ voiceActivityConnectionIds: {
               ...state.voiceActivityConnectionIds, [user_id]: useSocketStore.getState().connectionId,
             } }))
-            if (!channel_id) clearScreenShareViewerMembership(user_id)
+            if (!channel_id) clearMediaViewerMembership(user_id)
             // Only a departure is mirrored: joining is recorded by the device that joined, so a
             // session on another tab or device does not mark this one as connected.
             if (user_id === userId && !channel_id) {
@@ -420,13 +420,14 @@ export default function AppShell() {
           if (user_id) {
             setVoiceControl(user_id, !!muted, !!deafened, !!screen_sharing, !!server_muted, !!server_deafened)
             useAppStore.getState().setVoiceCamera(user_id, !!camera_on)
-            if (!screen_sharing) clearScreenShareViewersForPublisher(user_id)
+            if (!screen_sharing) clearMediaViewersForPublisher('screen', user_id)
+            if (!camera_on) clearMediaViewersForPublisher('camera', user_id)
           }
         }
-        if (e?.type === 'ScreenShareViewerUpdate') {
+        if (e?.type === 'ScreenShareViewerUpdate' || e?.type === 'CameraViewerUpdate') {
           const { viewer_id, publisher_id, watching } = e.data ?? {}
           if (viewer_id && publisher_id) {
-            setScreenShareViewer(publisher_id, viewer_id, !!watching)
+            setMediaViewer(e.type === 'CameraViewerUpdate' ? 'camera' : 'screen', publisher_id, viewer_id, !!watching)
           }
         }
         if (e?.type === 'UserUpdated') {
@@ -572,7 +573,7 @@ export default function AppShell() {
       }
     })
     return () => unsub()
-  }, [activeDmChannelId, clearDmUnread, clearScreenShareViewerMembership, clearScreenShareViewersForPublisher, dmChannelIds, dmChannels, incrementDmUnread, location.pathname, myStatus, navigate, pushToast, setActiveDmChannelId, setDmChannelIds, setDmChannels, setDmUnreadFromChannels, setFriends, setJoinedVoiceChannelId, setScreenShareViewer, setVoiceControl, setVoiceState, subscribe, syncSocial, token, userId])
+  }, [activeDmChannelId, clearDmUnread, clearMediaViewerMembership, clearMediaViewersForPublisher, dmChannelIds, dmChannels, incrementDmUnread, location.pathname, myStatus, navigate, pushToast, setActiveDmChannelId, setDmChannelIds, setDmChannels, setDmUnreadFromChannels, setFriends, setJoinedVoiceChannelId, setMediaViewer, setVoiceControl, setVoiceState, subscribe, syncSocial, token, userId])
   const activeChannel = useMemo(() => channels.find((c) => c.id === activeChannelId), [channels, activeChannelId])
   // Prefer the voice channel the user is viewing so switching channels leaves current and joins the new one.
   const selectedVoiceChannelId =

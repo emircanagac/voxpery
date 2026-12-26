@@ -4,7 +4,7 @@ import { attachRemoteVideoElement } from '../webrtc/livekitVideoAttachment'
 import type { User } from '../types'
 import type { MemberInfo } from '../api/contracts'
 import { isScreenShareAudioTrack, isWindowShareTrack, remoteVideoKey, type RemoteMediaKind } from '../webrtc/remoteMediaControls'
-import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type MouseEvent as ReactMouseEvent, type SetStateAction } from 'react'
+import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type MouseEvent as ReactMouseEvent, type SetStateAction, type SyntheticEvent } from 'react'
 import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, PictureInPicture2, Play, RotateCw, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
 import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
 import VoiceAlone from './VoiceAlone'
@@ -43,6 +43,18 @@ export function remoteTheaterKey(kind: RemoteMediaKind, peerId: string, track: M
   return kind === 'screen' ? `screen-${peerId}` : `camera-${peerId}-${track.id}`
 }
 
+/** Names a remote tile in fullscreen (`data-fullscreen-key`). */
+// eslint-disable-next-line react-refresh/only-export-components
+export function remoteTileKey(kind: RemoteMediaKind, peerId: string, track: MediaStreamTrack): string {
+  return kind === 'screen' ? `${peerId}-screen` : `${peerId}-${track.id}`
+}
+
+/** An enlarged portrait camera is shown whole (voice.css); a phone turned in the hand reports its new shape here. */
+function markPortraitVideo(event: SyntheticEvent<HTMLVideoElement>) {
+  const { videoWidth, videoHeight } = event.currentTarget
+  event.currentTarget.toggleAttribute('data-portrait', videoHeight > videoWidth)
+}
+
 /** Double-clicking the focused stream toggles fullscreen, like the fullscreen button. */
 function toggleTileFullscreen(event: ReactMouseEvent<HTMLElement>) {
   if ((event.target as HTMLElement).closest('button, input')) return
@@ -69,7 +81,7 @@ export function RemoteVideoTrack({ track }: { track: MediaStreamTrack }) {
     return attachRemoteVideoElement(element, track)
   }, [track])
 
-  return <video ref={videoRef} autoPlay muted playsInline />
+  return <video ref={videoRef} autoPlay muted playsInline onLoadedMetadata={markPortraitVideo} onResize={markPortraitVideo} />
 }
 
 /** What a watched stream shows until its picture arrives (webrtc/remoteScreenWatchdog.ts). */
@@ -103,7 +115,8 @@ function ConnectingStream({ owner, stalled, onRetry, onStop }: {
   )
 }
 
-function ScreenShareViewerAvatars({
+/** Who watches this stream, or has this camera enlarged. */
+function ViewerAvatars({
   viewerIds,
   members,
 }: {
@@ -143,7 +156,7 @@ interface VoiceStageProps {
   deafened: boolean
   effectiveDeafened: boolean
   fullscreenTileKey: string | null
-  getScreenShareViewerIds: (publisherId: string) => string[]
+  getViewerIds: (kind: RemoteMediaKind, publisherId: string) => string[]
   handleSwitchCamera: () => Promise<void>
   handleTileMouseLeave: (e: React.MouseEvent<HTMLDivElement>) => void
   handleTileMouseMove: (e: React.MouseEvent<HTMLDivElement>) => void
@@ -219,7 +232,7 @@ export default function VoiceStage({
   deafened,
   effectiveDeafened,
   fullscreenTileKey,
-  getScreenShareViewerIds,
+  getViewerIds,
   handleSwitchCamera,
   handleTileMouseLeave,
   handleTileMouseMove,
@@ -372,12 +385,13 @@ export default function VoiceStage({
               onMouseLeave={handleTileMouseLeave}
               onDoubleClick={theaterStreamKey === 'local-camera' ? toggleTileFullscreen : undefined}
             >
-              <video ref={attachCameraPreviewElement} autoPlay muted playsInline style={{ objectFit: 'cover', width: '100%', height: '100%', backgroundColor: '#000' }} />
+              <video ref={attachCameraPreviewElement} autoPlay muted playsInline onLoadedMetadata={markPortraitVideo} onResize={markPortraitVideo} />
               <VoiceStageCameraRing userId={user?.id} isLocal quiet={muted || deafened || serverMuted || serverDeafened} />
               {(showStreamOffers || (showTheaterStrip && theaterStreamKey !== 'local-camera')) && (
                 <button type="button" className="screen-share-strip-focus" aria-label={t('Focus your camera')} onClick={() => toggleTheaterStream('local-camera')} />
               )}
               <div className="screen-share-info-overlay">{mediaOwnerAvatar(null, true)}<span className="screen-share-info-text">{user?.username ?? t('You')}</span></div>
+              {user?.id && <ViewerAvatars viewerIds={getViewerIds('camera', user.id)} members={members} />}
               <div className="screen-share-controls-bar">
                 <div className="screen-share-controls-left" />
                 <div className="screen-share-controls-right">
@@ -434,7 +448,7 @@ export default function VoiceStage({
                   <span className="screen-share-info-text screen-share-no-audio"><VolumeX size={12} aria-hidden="true" />{t('No screen audio on this system')}</span>
                 )}
               </div>
-              {user?.id && <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(user.id)} members={members} />}
+              {user?.id && <ViewerAvatars viewerIds={getViewerIds('screen', user.id)} members={members} />}
               <div className="screen-share-controls-bar">
                 <div className="screen-share-controls-left" />
                 <div className="screen-share-controls-right">
@@ -489,7 +503,7 @@ export default function VoiceStage({
                     <div className="voice-stage-hidden-media-sub">{t('Nothing is downloaded until you start watching.')}</div>
                   </>
                 )}
-                <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(peerId)} members={members} />
+                <ViewerAvatars viewerIds={getViewerIds('screen', peerId)} members={members} />
                 {!isConnecting && (
                   <button
                     type="button"
@@ -537,7 +551,7 @@ export default function VoiceStage({
               kind === 'screen' ? 'screen' : 'voice',
               volumeKey,
             )
-            const tileKey = kind === 'screen' ? `${peerId}-screen` : `${peerId}-${track.id}`
+            const tileKey = remoteTileKey(kind, peerId, track)
             const theaterKey = remoteTheaterKey(kind, peerId, track)
             const owner = remoteShareOwner(peerId)
             const isHidden = isRemoteMediaHidden(peerId, kind)
@@ -586,7 +600,7 @@ export default function VoiceStage({
                   <LoweredQualityNotice cause={state.loweredRemoteVideos.get(remoteVideoKey(peerId, kind))} owner={owner} />
                 )}
                 <div className="screen-share-info-overlay">{mediaOwnerAvatar(peerId, true)}<span className="screen-share-info-text">{kind === 'camera' ? owner : `${label} · ${owner}`}</span></div>
-                {kind === 'screen' && <ScreenShareViewerAvatars viewerIds={getScreenShareViewerIds(peerId)} members={members} />}
+                <ViewerAvatars viewerIds={getViewerIds(kind, peerId)} members={members} />
                 <div className="screen-share-controls-bar">
                   <div className="screen-share-controls-left">
                     {hasScreenAudio && (

@@ -3603,3 +3603,109 @@ async fn typing_shows_the_name_after_a_rename_without_reconnecting() {
     assert_eq!(event["data"]["user_id"], json!(member_id));
     assert_eq!(event["data"]["username"], json!(new_name));
 }
+
+/// Everything this session was told about viewers up to now, as `(type, watching)`.
+async fn viewer_updates(session: &mut TestWs) -> Vec<(String, bool)> {
+    ws_send(
+        session,
+        json!({ "type": "Ping", "data": { "sent_at_ms": 1 } }),
+    )
+    .await;
+    let mut updates = Vec::new();
+    loop {
+        let message = session.next().await.unwrap().unwrap();
+        let WsMessage::Text(text) = message else {
+            continue;
+        };
+        let event: serde_json::Value = serde_json::from_str(&text).unwrap();
+        match event["type"].as_str() {
+            Some("Pong") => return updates,
+            Some(kind @ ("ScreenShareViewerUpdate" | "CameraViewerUpdate")) => updates.push((
+                kind.to_string(),
+                event["data"]["watching"].as_bool().unwrap(),
+            )),
+            _ => {}
+        }
+    }
+}
+
+#[tokio::test]
+async fn camera_viewers_are_kept_apart_from_screen_share_viewers() {
+    if test_db_url().is_none() {
+        eprintln!("Skipping: TEST_DATABASE_URL or DATABASE_URL not set");
+        return;
+    }
+    let (mut app, state) = setup_app().await;
+    let (owner_auth, owner_id, _) = register_named_user(&mut app, "camera_owner").await;
+    let (viewer_auth, viewer_id, _) = register_named_user(&mut app, "camera_viewer").await;
+    let (server_id, _, invite_code) =
+        create_server_with_default_text_channel(&mut app, &state, &owner_auth, "Camera viewers")
+            .await;
+    join_with_invite(&mut app, &viewer_auth, &invite_code).await;
+    let channel_id = voice_channel_of(&state, server_id).await;
+
+    let addr = spawn_ws_app(&state).await;
+    let mut owner = connect_ws(addr, &owner_auth).await;
+    let mut viewer = connect_ws(addr, &viewer_auth).await;
+    for session in [&mut owner, &mut viewer] {
+        ws_send(
+            session,
+            json!({ "type": "JoinVoice", "data": { "channel_id": channel_id } }),
+        )
+        .await;
+        receive_ws_event(session, "VoiceControlUpdate").await;
+    }
+    let publish = |camera_on: bool, screen_sharing: bool| {
+        json!({ "type": "SetVoiceControl", "data": {
+            "muted": false, "deafened": false, "screen_sharing": screen_sharing, "camera_on": camera_on
+        }})
+    };
+    let watch = |kind: &str, watching: bool| json!({ "type": kind, "data": { "publisher_user_id": owner_id, "watching": watching } });
+    let pair = (viewer_id, owner_id);
+
+    // Nothing to watch yet.
+    ws_send(&mut viewer, watch("SetCameraWatching", true)).await;
+    ws_barrier(&mut viewer).await;
+    assert!(!state.camera_viewers.contains_key(&pair));
+
+    ws_send(&mut owner, publish(true, true)).await;
+    ws_barrier(&mut owner).await;
+    viewer_updates(&mut viewer).await;
+    ws_send(&mut viewer, watch("SetCameraWatching", true)).await;
+    let told = receive_ws_event(&mut owner, "CameraViewerUpdate").await;
+    assert_eq!(told["data"]["viewer_id"], viewer_id.to_string());
+    assert_eq!(told["data"]["publisher_id"], owner_id.to_string());
+    assert!(state.camera_viewers.contains_key(&pair));
+    assert!(!state.screen_share_viewers.contains_key(&pair));
+
+    ws_send(&mut viewer, watch("SetScreenShareWatching", true)).await;
+    receive_ws_event(&mut owner, "ScreenShareViewerUpdate").await;
+
+    // The camera goes off, the share stays: only the camera loses its viewer.
+    ws_send(&mut owner, publish(false, true)).await;
+    let told = receive_ws_event(&mut viewer, "CameraViewerUpdate").await;
+    assert_eq!(told["data"]["watching"], true);
+    let told = receive_ws_event(&mut viewer, "CameraViewerUpdate").await;
+    assert_eq!(told["data"]["watching"], false);
+    assert!(!state.camera_viewers.contains_key(&pair));
+    assert!(state.screen_share_viewers.contains_key(&pair));
+
+    // Made small again by the viewer.
+    ws_send(&mut owner, publish(true, true)).await;
+    ws_barrier(&mut owner).await;
+    viewer_updates(&mut owner).await;
+    ws_send(&mut viewer, watch("SetCameraWatching", true)).await;
+    ws_send(&mut viewer, watch("SetCameraWatching", false)).await;
+    for watching in [true, false] {
+        let told = receive_ws_event(&mut owner, "CameraViewerUpdate").await;
+        assert_eq!(told["data"]["watching"], watching);
+    }
+
+    // Leaving the channel forgets both.
+    ws_send(&mut viewer, watch("SetCameraWatching", true)).await;
+    receive_ws_event(&mut owner, "CameraViewerUpdate").await;
+    ws_send(&mut viewer, json!({ "type": "LeaveVoice", "data": null })).await;
+    ws_barrier(&mut viewer).await;
+    assert!(!state.camera_viewers.contains_key(&pair));
+    assert!(!state.screen_share_viewers.contains_key(&pair));
+}

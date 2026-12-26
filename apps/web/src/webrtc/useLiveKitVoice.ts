@@ -815,6 +815,16 @@ export function useLiveKitVoice() {
     setWatchedRemoteScreenPeerIds(new Set(watchedRemoteScreenPeerIdsRef.current))
   }, [clearScreenRepublishTimer])
 
+  const enlargedCameraPeerIdRef = useRef<string | null>(null)
+  /** Tells the channel whose camera this user looks at enlarged, or in fullscreen. */
+  const setEnlargedCamera = useCallback((peerId: string | null) => {
+    const previous = enlargedCameraPeerIdRef.current
+    if (previous === peerId) return
+    enlargedCameraPeerIdRef.current = peerId
+    if (previous) send('SetCameraWatching', { publisher_user_id: previous, watching: false })
+    if (peerId) send('SetCameraWatching', { publisher_user_id: peerId, watching: true })
+  }, [send])
+
   const setRemoteMediaSubscribed = useCallback((
     peerId: string,
     kind: RemoteMediaKind,
@@ -2846,6 +2856,9 @@ export function useLiveKitVoice() {
           watching: true,
         })
       })
+      if (enlargedCameraPeerIdRef.current) {
+        send('SetCameraWatching', { publisher_user_id: enlargedCameraPeerIdRef.current, watching: true })
+      }
     })
     return unsub
   }, [onReconnect, send, userId])
@@ -2894,6 +2907,7 @@ export function useLiveKitVoice() {
     setMemberVoiceControls,
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
+    setEnlargedCamera,
     retryRemoteScreenShare,
     setStreamWindowPeerId,
     isRemoteParticipantSpeaking,

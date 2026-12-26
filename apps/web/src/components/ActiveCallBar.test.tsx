@@ -241,6 +241,7 @@ function renderActiveCallBar(
     enableMicrophone: vi.fn(),
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed: vi.fn(),
+    setEnlargedCamera: vi.fn(),
     retryRemoteScreenShare: vi.fn(),
     isRemoteParticipantSpeaking: vi.fn(() => false),
     playVoiceCue: vi.fn(),
@@ -981,10 +982,53 @@ describe('ActiveCallBar regressions', () => {
     expect(screen.getByRole('status', { name: 'Watching: cooluser' })).toBeVisible()
 
     act(() => {
-      useAppStore.getState().clearScreenShareViewerMembership(localUser.id)
+      useAppStore.getState().clearMediaViewerMembership(localUser.id)
     })
 
     expect(screen.queryByRole('status', { name: 'Watching: cooluser' })).not.toBeInTheDocument()
+  })
+
+  it('counts an enlarged camera as watched, apart from the same person\'s screen share', () => {
+    const cameraTrack = mediaTrack('video', 'camera-track', { label: 'webcam' })
+    useAppStore.setState({
+      voiceControls: { 'peer-1': { muted: false, deafened: false, serverMuted: false, serverDeafened: false, screenSharing: true, cameraOn: true } },
+      screenShareViewerIdsByPublisherId: {},
+      cameraViewerIdsByPublisherId: {},
+    })
+    const { container, voice } = renderActiveCallBar({
+      remoteStreams: new Map([['peer-1', new MediaStream([cameraTrack])]]),
+    })
+    expect(voice.setEnlargedCamera).toHaveBeenLastCalledWith(null)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Focus camera' }))
+    expect(voice.setEnlargedCamera).toHaveBeenLastCalledWith('peer-1')
+
+    act(() => { useAppStore.getState().setMediaViewer('screen', 'peer-1', localUser.id, true) })
+    expect(container.querySelector('[data-media-kind="camera"] .screen-share-viewers')).toBeNull()
+    act(() => { useAppStore.getState().setMediaViewer('camera', 'peer-1', localUser.id, true) })
+    expect(container.querySelector('[data-media-kind="camera"] .screen-share-viewers')).toHaveAccessibleName('Watching: cooluser')
+    act(() => { useAppStore.getState().clearMediaViewersForPublisher('screen', 'peer-1') })
+    expect(container.querySelector('[data-media-kind="camera"] .screen-share-viewers')).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exit focus view' }))
+    expect(voice.setEnlargedCamera).toHaveBeenLastCalledWith(null)
+  })
+
+  it('knows a portrait camera, and notices when the phone is turned', () => {
+    const { container } = renderActiveCallBar({
+      remoteStreams: new Map([['peer-1', new MediaStream([mediaTrack('video', 'camera-track', { label: 'webcam' })])]]),
+    })
+    const video = container.querySelector<HTMLVideoElement>('[data-media-kind="camera"] video')!
+    const turn = (width: number, height: number) => {
+      Object.defineProperty(video, 'videoWidth', { configurable: true, value: width })
+      Object.defineProperty(video, 'videoHeight', { configurable: true, value: height })
+      fireEvent(video, new Event('resize'))
+    }
+
+    turn(720, 1280)
+    expect(video).toHaveAttribute('data-portrait')
+    turn(1280, 720)
+    expect(video).not.toHaveAttribute('data-portrait')
   })
 
   it('focuses a watched screen share in the in-app theater view without changing its subscription', () => {

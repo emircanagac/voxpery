@@ -429,6 +429,7 @@ async fn build_test_app_with_registration_mode(
         voice_channel_active_since_ms: DashMap::new(),
         voice_controls: DashMap::new(),
         screen_share_viewers: DashMap::new(),
+        camera_viewers: DashMap::new(),
         auth_rate_limit_max: 100,
         auth_rate_limit_window_secs: 60,
         login_failure_max_attempts: 8,

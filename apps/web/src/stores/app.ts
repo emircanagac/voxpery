@@ -15,6 +15,27 @@ interface NotificationChoicesState {
     voiceJoinChannelIds: string[]
 }
 
+type WatchedMediaKind = 'screen' | 'camera'
+type ViewerIdsByPublisherId = Record<string, string[]>
+
+const VIEWER_IDS = { screen: 'screenShareViewerIdsByPublisherId', camera: 'cameraViewerIdsByPublisherId' } as const
+
+function withViewers(state: AppState, kind: WatchedMediaKind, publisherId: string, viewerIds: string[]): Partial<AppState> {
+    const next = { ...state[VIEWER_IDS[kind]] }
+    if (viewerIds.length > 0) next[publisherId] = viewerIds
+    else delete next[publisherId]
+    return { [VIEWER_IDS[kind]]: next }
+}
+
+/** The same object when the person neither watched nor was watched. */
+function withoutViewer(viewers: ViewerIdsByPublisherId, userId: string): ViewerIdsByPublisherId {
+    if (!viewers[userId] && !Object.values(viewers).some((ids) => ids.includes(userId))) return viewers
+    return Object.fromEntries(Object.entries(viewers)
+        .filter(([publisherId]) => publisherId !== userId)
+        .map(([publisherId, ids]) => [publisherId, ids.filter((id) => id !== userId)] as const)
+        .filter(([, ids]) => ids.length > 0))
+}
+
 interface AppState {
     // Servers
     servers: Server[]
@@ -101,11 +122,12 @@ interface AppState {
     voiceControls: Record<string, { muted: boolean; deafened: boolean; serverMuted: boolean; serverDeafened: boolean; screenSharing: boolean; cameraOn: boolean }>
     setVoiceControl: (userId: string, muted: boolean, deafened: boolean, screenSharing: boolean, serverMuted?: boolean, serverDeafened?: boolean) => void
     setVoiceCamera: (userId: string, cameraOn: boolean) => void
-    // Active screen-share viewer presence, keyed by publisher user id.
-    screenShareViewerIdsByPublisherId: Record<string, string[]>
-    setScreenShareViewer: (publisherId: string, viewerId: string, watching: boolean) => void
-    clearScreenShareViewerMembership: (userId: string) => void
-    clearScreenShareViewersForPublisher: (publisherId: string) => void
+    // Who watches a screen share, and who enlarged a camera, keyed by publisher user id.
+    screenShareViewerIdsByPublisherId: ViewerIdsByPublisherId
+    cameraViewerIdsByPublisherId: ViewerIdsByPublisherId
+    setMediaViewer: (kind: WatchedMediaKind, publisherId: string, viewerId: string, watching: boolean) => void
+    clearMediaViewerMembership: (userId: string) => void
+    clearMediaViewersForPublisher: (kind: WatchedMediaKind, publisherId: string) => void
 
     // Voice speaking (for is-speaking halo)
     voiceSpeakingUserIds: string[]
@@ -372,42 +394,25 @@ export const useAppStore = create<AppState>()(
                     },
                 })),
             screenShareViewerIdsByPublisherId: {},
-            setScreenShareViewer: (publisherId, viewerId, watching) =>
+            cameraViewerIdsByPublisherId: {},
+            setMediaViewer: (kind, publisherId, viewerId, watching) =>
                 set((s) => {
                     if (!publisherId || !viewerId || publisherId === viewerId) return s
-                    const current = s.screenShareViewerIdsByPublisherId[publisherId] ?? []
-                    const nextViewerIds = watching
-                        ? (current.includes(viewerId) ? current : [...current, viewerId])
-                        : current.filter((id) => id !== viewerId)
-                    if (watching && nextViewerIds === current) return s
-                    if (!watching && nextViewerIds.length === current.length) return s
-                    const next = { ...s.screenShareViewerIdsByPublisherId }
-                    if (nextViewerIds.length > 0) next[publisherId] = nextViewerIds
-                    else delete next[publisherId]
-                    return { screenShareViewerIdsByPublisherId: next }
+                    const current = s[VIEWER_IDS[kind]][publisherId] ?? []
+                    if (current.includes(viewerId) === watching) return s
+                    return withViewers(s, kind, publisherId, watching
+                        ? [...current, viewerId]
+                        : current.filter((id) => id !== viewerId))
                 }),
-            clearScreenShareViewerMembership: (userId) =>
+            clearMediaViewerMembership: (userId) =>
                 set((s) => {
-                    const next: Record<string, string[]> = {}
-                    let changed = false
-                    for (const [publisherId, viewerIds] of Object.entries(s.screenShareViewerIdsByPublisherId)) {
-                        if (publisherId === userId) {
-                            changed = true
-                            continue
-                        }
-                        const filtered = viewerIds.filter((viewerId) => viewerId !== userId)
-                        if (filtered.length !== viewerIds.length) changed = true
-                        if (filtered.length > 0) next[publisherId] = filtered
-                    }
-                    return changed ? { screenShareViewerIdsByPublisherId: next } : s
+                    const screen = withoutViewer(s.screenShareViewerIdsByPublisherId, userId)
+                    const camera = withoutViewer(s.cameraViewerIdsByPublisherId, userId)
+                    if (screen === s.screenShareViewerIdsByPublisherId && camera === s.cameraViewerIdsByPublisherId) return s
+                    return { screenShareViewerIdsByPublisherId: screen, cameraViewerIdsByPublisherId: camera }
                 }),
-            clearScreenShareViewersForPublisher: (publisherId) =>
-                set((s) => {
-                    if (!s.screenShareViewerIdsByPublisherId[publisherId]) return s
-                    const next = { ...s.screenShareViewerIdsByPublisherId }
-                    delete next[publisherId]
-                    return { screenShareViewerIdsByPublisherId: next }
-                }),
+            clearMediaViewersForPublisher: (kind, publisherId) =>
+                set((s) => s[VIEWER_IDS[kind]][publisherId] ? withViewers(s, kind, publisherId, []) : s),
 
             // Voice speaking
             voiceSpeakingUserIds: [],
@@ -468,6 +473,7 @@ export const useAppStore = create<AppState>()(
                     voiceActivityConnectionIds: {},
                     voiceControls: {},
                     screenShareViewerIdsByPublisherId: {},
+                    cameraViewerIdsByPublisherId: {},
                     voiceSpeakingUserIds: [],
                     voiceLocalSpeaking: false,
                     joinedVoiceChannelId: null,

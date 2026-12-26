@@ -185,9 +185,7 @@ async fn end_local_voice_session(
     state.voice_participant_sids.remove(&user_id);
     state.voice_session_connections.remove(&user_id);
     clear_voice_claim(state, user_id, channel_id).await;
-    state
-        .screen_share_viewers
-        .retain(|(viewer_id, publisher_id), _| *viewer_id != user_id && *publisher_id != user_id);
+    ws::viewers::forget_user(state, user_id);
     let server_id = match deleted {
         Some(scope) => Some(scope.server_id),
         None => server_id_for_channel_from_state(state, channel_id).await,

@@ -560,6 +560,11 @@
   object-fit: cover;
 }
 
+/* A portrait phone camera would lose two thirds of its picture that way. */
+.screen-share-stage--theater .screen-share-preview.is-theater-focused[data-media-kind="camera"] video[data-portrait] {
+  object-fit: contain;
+}
+
 .screen-share-stage--theater .voice-stage-tile,
 .screen-share-stage--theater .voice-stage-hidden-media-tile,
 .screen-share-stage--theater .screen-share-preview:not(.is-theater-focused) {

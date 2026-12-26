@@ -82,7 +82,7 @@ import {
   reportVoiceBoostFailed,
 } from '../webrtc/remotePlaybackVolume'
 import { isBrowserReloadKey } from '../desktopReloadKey'
-import VoiceStage, { remoteTheaterKey, RemoteVideoTrack, type RemoteMediaPlaceholder, type RemoteVideoTrackEntry } from './VoiceStage'
+import VoiceStage, { remoteTheaterKey, remoteTileKey, RemoteVideoTrack, type RemoteMediaPlaceholder, type RemoteVideoTrackEntry } from './VoiceStage'
 
 type VoxperyTrack = VoxperyMediaStreamTrack
 
@@ -197,6 +197,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     enableMicrophone,
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
+    setEnlargedCamera,
     retryRemoteScreenShare,
     setStreamWindowPeerId,
     isRemoteParticipantSpeaking,
@@ -204,7 +205,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     networkProbe,
   } = useLiveKitVoice()
   const { user } = useAuthStore()
-  const { members, voiceStates, channels, channelsByServerId, servers, setActiveServer, setActiveChannel, voiceControls, screenShareViewerIdsByPublisherId, joiningVoiceChannelId } = useAppStore(
+  const { members, voiceStates, channels, channelsByServerId, servers, setActiveServer, setActiveChannel, voiceControls, screenShareViewerIdsByPublisherId, cameraViewerIdsByPublisherId, joiningVoiceChannelId } = useAppStore(
     useShallow((s) => ({
       members: s.members,
       voiceStates: s.voiceStates,
@@ -215,6 +216,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       setActiveChannel: s.setActiveChannel,
       voiceControls: s.voiceControls,
       screenShareViewerIdsByPublisherId: s.screenShareViewerIdsByPublisherId,
+      cameraViewerIdsByPublisherId: s.cameraViewerIdsByPublisherId,
       joiningVoiceChannelId: s.joiningVoiceChannelId,
     }))
   )
@@ -900,6 +902,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     return keys
   }, [isRemoteMediaHidden, remoteVideoTrackEntries, state.cameraStream, state.isScreenSharing, state.screenStream, state.watchedRemoteScreenPeerIds])
   const hasTheaterFocus = theaterStreamKey !== null && activeTheaterStreamKeys.includes(theaterStreamKey)
+  const enlargedCameraPeerId = isViewingVoiceChannel
+    ? remoteVideoTrackEntries.find(({ peerId, track, kind }) => kind === 'camera' && !isRemoteMediaHidden(peerId, 'camera') && (
+      fullscreenTileKey ? fullscreenTileKey === remoteTileKey(kind, peerId, track) : theaterStreamKey === remoteTheaterKey(kind, peerId, track)
+    ))?.peerId ?? null
+    : null
+  const enlargedCameraReported = enlargedCameraPeerId && voiceControls[enlargedCameraPeerId]?.cameraOn ? enlargedCameraPeerId : null
+  useEffect(() => { setEnlargedCamera(enlargedCameraReported) }, [enlargedCameraReported, setEnlargedCamera])
 
   // Esc leaves the focus view, unless it belongs to fullscreen, a dialog or a text field.
   useEffect(() => {
@@ -1112,11 +1121,11 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       !watchedRemoteScreenPeerIds.has(peerId) || !activeRemoteScreenPeerIds.has(peerId)
     ))
   ), [activeRemoteScreenPeerIds, availableRemoteScreenPeerIds, watchedRemoteScreenPeerIds])
-  const getScreenShareViewerIds = useCallback((publisherId: string) => (
-    (screenShareViewerIdsByPublisherId[publisherId] ?? []).filter((viewerId) => (
+  const getViewerIds = useCallback((kind: RemoteMediaKind, publisherId: string) => (
+    ((kind === 'screen' ? screenShareViewerIdsByPublisherId : cameraViewerIdsByPublisherId)[publisherId] ?? []).filter((viewerId) => (
       viewerId !== publisherId && voiceStates[viewerId] === currentVoiceChannelId
     ))
-  ), [currentVoiceChannelId, screenShareViewerIdsByPublisherId, voiceStates])
+  ), [cameraViewerIdsByPublisherId, currentVoiceChannelId, screenShareViewerIdsByPublisherId, voiceStates])
   useEffect(() => {
     if (remoteMediaPlaceholders.size === 0) return
     const participantIds = new Set(channelParticipants.map((participant) => participant.user_id))
@@ -1944,7 +1953,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             deafened={deafened}
             effectiveDeafened={effectiveDeafened}
             fullscreenTileKey={fullscreenTileKey}
-            getScreenShareViewerIds={getScreenShareViewerIds}
+            getViewerIds={getViewerIds}
             handleSwitchCamera={handleSwitchCamera}
             handleTileMouseLeave={handleTileMouseLeave}
             handleTileMouseMove={handleTileMouseMove}

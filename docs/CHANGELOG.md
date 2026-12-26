@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The picture viewer shows who sent a picture and when, copies and downloads it, and goes on to the other pictures of the conversation
 - Files can be dragged onto a channel, direct message or group to add them to the message you are writing.
 - Block someone from their menu or profile. You can no longer send each other direct messages or friend requests, a friendship ends, and in voice they are muted for you. In servers and groups their messages are folded into one line that opens with a click, and they no longer notify you. The other person is not told. Blocked people are listed in Settings > Privacy & Data, where you can unblock them.
+- Cameras show who is watching: people who enlarged a camera or opened it in fullscreen appear in its corner, like the viewers of a screen share.
 
 ### Changed
 - Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
@@ -96,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Copied message links in the desktop app now open on the web.
 - Downloading a file, or seeing a picture for the first time, more than 15 minutes after its message was loaded failed until the page was reloaded.
 - Group members who share nothing but the group see each other come online and change their profile right away.
+- An enlarged phone camera held upright is shown whole, with bars at the sides, instead of losing two thirds of the picture.
 
 ## [1.0.0] - 2026-12-24
 

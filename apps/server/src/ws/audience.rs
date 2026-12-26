@@ -141,6 +141,10 @@ impl BroadcastEvent {
             | WsEvent::ScreenShareViewerUpdate {
                 server_id: Some(server_id),
                 ..
+            }
+            | WsEvent::CameraViewerUpdate {
+                server_id: Some(server_id),
+                ..
             } => Audience::Server(Arc::new(
                 ServerPermissionSnapshot::load(db, *server_id, None).await?,
             )),
