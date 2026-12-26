@@ -49,8 +49,8 @@ test.describe('mocked social friend UI regressions', () => {
       await main.getByRole('button', { name: 'All', exact: true }).click()
       const friendAvatars = await measure('.social-content--friends .home-member-avatar')
       const dmAvatars = await measure('button[aria-label^="Open DM with"] .home-member-avatar')
-      await main.getByRole('button', { name: /^Pending/ }).click()
-      const requestAvatars = await measure('.social-content--friends .friends-request-avatar')
+      await main.getByRole('button', { name: /^Requests/ }).click()
+      const requestAvatars = await measure('.social-content--friends .request-row .home-member-avatar')
 
       expect(friendAvatars.length).toBeGreaterThan(0)
       expect(dmAvatars.length).toBeGreaterThan(0)
@@ -74,7 +74,7 @@ test.describe('mocked social friend UI regressions', () => {
         if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/friends/requests') submissions.push(request.postData() ?? '')
       })
       await page.goto('/social')
-      await page.getByRole('button', { name: /^Add Friend/ }).click()
+      await page.getByRole('button', { name: 'Add friend' }).click()
       const input = page.getByRole('textbox', { name: 'Friend username' })
       const button = page.getByRole('button', { name: 'Send Request', exact: true })
       await expect(button).toBeDisabled()
@@ -118,15 +118,15 @@ test.describe('mocked social friend UI regressions', () => {
         await color.press('Enter')
         await expect(page.locator('html')).toHaveAttribute('data-custom-theme-mode', 'light')
       }
-      await page.getByRole('button', { name: 'Done', exact: true }).click()
+      await page.locator('.settings-window__close').click()
       const main = page.locator('.social-content--friends')
       const row = main.locator('.home-member-row')
       await expect(row).toHaveCount(1)
       await expect.poll(() => row.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
       await expect(row).toHaveCSS('background-image', 'none')
       await expect(row).toHaveCSS('box-shadow', 'none')
-      await expect(main.locator('.home-list-group')).toHaveCSS('border-top-width', '0px')
-      expect((await row.boundingBox())!.height).toBe(72)
+      await expect(main.locator('.friends-group')).toHaveCount(1)
+      expect((await row.boundingBox())!.height).toBe(64)
       // Reach the button by keyboard: Firefox shows :focus-visible only for keyboard focus,
       // not for a focus() call from script.
       const message = main.getByRole('button', { name: 'Message Friend 01', exact: true })
@@ -137,9 +137,7 @@ test.describe('mocked social friend UI regressions', () => {
       await expect(message).toHaveCSS('outline-style', 'solid')
       for (const width of [1920, 390]) {
         await page.setViewportSize({ width, height: width === 1920 ? 1080 : 844 })
-        const backdrop = page.getByRole('button', { name: 'Close social sidebar', exact: true })
-        if (await backdrop.isVisible()) await backdrop.click()
-        if (width < 960) {
+        if (width < 620) {
           await expect.poll(async () => {
             const sidebar = (await page.locator('.social-sidebar').boundingBox())!
             const rail = (await page.locator('.unified-sidebar').boundingBox())!
@@ -156,13 +154,13 @@ test.describe('mocked social friend UI regressions', () => {
   test('keeps request actions reachable in a short 320px viewport', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 568 })
     const incoming = buildRequests(20, 'incoming')
-    incoming[0].requester_username = 'A long incoming username that must not overlap Accept or Reject'
+    incoming[0].requester_username = 'A long incoming username that must not overlap Accept or Decline'
     await installMockCoreApi(page, createMockCoreState({ incomingRequests: incoming, outgoingRequests: buildRequests(20, 'outgoing') }))
     await page.goto('/social')
-    await page.getByRole('button', { name: /^Pending/ }).click()
+    await page.getByRole('button', { name: /^Requests/ }).click()
     const main = page.locator('.social-content--friends')
     expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-    expect(await main.locator('.home-chip-label').evaluateAll(labels => labels.every(el => el.scrollWidth <= el.clientWidth))).toBe(true)
+    expect(await main.locator('.friends-tabs span').evaluateAll(labels => labels.every(el => el.scrollWidth <= el.clientWidth))).toBe(true)
     await page.screenshot({ path: testInfo.outputPath('friends-requests-320.png') })
     const cancel = main.getByRole('button', { name: 'Cancel request to Request Out 20', exact: true })
     await cancel.scrollIntoViewIfNeeded()
@@ -174,7 +172,7 @@ test.describe('mocked social friend UI regressions', () => {
 
   for (const width of [1920, 960, 320]) {
     test(`keeps the Friends toolbar stable and rows reachable at ${width}px`, async ({ page }, testInfo) => {
-      await page.setViewportSize({ width, height: width < 960 ? 640 : 900 })
+      await page.setViewportSize({ width, height: width < 620 ? 640 : 900 })
       const friends = buildFriends(32)
       friends[0].username = 'A very long friend username that must not overlap the actions'
       friends[1].status = 'offline'
@@ -185,7 +183,7 @@ test.describe('mocked social friend UI regressions', () => {
       await main.getByRole('button', { name: 'All', exact: true }).click()
       await expect(main.locator('.home-member-row')).toHaveCount(32)
       expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-      expect(await main.locator('.home-chip-row').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+      expect(await main.locator('.friends-tabs').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
       const search = main.getByRole('searchbox', { name: 'Search friends' })
       const before = (await search.boundingBox())!
       const last = main.locator('.home-member-row').last()
@@ -202,27 +200,27 @@ test.describe('mocked social friend UI regressions', () => {
       await expect(main.getByRole('button', { name: 'Online', exact: true })).toHaveAttribute('aria-pressed', 'true')
       await page.screenshot({ path: testInfo.outputPath(`friends-${width}.png`) })
       await main.getByRole('button', { name: 'Message Friend 03', exact: true }).click()
-      await expect(page.getByPlaceholder(width < 960 ? 'Message' : 'Message @Friend 03', { exact: true })).toBeVisible()
+      await expect(page.getByPlaceholder(width < 620 ? 'Message' : 'Message @Friend 03', { exact: true })).toBeVisible()
     })
   }
 
   test('searches both request lists and sends with Enter from Add friend', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState({ incomingRequests: buildRequests(2, 'incoming'), outgoingRequests: buildRequests(2, 'outgoing') }))
     await page.goto('/social')
-    await page.getByRole('button', { name: /^Pending/ }).click()
+    await page.getByRole('button', { name: /^Requests/ }).click()
     const search = page.getByRole('searchbox', { name: 'Search requests' })
     await search.fill('  02  ')
-    await expect(page.locator('.home-request-row')).toHaveCount(2)
+    await expect(page.locator('.request-row')).toHaveCount(2)
     await expect(page.getByText('Request In 01', { exact: true })).toBeHidden()
     await expect(page.getByText('Request Out 02', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Add Friend', exact: true }).click()
+    await page.getByRole('button', { name: 'Add friend', exact: true }).click()
     const input = page.getByRole('textbox', { name: 'Friend username' })
     await expect(input).toBeFocused()
     await expect(search).toBeHidden()
     await input.fill('newfriend')
     await input.press('Enter')
     await expect(page.getByRole('status').filter({ hasText: 'Friend request sent.' })).toBeVisible()
-    await page.getByRole('button', { name: /^Pending/ }).click()
+    await page.getByRole('button', { name: /^Requests/ }).click()
     await expect(page.getByRole('searchbox', { name: 'Search requests' })).toHaveValue('')
     await expect(page.getByText('newfriend', { exact: true })).toBeVisible()
   })
@@ -241,17 +239,17 @@ test.describe('mocked social friend UI regressions', () => {
       await page.goto('/social')
       // The exact unread count (DMs plus friend requests; the badge caps at 19+) is read out after the name "Social".
       await expect(page.getByRole('link', { name: 'Social', exact: true })).toHaveAccessibleDescription(/^\d+ unread$/)
-      if (width < 960) await page.getByRole('link', { name: 'Social', exact: true }).click()
+      if (width < 620) await page.getByRole('link', { name: 'Social', exact: true }).click()
       const sidebar = page.locator('.social-sidebar')
-      if (width < 960) await expect(sidebar).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
+      if (width < 620) await expect(sidebar).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
       await expect(sidebar.getByRole('heading', { name: 'Direct Messages', exact: true })).toBeVisible()
       await expect(sidebar.getByRole('heading', { name: 'Pinned', exact: true })).toBeVisible()
       await expect(sidebar.getByRole('heading', { name: 'Recent', exact: true })).toBeVisible()
       const row = sidebar.locator('.social-dm-item').first()
       await expect(row).toHaveCSS('height', '56px')
-      await expect(row.locator('.social-dm-status')).toBeVisible()
-      await expect(row.locator('.social-dm-status')).toHaveCSS('font-size', '12px')
-      await expect(row.locator('.home-member-meta > div')).toHaveAttribute('title', channels[0].peer_username)
+      await expect(row.locator('.social-dm-line')).toBeVisible()
+      await expect(row.locator('.social-dm-line')).toHaveCSS('font-size', '12px')
+      await expect(row.locator('.social-dm-name')).toHaveAttribute('title', channels[0].peer_username)
       const avatarBeforeHover = await row.locator('.home-member-avatar').boundingBox()
       const hide = row.getByRole('button', { name: /^Hide DM with/ })
       if (width === 1920) {
@@ -274,7 +272,7 @@ test.describe('mocked social friend UI regressions', () => {
       await sidebar.screenshot({ path: testInfo.outputPath('social-dock.png') })
       await expect(sidebar.locator('.social-sidebar-title h2')).toHaveText('Direct Messages')
       await expect(sidebar.getByRole('button', { name: 'New direct message' })).toBeVisible()
-      await expect(row.locator('.social-dm-status')).toHaveText('Online')
+      await expect(row.locator('.social-dm-line')).toHaveText('Online')
       const header = (await sidebar.locator('.social-sidebar-header').boundingBox())!
       const friends = (await sidebar.getByRole('button', { name: 'Friends', exact: true }).boundingBox())!
       expect(friends.y - (header.y + header.height)).toBeGreaterThanOrEqual(8)
@@ -283,10 +281,12 @@ test.describe('mocked social friend UI regressions', () => {
       await last.scrollIntoViewIfNeeded()
       await expect(last).toBeInViewport()
       await last.click()
-      if (width < 960) await page.getByRole('link', { name: 'Social', exact: true }).click()
+      if (width < 620) await page.getByRole('button', { name: 'Open direct messages', exact: true }).click()
       await expect(last).toHaveAttribute('aria-current', 'page')
+      // A list that still scrolls would close the menu again.
+      await last.hover()
       await last.click({ button: 'right' })
-      await expect(page.getByRole('menuitem', { name: 'Pin Conversation' })).toBeVisible()
+      await expect(page.getByRole('menuitem', { name: 'Pin conversation' })).toBeVisible()
       await page.keyboard.press('Escape')
       const lastHide = sidebar.getByRole('button', { name: 'Hide DM with Contact 31', exact: true })
       await last.hover()
@@ -304,13 +304,13 @@ test.describe('mocked social friend UI regressions', () => {
     await installMockCoreApi(page, state)
 
     await page.goto('/social')
-    await page.getByRole('button', { name: /^Add Friend/ }).click()
+    await page.getByRole('button', { name: 'Add friend' }).click()
     await page.getByPlaceholder('Enter username').fill('newfriend')
     await page.getByRole('button', { name: 'Send Request' }).click()
 
     await expect(page.getByText('Friend request sent.')).toBeVisible()
-    await page.getByRole('button', { name: /^Pending/ }).click()
-    await expect(page.getByText('Pending request')).toBeVisible()
+    await page.getByRole('button', { name: /^Requests/ }).click()
+    await expect(page.getByText(/^Waiting for an answer · /)).toBeVisible()
     await expect(page.getByText('newfriend')).toBeVisible()
     expect(state.outgoingRequests[0]?.receiver_username).toBe('newfriend')
   })
@@ -324,18 +324,17 @@ test.describe('mocked social friend UI regressions', () => {
     await installMockCoreApi(page, state)
 
     await page.goto('/social')
-    await page.getByRole('button', { name: /^Pending/ }).click()
+    await page.getByRole('button', { name: /^Requests/ }).click()
 
     await page.getByRole('button', { name: 'Accept friend request from Request In 01' }).click()
     await expect(page.getByText('Request In 01')).toBeHidden()
     expect(state.friends.some((friend) => friend.username === 'Request In 01')).toBe(true)
 
-    await page.getByRole('button', { name: 'Reject friend request from Request In 02' }).click()
+    await page.getByRole('button', { name: 'Decline friend request from Request In 02' }).click()
     await expect(page.getByText('Request In 02')).toBeHidden()
     expect(state.incomingRequests).toHaveLength(0)
 
     await page.getByRole('button', { name: /All/ }).click()
-    await expect(page.getByText('All Friends — 1')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Message Request In 01' })).toBeVisible()
   })
 
@@ -348,7 +347,7 @@ test.describe('mocked social friend UI regressions', () => {
     await installMockCoreApi(page, state)
 
     await page.goto('/social')
-    await page.getByRole('button', { name: /^Pending/ }).click()
+    await page.getByRole('button', { name: /^Requests/ }).click()
     await page.getByRole('button', { name: 'Cancel request to Request Out 01' }).click()
 
     await expect(page.getByText('Request Out 01')).toBeHidden()
@@ -369,7 +368,7 @@ test.describe('mocked social friend UI regressions', () => {
     await page.goto('/social')
     await page.getByRole('button', { name: /All/ }).click()
     await page.getByRole('button', { name: 'More actions for Friend 01' }).click()
-    await page.getByRole('menuitem', { name: 'Remove friend' }).click()
+    await page.getByRole('menuitem', { name: /Remove friend/ }).click()
 
     await expect(page.getByRole('heading', { name: 'Remove friend?' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
@@ -377,7 +376,7 @@ test.describe('mocked social friend UI regressions', () => {
     expect(state.friends.some((friend) => friend.id === 'friend-01')).toBe(true)
 
     await page.getByRole('button', { name: 'More actions for Friend 01' }).click()
-    await page.getByRole('menuitem', { name: 'Remove friend' }).click()
+    await page.getByRole('menuitem', { name: /Remove friend/ }).click()
     await page.getByRole('button', { name: 'Remove', exact: true }).click()
 
     await expect(page.getByRole('button', { name: 'Message Friend 01' })).toBeHidden()
@@ -407,7 +406,7 @@ test.describe('mocked social friend UI regressions', () => {
     expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(390)
     expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(640)
 
-    await menu.getByRole('menuitem', { name: 'View profile (@Friend 01)' }).click()
+    await menu.getByRole('menuitem', { name: 'Profile' }).click()
     await expect(page.getByRole('dialog', { name: 'Friend 01' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog', { name: 'Friend 01' })).toBeHidden()
@@ -431,9 +430,9 @@ test.describe('mocked social friend UI regressions', () => {
     expect(menuBox).not.toBeNull()
     expect(menuBox!.x).toBeGreaterThanOrEqual(socialContentBox!.x)
     expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(socialContentBox!.x + socialContentBox!.width)
-    const friendRowBox = await page.locator('.home-member-row').first().boundingBox()
-    expect(friendRowBox).not.toBeNull()
-    expect(menuBox!.y).toBeGreaterThanOrEqual(friendRowBox!.y + friendRowBox!.height + 3)
+    const buttonBox = await page.getByRole('button', { name: 'More actions for Friend 01' }).boundingBox()
+    expect(buttonBox).not.toBeNull()
+    expect(menuBox!.y).toBeGreaterThanOrEqual(buttonBox!.y + buttonBox!.height + 3)
   })
 
   test('keeps Social and DM controls inside an 800px compact viewport', async ({ page }) => {
@@ -443,12 +442,12 @@ test.describe('mocked social friend UI regressions', () => {
 
     await page.goto('/social')
     await expect(page.locator('.home-side')).toBeHidden()
-    await expect(page.getByRole('button', { name: /^Add Friend/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add friend' })).toBeVisible()
     await page.getByRole('button', { name: /All/ }).click()
     await page.getByRole('button', { name: 'More actions for Friend 01' }).click()
-    const profileItem = page.getByRole('menuitem', { name: 'View profile (@Friend 01)' })
-    await expect(profileItem).toBeVisible()
-    expect((await profileItem.boundingBox())!.height).toBeLessThanOrEqual(40)
+    const removeItem = page.getByRole('menuitem', { name: 'Remove friend…' })
+    await expect(removeItem).toBeVisible()
+    expect((await removeItem.boundingBox())!.height).toBeLessThanOrEqual(40)
     await page.keyboard.press('Escape')
 
     await page.getByRole('button', { name: 'Message Friend 01' }).click()
@@ -488,29 +487,18 @@ test.describe('mocked social friend UI regressions', () => {
     await page.locator('.social-dm-open').click({ button: 'right' })
 
     const menu = page.getByRole('menu', { name: 'Actions for Friend 01' })
-    const sidebarBox = await page.locator('.social-sidebar').boundingBox()
-    await expect(menu).toHaveCSS('width', '224px')
-    const menuBox = await menu.boundingBox()
-    expect(sidebarBox).not.toBeNull()
-    expect(menuBox).not.toBeNull()
-    expect(menuBox!.x).toBeGreaterThanOrEqual(sidebarBox!.x)
-    expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(sidebarBox!.x + sidebarBox!.width)
-    await expect(menu.getByRole('menuitem', { name: 'View profile (@Friend 01)' })).toBeFocused()
+    await expect(menu.getByRole('menuitem', { name: 'View profile' })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: 'Open direct message' })).toHaveCount(0)
-    await expect(menu.getByRole('menuitem', { name: 'Pin Conversation' })).toBeVisible()
-    await expect(menu.getByRole('menuitem', { name: 'Remove friend' })).toHaveCount(0)
-    await expect(menu.getByRole('menuitem', { name: 'Close DM' })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: 'Pin conversation' })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: /Remove friend/ })).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: 'Close conversation' })).toBeVisible()
     for (const viewport of [{ width: 1920, height: 1080 }, { width: 1024, height: 360 }]) {
       await page.keyboard.press('Escape')
       await page.setViewportSize(viewport)
       await page.locator('.social-dm-open').click({ button: 'right' })
       await expect(menu).toBeVisible()
-      const rowBox = await page.locator('.social-dm-item').boundingBox()
       const anchoredBox = await menu.boundingBox()
-      expect(rowBox).not.toBeNull()
       expect(anchoredBox).not.toBeNull()
-      expect(anchoredBox!.y >= rowBox!.y + rowBox!.height + 3
-        || anchoredBox!.y + anchoredBox!.height <= rowBox!.y - 3).toBe(true)
       expect(anchoredBox!.y).toBeGreaterThanOrEqual(8)
       expect(anchoredBox!.y + anchoredBox!.height).toBeLessThanOrEqual(viewport.height - 8)
     }
@@ -526,7 +514,7 @@ test.describe('mocked social friend UI regressions', () => {
         if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/dm/groups') groupRequests.push(request.postData() ?? '')
       })
       await page.goto('/social')
-      if (width < 960) await page.getByRole('link', { name: 'Social', exact: true }).click()
+      if (width < 620) await page.getByRole('link', { name: 'Social', exact: true }).click()
       const sidebar = page.locator('.social-sidebar')
       const plus = sidebar.getByRole('button', { name: 'New direct message' })
 
@@ -539,7 +527,7 @@ test.describe('mocked social friend UI regressions', () => {
       await expect(page.locator('.channel-title')).toHaveText('Friend 02')
 
       // Several friends start a named group.
-      if (width < 960) await page.getByRole('link', { name: 'Social', exact: true }).click()
+      if (width < 620) await page.getByRole('button', { name: 'Open direct messages', exact: true }).click()
       await plus.click()
       await picker.getByRole('searchbox', { name: 'Search friends' }).fill('01')
       await picker.getByRole('checkbox', { name: 'Friend 01' }).check()

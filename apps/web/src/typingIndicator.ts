@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useSocketStore } from './stores/socket'
 import type { WsEvent } from './types'
+import { isBlocked } from './stores/blocks'
 
 /** The server relays at most one start per channel and connection every 3 seconds. */
 export const TYPING_SEND_INTERVAL_MS = 3000
@@ -79,7 +80,7 @@ export function activeTypers(
   now: number,
 ): string[] {
   return Object.entries(typers ?? {})
-    .filter(([userId, typer]) => userId !== selfId && typer.expiresAt > now)
+    .filter(([userId, typer]) => userId !== selfId && typer.expiresAt > now && !isBlocked(userId))
     .map(([, typer]) => typer.username)
 }
 

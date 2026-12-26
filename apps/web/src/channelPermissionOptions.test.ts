@@ -13,13 +13,14 @@ describe('channelPermissionOptions', () => {
 
     it('shows text permissions, including Manage Pins, for a text channel', () => {
         expect(labels(channelPermissionOptions('text', 'channel'))).toEqual([
-            'View Channel', 'Manage Channel', 'Send Messages', 'Manage Messages', 'Manage Pins',
+            'View channel', 'Manage channel', 'Send messages', 'Manage messages', 'Manage pins',
         ])
     })
 
-    it('shows voice permissions for a voice channel', () => {
+    it('shows voice permissions and those of its chat for a voice channel', () => {
         expect(labels(channelPermissionOptions('voice', 'channel'))).toEqual([
-            'View Channel', 'Manage Channel', 'Connect to Voice', 'Mute Members', 'Deafen Members', 'Move Members',
+            'View channel', 'Manage channel', 'Send messages', 'Manage messages', 'Manage pins',
+            'Connect to voice', 'Mute members', 'Deafen members', 'Move members',
         ])
     })
 

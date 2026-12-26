@@ -1,4 +1,5 @@
 import { t } from './i18n'
+import { shouldUseLightweightMobileVoicePipeline } from './webrtc/mobileVoicePipeline'
 import { rememberMicrophoneCaptureTiming } from './webrtc/voiceJoinTiming'
 
 export const VOICE_SETTINGS_CHANGED_EVENT = 'voxpery-voice-settings-changed'
@@ -11,6 +12,7 @@ export const DEFAULT_OUTPUT_DEVICE_LABEL = t('Default')
 export const DEFAULT_INPUT_DEVICE_FULL_LABEL = t('Default microphone')
 export const DEFAULT_OUTPUT_DEVICE_FULL_LABEL = t('Default speaker')
 const NOISE_SUPPRESSION_KEY = 'voxpery-settings-noise-suppression'
+export const ECHO_CANCELLATION_KEY = 'voxpery-settings-echo-cancellation'
 
 export type VoiceDeviceOption = {
   id: string
@@ -51,12 +53,26 @@ export function isStoredNoiseSuppressionEnabled(): boolean {
   }
 }
 
+/** On by default. Off is for headphone users whose own voice is cut while others talk. */
+export function isStoredEchoCancellationEnabled(): boolean {
+  try {
+    return localStorage.getItem(ECHO_CANCELLATION_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+/**
+ * The browser's own noise suppression runs only where RNNoise does not (phones, or RNNoise failed
+ * to load). In front of RNNoise it makes RNNoise remove parts of the speech.
+ */
 export function buildMicProcessingConstraints(
   noiseSuppressionEnabled: boolean,
+  { browserDenoiser = shouldUseLightweightMobileVoicePipeline() }: { browserDenoiser?: boolean } = {},
 ): MediaTrackConstraints {
   return {
-    noiseSuppression: noiseSuppressionEnabled,
-    echoCancellation: true,
+    noiseSuppression: noiseSuppressionEnabled && browserDenoiser,
+    echoCancellation: isStoredEchoCancellationEnabled(),
     autoGainControl: !noiseSuppressionEnabled,
   }
 }
@@ -133,10 +149,11 @@ async function capturePreferredMicrophoneStream(
 export async function applyMicTrackProcessingConstraints(
   audioTrack: MediaStreamTrack | null,
   noiseSuppressionEnabled: boolean,
+  options?: { browserDenoiser?: boolean },
 ): Promise<void> {
   if (!audioTrack || typeof audioTrack.applyConstraints !== 'function') return
   try {
-    await audioTrack.applyConstraints(buildMicProcessingConstraints(noiseSuppressionEnabled))
+    await audioTrack.applyConstraints(buildMicProcessingConstraints(noiseSuppressionEnabled, options))
   } catch {
     // ignore unsupported constraints
   }

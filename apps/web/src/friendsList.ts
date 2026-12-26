@@ -1,4 +1,5 @@
 import type { DmChannel, Friend } from './api'
+import type { MemberProfileMember } from './components/MemberProfileDialog'
 
 export type FriendsFilter = 'all' | 'online' | 'requests' | 'add'
 
@@ -11,6 +12,11 @@ export function normalizePresence(status?: string | null): 'online' | 'dnd' | 'o
   const normalized = (status ?? 'offline').toLowerCase()
   if (normalized === 'online' || normalized === 'dnd') return normalized
   return 'offline'
+}
+
+/** A friend as the profile card and the person menu know people. */
+export function friendMember(friend: Friend): MemberProfileMember {
+  return { user_id: friend.id, username: friend.username, avatar_url: friend.avatar_url, status: friend.status, role: '' }
 }
 
 export function isActiveFriend(friend: Pick<Friend, 'status'>): boolean {

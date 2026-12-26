@@ -316,7 +316,8 @@ fn connect_sources(server: &CustomServer) -> Vec<String> {
     sources
 }
 
-/// Adds the custom server to a CSP header value: connections, the CAPTCHA frame and images.
+/// Adds the custom server to a CSP header value: connections, the CAPTCHA frame, images and
+/// the videos and sounds of messages.
 pub fn extend_csp(csp: &str, server: &CustomServer) -> String {
     let mut map: HashMap<String, CspDirectiveSources> = Csp::Policy(csp.to_string()).into();
     let mut add = |directive: &str, source: &str| {
@@ -330,6 +331,7 @@ pub fn extend_csp(csp: &str, server: &CustomServer) -> String {
     }
     add("frame-src", &server.api_origin);
     add("img-src", &server.api_origin);
+    add("media-src", &server.api_origin);
     Csp::from(map).to_string()
 }
 
@@ -585,7 +587,7 @@ mod tests {
 
     #[test]
     fn extends_the_csp_with_only_the_chosen_server() {
-        let csp = "default-src 'self'; connect-src ipc: 'self' https://api.voxpery.com; frame-src https://api.voxpery.com; img-src 'self' https:";
+        let csp = "default-src 'self'; connect-src ipc: 'self' https://api.voxpery.com; frame-src https://api.voxpery.com; img-src 'self' https:; media-src 'self' blob:";
         let extended = extend_csp(
             csp,
             &server("https://chat.example.org", Some("wss://voice.example.org")),
@@ -603,6 +605,8 @@ mod tests {
         }
         assert!(map["frame-src"].contains("https://chat.example.org"));
         assert!(map["img-src"].contains("https://chat.example.org"));
+        assert!(map["media-src"].contains("https://chat.example.org"));
+        assert!(map["media-src"].contains("blob:"));
         assert_eq!(
             Vec::<String>::from(map["default-src"].clone()),
             vec!["'self'".to_string()]

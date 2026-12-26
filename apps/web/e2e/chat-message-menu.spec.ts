@@ -43,8 +43,8 @@ test.describe('message menu', () => {
       .toEqual(['Add reaction', 'Reply', 'More message actions'])
     await other.getByRole('button', { name: 'More message actions' }).click()
     const menu = page.getByRole('menu', { name: 'Message actions' })
-    await expect(menu.getByRole('menuitem')).toHaveText(['Copy text', 'Copy message link', 'Pin message', 'Mark unread', 'Report', 'Delete message'])
-    await expect(menu.getByRole('menuitem', { name: 'Delete message' })).toHaveClass(/danger/)
+    await expect(menu.getByRole('menuitem')).toHaveText(['Copy text', 'Copy message link', 'Pin message', 'Mark unread', 'Report', 'Delete message…'])
+    await expect(menu.getByRole('menuitem', { name: 'Delete message…' })).toHaveClass(/danger/)
   })
 
   test('works with the keyboard alone and returns the focus to the button', { tag: '@core' }, async ({ page }) => {
@@ -58,7 +58,7 @@ test.describe('message menu', () => {
     await page.keyboard.press('Enter')
     await expect(menu.getByRole('menuitem', { name: 'Copy text' })).toBeFocused()
     await page.keyboard.press('ArrowUp')
-    await expect(menu.getByRole('menuitem', { name: 'Delete message' })).toBeFocused()
+    await expect(menu.getByRole('menuitem', { name: 'Delete message…' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(menu).toHaveCount(0)
     await expect(trigger).toBeFocused()
@@ -75,9 +75,9 @@ test.describe('message menu', () => {
     await page.keyboard.press('Enter')
     await page.keyboard.press('ArrowUp')
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('dialog', { name: 'Delete message' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Delete this message?' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Delete message' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Delete this message?' })).toHaveCount(0)
     await expect(page.getByRole('textbox', { name: 'Message #general' })).toBeFocused()
   })
 
@@ -144,9 +144,9 @@ test.describe('message menu', () => {
     await page.goto('/servers')
 
     await page.getByRole('button', { name: 'Create channel in GENERAL' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Create Channel' })
+    const dialog = page.getByRole('dialog', { name: 'Create a channel' })
     await dialog.getByPlaceholder('e.g. general').fill('fresh-ideas')
-    await dialog.getByRole('button', { name: 'Create Channel' }).click()
+    await dialog.getByRole('button', { name: 'Create channel' }).click()
     await expect(page.getByRole('textbox', { name: 'Message #fresh-ideas' })).toBeVisible()
   })
 })

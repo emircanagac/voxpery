@@ -135,6 +135,8 @@ test.describe('mocked core UI smoke', () => {
       }, scenario.theme)
       await page.setViewportSize({ width: scenario.width, height: 844 })
       await page.goto('/servers')
+      const phone = scenario.width < 620
+      const back = page.locator('.chat-header-channels-btn:visible')
       const dock = page.getByRole('group', { name: 'Join voice' })
       const card = dock.getByRole('group')
       const expectCard = async () => {
@@ -147,15 +149,24 @@ test.describe('mocked core UI smoke', () => {
         expect(cardBox.x).toBeGreaterThanOrEqual(overlayBox.x)
         expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(overlayBox.x + overlayBox.width)
         expect(Math.abs(cardBox.x + cardBox.width / 2 - overlayBox.x - overlayBox.width / 2)).toBeLessThan(1)
-        expect(overlayBox.height).toBe(scenario.width < 960 ? 64 : 80)
+        expect(overlayBox.height).toBe(scenario.width < 620 ? 64 : 80)
+      }
+      // On a phone a conversation has the whole screen, and the card stands under the list.
+      if (phone) {
+        await expect(dock).toBeHidden()
+        await back.click()
       }
       await expectCard()
       const join = card.getByRole('button').first()
-      expect((await join.boundingBox())!.height).toBe(scenario.width < 960 ? 40 : 34)
+      expect((await join.boundingBox())!.height).toBe(scenario.width < 620 ? 40 : 34)
       await page.getByRole('link', { name: 'Social', exact: true }).click()
       await expectCard()
       await page.getByRole('button', { name: 'Open DM with Friend 01', exact: true }).click()
       await expect(page).toHaveURL(/\/social\/dm/)
+      if (phone) {
+        await expect(dock).toBeHidden()
+        await back.click()
+      }
       await expectCard()
       expect(await page.evaluate(() => Reflect.get(window, '__voiceReadyActivity'))).toEqual({ captures: 0, voiceCommands: 0 })
       await page.locator('.callbar-overlay').screenshot({ path: testInfo.outputPath('idle-voice-dock.png') })
@@ -204,7 +215,7 @@ test.describe('mocked core UI smoke', () => {
         expect(box.y + box.height).toBeLessThanOrEqual(footerBox.y + footerBox.height)
         previousRight = box.x + box.width
       }
-      const target = width <= 360 ? '32px' : width <= 430 ? '40px' : width < 960 ? '44px' : '38px'
+      const target = width <= 360 ? '32px' : width <= 430 ? '40px' : width < 620 ? '44px' : '38px'
       await expect(frame.getByRole('button', { name: 'Mute microphone' })).toHaveCSS('width', target)
       // The ping replaces the server name without being cut off, even beside five buttons.
       const ping = frame.locator('.voice-place-ping')
@@ -226,15 +237,20 @@ test.describe('mocked core UI smoke', () => {
       await page.goto('/servers')
       const guide = page.locator('.server-welcome-guide')
       const action = guide.getByRole('button', { name: 'Open channel general' })
+      if (width === 320) {
+        await expect(action).toHaveCount(0)
+        expect((await guide.boundingBox())!.height).toBeLessThan(60)
+        await guide.getByRole('button', { name: 'See guide' }).click()
+      }
       await expect(action).toHaveText('Introduce yourself in general')
       await expect(guide.locator('.server-welcome-guide__task')).toHaveCount(0)
       await expect(guide.locator('.server-welcome-guide__eyebrow')).toHaveCount(0)
       expect(await guide.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       const bounds = (await guide.boundingBox())!
       const dismissBounds = (await guide.getByRole('button', { name: 'Dismiss welcome guide' }).boundingBox())!
-      expect(Math.abs(dismissBounds.y + dismissBounds.height / 2 - bounds.y - bounds.height / 2)).toBeLessThan(1)
       expect(bounds.height).toBeLessThan(160)
       if (width === 1920) {
+        expect(Math.abs(dismissBounds.y + dismissBounds.height / 2 - bounds.y - bounds.height / 2)).toBeLessThan(1)
         expect(bounds.height).toBeLessThan(60)
         const heading = (await guide.getByRole('heading').boundingBox())!
         const button = (await action.boundingBox())!
@@ -271,6 +287,7 @@ test.describe('mocked core UI smoke', () => {
       await page.setViewportSize({ width, height: 844 })
       await page.goto('/servers')
       const card = page.locator('.server-welcome-guide')
+      if (width === 390) await card.getByRole('button', { name: 'See guide' }).click()
       await expect(card.getByRole('button', { name: `Open channel ${textChannel.name}` })).toHaveCount(1)
       await expect(card.getByRole('button', { name: `Join voice channel ${voiceChannel.name}` })).toHaveCount(1)
       await expect(card.getByRole('link', { name: 'View on GitHub' })).toHaveCount(0)
@@ -373,7 +390,7 @@ test.describe('mocked core UI smoke', () => {
       await page.getByRole('button', { name: 'Settings', exact: true }).click()
       await page.getByRole('button', { name: 'Appearance', exact: true }).click()
       await page.locator('.user-settings-modal .theme-option', { hasText: theme }).click()
-      await page.getByRole('button', { name: 'Done', exact: true }).click()
+      await page.locator('.settings-window__close').click()
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
       const rows = await page.locator('.support-dock-action').evaluateAll((elements) => {
         const rgb = (color: string) => color.match(/[\d.]+/g)!.map(Number)
@@ -433,7 +450,7 @@ test.describe('mocked core UI smoke', () => {
         await color.press('Enter')
         await expect(page.locator('html')).toHaveAttribute('data-custom-theme-mode', 'light')
       }
-      await page.getByRole('button', { name: 'Done', exact: true }).click()
+      await page.locator('.settings-window__close').click()
       await page.mouse.move(320, 10)
       const panel = page.locator('.home-side')
       await expect(panel).toHaveCSS('background-image', 'none')
@@ -457,14 +474,14 @@ test.describe('mocked core UI smoke', () => {
   test('preserves the corner links across the panel breakpoints', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState())
     for (const viewport of [
-      { width: 1024, height: 600 }, { width: 960, height: 600 }, { width: 959, height: 600 },
+      { width: 1024, height: 600 }, { width: 900, height: 600 }, { width: 899, height: 600 },
       { width: 800, height: 600 }, { width: 390, height: 844 }, { width: 320, height: 568 },
     ]) {
       await page.setViewportSize(viewport)
       await page.goto('/social')
       const panel = page.getByRole('complementary', { name: 'Voxpery information', includeHidden: true })
       const support = page.locator('.support-dock-support')
-      if (viewport.width >= 960) {
+      if (viewport.width >= 900) {
         await expect(panel).toHaveCSS('width', viewport.width >= 1024 ? '240px' : '200px')
         await expect(panel).toBeVisible()
         await expect(support).toBeInViewport()
@@ -492,7 +509,7 @@ test.describe('mocked core UI smoke', () => {
       })
       await installMockCoreApi(page, state)
       await page.goto('/social')
-      await page.getByRole('button', { name: alreadyJoined ? 'Open community' : 'Join community' }).focus()
+      await page.getByRole('button', { name: alreadyJoined ? 'Open the Voxpery community' : 'Join the Voxpery community' }).focus()
       await page.keyboard.press('Enter')
       await expect(page).toHaveURL(/\/servers$/)
       await expect(page.locator('.channel-header-title')).toHaveText('Voxpery')
@@ -527,7 +544,7 @@ test.describe('mocked core UI smoke', () => {
       .map((el) => `${el.className || el.tagName}: "${el.textContent?.trim()}" ${el.clientHeight}px`))
     for (const path of ['/social', '/servers']) {
       await page.goto(path)
-      await page.locator('.user-panel').first().waitFor()
+      await page.locator('.user-panel .user-name').first().waitFor()
       expect(await tightLabels(), path).toEqual([])
     }
   })
@@ -544,11 +561,10 @@ test.describe('mocked core UI smoke', () => {
     await page.goto('/social')
 
     await expect(page.getByRole('button', { name: /Online/ })).toBeVisible()
-    await expect(page.getByText('Online Friends — 30')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Online 30' })).toBeVisible()
     await expectScrollable(page.locator('.home-friends-scroll').first())
 
     await page.getByRole('button', { name: /All/ }).click()
-    await expect(page.getByText('All Friends — 30')).toBeVisible()
     await expectScrollable(page.locator('.home-friends-scroll').first())
     await expect(page.getByRole('button', { name: 'More actions for Friend 01' })).toBeVisible()
 
@@ -556,10 +572,10 @@ test.describe('mocked core UI smoke', () => {
     await allScroller.evaluate((element) => element.scrollTo(0, element.scrollHeight))
     await expect(page.getByText('Friend 30')).toBeVisible()
 
-    await page.getByRole('button', { name: /^Pending/ }).click()
-    const requestScroller = page.locator('.home-friends-scroll--requests')
-    await expect(page.getByText('Incoming')).toBeVisible()
-    await expect(page.getByText('Outgoing')).toBeVisible()
+    await page.getByRole('button', { name: /^Requests/ }).click()
+    const requestScroller = page.locator('.home-friends-scroll')
+    await expect(page.getByRole('heading', { name: 'Wants to be your friend 36' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Sent by you 30' })).toBeVisible()
     await expectScrollable(requestScroller)
 
     await requestScroller.evaluate((element) => element.scrollTo(0, element.scrollHeight))
@@ -582,7 +598,7 @@ test.describe('mocked core UI smoke', () => {
     await messageInput.fill(content)
     await messageInput.press('Enter')
 
-    await expect(page.getByText(content)).toBeVisible()
+    await expect(page.locator('.message-content', { hasText: content })).toBeVisible()
     expect(state.dmMessagesByChannelId['dm-friend-01']?.some((message) => message.content === content)).toBe(true)
 
     await messageInput.fill('😀'.repeat(4001))
@@ -599,7 +615,7 @@ test.describe('mocked core UI smoke', () => {
 
     await expect(page.getByRole('button', { name: /Online/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /All/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Add Friend/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add friend' })).toBeVisible()
 
     await page.getByRole('button', { name: /All/ }).click()
     await expect(page.getByRole('button', { name: 'Message Friend 01' })).toBeVisible()
@@ -648,7 +664,7 @@ test.describe('mocked core UI smoke', () => {
     await messageInput.fill(content)
     await messageInput.press('Enter')
 
-    await expect(page.getByText(content)).toBeVisible()
+    await expect(page.locator('.message-content', { hasText: content })).toBeVisible()
     await expectVirtualMessageHeight(page.locator('.virtual-list-item', { hasText: content }), 55)
     expect(state.messagesByChannelId[general.id]?.some((message) => message.content === content)).toBe(true)
 
@@ -832,12 +848,12 @@ test.describe('mocked core UI smoke', () => {
     await page.goto('/servers')
     await page.getByRole('button', { name: 'Create channel in GENERAL' }).click()
 
-    const modal = page.locator('.modal-create-channel')
-    await expect(modal.getByRole('heading', { name: 'Create Channel' })).toBeVisible()
+    const modal = page.getByRole('dialog', { name: 'Create a channel' })
+    await expect(modal).toContainText('In ')
     await modal.getByPlaceholder('e.g. general').fill('raid-notes')
-    await expect(modal.locator('input[list="channel-category-suggestions"]')).toHaveValue('GENERAL')
-    await modal.getByPlaceholder('What is this channel for?').fill('Planning notes used by the smoke test.')
-    await modal.getByRole('button', { name: 'Create Channel' }).click()
+    await expect(modal.getByRole('button', { name: 'GENERAL', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await modal.getByLabel('What is it for?').fill('Planning notes used by the smoke test.')
+    await modal.getByRole('button', { name: 'Create channel' }).click()
 
     await expect(modal).toBeHidden()
     const createdChannel = state.channelsByServerId[server.id].find((channel) => channel.name === 'raid-notes')
@@ -977,7 +993,7 @@ test.describe('mocked core UI smoke', () => {
     await expect(results).toContainText('in #general')
     await expect(results.getByText('Remote searchable topic')).toBeVisible()
     await expect(page.locator('.chat-messages').getByText('Edited local note')).toBeVisible()
-    await results.getByRole('button', { name: 'Go to message' }).click()
+    await results.getByRole('button', { name: /Remote searchable topic/ }).click()
     await expect(page.locator('.chat-messages').getByText('Remote searchable topic')).toBeInViewport()
     await page.getByRole('textbox', { name: 'Search messages' }).fill('no-such-message-in-this-channel')
     await expect(results.getByRole('status')).toContainText('No messages found')
@@ -987,8 +1003,9 @@ test.describe('mocked core UI smoke', () => {
     await ownRow.hover()
     await ownRow.getByRole('button', { name: 'More message actions' }).click()
     await page.getByRole('menuitem', { name: 'Delete message' }).click()
-    const confirmModal = page.locator('.confirm-modal', { hasText: 'Delete message' })
-    await confirmModal.getByRole('button', { name: 'Delete' }).click()
+    const confirmModal = page.getByRole('dialog', { name: 'Delete this message?' })
+    await confirmModal.getByRole('button', { name: 'Delete message' }).click()
+    await expect(confirmModal).toBeHidden()
     await expect(page.getByText('Edited local note')).toBeHidden()
     await expect.poll(() => state.messagesByChannelId[general.id].some((message) => message.id === 'own-message')).toBe(false)
   })
@@ -1134,37 +1151,32 @@ test.describe('mocked core UI smoke', () => {
 
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings' }).click()
-    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
-
     await page.getByRole('button', { name: 'Voice & Microphone' }).click()
     const modal = page.locator('.user-settings-modal')
-    await expect(modal).toHaveClass(/user-settings-modal--voice/)
-    await expect(page.getByText('Audio devices')).toBeVisible()
-    await expect(page.getByText('Microphone', { exact: true })).toBeVisible()
-    await expect(page.getByText('Speaker')).toBeVisible()
-    await expect(page.getByText('Input tuning')).toBeVisible()
-    await expect(page.getByText('Noise suppression')).toBeVisible()
-    const noiseToggle = page.getByRole('button', { name: 'Noise suppression' })
-    const initialNoiseState = await noiseToggle.getAttribute('aria-pressed')
+    await expect(modal.getByRole('region', { name: 'Microphone', exact: true })).toBeVisible()
+    await expect(modal.getByRole('region', { name: 'Speaker', exact: true })).toBeVisible()
+    await expect(modal.getByRole('radiogroup', { name: 'When your microphone turns on' })).toBeVisible()
+    const noiseToggle = modal.getByRole('switch', { name: 'Noise suppression' })
+    const initialNoiseState = await noiseToggle.getAttribute('aria-checked')
     expect(['true', 'false']).toContain(initialNoiseState)
     await noiseToggle.click()
-    await expect(noiseToggle).toHaveAttribute('aria-pressed', initialNoiseState === 'true' ? 'false' : 'true')
-    await expect(page.getByText('Activation mode')).toBeVisible()
-    await expect(page.getByText('Toggle microphone mute')).toBeVisible()
-    await expect(page.getByText(/Works while this Voxpery tab is focused/)).toBeVisible()
-    await page.getByRole('button', { name: 'Set shortcut' }).click()
+    await expect(noiseToggle).toHaveAttribute('aria-checked', initialNoiseState === 'true' ? 'false' : 'true')
+    await expect(modal.getByText('Mute shortcut')).toBeVisible()
+    await expect(page.getByText(/Works while this Voxpery tab is focused/)).toHaveCount(2)
+    // The mute shortcut; the second one is for deafening.
+    await page.getByRole('button', { name: 'Set shortcut' }).first().click()
     await page.keyboard.press('Control+Shift+M')
     await expect(modal.getByText(/^Ctrl\/Cmd\+Shift\+M\./)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Rebind' })).toBeVisible()
     await page.getByRole('button', { name: 'Clear' }).click()
-    await expect(page.getByText(/Not assigned/)).toBeVisible()
+    await expect(page.getByText(/Not assigned/)).toHaveCount(2)
 
     const hasHorizontalOverflow = await modal.evaluate((element) => {
       return element.scrollWidth > element.clientWidth + 1
     })
     expect(hasHorizontalOverflow).toBe(false)
 
-    await page.getByRole('button', { name: 'Done' }).click()
+    await modal.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(modal).toBeHidden()
   })
 

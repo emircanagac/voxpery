@@ -1,8 +1,11 @@
 import { t } from '../i18n'
 import { useEffect, useState } from 'react'
+import { BellRing } from 'lucide-react'
 import type { ToastItem } from '../stores/toast'
+import { SettingsRow, SettingsSwitch } from './settings/SettingsParts'
 import { useFeatureStore } from '../stores/features'
-import { browserPushEnabled, disableBrowserPush, enableBrowserPush, webPushSupported } from '../webPush'
+import { disableBrowserPush, webPushSupported } from '../webPush'
+import { browserPushEnabled, enableBrowserPush } from '../webPushSubscribe'
 
 /**
  * Settings row for notifications while no Voxpery tab is open. Shown only when the server has
@@ -54,23 +57,12 @@ export default function BrowserPushSetting({
   }
 
   return (
-    <div className="user-setting-row user-setting-row--span-two">
-      <div>
-        <div className="user-setting-title">{t('Notifications when Voxpery is closed')}</div>
-        <div className="user-setting-desc">
-          {t("Get direct messages and mentions on this device even when no Voxpery tab is open. Only the sender's name is sent, never the message.")}
-        </div>
-      </div>
-      <button
-        type="button"
-        className={`user-toggle ${enabled ? 'active' : ''}`}
-        aria-label={t('Notifications when Voxpery is closed')}
-        aria-pressed={enabled}
-        disabled={busy}
-        onClick={() => { void toggle() }}
-      >
-        {enabled ? t('On') : t('Off')}
-      </button>
-    </div>
+    <SettingsRow
+      icon={<BellRing size={18} />}
+      title={t('Notifications when Voxpery is closed')}
+      description={t("Get direct messages and mentions on this device even when no Voxpery tab is open. Only the sender's name is sent, never the message.")}
+    >
+      <SettingsSwitch checked={enabled} label={t('Notifications when Voxpery is closed')} disabled={busy} busy={busy} onChange={() => { void toggle() }} />
+    </SettingsRow>
   )
 }

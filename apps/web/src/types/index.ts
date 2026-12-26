@@ -1,3 +1,5 @@
+import type { NotificationChoices } from '../api/notifications'
+
 /** A short text under the name; `expires_at` is `null` when it stays until changed. */
 export interface StatusMessage {
     text: string;
@@ -117,6 +119,16 @@ export interface WsEventDataMap {
     NewMessage: { channel_id: string; channel_type: string; message: Message; client_request_id?: string | null };
     DmRead: { channel_id: string; user_id: string; last_read_message_id: string | null };
     ChannelRead: { channel_id: string; user_id: string; last_read_at: string };
+    /** What this account muted or chose changed on one of its devices. */
+    NotificationChoicesUpdated: { choices: NotificationChoices };
+    /** Someone joined a voice channel this account asked to hear of; `people` starts with them. */
+    VoiceChannelJoined: {
+        server_id: string;
+        server_name: string;
+        channel_id: string;
+        channel_name: string;
+        people: { user_id: string; username: string; avatar_url: string | null }[];
+    };
     MessageDeleted: { channel_id: string; message_id: string };
     /** `message.reactions[].reacted` is computed for `viewer_id`, the user who made the change. */
     MessageUpdated: { channel_id: string; message: Message; viewer_id: string };
@@ -132,6 +144,8 @@ export interface WsEventDataMap {
     ServerRolesUpdated: { server_id: string };
     ServerChannelsUpdated: { server_id: string };
     ServerUpdated: { server_id: string; name: string; icon_url: string | null; description: string | null };
+    /** An ownership offer was made, answered or withdrawn; only its two sides get it. */
+    OwnershipTransferUpdated: { server_id: string };
     VoiceStateUpdate: {
         channel_id: string | null;
         user_id: string;
@@ -170,6 +184,13 @@ export interface WsEventDataMap {
         message: string;
     };
     ScreenShareViewerUpdate: {
+        viewer_id: string;
+        publisher_id: string;
+        channel_id: string;
+        server_id: string | null;
+        watching: boolean;
+    };
+    CameraViewerUpdate: {
         viewer_id: string;
         publisher_id: string;
         channel_id: string;

@@ -1,28 +1,24 @@
 import type { StatusMessage } from '../types'
+import SkeletonRows from '../components/Skeleton'
+import { isBlocked } from '../stores/blocks'
 import { t } from '../i18n'
-import type { SocialContextMenu } from './homeSocialModel'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react'
-import { createPortal } from 'react-dom'
-import { useLocation, useNavigate } from 'react-router'
-import { Clock3, MessageCircle, Pin, Plus, Users, X } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router'
+import { Clock3, MessageCircle, Pin, Plus, Users } from 'lucide-react'
 import {
   dmApi,
   friendApi,
   serverApi,
   type DmChannel,
-  type Friend,
   type FriendRequest,
   type MessageWithAuthor,
 } from '../api'
-import AvatarImage from '../components/AvatarImage'
-import StatusMessageText from '../components/StatusMessageText'
 import SocialInfoPanel from '../components/SocialInfoPanel'
 import '../styles/friends.css'
-import useViewportMenu from '../useViewportMenu'
-import type { StatusValue } from '../components/StatusIcon'
 import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../stores/auth'
 import { useMessageSearch } from '../hooks/useMessageSearch'
+import { useHistoryWindow } from '../hooks/useHistoryWindow'
 import { useAppStore } from '../stores/app'
 import { useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
@@ -37,16 +33,16 @@ import {
   saveMessageDraft,
 } from '../messageDrafts'
 import { type SocialView, getPersistedSocialView, setPersistedSocialView } from '../socialView'
-import { formatBadgeCount } from '../formatUnreadBadgeCount'
-import { countMessageCharacters, MESSAGE_MAX_CHARACTERS } from '../messageLength'
+import { countMessageCharacters, hasVisibleText, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { ROUTES } from '../routes'
 import {
   type FriendsFilter,
   getVisibleFriendsForFilter,
   sortDmChannels,
-  touchDmChannelActivity,
   upsertDmChannel,
 } from '../friendsList'
+import { withNewDmMessage } from '../dmLastMessage'
+import DmListItem from './DmListItem'
 import {
   getCachedDmMessages,
   loadDmMessagesOnce,
@@ -60,13 +56,15 @@ import {
   type DmNotificationAnchor,
 } from '../dmNotificationNavigation'
 import { createSecureId } from '../secureId'
-import MemberProfileDialog, { type MemberProfileMember } from '../components/MemberProfileDialog'
+import type { MenuAnchor } from '../components/Menu'
+import { pointerAnchor } from '../menuAnchor'
 import { groupDmApi } from '../api/groupDms'
 import DmFriendPicker, { MAX_GROUP_DM_MEMBERS } from '../components/DmFriendPicker'
 import GroupDmSettingsDialog from '../components/GroupDmSettingsDialog'
-import ModalSurface from '../components/ModalSurface'
-import HomeContextMenu from './HomeContextMenu'
+import DeleteMessageDialog from '../components/DeleteMessageDialog'
+import ConversationMenu from './ConversationMenu'
 import HomeSocialContent from './HomeSocialContent'
+import { DELETED_PEER_ID } from './homeSocialModel'
 import { withoutMessage, withUpdatedMessage, type ReplyTarget } from '../messageReplies'
 import { applyProfileFields } from '../knownProfiles'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
@@ -79,9 +77,7 @@ function isDmAccessForbidden(err: unknown): boolean {
 type UiDmMessage = CachedDmMessage
 
 /** Older pages (50 messages each) loaded at most when jumping to a direct message search result. */
-const DM_SEARCH_JUMP_MAX_PAGES = 20
-/** Sent as `peer_id` when the other person deleted their account. */
-const DELETED_PEER_ID = '00000000-0000-0000-0000-000000000000'
+const DM_PAGE_SIZE = 50
 
 export default function HomePage({ isMessagesView = true }: { isMessagesView?: boolean }) {
   const { token, user } = useAuthStore()
@@ -93,6 +89,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     setServers,
     setActiveServer,
     dmUnread,
+    mutedDmChannelIds,
     clearDmUnread,
     activeDmChannelId,
     setActiveDmChannelId,
@@ -114,6 +111,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       setServers: s.setServers,
       setActiveServer: s.setActiveServer,
       dmUnread: s.dmUnread,
+      mutedDmChannelIds: s.mutedDmChannelIds,
       clearDmUnread: s.clearDmUnread,
       activeDmChannelId: s.activeDmChannelId,
       setActiveDmChannelId: s.setActiveDmChannelId,
@@ -132,12 +130,15 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   )
   const navigate = useNavigate()
   const location = useLocation()
+  const navigationType = useNavigationType()
+  const previousPathRef = useRef(location.pathname)
   const routeDmNotificationAnchor = readDmNotificationAnchor(location.state)
   const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s)
   const pushToast = useToastStore((s) => s.pushToast)
 
   const [view, setView] = useState<SocialView>('friends')
   const isDmConversationVisible = isMessagesView && location.pathname === ROUTES.dm && view === 'dm'
+  const ownershipOfferCount = useAppStore((state) => state.ownershipOffers.length)
   const [friendsFilter, setFriendsFilter] = useState<FriendsFilter>('online')
   const [friendsSearch, setFriendsSearch] = useState('')
   const friendsSearchRef = useRef<HTMLInputElement>(null)
@@ -152,21 +153,19 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const sendingFriendRequestRef = useRef(false)
   const [pendingRequestIds, setPendingRequestIds] = useState<ReadonlySet<string>>(new Set())
   const pendingRequestIdsRef = useRef<ReadonlySet<string>>(pendingRequestIds)
-  const [removeFriendTarget, setRemoveFriendTarget] = useState<Friend | null>(null)
-  const [removingFriend, setRemovingFriend] = useState(false)
   const [openingDmPeerId, setOpeningDmPeerId] = useState<string | null>(null)
   const [newDmPickerOpen, setNewDmPickerOpen] = useState(false)
-  const [groupDmDialog, setGroupDmDialog] = useState<{ kind: 'settings' | 'add'; channelId: string } | null>(null)
+  const [groupDmDialog, setGroupDmDialog] = useState<{ kind: 'settings' | 'add'; channelId: string; fromSettings?: boolean } | null>(null)
   const [groupDmBusy, setGroupDmBusy] = useState(false)
   const newDmButtonRef = useRef<HTMLButtonElement | null>(null)
   const [updatingDmPreferenceId, setUpdatingDmPreferenceId] = useState<string | null>(null)
-  const [socialContextMenu, setSocialContextMenu] = useState<SocialContextMenu | null>(null)
-  const [profileCard, setProfileCard] = useState<MemberProfileMember | null>(null)
+  const [socialContextMenu, setSocialContextMenu] = useState<{ channelId: string; anchor: MenuAnchor } | null>(null)
   const [pendingDmNotificationAnchor, setPendingDmNotificationAnchor] = useState<DmNotificationAnchor | null>(null)
   const pendingDmNotificationAnchorRef = useRef<DmNotificationAnchor | null>(null)
   const isMobileSocialSidebarOpen = mobileSidebarPanel === 'social'
   const friends = storeFriends
   const dmChannels = storeDmChannels
+  const menuChannel = socialContextMenu && dmChannels.find((channel) => channel.id === socialContextMenu.channelId)
   const showSocialBootstrapLoading = socialBootstrapLoading && !socialDataReady
 
   const openDirectMessage = useCallback(async (peerId: string) => {
@@ -255,6 +254,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
 
   // Social paths (/social and /social/dm): restore last social tab and optional deep-linked DM.
   useEffect(() => {
+    const previousPath = previousPathRef.current
+    previousPathRef.current = location.pathname
     const isSocialRoute = location.pathname === ROUTES.home || location.pathname === ROUTES.dm
     if (!isSocialRoute) return
     const notificationAnchor = routeDmNotificationAnchor
@@ -288,8 +289,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       }
       return
     }
-    const persistedSocialView = getPersistedSocialView()
-    if (persistedSocialView === 'dm' && activeDmChannelId) {
+    // The browser's back button leaves the conversation instead of opening it again.
+    if (navigationType === NavigationType.Pop && location.pathname === ROUTES.home && previousPath === ROUTES.dm) {
+      setPersistedSocialView('friends')
+    }
+    if (getPersistedSocialView() === 'dm' && activeDmChannelId) {
       setView('dm')
       if (location.pathname !== ROUTES.dm) {
         navigate(ROUTES.dm, { replace: true })
@@ -300,7 +304,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       navigate(ROUTES.home, { replace: true })
     }
     setView('friends')
-  }, [location.pathname, location.state, routeDmNotificationAnchor, activeDmChannelId, dmChannels, setActiveDmChannelId, clearDmUnread, navigate, openDirectMessage])
+  }, [location.pathname, location.state, navigationType, routeDmNotificationAnchor, activeDmChannelId, dmChannels, setActiveDmChannelId, clearDmUnread, navigate, openDirectMessage])
 
   const voxperyServer = useMemo(
     () => storeServers.find((s) => s.invite_code === 'voxpery' || s.name === 'Voxpery') ?? null,
@@ -319,16 +323,17 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const dmInputRef = useRef(dmInput)
   useEffect(() => { dmInputRef.current = dmInput }, [dmInput])
   const [dmSearch, setDmSearch] = useState('')
+  const [dmSearchDays, setDmSearchDays] = useState<number | null>(null)
   const { results: dmSearchResults, error: dmSearchError, retry: retryDmSearch, setResults: setDmSearchResults } = useMessageSearch(
-    user ? activeDmChannelId : null,
+    user && activeDmChannelId ? `${activeDmChannelId}:${dmSearchDays ?? ''}` : null,
     dmSearch,
-    (channelId, q) => dmApi.searchMessages(channelId, q, token),
+    (_key, q) => dmApi.searchMessages(activeDmChannelId ?? '', q, dmSearchDays, token),
   )
   const [dmPins, setDmPins] = useState<MessageWithAuthor[]>([])
   const [editingDmMessageId, setEditingDmMessageId] = useState<string | null>(null)
   const [editingDmContent, setEditingDmContent] = useState('')
-  const [deleteDmConfirmMessageId, setDeleteDmConfirmMessageId] = useState<string | null>(null)
-  useComposerFocusAfterClose(!!deleteDmConfirmMessageId)
+  const [deleteDmConfirm, setDeleteDmConfirm] = useState<UiDmMessage | null>(null)
+  useComposerFocusAfterClose(!!deleteDmConfirm)
   const [replyingToDm, setReplyingToDm] = useState<ReplyTarget | null>(null)
   // A reply belongs to the conversation it was started in.
   useEffect(() => { setReplyingToDm(null) }, [activeDmChannelId])
@@ -337,11 +342,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const activeDmChannelIdRef = useRef(activeDmChannelId)
   const pendingDmMessageFingerprintsRef = useRef(new Set<string>())
   const dmMessagesRequestRef = useRef(0)
-  const socialContextMenuTriggerRef = useRef<HTMLElement | null>(null)
   const socialSidebarRef = useRef<HTMLElement | null>(null)
   const socialContentRef = useRef<HTMLDivElement | null>(null)
-  const { ref: socialMenuRef, style: socialMenuStyle } = useViewportMenu(socialContextMenu)
-
   useEffect(() => {
     setDmInput(readMessageDraft(userId, 'dm', activeDmChannelId))
   }, [activeDmChannelId, userId])
@@ -358,64 +360,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     setPendingDmNotificationAnchor(null)
   }, [activeDmChannelId])
 
-  const closeSocialContextMenu = useCallback((restoreFocus = false) => {
-    // Before the menu goes away, so a dialog opened from it knows where to return the focus.
-    if (restoreFocus) socialContextMenuTriggerRef.current?.focus()
-    setSocialContextMenu(null)
-  }, [])
-
-  const openSocialContextMenu = useCallback((
-    event: ReactMouseEvent<HTMLElement>,
-    target: Omit<SocialContextMenu, 'x' | 'y'>,
-  ) => {
-    event.preventDefault()
-    const menuWidth = target.kind !== 'friend' ? 224 : 240
-    const pad = 8
-    const trigger = event.currentTarget.closest<HTMLElement>('.social-dm-item, .home-member-row') ?? event.currentTarget
-    const rect = trigger.getBoundingClientRect()
-    const sidebarRect = socialSidebarRef.current?.getBoundingClientRect()
-    const socialContentRect = socialContentRef.current?.getBoundingClientRect()
-    const menuContainerRect = target.kind !== 'friend' ? sidebarRect : socialContentRect
-    const shouldCenterInSidebar = target.kind !== 'friend' && !!sidebarRect
-    const shouldOpenFriendMenuLeft = target.kind === 'friend' && event.type === 'click'
-    const preferredX = shouldCenterInSidebar && sidebarRect
-      ? sidebarRect.left + (sidebarRect.width - menuWidth) / 2
-      : shouldOpenFriendMenuLeft
-        ? rect.right - menuWidth
-        : rect.left
-    const minX = menuContainerRect ? Math.max(pad, menuContainerRect.left + pad) : pad
-    const maxX = menuContainerRect
-      ? Math.min(window.innerWidth - menuWidth - pad, menuContainerRect.right - menuWidth - pad)
-      : window.innerWidth - menuWidth - pad
-    socialContextMenuTriggerRef.current = event.target instanceof HTMLElement ? event.target : event.currentTarget
-    setSocialContextMenu({
-      ...target,
-      x: Math.min(Math.max(preferredX, minX), Math.max(minX, maxX)),
-      y: rect.bottom + 4,
-      trigger,
-      horizontalBoundary: target.kind !== 'friend' ? socialSidebarRef.current : socialContentRef.current,
-    })
-  }, [])
-
-  useEffect(() => {
-    if (!socialContextMenu) return
-    const closeMenu = (event: Event) => {
-      if (event.target instanceof Node && socialMenuRef.current?.contains(event.target)) return
-      closeSocialContextMenu()
-    }
-    const closeMenuOnKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeSocialContextMenu(true)
-    }
-    window.addEventListener('click', closeMenu)
-    window.addEventListener('scroll', closeMenu, true)
-    window.addEventListener('keydown', closeMenuOnKey)
-    return () => {
-      window.removeEventListener('click', closeMenu)
-      window.removeEventListener('scroll', closeMenu, true)
-      window.removeEventListener('keydown', closeMenuOnKey)
-    }
-  }, [closeSocialContextMenu, socialContextMenu, socialMenuRef])
-
   const rememberDmMessages = useCallback((channelId: string, messages: UiDmMessage[]) => {
     dmMessagesByChannelRef.current[channelId] = messages
     if (userId) setCachedDmMessages(userId, channelId, messages)
@@ -429,6 +373,38 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     if (shared) dmMessagesByChannelRef.current[channelId] = shared
     return shared
   }, [userId])
+
+  const dmHistory = useHistoryWindow<UiDmMessage>({
+    channelId: user ? activeDmChannelId : null,
+    activeChannelIdRef: activeDmChannelIdRef,
+    requestRef: dmMessagesRequestRef,
+    pageSize: DM_PAGE_SIZE,
+    read: (channelId) => dmMessagesByChannelRef.current[channelId] ?? [],
+    store: rememberDmMessages,
+    show: (channelId, messages, hasOlder) => {
+      setDmMessages(messages)
+      if (hasOlder !== undefined) setDmHasMoreOlder(hasOlder)
+      setDmConversationReady(true)
+      setDmConversationRefreshedChannelId(channelId)
+    },
+    fetchAround: (channelId, messageId, limit) => dmApi.messagesAround(channelId, messageId, token, limit),
+    fetchAfter: (channelId, messageId, limit) => dmApi.messagesAfter(channelId, messageId, token, limit),
+    fetchLatest: (channelId) => dmApi.listMessages(channelId, token),
+    onLoadError: (which) => pushToast({
+      level: 'error',
+      title: which === 'latest' ? t('Could not load latest messages') : t('Could not load newer messages'),
+      message: t('Try again.'),
+    }),
+  })
+  const {
+    close: closeDmHistory,
+    isHistorical: isDmHistorical,
+    jump: jumpInDmHistory,
+    noteArrival: noteDmArrival,
+    noteDeleted: noteDmDeleted,
+    returnToLatest: returnToLatestDm,
+    shown: shownDmMessages,
+  } = dmHistory
 
   const prefetchDmConversation = useCallback((channelId: string) => {
     if (!user || !userId || cachedDmMessages(channelId)) return
@@ -513,7 +489,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     }
   }, [navigate, pushToast, setActiveServer, setServers, token, voxperyServer])
 
-  const onlineFriends = useMemo(() => getVisibleFriendsForFilter(friends, 'online'), [friends])
   const visibleFriends = useMemo(
     () => (friendsFilter === 'requests' || friendsFilter === 'add' ? [] : getVisibleFriendsForFilter(friends, friendsFilter, friendsSearch)),
     [friends, friendsFilter, friendsSearch],
@@ -544,6 +519,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     dmOlderRequestRef.current = null
     setDmLoadingOlder(false)
     setDmHasMoreOlder(false)
+    closeDmHistory()
     const cached = cachedDmMessages(channelId)
     const waitsForNotificationAnchor = pendingDmNotificationAnchorRef.current?.channelId === channelId
     setDmConversationRefreshedChannelId((current) => current === channelId ? null : current)
@@ -556,7 +532,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       rememberDmMessages(channelId, merged)
       if (requestId === dmMessagesRequestRef.current && activeDmChannelIdRef.current === channelId) {
         setDmMessages(merged)
-        setDmHasMoreOlder(ui.length === 50)
+        setDmHasMoreOlder(ui.length === DM_PAGE_SIZE)
         setDmConversationReady(true)
         setDmConversationRefreshedChannelId(channelId)
       }
@@ -575,7 +551,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         console.error(err)
       }
     }
-  }, [cachedDmMessages, rememberDmMessages, token, user, userId, setActiveDmChannelId, setView])
+  }, [cachedDmMessages, closeDmHistory, rememberDmMessages, token, user, userId, setActiveDmChannelId, setView])
 
   const loadOlderDmMessages = useCallback(async () => {
     const channelId = activeDmChannelId
@@ -594,7 +570,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         rememberDmMessages(channelId, next)
         return next
       })
-      setDmHasMoreOlder(rows.length === 50)
+      setDmHasMoreOlder(rows.length === DM_PAGE_SIZE)
     } catch (error) {
       if (generation === dmMessagesRequestRef.current && activeDmChannelIdRef.current === channelId) {
         pushToast({ level: 'error', title: t('History could not load'), message: error instanceof Error ? error.message : t('Try loading older messages again.') })
@@ -775,6 +751,10 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       const channelId = payload.channel_id as string
       if (channelId !== activeDmChannelIdRef.current) return
       const incoming = payload.message as MessageWithAuthor
+      if (isDmHistorical(channelId)) {
+        noteDmArrival(incoming.author?.user_id !== user?.id && !isBlocked(incoming.author?.user_id))
+        return
+      }
       setDmMessages((prev) => {
         const next = applyIncomingMessage(prev, incoming, payload.client_request_id, user?.id)
         rememberDmMessages(channelId, next)
@@ -782,7 +762,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       })
     })
     return () => unsub()
-  }, [rememberDmMessages, subscribe, user?.id])
+  }, [isDmHistorical, noteDmArrival, rememberDmMessages, subscribe, user?.id])
 
   // Edits and deletions by any member (or this user's other sessions) apply to the cached
   // conversation and, when it is open, to its messages, pins and search results.
@@ -802,6 +782,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         if (cached) rememberDmMessages(channelId, apply(cached))
         return
       }
+      if (removedId) noteDmDeleted(channelId, removedId)
       setDmMessages((prev) => {
         const next = apply(prev)
         rememberDmMessages(channelId, next)
@@ -811,7 +792,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       setDmSearchResults((prev) => (prev ? apply(prev) : prev))
     })
     return () => unsub()
-  }, [cachedDmMessages, rememberDmMessages, setDmSearchResults, subscribe, user?.id])
+  }, [cachedDmMessages, noteDmDeleted, rememberDmMessages, setDmSearchResults, subscribe, user?.id])
 
   useEffect(() => {
     const unsub = subscribe((event) => {
@@ -939,25 +920,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     refreshFriendRequests,
   )
 
-  const confirmRemoveFriend = async () => {
-    if (!user || !removeFriendTarget || removingFriend) return
-    setRemovingFriend(true)
-    try {
-      await friendApi.remove(removeFriendTarget.id, token)
-      const removedId = removeFriendTarget.id
-      setStoreFriends(useAppStore.getState().friends.filter((f) => f.id !== removedId))
-      setRemoveFriendTarget(null)
-    } catch (err) {
-      pushToast({
-        level: 'error',
-        title: t('Remove failed'),
-        message: err instanceof Error ? err.message : t('Could not remove friend.'),
-      })
-    } finally {
-      setRemovingFriend(false)
-    }
-  }
-
   const handleToggleDmPinned = useCallback(async (channelId: string, pinned: boolean) => {
     if (!user || updatingDmPreferenceId) return
     const previousChannels = useAppStore.getState().dmChannels
@@ -987,7 +949,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const handleHideDmChannel = useCallback(async (channelId: string) => {
     const previousChannels = useAppStore.getState().dmChannels
     const nextChannels = previousChannels.filter((channel) => channel.id !== channelId)
-    setSocialContextMenu(null)
     setStoreDmChannels(nextChannels)
     setDmChannelIds(nextChannels.map((channel) => channel.id))
     if (activeDmChannelId === channelId) {
@@ -1024,7 +985,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     const inputValue = isForcedContent ? forceContent : dmInput
     const bodyText = inputValue.trim()
     const attachmentsToSend = getUploadedDraftAttachments(dmAttachmentDrafts.attachments)
-    if (!bodyText && attachmentsToSend.length === 0) return
+    if (!hasVisibleText(bodyText) && attachmentsToSend.length === 0) return
     const answered = replyingToDm
     if (countMessageCharacters(bodyText) > MESSAGE_MAX_CHARACTERS) {
       pushToast({ level: 'error', title: t('Message too long'), message: t('Messages can contain up to 4000 characters.') })
@@ -1033,6 +994,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     const sendFingerprint = `${channelId}\n${answered?.id ?? ''}\n${bodyText}\n${JSON.stringify(attachmentsToSend)}`
     if (pendingDmMessageFingerprintsRef.current.has(sendFingerprint)) return
     pendingDmMessageFingerprintsRef.current.add(sendFingerprint)
+    // An older part is on screen: the message belongs below the latest ones, so load those first.
+    if (isDmHistorical(channelId) && !(await returnToLatestDm())) {
+      pendingDmMessageFingerprintsRef.current.delete(sendFingerprint)
+      return
+    }
     setReplyingToDm(null)
     if (!isForcedContent) setDmInput('')
     dmAttachmentDrafts.clear(channelId)
@@ -1064,7 +1030,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       const msg = await enqueueMessageSend(`dm:${channelId}`, () => dmApi.sendMessage(channelId, bodyText, attachmentsToSend, token, clientId, answered?.id))
       clearDmUnread(channelId)
       setStoreDmChannels(
-        touchDmChannelActivity(useAppStore.getState().dmChannels, channelId, msg.created_at),
+        withNewDmMessage(useAppStore.getState().dmChannels, channelId, msg),
       )
       const applySentDm = (current: UiDmMessage[]) => {
         return reconcileConfirmedMessage(current, clientId, msg)
@@ -1167,54 +1133,33 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
 
   // Search results open in their own panel; the conversation stays visible.
   const displayedDmMessages = useMemo(() => (
-    dmMessages.filter((message) => message.channel_id === activeDmChannelId)
-  ), [activeDmChannelId, dmMessages])
+    shownDmMessages(dmMessages.filter((message) => message.channel_id === activeDmChannelId))
+  ), [activeDmChannelId, dmMessages, shownDmMessages])
 
   const [dmSearchJump, setDmSearchJump] = useState<{ channelId: string; messageId: string } | null>(null)
   const [dmSearchJumpLoadingId, setDmSearchJumpLoadingId] = useState<string | null>(null)
   const goToDmSearchResult = useCallback(async (messageId: string) => {
     const channelId = activeDmChannelId
     if (!channelId || dmSearchJumpLoadingId) return
-    if (dmMessages.some((message) => message.id === messageId)) {
+    if (shownDmMessages(dmMessages).some((message) => message.id === messageId)) {
       setDmSearchJump({ channelId, messageId })
       return
     }
-    // Direct messages have no "around" endpoint: page back through history (bounded) until found.
-    const generation = dmMessagesRequestRef.current
     setDmSearchJumpLoadingId(messageId)
     try {
-      let loaded = dmMessages.filter((message) => message.channel_id === channelId)
-      let hasMore = dmHasMoreOlder
-      for (let page = 0; page < DM_SEARCH_JUMP_MAX_PAGES && hasMore; page += 1) {
-        const before = loaded.find((message) => !message.clientStatus)?.id
-        if (!before) break
-        const rows = await dmApi.listMessages(channelId, token, before)
-        if (generation !== dmMessagesRequestRef.current || activeDmChannelIdRef.current !== channelId) return
-        const ids = new Set(loaded.map((message) => message.id))
-        loaded = [...rows.filter((message) => !ids.has(message.id)), ...loaded]
-        hasMore = rows.length === 50
-        if (rows.some((message) => message.id === messageId)) break
-      }
-      setDmMessages((current) => {
-        const ids = new Set(current.map((message) => message.id))
-        const next = [...loaded.filter((message) => !ids.has(message.id)), ...current]
-        rememberDmMessages(channelId, next)
-        return next
-      })
-      setDmHasMoreOlder(hasMore)
-      if (loaded.some((message) => message.id === messageId)) {
-        setDmSearchJump({ channelId, messageId })
-      } else {
-        pushToast({ level: 'error', title: t('Message is further back'), message: t('Scroll up to load older messages and find it.') })
-      }
+      if (await jumpInDmHistory(channelId, messageId)) setDmSearchJump({ channelId, messageId })
     } catch {
-      if (generation === dmMessagesRequestRef.current && activeDmChannelIdRef.current === channelId) {
-        pushToast({ level: 'error', title: t('Message unavailable'), message: t('Could not load this message. Try again.') })
-      }
+      pushToast({ level: 'error', title: t('Message unavailable'), message: t('Could not load this message. Try again.') })
     } finally {
       setDmSearchJumpLoadingId(null)
     }
-  }, [activeDmChannelId, dmHasMoreOlder, dmMessages, dmSearchJumpLoadingId, pushToast, rememberDmMessages, token])
+  }, [activeDmChannelId, dmMessages, dmSearchJumpLoadingId, jumpInDmHistory, pushToast, shownDmMessages])
+  const showLatestDmMessages = async () => {
+    const channelId = activeDmChannelId
+    if (!channelId || !(await returnToLatestDm())) return
+    const latest = dmMessagesByChannelRef.current[channelId]?.at(-1)
+    if (latest) setDmSearchJump({ channelId, messageId: latest.id })
+  }
 
   const notificationJumpMessageId = useMemo(() => {
     const anchor = pendingDmNotificationAnchor ?? routeDmNotificationAnchor
@@ -1242,7 +1187,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   }, [clearDmUnread, token])
 
   const saveDmEdit = useCallback(async () => {
-    if (!user || !editingDmMessageId || !editingDmContent.trim()) return
+    if (!user || !editingDmMessageId || !hasVisibleText(editingDmContent)) return
     if (countMessageCharacters(editingDmContent.trim()) > MESSAGE_MAX_CHARACTERS) {
       pushToast({ level: 'error', title: t('Edit too long'), message: t('Messages can contain up to 4000 characters.') })
       return
@@ -1280,28 +1225,15 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     clearMessageDraftIfUnchanged(userId, 'dm', channelId, draft)
   }
 
-  const removeDmMessage = useCallback(
-    async (messageId: string) => {
-      if (!user) return
-      try {
-        await dmApi.deleteMessage(messageId, token)
-        setDmMessages((prev) => {
-          const next = withoutMessage(prev, messageId)
-          if (activeDmChannelId) rememberDmMessages(activeDmChannelId, next)
-          return next
-        })
-        if (dmSearch.trim()) {
-          setDmSearchResults((prev) => (prev ? withoutMessage(prev, messageId) : null))
-        }
-        setDeleteDmConfirmMessageId(null)
-      } catch {
-        setDeleteDmConfirmMessageId(null)
-      }
-    },
-    [user, token, activeDmChannelId, dmSearch, rememberDmMessages, setDmSearchResults]
-  )
-
-
+  const removeDmMessage = async (messageId: string) => {
+    await dmApi.deleteMessage(messageId, token)
+    setDmMessages((prev) => {
+      const next = withoutMessage(prev, messageId)
+      if (activeDmChannelId) rememberDmMessages(activeDmChannelId, next)
+      return next
+    })
+    if (dmSearch.trim()) setDmSearchResults((prev) => (prev ? withoutMessage(prev, messageId) : null))
+  }
 
   return (
     <div className={`home-page ${isMobileSocialSidebarOpen ? 'home-page--mobile-sidebar-open' : ''}`}>
@@ -1320,7 +1252,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         >
           <span className="social-nav-icon"><Users size={16} aria-hidden="true" /></span>
           <span className="social-nav-item-label">{t('Friends')}</span>
-          {incomingRequests.length > 0 && <span className="notif-dot" />}
+          {incomingRequests.length + ownershipOfferCount > 0 && <span className="notif-dot" />}
         </button>
         <div className="social-sidebar-divider" />
         <div className="social-sidebar-title">
@@ -1337,11 +1269,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           </button>
         </div>
         {showSocialBootstrapLoading ? (
-          <div className="home-sidebar-skeleton" aria-hidden="true">
-            <div className="home-sidebar-skeleton-row" />
-            <div className="home-sidebar-skeleton-row" />
-            <div className="home-sidebar-skeleton-row short" />
-          </div>
+          <SkeletonRows kind="dm" count={6} />
         ) : dmChannels.length === 0 ? (
           <div className="home-empty-row home-empty-row--sidebar">
             {t('No DMs yet')}
@@ -1357,29 +1285,21 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
               {channel.is_pinned && (index === 0 || !dmChannels[index - 1]?.is_pinned) && (
                 <h3 className="social-dm-group-label"><Pin size={12} aria-hidden="true" />{t('Pinned')}</h3>
               )}
-              {!channel.is_pinned && (index === 0 || dmChannels[index - 1]?.is_pinned) && (
+              {!channel.is_pinned && dmChannels[index - 1]?.is_pinned && (
                 <h3 className="social-dm-group-label"><Clock3 size={12} aria-hidden="true" />{t('Recent')}</h3>
               )}
-            <div
-              className={`social-dm-item ${view === 'dm' && activeDmChannelId === channel.id ? 'active' : ''}`}
-              onPointerEnter={() => prefetchDmConversation(channel.id)}
-              onContextMenu={(event) => {
-                openSocialContextMenu(event, {
-                  kind: channel.is_group ? 'group' : 'dm',
-                  channelId: channel.id,
-                  userId: channel.peer_id,
-                  username: channel.peer_username,
-                  avatarUrl: channel.peer_avatar_url,
-                  status: channel.peer_status,
-                })
-              }}
-            >
-              <button
-                type="button"
-                className="social-dm-open"
-                onFocus={() => prefetchDmConversation(channel.id)}
-                onClick={(e) => {
-                  e.currentTarget.blur()
+              <DmListItem
+                channel={channel}
+                active={view === 'dm' && activeDmChannelId === channel.id}
+                unread={dmUnread[channel.id] ?? 0}
+                muted={mutedDmChannelIds.includes(channel.id)}
+                myUserId={user?.id}
+                onPrefetch={() => prefetchDmConversation(channel.id)}
+                onMenu={(event) => {
+                  event.preventDefault()
+                  setSocialContextMenu({ channelId: channel.id, anchor: pointerAnchor(event) })
+                }}
+                onOpen={() => {
                   const cached = cachedDmMessages(channel.id)
                   setDmMessages(cached ?? [])
                   setDmConversationReady(!!cached)
@@ -1390,55 +1310,13 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
                   if (location.pathname !== ROUTES.dm) navigate(ROUTES.dm)
                   setMobileSidebarPanel('none')
                 }}
-                aria-label={channel.is_group ? t('Open group {{peer_username}}', { peer_username: channel.peer_username }) : t('Open DM with {{peer_username}}', { peer_username: channel.peer_username })}
-                aria-current={view === 'dm' && activeDmChannelId === channel.id ? 'page' : undefined}
-              >
-                <div className={channel.is_group ? 'home-member-avatar social-dm-group-avatar' : `home-member-avatar avatar-status-${(channel.peer_status ?? 'offline') as StatusValue}`}>
-                  {channel.is_group ? (
-                    <Users size={16} aria-hidden="true" />
-                  ) : channel.peer_avatar_url ? (
-                    <AvatarImage url={channel.peer_avatar_url} playOnHoverOf=".social-dm-item" />
-                  ) : (
-                    channel.peer_username.charAt(0).toUpperCase()
-                  )}
-                </div>
-                <div className="home-member-meta">
-                  <div title={channel.peer_username}>{channel.peer_username}</div>
-                  <span className="social-dm-status">{channel.is_group
-                    ? t('{{count}} members', { count: channel.members?.length ?? 0 })
-                    : <StatusMessageText
-                        message={channel.peer_status_message}
-                        fallback={channel.peer_status === 'online' ? t('Online') : channel.peer_status === 'dnd' ? t('Do Not Disturb') : t('Offline')}
-                      />}</span>
-                </div>
-              </button>
-              <div className="social-dm-actions">
-                {(dmUnread[channel.id] ?? 0) > 0 && <span className="social-dm-unread">{formatBadgeCount(dmUnread[channel.id] ?? 0)}</span>}
-                <button
-                  type="button"
-                  className="home-member-action social-dm-close"
-                  title={t('Hide conversation')}
-                  aria-label={channel.is_group ? t('Hide group {{peer_username}}', { peer_username: channel.peer_username }) : t('Hide DM with {{peer_username}}', { peer_username: channel.peer_username })}
-                  onClick={() => void handleHideDmChannel(channel.id)}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
+                onHide={() => void handleHideDmChannel(channel.id)}
+              />
             </Fragment>
           ))
         )}
 
       </aside>
-      {isMobileSocialSidebarOpen && (
-        <button
-          type="button"
-          className="mobile-sidebar-backdrop"
-          aria-label={t('Close social sidebar')}
-          onClick={() => setMobileSidebarPanel('none')}
-        />
-      )}
-
       <section className={`home-main${view === 'dm' ? ' home-main-dm' : ''}`}>
         <HomeSocialContent
           acceptRequest={acceptRequest}
@@ -1459,6 +1337,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           dmSearchJumpLoadingId={dmSearchJumpLoadingId}
           dmSearchResults={dmSearchResults}
           dmSearchError={dmSearchError}
+          dmSearchOptions={{ days: dmSearchDays, onDaysChange: setDmSearchDays }}
           retryDmSearch={retryDmSearch}
           dmUnreadDividerCount={dmUnreadDividerCount}
           editingDmContent={editingDmContent}
@@ -1479,26 +1358,25 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           incomingRequests={incomingRequests}
           isMessagesView={isMessagesView}
           isNotificationHistoryPending={isNotificationHistoryPending}
+          dmHistory={dmHistory}
           loadOlderDmMessages={loadOlderDmMessages}
+          showLatestDmMessages={showLatestDmMessages}
           navigate={navigate}
           notificationJumpMessageId={notificationJumpMessageId}
-          onlineFriends={onlineFriends}
           openAddFriend={openAddFriend}
           openMessageForFriend={openMessageForFriend}
           openOfficialCommunity={openOfficialCommunity}
-          openSocialContextMenu={openSocialContextMenu}
           openingDmPeerId={openingDmPeerId}
           pendingRequestIds={pendingRequestIds}
           rejectRequest={rejectRequest}
           replyingToDm={replyingToDm}
-          requestQuery={requestQuery}
           saveDmEdit={saveDmEdit}
           sendFriendRequest={sendFriendRequest}
           sendingFriendRequest={sendingFriendRequest}
           setAddFriendUsername={setAddFriendUsername}
-          onDeleteDmMessage={(messageId) => {
-            if (isUnsentMessageId(messageId)) discardUnsentDm(messageId)
-            else setDeleteDmConfirmMessageId(messageId)
+          onDeleteDmMessage={(message) => {
+            if (isUnsentMessageId(message.id)) discardUnsentDm(message.id)
+            else setDeleteDmConfirm(message)
           }}
           setDmSearch={setDmSearch}
           setDmSearchJump={setDmSearchJump}
@@ -1507,7 +1385,6 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           setFriendsFilter={setFriendsFilter}
           setFriendsSearch={setFriendsSearch}
           setGroupDmDialog={setGroupDmDialog}
-          setProfileCard={setProfileCard}
           setReplyingToDm={setReplyingToDm}
           setView={setView}
           showSocialBootstrapLoading={showSocialBootstrapLoading}
@@ -1522,51 +1399,16 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         />
       </section>
 
-      <HomeContextMenu
-        closeSocialContextMenu={closeSocialContextMenu}
-        dmChannels={dmChannels}
-        friends={friends}
-        handleHideDmChannel={handleHideDmChannel}
-        handleToggleDmPinned={handleToggleDmPinned}
-        openDirectMessage={openDirectMessage}
-        openingDmPeerId={openingDmPeerId}
-        setGroupDmDialog={setGroupDmDialog}
-        setProfileCard={setProfileCard}
-        setRemoveFriendTarget={setRemoveFriendTarget}
-        socialContextMenu={socialContextMenu}
-        socialMenuRef={socialMenuRef}
-        socialMenuStyle={socialMenuStyle}
-        updatingDmPreferenceId={updatingDmPreferenceId}
-      />
-
-      {profileCard && createPortal(
-        <MemberProfileDialog
-          member={profileCard}
-          isServerOwner={false}
-          onClose={() => setProfileCard(null)}
-          actions={{
-            canSendDm: profileCard.user_id !== user?.id,
-            canAddFriend: profileCard.user_id !== user?.id && !friends.some((friend) => friend.id === profileCard.user_id),
-            onSendDm: () => {
-              setProfileCard(null)
-              void openDirectMessage(profileCard.user_id)
-            },
-            onAddFriend: () => {
-              if (profileCard.user_id === user?.id) return
-              void friendApi.sendRequest(profileCard.username, token)
-                .then(() => friendApi.list(token))
-                .then(setStoreFriends)
-                .catch((error: unknown) => {
-                  pushToast({
-                    level: 'error',
-                    title: t('Add friend failed'),
-                    message: error instanceof Error ? error.message : t('Could not send friend request.'),
-                  })
-                })
-            },
-          }}
-        />,
-        document.body,
+      {menuChannel && socialContextMenu && (
+        <ConversationMenu
+          channel={menuChannel}
+          anchor={socialContextMenu.anchor}
+          pinning={updatingDmPreferenceId === menuChannel.id}
+          onClose={() => setSocialContextMenu(null)}
+          onHide={(channelId) => { void handleHideDmChannel(channelId) }}
+          onPin={(channelId, pinned) => { void handleToggleDmPinned(channelId, pinned) }}
+          onGroupDialog={(kind) => setGroupDmDialog({ kind, channelId: menuChannel.id })}
+        />
       )}
 
       {newDmPickerOpen && (
@@ -1585,6 +1427,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         if (!channel) return null
         const members = channel.members ?? []
         if (groupDmDialog.kind === 'add') {
+          const closeAdd = () => setGroupDmDialog(groupDmDialog.fromSettings ? { kind: 'settings', channelId: channel.id } : null)
           return (
             <DmFriendPicker
               mode="add"
@@ -1594,9 +1437,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
               busy={groupDmBusy}
               onSubmit={(selectedIds) => void runGroupDmAction(t('Add members failed'), async () => {
                 applyDmChannel(await groupDmApi.addMembers(channel.id, selectedIds, token))
-                setGroupDmDialog({ kind: 'settings', channelId: channel.id })
+                closeAdd()
               })}
-              onClose={() => setGroupDmDialog({ kind: 'settings', channelId: channel.id })}
+              onClose={closeAdd}
             />
           )
         }
@@ -1613,70 +1456,22 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
               await groupDmApi.removeMember(channel.id, memberId, token)
               applyDmChannel({ ...channel, members: members.filter((member) => member.id !== memberId) })
             })}
-            onAddMembers={() => setGroupDmDialog({ kind: 'add', channelId: channel.id })}
+            onAddMembers={() => setGroupDmDialog({ kind: 'add', channelId: channel.id, fromSettings: true })}
             onLeave={() => void handleLeaveGroupDm(channel.id)}
             onClose={() => setGroupDmDialog(null)}
           />
         )
       })()}
 
-      {removeFriendTarget && createPortal(
-        <div className="modal-overlay" onClick={() => !removingFriend && setRemoveFriendTarget(null)}>
-          <ModalSurface name={t('Remove friend')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => { if (!removingFriend) setRemoveFriendTarget(null) }}>
-            <h2>{t('Remove friend?')}</h2>
-            <p>
-              {t('This will remove {{username}} from your friends list.', { username: removeFriendTarget.username })}
-            </p>
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setRemoveFriendTarget(null)}
-                disabled={removingFriend}
-              >
-                {t('Cancel')}
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={confirmRemoveFriend}
-                disabled={removingFriend}
-              >
-                {removingFriend ? t('Removing…') : t('Remove')}
-              </button>
-            </div>
-          </ModalSurface>
-        </div>,
-        document.body
-      )}
-
       <SocialInfoPanel
-        // Groups and deleted accounts have no one person to show.
-        peerChannel={view === 'dm'
-          ? dmChannels.find((channel) => channel.id === activeDmChannelId && !channel.is_group && channel.peer_id !== DELETED_PEER_ID)
+        // A deleted account has nothing to show.
+        channel={view === 'dm'
+          ? dmChannels.find((channel) => channel.id === activeDmChannelId && (channel.is_group || channel.peer_id !== DELETED_PEER_ID))
           : undefined}
+        onGroupDialog={(kind) => { if (activeDmChannelId) setGroupDmDialog({ kind, channelId: activeDmChannelId }) }}
       />
 
-      {deleteDmConfirmMessageId &&
-        createPortal(
-          <div className="modal-overlay" onClick={() => setDeleteDmConfirmMessageId(null)}>
-            <ModalSurface name={t('Delete message')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setDeleteDmConfirmMessageId(null)}>
-              <h2>{t('Delete message')}</h2>
-              <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
-                {t('Are you sure you want to delete this message?')}
-              </p>
-              <div className="modal-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => setDeleteDmConfirmMessageId(null)}>
-                  {t('Cancel')}
-                </button>
-                <button type="button" className="btn btn-danger" onClick={() => void removeDmMessage(deleteDmConfirmMessageId)}>
-                  {t('Delete')}
-                </button>
-              </div>
-            </ModalSurface>
-          </div>,
-          document.body
-        )}
+      {deleteDmConfirm && <DeleteMessageDialog message={deleteDmConfirm} onDelete={removeDmMessage} onClose={() => setDeleteDmConfirm(null)} />}
     </div>
   )
 }

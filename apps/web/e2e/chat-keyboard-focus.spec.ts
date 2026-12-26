@@ -55,6 +55,9 @@ test.describe('chat keyboard focus', () => {
     await ownRow.hover()
     await ownRow.getByRole('button', { name: 'Edit' }).click()
     const editor = ownRow.getByRole('textbox', { name: 'Edit message' })
+    // Typing goes on where the text ends.
+    await expect(editor).toBeFocused()
+    expect(await editor.evaluate((field: HTMLTextAreaElement) => field.selectionStart === field.value.length)).toBe(true)
     await editor.fill('My edited note')
     await editor.press('Enter')
     await expect(page.getByText('My edited note')).toBeVisible()
@@ -68,15 +71,15 @@ test.describe('chat keyboard focus', () => {
     await ownRow.hover()
     await ownRow.getByRole('button', { name: 'More message actions' }).click()
     await page.getByRole('menuitem', { name: 'Delete message' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Delete message' })
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Delete this message?' })
+    await dialog.getByRole('button', { name: 'Keep it' }).click()
     await expect(dialog).toHaveCount(0)
     await expect(composer).toBeFocused()
 
     await ownRow.hover()
     await ownRow.getByRole('button', { name: 'More message actions' }).click()
     await page.getByRole('menuitem', { name: 'Delete message' }).click()
-    await page.getByRole('dialog', { name: 'Delete message' }).getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog', { name: 'Delete this message?' }).getByRole('button', { name: 'Delete message' }).click()
     await expect(ownRow).toHaveCount(0)
     await expect.poll(() => state.messagesByChannelId[general.id].some((message) => message.id === 'own-message')).toBe(false)
     await expect(composer).toBeFocused()
@@ -101,7 +104,7 @@ test.describe('chat keyboard focus', () => {
 
     const row = page.locator('[data-message-id="own-dm"]')
     const composer = page.locator('textarea[data-message-composer]')
-    const dialog = page.getByRole('dialog', { name: 'Delete message' })
+    const dialog = page.getByRole('dialog', { name: 'Delete this message?' })
     const openQuestion = async () => {
       await row.hover()
       await row.getByRole('button', { name: 'More message actions' }).click()
@@ -119,7 +122,7 @@ test.describe('chat keyboard focus', () => {
     await expect(composer).toBeFocused()
 
     await openQuestion()
-    await dialog.getByRole('button', { name: 'Delete' }).click()
+    await dialog.getByRole('button', { name: 'Delete message' }).click()
     await expect(row).toHaveCount(0)
     await expect(composer).toBeFocused()
   })

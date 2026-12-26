@@ -62,7 +62,7 @@ test.describe('mocked auth and account regressions', () => {
     await page.goto('/social')
     for (let reload = 0; reload < 3; reload++) {
       await expect(page.getByRole('group', { name: 'Join voice' })).toBeVisible()
-      await expect(page.getByText('Checking legal documents...')).toHaveCount(0)
+      await expect(page.locator('.app-skeleton')).toHaveCount(0)
       expect(calls.filter(path => path === '/api/auth/session')).toHaveLength(reload + 1)
       expect(calls.filter(path => ['/api/auth/me', '/api/auth/legal-consent'].includes(path))).toHaveLength(0)
       if (reload < 2) await page.reload()
@@ -192,6 +192,37 @@ test.describe('mocked auth and account regressions', () => {
     }
   })
 
+  test('shows the product beside the sign-in form only where it fits, without waiting for it', async ({ page }) => {
+    const pictures: string[] = []
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    await installMockCoreApi(page, createMockCoreState({ authenticated: false, features: AUTH_FEATURES }))
+    await page.route(/voxpery(-[\w-]+)?\.png/, async (route) => {
+      // The development server also serves the picture's address as a script.
+      if (route.request().resourceType() !== 'image') return route.continue()
+      pictures.push(route.request().url())
+      await held
+      await route.continue()
+    })
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/login')
+    await expect(page.getByRole('button', { name: 'Sign In' })).toBeVisible()
+    await expect(page.locator('.auth-intro')).toHaveCount(0)
+    expect(pictures).toEqual([])
+
+    const password = page.getByLabel('Password')
+    await password.fill('typed before the resize')
+    await page.setViewportSize({ width: 1366, height: 768 })
+    await expect(page.locator('.auth-intro')).toBeVisible()
+    await expect(password).toHaveValue('typed before the resize')
+    const before = await password.boundingBox()
+    await expect.poll(() => pictures.length).toBeGreaterThan(0)
+    release()
+    await expect.poll(() => page.locator('.auth-intro img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+    expect(await password.boundingBox()).toEqual(before)
+  })
+
   test('keeps the public header identical across landing and comparison routes', async ({ page }) => {
     await installMockCoreApi(page, createMockCoreState({ authenticated: false, features: AUTH_FEATURES }))
 
@@ -291,7 +322,7 @@ test.describe('mocked auth and account regressions', () => {
 
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings' }).click()
-    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
     await expect(page.getByText(/localuser@example\.test/)).toBeVisible()
     await expect(page.getByText(/Not verified/)).toBeVisible()
 
@@ -315,7 +346,7 @@ test.describe('mocked auth and account regressions', () => {
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings' }).click()
     const settings = page.locator('.user-settings-modal')
-    await settings.locator('.user-setting-row').filter({ has: page.getByText('Email address', { exact: true }) })
+    await settings.locator('.settings-row').filter({ has: page.getByText('Email address', { exact: true }) })
       .getByRole('button', { name: 'Change', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Change email', exact: true })
     await expect(dialog.getByLabel('Current password')).toHaveCount(0)
@@ -368,6 +399,37 @@ test.describe('mocked auth and account regressions', () => {
     await expect(page.getByText('Invalid email verification token')).toBeHidden()
   })
 
+  test('says what to do when a verification link does not work', { tag: '@core' }, async ({ page }) => {
+    const state = createMockCoreState({ authenticated: false, features: AUTH_FEATURES, validEmailVerificationTokens: [] })
+    await installMockCoreApi(page, state)
+    await page.goto('/verify-email')
+    await expect(page.getByRole('heading', { name: 'This link is incomplete' })).toBeVisible()
+    await page.goto('/verify-email?token=used-token')
+    await expect(page.getByRole('heading', { name: 'This link no longer works' })).toBeVisible()
+    await page.getByRole('link', { name: 'Sign in and send a new email' }).click()
+    await expect(page).toHaveURL(/\/login/)
+  })
+
+  test('sends a new verification email from a dead link while signed in', { tag: '@core' }, async ({ page }) => {
+    const state = createMockCoreState({
+      features: AUTH_FEATURES,
+      validEmailVerificationTokens: [],
+      user: { ...createMockCoreState().user, email_verified: false },
+    })
+    await installMockCoreApi(page, state)
+    let requests = 0
+    await page.route('**/api/auth/email/request-verification', (route) => {
+      requests += 1
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'ok' }) })
+    })
+    await page.goto('/verify-email?token=used-token')
+    const send = page.getByRole('button', { name: 'Send a new email' })
+    await send.click()
+    await expect(page.getByText('A new verification link is on its way.')).toBeVisible()
+    await expect(send).toBeDisabled()
+    expect(requests).toBe(1)
+  })
+
   test('keeps forgot-password and reset-password flows wired to the API', { tag: '@core' }, async ({ page }) => {
     const state = createMockCoreState({ authenticated: false, features: AUTH_FEATURES })
     await installMockCoreApi(page, state)
@@ -376,7 +438,10 @@ test.describe('mocked auth and account regressions', () => {
     await expect(page.getByRole('heading', { name: 'Reset Password' })).toBeVisible()
     await expect(page).toHaveTitle('Reset Password | Voxpery')
     await page.getByPlaceholder('user@example.com').fill('localuser@example.test')
+    const request = page.waitForRequest('**/api/auth/forgot-password')
     await page.getByRole('button', { name: 'Send Reset Link' }).click()
+    // The email comes in the language of the app.
+    expect((await request).postDataJSON()).toEqual({ email: 'localuser@example.test', language: 'en' })
     await expect(page.getByText('If that email exists, a reset link has been sent.')).toBeVisible()
     expect(state.forgotPasswordRequestCount).toBe(1)
 

@@ -24,6 +24,21 @@ function confirmEmailOnce(token: string | null, verifyToken: string): EmailVerif
   return request
 }
 
+/** What the server says about a link that is used up, unknown or too old. */
+const DEAD_LINK = ['Invalid email verification token', 'Email verification token has expired']
+
+function pageText(status: 'loading' | 'success' | 'error', verifyToken: string, message: string | undefined) {
+  if (status === 'loading') return { title: t('Checking your link'), body: t('Verifying your email address...') }
+  if (status === 'success') return { title: t('Your email is verified'), body: message! }
+  if (!verifyToken) {
+    return { title: t('This link is incomplete'), body: t('Open the newest email from Voxpery and press the button in it. You can also sign in and get a new one.') }
+  }
+  if (DEAD_LINK.includes(message ?? '')) {
+    return { title: t('This link no longer works'), body: t('It is too old or was used before. Open the newest email from Voxpery, or sign in and get a new one.') }
+  }
+  return { title: t('This address could not be verified'), body: message! }
+}
+
 export default function VerifyEmailPage() {
   useDocumentTitle(t('Verify Email | Voxpery'))
   const location = useLocation()
@@ -40,9 +55,17 @@ export default function VerifyEmailPage() {
   } | null>(null)
   const activeVerificationState = verificationState?.verifyToken === verifyToken ? verificationState : null
   const status = !verifyToken ? 'error' : activeVerificationState?.status ?? 'loading'
-  const message = !verifyToken
-    ? t('This verification link is missing a token.')
-    : activeVerificationState?.message ?? t('Verifying your email address...')
+  const [request, setRequest] = useState<{ status: 'sending' | 'sent' } | { status: 'failed'; message: string } | null>(null)
+  const sendAgain = async () => {
+    setRequest({ status: 'sending' })
+    try {
+      await authApi.requestEmailVerification(token ?? null)
+      setRequest({ status: 'sent' })
+    } catch (error) {
+      setRequest({ status: 'failed', message: getAuthErrorMessage(error).message || t('Could not send the verification email.') })
+    }
+  }
+  const text = pageText(status, verifyToken, activeVerificationState?.message)
 
   useEffect(() => {
     authRef.current = { token, user }
@@ -129,22 +152,25 @@ export default function VerifyEmailPage() {
 
   return (
     <main className="auth-page">
-      <section className="auth-card" style={{ maxWidth: 520 }}>
-        <h1>{t('Verify Email')}</h1>
-        <p role="status">{t(message)}</p>
-        {status === 'success' && (
-          <p className="auth-success">
-            {token && user ? t('Redirecting you back to Voxpery...') : t('Redirecting you to login...')}
-          </p>
-        )}
+      <section className="auth-card verify-email">
+        <img src="/voxpery-logo.svg" alt="" className="auth-logo" width={80} height={80} />
+        <h1>{text.title}</h1>
+        <p role="status">
+          {t(text.body)}
+          {status === 'success' && ` ${token && user ? t('Redirecting you back to Voxpery...') : t('Redirecting you to login...')}`}
+        </p>
+        {request?.status === 'sent' && <p className="verify-email__sent" role="status">{t('A new verification link is on its way. Check your inbox and spam folder.')}</p>}
+        {request?.status === 'failed' && <div className="auth-error" role="alert">{t(request.message)}</div>}
         {status === 'error' && (
-          <div style={{ display: 'grid', gap: 12, marginTop: 20 }}>
-            <Link className="btn btn-primary" to={ROUTES.login}>
-              {t('Go to login')}
-            </Link>
-            <Link className="btn btn-secondary" to={ROUTES.home}>
-              {t('Back to app')}
-            </Link>
+          <div className="verify-email__actions">
+            {!user
+              ? <Link className="auth-btn" to={ROUTES.login}>{t('Sign in and send a new email')}</Link>
+              : user.email_verified === false && (
+                <button type="button" className="auth-btn" disabled={request?.status === 'sending' || request?.status === 'sent'} onClick={() => void sendAgain()}>
+                  {request?.status === 'sending' ? t('Sending...') : t('Send a new email')}
+                </button>
+              )}
+            <Link className="auth-btn-google" to={ROUTES.home}>{t('Back to Voxpery')}</Link>
           </div>
         )}
       </section>

@@ -3,6 +3,7 @@ mod audience;
 pub mod bus;
 pub mod cluster;
 pub mod handler;
+pub(crate) mod viewers;
 mod voice_commands;
 
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,19 @@ pub enum WsEvent {
         channel_id: Uuid,
         user_id: Uuid,
         last_read_at: crate::timestamp::Timestamp,
+    },
+    /// The current user changed what is muted or a server's notification level on one device.
+    NotificationChoicesUpdated {
+        choices: crate::services::notification_choices::NotificationChoices,
+    },
+    /// Someone joined a voice channel the current user asked to hear about.
+    VoiceChannelJoined {
+        server_id: Uuid,
+        server_name: String,
+        channel_id: Uuid,
+        channel_name: String,
+        /// Who is in the channel now, the newcomer first.
+        people: Vec<crate::services::voice_join_notices::VoiceArrival>,
     },
     /// A message was deleted in a server channel.
     MessageDeleted { channel_id: Uuid, message_id: Uuid },
@@ -116,6 +130,9 @@ pub enum WsEvent {
         icon_url: Option<String>,
         description: Option<String>,
     },
+    /// An ownership offer was made, answered or withdrawn; sent only to the owner who made it and
+    /// the member it was made to, who reload it.
+    OwnershipTransferUpdated { server_id: Uuid },
     /// Voice channel state update.
     VoiceStateUpdate {
         channel_id: Option<Uuid>, // None if left voice
@@ -163,6 +180,14 @@ pub enum WsEvent {
     },
     /// A voice participant started or stopped watching another participant's active screen share.
     ScreenShareViewerUpdate {
+        viewer_id: Uuid,
+        publisher_id: Uuid,
+        channel_id: Uuid,
+        server_id: Option<Uuid>,
+        watching: bool,
+    },
+    /// A voice participant enlarged another participant's camera, or made it small again.
+    CameraViewerUpdate {
         viewer_id: Uuid,
         publisher_id: Uuid,
         channel_id: Uuid,
@@ -329,6 +354,11 @@ pub enum WsClientMessage {
     },
     /// Opt in or out of receiving an active participant's screen share.
     SetScreenShareWatching {
+        publisher_user_id: Uuid,
+        watching: bool,
+    },
+    /// Say that a participant's camera is shown enlarged or in fullscreen, or no longer is.
+    SetCameraWatching {
         publisher_user_id: Uuid,
         watching: bool,
     },

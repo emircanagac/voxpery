@@ -2,6 +2,8 @@
 use super::*;
 use crate::services::attachment_release::{delete_queued_files, queue_file_deletions};
 use crate::services::avatar_files::{store_profile_image, StoredImage};
+use crate::services::email::{send_email, SmtpAccount};
+use crate::services::email_content::{EmailContent, EmailKind};
 
 #[derive(Debug, serde::Deserialize)]
 pub(super) struct UpdateStatusRequest {
@@ -40,6 +42,8 @@ pub(super) struct RequestEmailVerificationRequest {
     pub(super) email: Option<String>,
     /// Required to change the address of an account that has a password.
     pub(super) current_password: Option<String>,
+    /// Language of the app, for the email.
+    pub(super) language: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -614,15 +618,18 @@ pub(super) async fn request_email_verification(
         frontend_base_url(&state),
         token_plain
     );
-    if let Err(e) = crate::services::email::send_email_verification_email(
-        &next_email,
+    let content = EmailContent::new(
+        EmailKind::VerifyAddress,
+        TextLanguage::from_code(body.language.as_deref()),
+        &updated.username,
         &verify_link,
+    );
+    let account = SmtpAccount {
         host,
-        smtp_user,
-        smtp_pass,
-    )
-    .await
-    {
+        user: smtp_user,
+        password: smtp_pass,
+    };
+    if let Err(e) = send_email(&next_email, content, &account).await {
         tracing::error!("Failed to send email verification email: {}", e);
         let _ = sqlx::query("DELETE FROM email_verification_tokens WHERE user_id = $1")
             .bind(claims.sub)

@@ -11,7 +11,7 @@ use crate::{
     errors::AppError,
     middleware::auth::{require_auth_and_current_legal_consent, Claims},
     models::{status_message_for, StatusMessage},
-    services::rate_limit::enforce_rate_limit,
+    services::{blocks, rate_limit::enforce_rate_limit},
     ws::WsEvent,
     AppState,
 };
@@ -33,6 +33,11 @@ pub struct FriendRequestInfo {
     pub receiver_id: Uuid,
     pub requester_username: String,
     pub receiver_username: String,
+    pub requester_avatar_url: Option<String>,
+    pub receiver_avatar_url: Option<String>,
+    /// A server both people are in, for an incoming request. Never the official community, where
+    /// everyone is.
+    pub mutual_server_name: Option<String>,
     pub status: String,
     pub created_at: crate::timestamp::Timestamp,
 }
@@ -75,7 +80,8 @@ fn visible_presence(status: &str, has_session: bool) -> String {
     }
 }
 
-async fn notify_friend_update(state: &Arc<AppState>, user_id: Uuid) {
+/// Tells the user's sessions to reload their friends, requests and blocks.
+pub(super) async fn notify_friend_update(state: &Arc<AppState>, user_id: Uuid) {
     crate::ws::publish_user_event(state, user_id, WsEvent::FriendUpdate { user_id }).await;
 }
 
@@ -122,6 +128,16 @@ async fn list_friend_requests(
         r#"SELECT fr.id, fr.requester_id, fr.receiver_id,
                   req.username as requester_username,
                   rec.username as receiver_username,
+                  public_avatar_url(req.id, req.avatar_version, req.avatar_url) AS requester_avatar_url,
+                  public_avatar_url(rec.id, rec.avatar_version, rec.avatar_url) AS receiver_avatar_url,
+                  (SELECT s.name
+                   FROM server_members mine
+                   INNER JOIN server_members theirs ON theirs.server_id = mine.server_id
+                   INNER JOIN servers s ON s.id = mine.server_id
+                   WHERE mine.user_id = fr.receiver_id AND theirs.user_id = fr.requester_id
+                     AND s.invite_code <> $2
+                   ORDER BY GREATEST(mine.joined_at, theirs.joined_at) DESC, s.id
+                   LIMIT 1) AS mutual_server_name,
                   fr.status, fr.created_at
            FROM friend_requests fr
            INNER JOIN users req ON req.id = fr.requester_id
@@ -130,6 +146,7 @@ async fn list_friend_requests(
            ORDER BY fr.created_at DESC"#,
     )
     .bind(claims.sub)
+    .bind(crate::routes::auth::DEFAULT_SERVER_INVITE_CODE)
     .fetch_all(&state.db)
     .await?;
 
@@ -137,6 +154,9 @@ async fn list_friend_requests(
         r#"SELECT fr.id, fr.requester_id, fr.receiver_id,
                   req.username as requester_username,
                   rec.username as receiver_username,
+                  public_avatar_url(req.id, req.avatar_version, req.avatar_url) AS requester_avatar_url,
+                  public_avatar_url(rec.id, rec.avatar_version, rec.avatar_url) AS receiver_avatar_url,
+                  NULL::text AS mutual_server_name,
                   fr.status, fr.created_at
            FROM friend_requests fr
            INNER JOIN users req ON req.id = fr.requester_id
@@ -200,6 +220,9 @@ async fn send_friend_request(
         return Err(AppError::Validation("You are already friends".into()));
     }
 
+    let mut tx = state.db.begin().await?;
+    blocks::lock_pair(&mut tx, claims.sub, target_id).await?;
+    blocks::ensure_can_befriend(&mut *tx, claims.sub, target_id).await?;
     let inserted_request_id = sqlx::query_scalar::<_, Uuid>(
         r#"INSERT INTO friend_requests (id, requester_id, receiver_id, status, created_at)
            VALUES ($1, $2, $3, 'pending', NOW())
@@ -209,8 +232,9 @@ async fn send_friend_request(
     .bind(Uuid::new_v4())
     .bind(claims.sub)
     .bind(target_id)
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?;
+    tx.commit().await?;
 
     if inserted_request_id.is_some() {
         notify_friend_update(&state, claims.sub).await;
@@ -334,34 +358,10 @@ async fn remove_friend(
         return Err(AppError::Validation("You cannot remove yourself".into()));
     }
 
-    let (a, b) = if claims.sub < friend_id {
-        (claims.sub, friend_id)
-    } else {
-        (friend_id, claims.sub)
-    };
-
     let mut tx = state.db.begin().await?;
-    let removed = sqlx::query("DELETE FROM friendships WHERE user_a = $1 AND user_b = $2")
-        .bind(a)
-        .bind(b)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-
-    if removed == 0 {
+    if !end_friendship(&mut tx, claims.sub, friend_id).await? {
         return Err(AppError::NotFound("Friendship not found".into()));
     }
-
-    // Earlier messages stop counting as an invitation to reply; see `dm_friendship_ends`.
-    sqlx::query(
-        r#"INSERT INTO dm_friendship_ends (user_a, user_b, ended_at)
-           VALUES ($1, $2, NOW())
-           ON CONFLICT (user_a, user_b) DO UPDATE SET ended_at = EXCLUDED.ended_at"#,
-    )
-    .bind(a)
-    .bind(b)
-    .execute(&mut *tx)
-    .await?;
     tx.commit().await?;
 
     // Clean up any stale pending requests between the same users.
@@ -380,4 +380,34 @@ async fn remove_friend(
     notify_friend_update(&state, friend_id).await;
 
     Ok(Json(serde_json::json!({ "message": "Friend removed" })))
+}
+
+/// Ends the friendship of two people, if there is one.
+pub(super) async fn end_friendship(
+    tx: &mut sqlx::PgConnection,
+    user_id: Uuid,
+    other_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let (a, b) = (user_id.min(other_id), user_id.max(other_id));
+    let removed = sqlx::query("DELETE FROM friendships WHERE user_a = $1 AND user_b = $2")
+        .bind(a)
+        .bind(b)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    if removed == 0 {
+        return Ok(false);
+    }
+
+    // Earlier messages stop counting as an invitation to reply; see `dm_friendship_ends`.
+    sqlx::query(
+        r#"INSERT INTO dm_friendship_ends (user_a, user_b, ended_at)
+           VALUES ($1, $2, NOW())
+           ON CONFLICT (user_a, user_b) DO UPDATE SET ended_at = EXCLUDED.ended_at"#,
+    )
+    .bind(a)
+    .bind(b)
+    .execute(&mut *tx)
+    .await?;
+    Ok(true)
 }

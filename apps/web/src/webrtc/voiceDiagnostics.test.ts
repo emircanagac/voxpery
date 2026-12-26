@@ -210,7 +210,7 @@ describe('voiceDiagnostics', () => {
       livekit: {
         microphonePublished: true,
         microphoneSource: 'processed-webaudio',
-        microphoneAudioPreset: 'musicHighQuality',
+        microphoneAudioPreset: 'music',
         microphoneDtx: true,
         microphoneRed: true,
         microphoneForceStereo: false,
@@ -241,7 +241,7 @@ describe('voiceDiagnostics', () => {
       livekit: {
         microphonePublished: true,
         microphoneSource: 'processed-webaudio',
-        microphoneAudioPreset: 'musicHighQuality',
+        microphoneAudioPreset: 'music',
         microphoneDtx: true,
         microphoneRed: true,
         microphoneForceStereo: false,

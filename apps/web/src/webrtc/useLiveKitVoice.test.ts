@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   applyScreenShareSenderEncoding,
+  screenShareSmallLayer,
   cloneLiveMicrophoneStream,
   clearRemoteMediaStartCue,
   createRemoteTrackMuteChangeHandler,
@@ -32,18 +33,8 @@ import { isScreenShareAudioTrack } from './remoteMediaControls'
 import { useAppStore } from '../stores/app'
 
 describe('microphone publish options', () => {
-  it('uses a high-quality mono Opus profile with resilience enabled', () => {
+  it('uses a mono Opus profile for speech with resilience enabled', () => {
     expect(getMicrophonePublishOptions()).toMatchObject({
-      source: Track.Source.Microphone,
-      audioPreset: AudioPresets.musicHighQuality,
-      dtx: true,
-      red: true,
-      forceStereo: false,
-    })
-  })
-
-  it('uses a resilient mono Opus profile on mobile runtimes', () => {
-    expect(getMicrophonePublishOptions(true)).toMatchObject({
       source: Track.Source.Microphone,
       audioPreset: AudioPresets.music,
       dtx: true,
@@ -127,19 +118,20 @@ describe('screen-share audio publish options', () => {
 describe('media reliability', () => {
   it('moves a running two-layer share to a new quality without touching which layers run', () => {
     const running: RTCRtpEncodingParameters[] = [
-      { rid: 'q', active: false, scaleResolutionDownBy: 3, maxBitrate: 1_000_000, maxFramerate: 30 },
+      { rid: 'q', active: false, scaleResolutionDownBy: 1.5, maxBitrate: 1_500_000, maxFramerate: 30 },
       { rid: 'f', active: true, scaleResolutionDownBy: 1, maxBitrate: 8_000_000, maxFramerate: 60 },
     ]
 
     expect(applyScreenShareSenderEncoding(running, { maxBitrate: 5_000_000, maxFramerate: 60 }, { width: 1280, height: 720 })).toEqual([
-      { rid: 'q', active: false, scaleResolutionDownBy: 2, maxBitrate: 1_000_000, maxFramerate: 30 },
+      { rid: 'q', active: false, scaleResolutionDownBy: 1, maxBitrate: 1_500_000, maxFramerate: 30 },
       { rid: 'f', active: true, scaleResolutionDownBy: 1, maxBitrate: 5_000_000, maxFramerate: 60 },
     ])
-    // 30 fps: the small layer drops to the slower 360p preset; a portrait window sizes by its width.
+    // A portrait window fits 720x1280, an ultrawide one 1280 across.
     expect(applyScreenShareSenderEncoding(running, { maxBitrate: 6_000_000, maxFramerate: 30 }, { width: 1080, height: 1920 })).toEqual([
-      { rid: 'q', active: false, scaleResolutionDownBy: 3, maxBitrate: 400_000, maxFramerate: 15 },
+      { rid: 'q', active: false, scaleResolutionDownBy: 1.5, maxBitrate: 1_500_000, maxFramerate: 30 },
       { rid: 'f', active: true, scaleResolutionDownBy: 1, maxBitrate: 6_000_000, maxFramerate: 30 },
     ])
+    expect(applyScreenShareSenderEncoding(running, { maxBitrate: 6_000_000, maxFramerate: 30 }, { width: 1920, height: 800 })[0].scaleResolutionDownBy).toBe(1.5)
     // A single stream (Safari) only gets the new caps.
     expect(applyScreenShareSenderEncoding([{ maxBitrate: 8_000_000, maxFramerate: 60 }], { maxBitrate: 6_000_000, maxFramerate: 30 }, { width: 1920, height: 1080 }))
       .toEqual([{ maxBitrate: 6_000_000, maxFramerate: 30 }])
@@ -163,29 +155,43 @@ describe('media reliability', () => {
       videoCodec: 'vp8',
       screenShareEncoding: { maxBitrate: 8_000_000, maxFramerate: 60 },
     })
-    // The full picture (the share's own encoding) and a 360p layer for small tiles.
+    // The full picture (the share's own encoding) and a 720p layer for slower lines.
     expect(options.screenShareSimulcastLayers?.map((preset) => ({
       width: preset.width,
       height: preset.height,
       maxFramerate: preset.encoding.maxFramerate,
-    }))).toEqual([{ width: 640, height: 360, maxFramerate: 30 }])
+    }))).toEqual([{ width: 1280, height: 720, maxFramerate: 30 }])
     expect(options.backupCodec).toBe(false)
   })
 
   it('names the share of a single window, so viewers can tell it from an entire screen', () => {
     const encoding = { maxBitrate: 8_000_000, maxFramerate: 60, contentHint: 'motion', degradationPreference: 'maintain-framerate' } as const
-    expect(getScreenSharePublishOptions(encoding, 'h264', true).name).toBe('window')
+    expect(getScreenSharePublishOptions(encoding, 'h264', { isWindow: true }).name).toBe('window')
     expect(getScreenSharePublishOptions(encoding, 'h264').name).toBeUndefined()
   })
 
-  it('keeps a slow 360p layer for text shares', () => {
-    const options = getScreenSharePublishOptions({
-      maxBitrate: 4_000_000,
+  it('never sends a layer below 720p', () => {
+    const layer = (width: number, height: number, maxFramerate: number) => {
+      const preset = screenShareSmallLayer({ width, height }, maxFramerate)
+      return preset && [preset.width, preset.height, preset.encoding.maxFramerate, preset.encoding.maxBitrate]
+    }
+    expect(layer(1920, 1080, 60)).toEqual([1280, 720, 30, 1_500_000])
+    expect(layer(1080, 1920, 30)).toEqual([720, 1280, 30, 1_500_000])
+    // 720p at 60 fps: the same size at half the frames.
+    expect(layer(1280, 720, 60)).toEqual([1280, 720, 30, 1_500_000])
+    // Smaller windows, and larger ones that would save next to nothing, go out alone.
+    expect(layer(1280, 720, 30)).toBeNull()
+    expect(layer(1400, 780, 30)).toBeNull()
+    expect(layer(800, 600, 60)).toBeNull()
+  })
+
+  it('sends a small window in a single layer', () => {
+    expect(getScreenSharePublishOptions({
+      maxBitrate: 6_000_000,
       maxFramerate: 30,
-      contentHint: 'detail',
-      degradationPreference: 'maintain-resolution',
-    }, 'h264')
-    expect(options.screenShareSimulcastLayers?.map((preset) => [preset.height, preset.encoding.maxFramerate])).toEqual([[360, 15]])
+      contentHint: 'motion',
+      degradationPreference: 'maintain-framerate',
+    }, 'h264', { isWindow: true, capture: { width: 800, height: 600 } })).toMatchObject({ simulcast: false, screenShareSimulcastLayers: [] })
   })
 
   it('shares with hardware H.264 where available and keeps VP8 for viewers that cannot decode it', () => {

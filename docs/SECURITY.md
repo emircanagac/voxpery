@@ -36,7 +36,7 @@ Startup uses the authenticated, non-cacheable `/api/auth/session` snapshot. User
 - Desktop URL opening uses Tauri's default `http(s)`, `mailto`, and `tel` URL scope instead of an unscoped opener command.
 - No production `fs:*` or `shell:*` capability is granted to the main window.
 - Of Tauri's core permissions the main window gets only the sets the page uses (`app`, `event`, `path`, `window`); menus, the tray and images are built in Rust, so `core:menu`, `core:tray`, `core:image`, `core:resources` and `core:webview` are not granted (checked by `validate-security-policies.mjs`).
-- Push-to-talk and the microphone shortcut are watched in other applications only while the user is in a voice channel, without taking the keys from them. The listener compares each key with the assigned bindings and stores, logs or sends nothing else; the page receives only presses and releases of those bindings (`docs/DESKTOP_RELEASE_HARDENING.md` 2.2).
+- Push-to-talk and the mute and deafen shortcuts are watched in other applications only while the user is in a voice channel, without taking the keys from them. The listener compares each key with the assigned bindings and stores, logs or sends nothing else; the page receives only presses and releases of those bindings (`docs/DESKTOP_RELEASE_HARDENING.md` 2.2).
 
 ### Password Hashing
 
@@ -137,6 +137,7 @@ pub fn validate_security_config(cors_origins: &[String], cookie_secure: bool) ->
 
 - **Auth** (`/api/auth/login`, `/api/auth/register`): 10 requests per minute per username or email (`AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECS`), plus separate limits on failed sign-ins per account and per address
 - **Friend request** (`/api/friends/requests`): 5 requests per minute per user
+- **Blocking** (`/api/blocks/:user_id`): 30 changes per minute per user; the server enforces blocks for direct messages and friend requests, and never tells the blocked person
 - **DM create** (`/api/dm/channels/:peer_id`): 5 requests per minute per user
 - **Message search** (server and DM): 15 requests per minute per user/channel
 - **TURN credentials**: 30 requests per minute per user
@@ -267,15 +268,18 @@ let query = format!("SELECT * FROM users WHERE username = '{}'", username); // S
 
 - **Upload endpoint**: `POST /api/attachments/upload` (`multipart/form-data`, auth required)
 - **Validation**:
-  - per-file size limit (`ATTACHMENTS_MAX_FILE_BYTES`, default 10 MB)
+  - per-file size limit (`ATTACHMENTS_MAX_FILE_BYTES`, default 50 MB); only the upload route takes requests over 10 MB
+  - an arriving file over 1 MB waits on disk, and at most 3 files are checked and stored at a time, so slow or parallel uploads do not fill the memory
   - per-request file count limit (`ATTACHMENTS_MAX_FILES_PER_REQUEST`)
   - declared MIME allowlist (`ATTACHMENTS_ALLOWED_MIME_PREFIXES`) followed by server-side magic-byte detection
   - declared/detected MIME mismatches, unidentified binary data, executable signatures/installers/scripts, and active HTML/XML/SVG content are rejected
+  - Office documents and text files such as CSS or JSON are accepted for download only: the text is stored and served as `text/plain`
   - generic `application/octet-stream` declarations are accepted only when the actual content resolves to a supported allowlisted type; the canonical detected MIME is persisted and served
   - JPEG and PNG uploads are decoded with dimension/allocation limits and re-encoded before scanning and storage to remove metadata and appended payloads
 - **Malware scan**:
   - Optional ClamAV (`ATTACHMENTS_CLAMAV_ENABLED=1`)
   - `ATTACHMENTS_CLAMAV_FAIL_CLOSED=1` blocks uploads if scanner is unavailable
+  - An upload waits up to `ATTACHMENTS_CLAMAV_TIMEOUT_MS` (default 90 seconds) for the scanner: a large archive or a signature update takes a while
   - Docker Compose keeps ClamAV disabled by default; enable it explicitly with `--profile security`
 - **Storage backends**:
   - Local filesystem (`ATTACHMENTS_LOCAL_DIR` + `ATTACHMENTS_KEY_PREFIX`)
@@ -288,6 +292,7 @@ let query = format!("SELECT * FROM users WHERE username = '{}'", username); // S
 - **Delivery model**:
   - Files are not exposed under a permanent public `/uploads` route.
   - API returns short-lived signed URLs (`/api/attachments/content/:id?exp=...&sig=...`).
+  - A video or sound is played from its own address (`/api/attachments/media/:id?grant=...`), because a player cannot send a token and keeps asking for parts while it plays. The grant covers that one file for one signed-in session for at most 4 hours; every request checks again that the session has not ended and that the user can still see a message with the file. It is requested only when play is pressed.
   - Signed attachment content is streamed after signature and viewer ACL checks, preserving no-sniff headers, private cache headers, and forced download for active content types.
 
 ### Email Verification Security
@@ -326,7 +331,7 @@ add_header X-Content-Type-Options "nosniff" always;
 add_header X-Frame-Options "DENY" always;
 add_header Referrer-Policy "no-referrer" always;
 add_header Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), fullscreen=(self), geolocation=(), payment=()" always;
-add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; connect-src 'self' https://api.your-domain.com wss://api.your-domain.com https://livekit.your-domain.com wss://livekit.your-domain.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; media-src 'self' blob:; manifest-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none';" always;
+add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; connect-src 'self' https://api.your-domain.com wss://api.your-domain.com https://livekit.your-domain.com wss://livekit.your-domain.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; media-src 'self' blob: https://api.your-domain.com; manifest-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none';" always;
 ```
 
 `'wasm-unsafe-eval'` is required for the RNNoise WebAssembly voice suppression runtime. It is narrower than broad JavaScript `'unsafe-eval'` and should stay in `script-src` for production voice releases.

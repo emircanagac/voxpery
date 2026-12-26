@@ -8,6 +8,15 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "5"
 
+# Every 2 seconds until a container is healthy, so the stack starts quickly, then once a minute:
+# checks every few seconds were most of the load of an idle server. `start_interval` needs
+# Docker Engine 25. A service that stops answering shows as unhealthy after about 3 minutes.
+x-health-timing: &health-timing
+  interval: 60s
+  start_interval: 2s
+  timeout: 5s
+  retries: 3
+
 services:
   postgres:
     image: postgres:16.16-alpine3.24
@@ -26,9 +35,8 @@ services:
       - db
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-voxpery} -d ${POSTGRES_DB:-voxpery}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+      <<: *health-timing
+      start_period: 120s
 
   # One-shot: creates the non-superuser role the server connects with and gives it the
   # application tables, then exits. Re-runs before every server start.
@@ -77,9 +85,7 @@ services:
     healthcheck:
       # redis-cli takes the password from REDISCLI_AUTH, never from the command line.
       test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then export REDISCLI_AUTH=\"$$REDIS_PASSWORD\"; fi; redis-cli ping | grep -q PONG"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+      <<: *health-timing
       # Redis does not answer while the one-time snapshot conversion runs.
       start_period: 120s
 
@@ -88,6 +94,12 @@ services:
     container_name: voxpery-clamav
     restart: unless-stopped
     profiles: ["security"]
+    environment:
+      # The daily signature update loads the new signatures after dropping the old ones. Keeping
+      # both needs about 2 GB for a moment instead of 1 GB; files uploaded meanwhile wait.
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+      # The update waits until ClamAV's idle threads end, 30 seconds unless set here.
+      CLAMD_CONF_IdleTimeout: "5"
     logging: *default-logging
     # It reads the files users upload: it can reach the server only, not the database or Redis.
     networks:
@@ -163,10 +175,9 @@ services:
       # /health answers 200 only while the database and Redis are reachable. The image has no
       # HTTP client, so bash opens the connection itself.
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/3001 || exit 1; printf 'GET /health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3; head -n 1 <&3 | grep -q ' 200 '"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 30s
+      <<: *health-timing
+      # Database migrations run before the server answers.
+      start_period: 120s
 
   web:
     image: ${VOXPERY_WEB_IMAGE:-voxpery/voxpery-web:latest}
@@ -195,10 +206,8 @@ services:
     logging: *default-logging
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 10s
+      <<: *health-timing
+      start_period: 30s
 
 volumes:
   postgres_data:

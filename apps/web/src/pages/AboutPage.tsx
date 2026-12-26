@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { Download, Globe2, Server, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Code2, Download, Globe2, MonitorUp, Server, ShieldCheck } from 'lucide-react'
 import type { LatestReleaseResponse } from '../api'
 // Imported directly so the About page's API call stays out of the startup bundle.
 import { releaseApi } from '../api/releases'
 import { detectDesktopPlatform, DESKTOP_PLATFORM_LABELS, type DesktopPlatform } from '../desktopPlatform'
 import { ROUTES } from '../routes'
 import { useAuthStore } from '../stores/auth'
-import { useCompactLayout } from '../hooks/useCompactLayout'
-import productPreviewUrl from '../assets/voxpery.png?url'
-import { DEPLOY_URL, PublicSiteFooter, PublicSiteHeader, RELEASE_URL } from './PublicSiteChrome'
+import { useMediaQuery } from '../hooks/useMediaQuery'
+import { PUBLIC_SITE_COMPACT_QUERY } from '../layout'
+import ProductDemo from '../components/ProductDemo'
+import { DEPLOY_URL, PublicSiteFooter, PublicSiteHeader, RELEASE_URL, REPO_URL } from './PublicSiteChrome'
 import { usePublicPageMetadata } from './publicPageMetadata'
 import '../styles/about.css'
 
@@ -28,10 +29,10 @@ export default function AboutPage() {
   usePublicPageMetadata(
     '/',
     "Voxpery | Your group's own voice and chat server",
-    'Voice channels, screen sharing and chat for friend groups and small communities. Open source: use voxpery.com for free or run it on your own server with one command. A Discord alternative you control.',
+    'Voice channels, screen sharing and chat for friend groups and small communities. Open source: use voxpery.com for free or run it on your own server with a few commands. A Discord alternative you control.',
   )
   const isAuthenticated = useAuthStore((state) => Boolean(state.user))
-  const isCompact = useCompactLayout()
+  const isCompact = useMediaQuery(PUBLIC_SITE_COMPACT_QUERY)
   const platform = useMemo(() => detectDesktopPlatform(), [])
   const [releaseTag, setReleaseTag] = useState<string | null>(null)
   const [releaseDate, setReleaseDate] = useState<string | null>(null)
@@ -82,7 +83,7 @@ export default function AboutPage() {
             <h1>Voxpery</h1>
             <p className="about-subtitle">
               Voice, chat and screen sharing for your friend group, on a server you own.
-              It installs with one command and runs on a small server with 1 GB of memory, or try it here first with nothing to set up.
+              It installs with a few commands and runs on a small server with 1 GB of memory, or try it here first with nothing to set up.
             </p>
           </div>
 
@@ -112,10 +113,49 @@ export default function AboutPage() {
 
           <div className="about-product-previews" aria-label="Voxpery app preview">
             <figure className="about-product-preview about-product-preview--desktop">
-              <img src={productPreviewUrl} alt="Voxpery voice channel interface" width={1920} height={1080} />
+              <ProductDemo />
             </figure>
           </div>
 
+        </section>
+
+        <section className="about-reasons" aria-label="Why Voxpery">
+          <article>
+            <span className="about-reason-icon" aria-hidden="true"><Server size={20} /></span>
+            <h2>A server you own</h2>
+            <p>Your messages and calls stay on a machine you choose. A few commands set it up.</p>
+            <a href={DEPLOY_URL} target="_blank" rel="noreferrer">Self-host guide <ArrowRight size={15} aria-hidden="true" /></a>
+          </article>
+          <article>
+            <span className="about-reason-icon" aria-hidden="true"><Code2 size={20} /></span>
+            <h2>Open source</h2>
+            <p>Read the code, change it, or help build it. Nothing is hidden.</p>
+            <a href={REPO_URL} target="_blank" rel="noreferrer">See the source <ArrowRight size={15} aria-hidden="true" /></a>
+          </article>
+          <article>
+            <span className="about-reason-icon" aria-hidden="true"><MonitorUp size={20} /></span>
+            <h2>Free 1080p60 sharing</h2>
+            <p>Show games and videos smoothly. There are no ads and no paid tier.</p>
+            <Link to={ROUTES.compare}>Compare with Discord <ArrowRight size={15} aria-hidden="true" /></Link>
+          </article>
+        </section>
+
+        <section className="about-steps" aria-labelledby="about-steps-title">
+          <h2 id="about-steps-title">Start in three steps</h2>
+          <ol>
+            <li>
+              <h3>Create an account</h3>
+              <p>In the browser, with nothing to install.</p>
+            </li>
+            <li>
+              <h3>Make a server</h3>
+              <p>Add text and voice channels for your group.</p>
+            </li>
+            <li>
+              <h3>Send the link</h3>
+              <p>Friends can join from the browser.</p>
+            </li>
+          </ol>
         </section>
       </main>
 

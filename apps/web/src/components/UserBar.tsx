@@ -1,23 +1,23 @@
-import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
 import { t } from '../i18n'
 import { Settings, ChevronsUpDown, MessageSquareText, X } from 'lucide-react'
 import StatusMessageDialog from './StatusMessageDialog'
 import { formatTime } from '../dateFormat'
 import { useStatusMessageText } from '../statusMessage'
 import type { StatusValue } from './StatusIcon'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
 import { useDesktopUpdateInstall } from '../hooks/useDesktopUpdateInstall'
 import { useDialogFocus } from '../hooks/useDialogFocus'
-import { createPortal, flushSync } from 'react-dom'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
 import { useFeatureStore } from '../stores/features'
 import { useToastStore } from '../stores/toast'
 import { isTauri } from '../secureStorage'
-import { authApi, getAuthErrorMessage, getDesktopGoogleAuthUrl, getGoogleAuthUrl, readProfileImage, resolveAvatarUrl } from '../api'
+import { authApi, getAuthErrorMessage, readProfileImage, resolveAvatarUrl } from '../api'
 import { openExternalUrl } from '../openExternalUrl'
+import { signInWithGoogleAgain } from '../googleReauth'
 import { useSocketStore } from '../stores/socket'
 import {
   DEFAULT_SPEAKING_PRESET,
@@ -82,19 +82,13 @@ import {
   type MicrophonePermissionState,
   type VoiceDeviceOption,
 } from '../voiceDevices'
-import {
-  formatGlobalMuteShortcut,
-  getStoredGlobalMuteShortcut,
-  setGlobalMuteShortcutCaptureActive,
-  shortcutFromKeyboardEvent,
-  storeGlobalMuteShortcut,
-} from '../globalMuteShortcut'
+import { VOICE_TOGGLES } from '../voiceShortcuts'
+import { takenByVoiceToggle, useVoiceShortcuts } from '../hooks/useVoiceShortcuts'
 import {
   pushToTalkShortcutFromKey,
   pushToTalkShortcutFromMouseButton,
   setGlobalPushToTalkCaptureActive,
 } from '../globalPushToTalk'
-import { setDesktopInputBindings, type DesktopInputListenerStatus } from '../desktopInputListener'
 import {
   getInitial,
   INPUT_VOL_KEY,
@@ -111,6 +105,9 @@ import {
   type SettingsSection,
   type VoiceDeviceMenu,
 } from './userSettingsShared'
+import Menu, { MenuItem, MenuSeparator, type MenuAnchor } from './Menu'
+import { buttonAnchor } from '../menuAnchor'
+import { OPEN_USER_SETTINGS_EVENT } from '../openUserSettings'
 import AccountCredentialDialogs from './AccountCredentialDialogs'
 import AccountDataDialogs from './AccountDataDialogs'
 import { applyProfileFields } from '../knownProfiles'
@@ -134,7 +131,7 @@ const DEFAULT_OUTPUT_DEVICE_OPTION: VoiceDeviceOption = {
 
 const DEFAULT_SETTINGS_SECTION: SettingsSection = 'profile'
 
-function mobilePopoverStatusLabel(status: 'online' | 'dnd' | 'invisible') {
+function statusOptionLabel(status: 'online' | 'dnd' | 'invisible') {
   if (status === 'dnd') return t('Do Not Disturb')
   if (status === 'invisible') return t('Invisible')
   return t('Online')
@@ -158,32 +155,21 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const { user, token, setUserStatus, setUser, setAuth, logout } = useAuthStore()
   const features = useFeatureStore((s) => s.features)
   const emailVerificationEnabled = features?.email_verification_enabled === true
-  const mobileSidebarPanel = useAppStore((s) => s.mobileSidebarPanel)
-  const closeMobileSidebar = useAppStore((s) => s.closeMobileSidebar)
   const { disconnect } = useSocketStore()
   const navigate = useNavigate()
   const pushToast = useToastStore((s) => s.pushToast)
-  const [showStatusMenu, setShowStatusMenu] = useState(false)
+  const [statusMenu, setStatusMenu] = useState<MenuAnchor | null>(null)
   const [showStatusMessageDialog, setShowStatusMessageDialog] = useState(false)
   const statusMessageText = useStatusMessageText(user?.status_message)
   const statusButtonRef = useRef<HTMLButtonElement>(null)
-  const [pendingStatusMenuOpen, setPendingStatusMenuOpen] = useState(false)
   const [showOwnProfile, setShowOwnProfile] = useState(false)
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches : false
   )
-  const [openDeviceMenu, setOpenDeviceMenu] = useState<VoiceDeviceMenu | null>(null)
-  const [deviceMenuAnchor, setDeviceMenuAnchor] = useState<{
-    left: number
-    width: number
-    maxHeight: number
-    top?: number
-    bottom?: number
-  } | null>(null)
+  const [deviceMenu, setDeviceMenu] = useState<{ kind: VoiceDeviceMenu; anchor: MenuAnchor } | null>(null)
   const [showSettingsPanel, setShowSettingsPanel] = useState(false)
-  const [activeSettingsSection, setActiveSettingsSection] = useState<SettingsSection>(DEFAULT_SETTINGS_SECTION)
+  const [activeSettingsSection, setActiveSettingsSection] = useState<SettingsSection | null>(DEFAULT_SETTINGS_SECTION)
   const [statusSaving, setStatusSaving] = useState(false)
-  const [statusError, setStatusError] = useState<string | null>(null)
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [pushNotificationsEnabled, setPushNotificationsEnabledState] = useState(true)
   const [pushNotificationPermission, setPushNotificationPermission] = useState<NotificationPermission | 'unsupported'>('unsupported')
@@ -256,11 +242,12 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const [desktopAutostartLoading, setDesktopAutostartLoading] = useState(false)
   const [minimizeToTrayOnCloseEnabled, setMinimizeToTrayOnCloseEnabled] = useState(true)
   const [minimizeToTrayLoading, setMinimizeToTrayLoading] = useState(false)
-  const [globalMuteShortcut, setGlobalMuteShortcut] = useState<string | null>(() => getStoredGlobalMuteShortcut())
-  const [capturingGlobalMuteShortcut, setCapturingGlobalMuteShortcut] = useState(false)
-  const [globalMuteShortcutError, setGlobalMuteShortcutError] = useState<string | null>(null)
-  const [desktopInputStatus, setDesktopInputStatus] = useState<DesktopInputListenerStatus | null>(null)
   const joinedVoiceChannelId = useAppStore((s) => s.joinedVoiceChannelId)
+  const voiceShortcuts = useVoiceShortcuts({
+    inVoice: Boolean(joinedVoiceChannelId),
+    pushToTalkKey: voiceMode === 'push_to_talk' ? pttKey : null,
+  })
+  const { assigned: assignedVoiceShortcuts, capture: captureVoiceShortcut } = voiceShortcuts
   const [showUsernameModal, setShowUsernameModal] = useState(false)
   const [usernameEdit, setUsernameEdit] = useState('')
   const [usernameSaving, setUsernameSaving] = useState(false)
@@ -275,10 +262,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const [emailSaving, setEmailSaving] = useState(false)
   const [emailVerificationSending, setEmailVerificationSending] = useState(false)
   const [emailError, setEmailError] = useState<string | null>(null)
-  const statusMenuRef = useRef<HTMLDivElement>(null)
-  const deviceMenuRef = useRef<HTMLDivElement>(null)
   const usernameCheckTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const statusToggleRef = useRef<HTMLDivElement>(null)
   const userBarWrapRef = useRef<HTMLDivElement>(null)
   const userPanelRef = useRef<HTMLDivElement>(null)
   const settingsButtonRef = useRef<HTMLButtonElement>(null)
@@ -290,15 +274,12 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const emailModalRef = useRef<HTMLDivElement>(null)
   const usernameModalRef = useRef<HTMLDivElement>(null)
   const passwordModalRef = useRef<HTMLDivElement>(null)
-  useDialogFocus(settingsModalRef, showSettingsPanel, deviceMenuRef, settingsReturnFocusRef)
+  useDialogFocus(settingsModalRef, showSettingsPanel, settingsReturnFocusRef)
   useDialogFocus(exportModalRef, showExportModal)
   useDialogFocus(deleteModalRef, showDeleteModal)
   useDialogFocus(emailModalRef, showEmailModal)
   useDialogFocus(usernameModalRef, showUsernameModal)
   useDialogFocus(passwordModalRef, showPwModal)
-  const settingsScrollRef = useRef<HTMLDivElement>(null)
-  const inputDeviceTriggerRef = useRef<HTMLButtonElement>(null)
-  const outputDeviceTriggerRef = useRef<HTMLButtonElement>(null)
   const desktopStartupTargetLabel = getDesktopStartupTargetLabel()
 
   const markVoiceProfileCustom = useCallback(() => {
@@ -307,22 +288,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     localStorage.setItem(VOICE_INPUT_PROFILE_KEY, 'custom')
   }, [voiceInputProfile])
 
-  const closeStatusMenu = useCallback(() => {
-    setShowStatusMenu(false)
-    setStatusError(null)
-  }, [])
-
-  const closeDeviceMenu = useCallback(() => {
-    setOpenDeviceMenu(null)
-    setDeviceMenuAnchor(null)
-  }, [])
-
-  /** Closes the device list from the keyboard or by a choice: the focus goes back to its button. */
-  const dismissDeviceMenu = useCallback(() => {
-    const trigger = openDeviceMenu === 'input' ? inputDeviceTriggerRef.current : outputDeviceTriggerRef.current
-    trigger?.focus({ preventScroll: true })
-    closeDeviceMenu()
-  }, [closeDeviceMenu, openDeviceMenu])
+  const closeDeviceMenu = useCallback(() => setDeviceMenu(null), [])
 
   const closeExportModal = useCallback(() => {
     setShowExportModal(false)
@@ -330,55 +296,10 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     setExportError(null)
   }, [])
 
-  const updateDeviceMenuAnchor = useCallback((menu: VoiceDeviceMenu) => {
-    if (typeof window === 'undefined') return
-    const trigger = menu === 'input' ? inputDeviceTriggerRef.current : outputDeviceTriggerRef.current
-    if (!trigger) return
-    const rect = trigger.getBoundingClientRect()
-    const modalRect = settingsModalRef.current?.getBoundingClientRect()
-    const viewportPadding = 8
-    const leftBoundary = modalRect ? Math.max(viewportPadding, modalRect.left + 12) : viewportPadding
-    const rightBoundary = modalRect ? Math.min(window.innerWidth - viewportPadding, modalRect.right - 12) : window.innerWidth - viewportPadding
-    const width = Math.min(
-      Math.max(rect.width, 280),
-      Math.min(380, Math.max(rect.width, rightBoundary - leftBoundary)),
-    )
-    const left = Math.max(
-      leftBoundary,
-      Math.min(rect.left, rightBoundary - width),
-    )
-    const lowerBoundary = modalRect ? Math.min(window.innerHeight - viewportPadding, modalRect.bottom - 12) : window.innerHeight - viewportPadding
-    const upperBoundary = modalRect ? Math.max(viewportPadding, modalRect.top + 12) : viewportPadding
-    const availableBelow = lowerBoundary - rect.bottom - 6
-    const availableAbove = rect.top - upperBoundary - 6
-    const openAbove = availableBelow < 180 && availableAbove > availableBelow
-    const maxHeight = Math.max(120, Math.min(280, (openAbove ? availableAbove : availableBelow)))
-
-    setDeviceMenuAnchor(
-      openAbove
-        ? {
-          left,
-          width,
-          maxHeight,
-          bottom: Math.max(viewportPadding, window.innerHeight - rect.top + 6),
-        }
-        : {
-          left,
-          width,
-          maxHeight,
-          top: Math.min(rect.bottom + 6, lowerBoundary - maxHeight),
-        },
-    )
+  const toggleDeviceMenu = useCallback((kind: VoiceDeviceMenu, event: ReactMouseEvent<HTMLElement>) => {
+    const anchor = buttonAnchor(event, { matchWidth: true })
+    setDeviceMenu((open) => open?.kind === kind ? null : { kind, anchor })
   }, [])
-
-  const toggleDeviceMenu = useCallback((menu: VoiceDeviceMenu) => {
-    if (openDeviceMenu === menu) {
-      closeDeviceMenu()
-      return
-    }
-    updateDeviceMenuAnchor(menu)
-    setOpenDeviceMenu(menu)
-  }, [closeDeviceMenu, openDeviceMenu, updateDeviceMenuAnchor])
 
   const updateMobileVoiceFooterBounds = useCallback(() => {
     if (typeof document === 'undefined') return
@@ -391,6 +312,8 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     const userPanel = userPanelRef.current
     if (!userPanel) return
     const userPanelRect = userPanel.getBoundingClientRect()
+    // Not shown while a conversation has the phone's screen to itself.
+    if (userPanelRect.width === 0) return
     const left = Math.round(userPanelRect.right + 8)
     const right = 10
     if (window.innerWidth - right <= left) return
@@ -398,18 +321,9 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     root.style.setProperty('--mobile-callbar-right', `${right}px`)
   }, [isMobileViewport])
 
-  const toggleStatusMenu = () => {
-    setStatusError(null)
-    if (showStatusMenu) {
-      closeStatusMenu()
-      return
-    }
-    if (mobileSidebarPanel !== 'none') {
-      setPendingStatusMenuOpen(true)
-      closeMobileSidebar()
-      return
-    }
-    setShowStatusMenu(true)
+  const toggleStatusMenu = (event: ReactMouseEvent<HTMLElement>) => {
+    const anchor = buttonAnchor(event, { side: 'above' })
+    setStatusMenu((open) => open ? null : anchor)
   }
 
   useEffect(() => {
@@ -497,16 +411,6 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     }
   }, [activeSettingsSection, refreshVoiceDevices, showSettingsPanel])
 
-  useEffect(() => {
-    if (!pendingStatusMenuOpen) return
-    if (mobileSidebarPanel !== 'none') return
-    const timer = window.setTimeout(() => {
-      setShowStatusMenu(true)
-      setPendingStatusMenuOpen(false)
-    }, 260)
-    return () => window.clearTimeout(timer)
-  }, [mobileSidebarPanel, pendingStatusMenuOpen])
-
   const closeSettingsPanel = useCallback(() => {
     setAvatarDraft(null)
     setProfileImageUndo(null)
@@ -525,7 +429,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     closeSettingsPanel()
   }, [avatarDraft, closeSettingsPanel])
 
-  const changeSettingsSection = useCallback((section: SettingsSection) => {
+  const changeSettingsSection = useCallback((section: SettingsSection | null) => {
     if (avatarDraft && section !== activeSettingsSection) {
       setPhotoLeavePrompt({ action: 'section', section })
       return
@@ -559,18 +463,23 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
 
   const handleLogout = useCallback(() => {
     closeSettingsPanel()
-    closeStatusMenu()
     disconnect()
     logout()
     navigate(ROUTES.login, { replace: true })
-  }, [closeSettingsPanel, closeStatusMenu, disconnect, logout, navigate])
+  }, [closeSettingsPanel, disconnect, logout, navigate])
 
-  const openSettingsPanel = useCallback(() => {
+  // Phones start at the list of sections unless something asks for one.
+  const openSettingsPanel = useCallback((section: SettingsSection | null = isMobileViewport ? null : DEFAULT_SETTINGS_SECTION) => {
     settingsReturnFocusRef.current = settingsButtonRef.current ?? profileButtonRef.current
-    closeStatusMenu()
-    setActiveSettingsSection(DEFAULT_SETTINGS_SECTION)
+    setActiveSettingsSection(section)
     setShowSettingsPanel(true)
-  }, [closeStatusMenu])
+  }, [isMobileViewport])
+
+  useEffect(() => {
+    const open = (event: Event) => openSettingsPanel((event as CustomEvent<SettingsSection>).detail)
+    window.addEventListener(OPEN_USER_SETTINGS_EVENT, open)
+    return () => window.removeEventListener(OPEN_USER_SETTINGS_EVENT, open)
+  }, [openSettingsPanel])
 
   const openAboutPage = useCallback(async () => {
     const url = isTauri() ? 'https://voxpery.com/about' : new URL(ROUTES.about, window.location.origin).href
@@ -741,31 +650,6 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   }, [])
 
   useEffect(() => {
-    if (!showStatusMenu) return
-    updateMobileVoiceFooterBounds()
-    const close = (evt: PointerEvent) => {
-      const target = evt.target as Node | null
-      if (target && statusMenuRef.current?.contains(target)) return
-      if (target && statusToggleRef.current?.contains(target)) return
-      setShowStatusMenu(false)
-      setStatusError(null)
-    }
-    const refreshAnchor = () => updateMobileVoiceFooterBounds()
-    if (!isMobileViewport) {
-      window.addEventListener('pointerdown', close)
-    }
-    window.addEventListener('resize', refreshAnchor)
-    window.addEventListener('scroll', refreshAnchor, true)
-    return () => {
-      if (!isMobileViewport) {
-        window.removeEventListener('pointerdown', close)
-      }
-      window.removeEventListener('resize', refreshAnchor)
-      window.removeEventListener('scroll', refreshAnchor, true)
-    }
-  }, [isMobileViewport, showStatusMenu, updateMobileVoiceFooterBounds])
-
-  useEffect(() => {
     updateMobileVoiceFooterBounds()
     return () => {
       if (typeof document === 'undefined') return
@@ -789,8 +673,9 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     if (!capturingPtt) return
     setGlobalPushToTalkCaptureActive(true)
     const assign = (shortcut: string) => {
-      if (shortcut === globalMuteShortcut) {
-        setPttShortcutError(t('This key already toggles microphone mute. Choose another key.'))
+      const taken = VOICE_TOGGLES.find((toggle) => assignedVoiceShortcuts[toggle] === shortcut)
+      if (taken) {
+        setPttShortcutError(takenByVoiceToggle(taken))
         return
       }
       setPttKey(shortcut)
@@ -834,7 +719,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       window.removeEventListener('mouseup', onMouseButton)
       setGlobalPushToTalkCaptureActive(false)
     }
-  }, [capturingPtt, globalMuteShortcut, markVoiceProfileCustom])
+  }, [assignedVoiceShortcuts, capturingPtt, markVoiceProfileCustom])
 
   useEffect(() => {
     setDmPrivacy(user?.dm_privacy === 'everyone' || user?.dm_privacy === 'friends' ? user.dm_privacy : 'everyone')
@@ -845,16 +730,12 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   }, [user?.about_me])
 
   useEffect(() => {
-    if (!showSettingsPanel && !showStatusMenu && !showExportModal && !showDeleteModal && !showUsernameModal && !showEmailModal && !showPwModal && !openDeviceMenu) return
+    if (!showSettingsPanel && !showExportModal && !showDeleteModal && !showUsernameModal && !showEmailModal && !showPwModal) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
       if (photoLeavePrompt) {
         setPhotoLeavePrompt(null)
-        return
-      }
-      if (openDeviceMenu) {
-        dismissDeviceMenu()
         return
       }
       if (showExportModal) {
@@ -879,10 +760,6 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       }
       if (showSettingsPanel) {
         requestCloseSettings()
-        return
-      }
-      if (showStatusMenu) {
-        closeStatusMenu()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -893,20 +770,16 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     photoLeavePrompt,
     requestCloseSettings,
     closeDeleteModal,
-    dismissDeviceMenu,
     closeEmailModal,
     closeExportModal,
     closePasswordModal,
     closeSettingsPanel,
-    closeStatusMenu,
     closeUsernameModal,
-    openDeviceMenu,
     showDeleteModal,
     showExportModal,
     showEmailModal,
     showPwModal,
     showSettingsPanel,
-    showStatusMenu,
     showUsernameModal,
   ])
 
@@ -920,41 +793,14 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   useEffect(() => {
     if (showSettingsPanel) return
     if (capturingPtt) setCapturingPtt(false)
-    if (capturingGlobalMuteShortcut) setCapturingGlobalMuteShortcut(false)
-  }, [capturingGlobalMuteShortcut, capturingPtt, showSettingsPanel])
+    captureVoiceShortcut(null)
+  }, [captureVoiceShortcut, capturingPtt, showSettingsPanel])
 
   useEffect(() => {
     if (!showSettingsPanel || activeSettingsSection !== 'voice') {
       closeDeviceMenu()
     }
   }, [activeSettingsSection, closeDeviceMenu, showSettingsPanel])
-
-  useEffect(() => {
-    if (!openDeviceMenu) return
-    const options = deviceMenuRef.current
-    ;(options?.querySelector<HTMLElement>('[aria-selected="true"]') ?? options?.querySelector('button'))?.focus()
-  }, [openDeviceMenu])
-
-  useEffect(() => {
-    if (!openDeviceMenu) return
-    const trigger = openDeviceMenu === 'input' ? inputDeviceTriggerRef.current : outputDeviceTriggerRef.current
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node | null
-      if (!target) return
-      if (deviceMenuRef.current?.contains(target) || trigger?.contains(target)) return
-      closeDeviceMenu()
-    }
-    const onWindowChange = () => closeDeviceMenu()
-    const scrollHost = settingsScrollRef.current
-    window.addEventListener('mousedown', onPointerDown)
-    window.addEventListener('resize', onWindowChange)
-    scrollHost?.addEventListener('scroll', onWindowChange, { passive: true })
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown)
-      window.removeEventListener('resize', onWindowChange)
-      scrollHost?.removeEventListener('scroll', onWindowChange)
-    }
-  }, [closeDeviceMenu, openDeviceMenu])
 
   useEffect(() => {
     if (!isTauri()) return
@@ -1004,88 +850,14 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     }
   }, [])
 
-  // Desktop: the shell watches the bindings in other applications only while the user is in a
-  // voice channel; it never takes the keys away from them.
-  useEffect(() => {
-    if (!isTauri()) return
-    const inVoice = Boolean(joinedVoiceChannelId)
-    const muteConflicts = voiceMode === 'push_to_talk' && globalMuteShortcut === pttKey
-    if (muteConflicts) setGlobalMuteShortcutError(t('This key is also assigned to push-to-talk. Choose another shortcut.'))
-    void setDesktopInputBindings({
-      pushToTalk: inVoice && voiceMode === 'push_to_talk' ? pttKey : null,
-      muteShortcut: inVoice && !muteConflicts ? globalMuteShortcut : null,
-    })
-      .then((status) => {
-        if (status) setDesktopInputStatus(status)
-      })
-      .catch(() => {
-        setGlobalMuteShortcutError(t('This shortcut is unavailable. Choose another combination.'))
-      })
-  }, [globalMuteShortcut, joinedVoiceChannelId, pttKey, voiceMode])
-
-  useEffect(() => () => {
-    void setDesktopInputBindings({ pushToTalk: null, muteShortcut: null })
-  }, [])
-
-  const saveGlobalMuteShortcut = useCallback((shortcut: string | null) => {
-    if (voiceMode === 'push_to_talk' && shortcut === pttKey) {
-      setGlobalMuteShortcutError(t('This key is also assigned to push-to-talk. Choose another shortcut.'))
-      return
-    }
-    storeGlobalMuteShortcut(shortcut)
-    setGlobalMuteShortcut(shortcut)
-    setGlobalMuteShortcutError(null)
-    setCapturingGlobalMuteShortcut(false)
-    pushToast({
-      level: 'info',
-      title: shortcut ? t('Mute shortcut updated') : t('Mute shortcut cleared'),
-      message: shortcut
-        ? t('{{value}} is ready to toggle your microphone.', { value: formatGlobalMuteShortcut(shortcut) })
-        : isTauri()
-          ? t('The global microphone shortcut is no longer assigned.')
-          : t('The microphone shortcut for this tab is no longer assigned.'),
-    })
-  }, [pttKey, pushToast, voiceMode])
-
-  useEffect(() => {
-    if (!capturingGlobalMuteShortcut) return
-    setGlobalMuteShortcutCaptureActive(true)
-    const onKeyDown = (event: KeyboardEvent) => {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      if (event.repeat) return
-      if (event.key === 'Escape') {
-        setCapturingGlobalMuteShortcut(false)
-        setGlobalMuteShortcutError(null)
-        return
-      }
-      const shortcut = shortcutFromKeyboardEvent(event)
-      if (!shortcut) {
-        setGlobalMuteShortcutError(t('Choose a letter, number, function key, or a shortcut with modifiers.'))
-        return
-      }
-      saveGlobalMuteShortcut(shortcut)
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      setGlobalMuteShortcutCaptureActive(false)
-      window.removeEventListener('keydown', onKeyDown, true)
-    }
-  }, [capturingGlobalMuteShortcut, saveGlobalMuteShortcut])
-
   const updateMyStatus = async (status: 'online' | 'dnd' | 'invisible') => {
     if (isTauri() && !token) return
-    flushSync(() => {
-      setShowStatusMenu(false)
-      setStatusError(null)
-    })
     setStatusSaving(true)
     try {
       const updated = await authApi.updateStatus(status, token ?? null)
       setUserStatus(updated.status)
     } catch (err: unknown) {
-      setStatusError(err instanceof Error ? err.message : t('Failed to update status'))
-      setShowStatusMenu(true)
+      pushToast({ level: 'error', title: t('Failed to update status'), message: err instanceof Error ? t(err.message) : t('Please try again.') })
     } finally {
       setStatusSaving(false)
     }
@@ -1105,8 +877,9 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
 
   const removeStatusMessage = async () => {
     setStatusSaving(true)
-    setStatusError(await updateStatusMessage(''))
+    const error = await updateStatusMessage('')
     setStatusSaving(false)
+    if (error) pushToast({ level: 'error', title: t('Failed to update status'), message: error })
   }
 
   /** Saves (`dataUrl`) or removes (`null`) the profile photo or the banner and offers the old one back. */
@@ -1229,13 +1002,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   }
 
   const reauthenticateGoogleForExport = async () => {
-    const redirectPath = window.location.pathname
-    if (isTauri()) {
-      const url = await getDesktopGoogleAuthUrl(redirectPath)
-      await openExternalUrl(url)
-      return
-    }
-    window.location.assign(getGoogleAuthUrl(redirectPath))
+    await signInWithGoogleAgain()
   }
 
   const refreshUpdateStatus = async (manual = false) => {
@@ -1438,154 +1205,25 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   const showDesktopMicrophoneRecovery = canOpenDesktopMediaPermissionSettings() && microphonePermissionState === 'denied'
   const desktopRuntime = isTauri()
 
-  const voiceDeviceMenu = openDeviceMenu && deviceMenuAnchor && typeof document !== 'undefined'
-    ? createPortal(
-      <div
-        ref={deviceMenuRef}
-        id="settings-voice-device-menu"
-        className="device-select-menu"
-        style={{
-          left: `${deviceMenuAnchor.left}px`,
-          width: `${deviceMenuAnchor.width}px`,
-          maxHeight: `${deviceMenuAnchor.maxHeight}px`,
-          top: deviceMenuAnchor.top != null ? `${deviceMenuAnchor.top}px` : undefined,
-          bottom: deviceMenuAnchor.bottom != null ? `${deviceMenuAnchor.bottom}px` : undefined,
-        }}
-        role="listbox"
-        aria-label={openDeviceMenu === 'input' ? t('Input device') : t('Output device')}
-        onKeyDown={(event) => {
-          // Tab goes on from the button of the list, as in a native select.
-          if (event.key === 'Tab') dismissDeviceMenu()
-          else handleMenuKeyboardNavigation(event)
-        }}
-      >
-        {(openDeviceMenu === 'input' ? inputDevices : outputDevices).map((device) => {
-          const isActive = openDeviceMenu === 'input'
-            ? device.id === selectedInputDeviceId
-            : device.id === selectedOutputDeviceId
-          return (
-            <button
-              key={`${openDeviceMenu}-${device.id || 'default'}`}
-              type="button"
-              role="option"
-              aria-selected={isActive}
-              tabIndex={-1}
-              className={`device-select-menu__item ${isActive ? 'is-active' : ''}`}
-              title={device.fullLabel}
-              onClick={() => {
-                if (openDeviceMenu === 'input') {
-                  setSelectedInputDeviceId(device.id)
-                  if (device.id) localStorage.setItem(VOICE_INPUT_DEVICE_KEY, device.id)
-                  else localStorage.removeItem(VOICE_INPUT_DEVICE_KEY)
-                } else {
-                  setSelectedOutputDeviceId(device.id)
-                  if (device.id) localStorage.setItem(VOICE_OUTPUT_DEVICE_KEY, device.id)
-                  else localStorage.removeItem(VOICE_OUTPUT_DEVICE_KEY)
-                }
-                window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
-                dismissDeviceMenu()
-              }}
-            >
-              <span className="device-select-menu__label">{device.label}</span>
-              {isActive && <span className="device-select-menu__check" aria-hidden>✓</span>}
-            </button>
-          )
-        })}
-      </div>,
-      document.body,
-    )
-    : null
+  const chooseVoiceDevice = (kind: VoiceDeviceMenu, deviceId: string) => {
+    const key = kind === 'input' ? VOICE_INPUT_DEVICE_KEY : VOICE_OUTPUT_DEVICE_KEY
+    if (kind === 'input') setSelectedInputDeviceId(deviceId)
+    else setSelectedOutputDeviceId(deviceId)
+    if (deviceId) localStorage.setItem(key, deviceId)
+    else localStorage.removeItem(key)
+    window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
+  }
 
   const isInvisible = user?.status === 'invisible' || user?.status === 'offline'
   // While invisible nobody sees the message, so the bar keeps saying that.
   const statusLine = statusMessageText && !isInvisible ? statusMessageText : statusLabel(user?.status)
-
-  const statusMessageRow = (
-    <div className="user-status-message-row">
-      <button
-        type="button"
-        className="user-status-option user-status-message-edit"
-        onClick={() => { closeStatusMenu(); setShowStatusMessageDialog(true) }}
-        disabled={statusSaving}
-        aria-label={statusMessageText ? t('Change status message: {{text}}', { text: statusMessageText }) : undefined}
-      >
-        <span className="user-status-option-icon" aria-hidden><MessageSquareText size={16} /></span>
-        <span className="user-status-option-meta">
-          <span className="user-status-option-label" title={statusMessageText ?? undefined}>{statusMessageText ?? t('Set status message')}</span>
-          {statusMessageText && user?.status_message?.expires_at && (
-            <span className="user-status-option-description">{t('Until {{time}}', { time: formatTime(user.status_message.expires_at) })}</span>
-          )}
-        </span>
-      </button>
-      {statusMessageText && (
-        <button
-          type="button"
-          className="user-status-message-remove"
-          onClick={() => void removeStatusMessage()}
-          disabled={statusSaving}
-          title={t('Remove status message')}
-          aria-label={t('Remove status message')}
-        >
-          <X size={14} aria-hidden="true" />
-        </button>
-      )}
-    </div>
-  )
-
-  const statusPopover = (
-    <div
-      ref={statusMenuRef}
-      className={`user-status-popover ${isMobileViewport ? 'user-status-popover--fixed' : ''}`}
-      role="dialog"
-      aria-label={t('SET YOUR STATUS')}
-    >
-      <div className="user-status-popover-header">
-        <span className="user-status-popover-title">{t('SET YOUR STATUS')}</span>
-      </div>
-      {statusError && (
-        <div className="user-status-popover-error" role="alert">{statusError && t(statusError)}</div>
-      )}
-      <div className="user-status-list">
-        {(['online', 'dnd', 'invisible'] as const).map((status) => (
-          <button
-            key={status}
-            type="button"
-            className={`user-status-option user-status-option-${status} ${((user?.status === 'offline' && status === 'invisible') || user?.status === status) ? 'active' : ''}`}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={() => updateMyStatus(status)}
-            disabled={statusSaving}
-            aria-pressed={(user?.status === 'offline' && status === 'invisible') || user?.status === status}
-          >
-            <span className="user-status-option-icon" aria-hidden>
-              <span className={`user-status-option-dot ${status}`} />
-            </span>
-              <span className="user-status-option-meta">
-              <span className="user-status-option-label">
-                {isMobileViewport ? mobilePopoverStatusLabel(status) : statusLabel(status)}
-              </span>
-              {statusDescription(status) && (
-                <span className="user-status-option-description">{statusDescription(status)}</span>
-              )}
-            </span>
-            {((user?.status === 'offline' && status === 'invisible') || user?.status === status) && (
-              <span className="user-status-option-check" aria-hidden>✓</span>
-            )}
-          </button>
-        ))}
-        {statusMessageRow}
-      </div>
-      {statusSaving && (
-        <div className="user-status-popover-saving">{t('Updating…')}</div>
-      )}
-    </div>
-  )
 
   const settingsButton = (
     <button
       type="button"
       className="user-panel-icon-btn"
       ref={settingsButtonRef}
-      onClick={openSettingsPanel}
+      onClick={() => openSettingsPanel()}
       title={t('User settings')}
       aria-label={t('Settings')}
     >
@@ -1596,7 +1234,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
   return (
     <div className="user-bar-wrap" ref={userBarWrapRef}>
       <div className="user-panel" ref={userPanelRef}>
-        <div ref={statusToggleRef} className="user-panel-status-anchor">
+        <div className="user-panel-status-anchor">
         <button
           type="button"
           className={`user-avatar user-avatar-btn avatar-status-${(user?.status ?? 'online') as StatusValue}`}
@@ -1611,7 +1249,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             user ? getInitial(user.username) : '?'
           )}
         </button>
-        <button type="button" ref={statusButtonRef} className="user-info user-info-btn user-status-button" onClick={toggleStatusMenu} title={t('Set status')} aria-label={t('Set status')} aria-haspopup="dialog" aria-expanded={showStatusMenu}>
+        <button type="button" ref={statusButtonRef} className="user-info user-info-btn user-status-button" onClick={toggleStatusMenu} title={t('Set status')} aria-label={t('Set status')} aria-haspopup="menu" aria-expanded={!!statusMenu}>
           <span className="user-name" title={user?.username || t('User')}>
             {user?.username || t('User')}
           </span>
@@ -1630,24 +1268,63 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       {isMobileViewport
         ? compactSettingsTarget && createPortal(settingsButton, compactSettingsTarget)
         : settingsButton}
-      {showStatusMenu && !isMobileViewport && statusPopover}
-      {showStatusMenu && isMobileViewport && typeof document !== 'undefined' && createPortal(
-        <>
-          <button
-            type="button"
-            className="user-status-mobile-backdrop"
-            aria-label={t('Close status menu')}
-            onClick={closeStatusMenu}
-          />
-          {statusPopover}
-        </>,
-        document.body,
+      {statusMenu && (
+        <Menu anchor={statusMenu} label={t('Set status')} onClose={() => setStatusMenu(null)}>
+          {(['online', 'dnd', 'invisible'] as const).map((status) => (
+            <MenuItem
+              key={status}
+              icon={<span className={`status-dot ${status}`} />}
+              detail={statusDescription(status)}
+              selected={status === 'invisible' ? isInvisible : user?.status === status}
+              disabled={statusSaving}
+              onSelect={() => void updateMyStatus(status)}
+            >
+              {statusOptionLabel(status)}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuItem
+            icon={<MessageSquareText size={16} />}
+            detail={statusMessageText && user?.status_message?.expires_at ? t('Until {{time}}', { time: formatTime(user.status_message.expires_at) }) : undefined}
+            disabled={statusSaving}
+            title={statusMessageText ?? undefined}
+            ariaLabel={statusMessageText ? t('Change status message: {{text}}', { text: statusMessageText }) : undefined}
+            onSelect={() => setShowStatusMessageDialog(true)}
+          >
+            {statusMessageText ?? t('Set status message')}
+          </MenuItem>
+          {statusMessageText && (
+            <MenuItem icon={<X size={16} />} disabled={statusSaving} onSelect={() => void removeStatusMessage()}>{t('Remove status message')}</MenuItem>
+          )}
+        </Menu>
       )}
-      {voiceDeviceMenu}
-      {showStatusMessageDialog && (
+      {deviceMenu && (
+        <Menu
+          key={deviceMenu.kind}
+          anchor={deviceMenu.anchor}
+          id="settings-voice-device-menu"
+          label={deviceMenu.kind === 'input' ? t('Input device') : t('Output device')}
+          listbox
+          onClose={closeDeviceMenu}
+        >
+          {(deviceMenu.kind === 'input' ? inputDevices : outputDevices).map((device) => (
+            <MenuItem
+              key={device.id || 'default'}
+              selected={device.id === (deviceMenu.kind === 'input' ? selectedInputDeviceId : selectedOutputDeviceId)}
+              title={device.fullLabel}
+              onSelect={() => chooseVoiceDevice(deviceMenu.kind, device.id)}
+            >
+              {device.label}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
+      {showStatusMessageDialog && user && (
         <StatusMessageDialog
+          person={user}
           current={user?.status_message}
           onSave={updateStatusMessage}
+          onRemove={removeStatusMessage}
           onClose={() => setShowStatusMessageDialog(false)}
           returnFocusRef={statusButtonRef}
         />
@@ -1657,7 +1334,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
           member={{ user_id: user.id, username: user.username, avatar_url: user.avatar_url, banner_url: user.banner_url, about_me: user.about_me, status: user.status, account_created_at: user.created_at, role: '' }}
           isServerOwner={false}
           onClose={() => setShowOwnProfile(false)}
-          onEditProfile={() => { setShowOwnProfile(false); openSettingsPanel() }}
+          onEditProfile={() => { setShowOwnProfile(false); openSettingsPanel('profile') }}
         />,
         document.body,
       )}
@@ -1667,12 +1344,11 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             requestCloseSettings,
             activeSettingsSection,
             settingsModalRef,
-            openDeviceMenu,
+            openDeviceMenu: deviceMenu?.kind ?? null,
             desktopRuntime,
             isMobileViewport,
             changeSettingsSection,
             openAboutPage,
-            settingsScrollRef,
             soundEnabled,
             setSoundEnabled,
             pushNotificationPermission,
@@ -1692,12 +1368,10 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             voiceDevicesUnlocking,
             refreshVoiceDevices,
             microphoneAccessButtonLabel,
-            inputDeviceTriggerRef,
             currentInputDevice,
             voiceDevicesLoading,
             voiceDevicesNeedAccess,
             toggleDeviceMenu,
-            outputDeviceTriggerRef,
             currentOutputDevice,
             canSelectOutputDevice,
             inputVolume,
@@ -1719,13 +1393,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             capturingPtt,
             setPttShortcutError,
             setCapturingPtt,
-            capturingGlobalMuteShortcut,
-            globalMuteShortcut,
-            globalMuteShortcutError,
-            setGlobalMuteShortcutError,
-            setCapturingGlobalMuteShortcut,
-            desktopInputStatus,
-            saveGlobalMuteShortcut,
+            voiceShortcuts,
             desktopAppVersion,
             updateChecked,
             updateInfo,
@@ -1753,7 +1421,8 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
             setAvatarSelectionError,
             updateProfileImage,
             updateMyStatus,
-            statusMessageRow,
+            statusMessageText,
+            openStatusMessageDialog: () => setShowStatusMessageDialog(true),
             statusSaving,
             aboutMe,
             setAboutMe,

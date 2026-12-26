@@ -38,7 +38,7 @@ describe('AccountCredentialDialogs', () => {
     render(<GoogleAccount />)
     fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'a-long-password' } })
     fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'a-long-password' } })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm' })) })
+    await act(async () => { fireEvent.submit(screen.getByLabelText('Confirm new password')) })
     expect(screen.getByText('Password set successfully.')).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Set password' })).toBeVisible()
     expect(screen.queryByText(/Redirecting to login/)).toBeNull()

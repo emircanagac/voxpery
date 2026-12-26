@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_PICTURE_TIMEOUT_MS, fitStageGrid, stageGridStyle, stageLastRowStart, streamFrameAspect, streamPictureMissing, stripVisibleCount, voiceStageStatus, voiceStageTileSizes } from './voiceStageLayout'
+import { FIRST_PICTURE_TIMEOUT_MS, fitPeopleColumns, fitStageGrid, stageGridStyle, stageLastRowStart, stagePersonTile, streamFrameAspect, streamPictureMissing, stripVisibleCount, voiceStageStatus, voiceStageTileSizes } from './voiceStageLayout'
 
 describe('fitStageGrid', () => {
   it('keeps two tiles at 16:9 instead of stretching them to the stage height', () => {
@@ -62,6 +62,20 @@ describe('stageGridStyle', () => {
       gridAutoRows: 'fit-content(180px)',
       '--stage-row-min': '180px',
     })
+  })
+})
+
+describe('stagePersonTile', () => {
+  it('leaves the streams most of the stage and keeps three people beside each other', () => {
+    expect(stagePersonTile({ width: 760, height: 590, gap: 12 }, false, 3)).toEqual({ width: 209, height: 118 })
+    expect(stagePersonTile({ width: 1600, height: 1200, gap: 12 }, false, 5)).toEqual({ width: 256, height: 144 })
+    expect(stagePersonTile({ width: 330, height: 650, gap: 12 }, true, 4)).toEqual({ width: 120, height: 68 })
+  })
+
+  it('makes room for everyone on one line where that is possible', () => {
+    expect(stagePersonTile({ width: 940, height: 620, gap: 14 }, false, 5)).toEqual({ width: 176, height: 99 })
+    // Seven would not fit even at the smallest size, so the tiles stay large and wrap.
+    expect(stagePersonTile({ width: 940, height: 620, gap: 14 }, false, 7)).toEqual({ width: 220, height: 124 })
   })
 })
 
@@ -140,5 +154,25 @@ describe('voiceStageStatus', () => {
     expect(voiceStageStatus({ muted: true, deafened: true })).toEqual({ label: 'Deafened', kind: 'deafen' })
     expect(voiceStageStatus({ muted: true, serverMuted: true })).toEqual({ label: 'Server muted', kind: 'mute' })
     expect(voiceStageStatus({ serverMuted: true, serverDeafened: true })).toEqual({ label: 'Server deafened', kind: 'deafen' })
+  })
+})
+
+describe('fitPeopleColumns', () => {
+  const phone = { width: 336, height: 530, gap: 8 }
+
+  it('puts people on an upright phone in two columns that share the height', () => {
+    expect(fitPeopleColumns(4, phone)).toEqual({ columns: 2, tileWidth: 164, tileHeight: 261 })
+    expect(fitPeopleColumns(5, phone)).toEqual({ columns: 2, tileWidth: 164, tileHeight: 171 })
+    expect(fitPeopleColumns(10, phone)).toEqual({ columns: 2, tileWidth: 164, tileHeight: 99 })
+  })
+
+  it('keeps tiles in proportion, and large enough to read when they scroll', () => {
+    expect(fitPeopleColumns(2, phone)?.tileHeight).toBe(278)
+    expect(fitPeopleColumns(20, phone)?.tileHeight).toBe(96)
+  })
+
+  it('leaves one person and a phone on its side to the wide tiles', () => {
+    expect(fitPeopleColumns(1, phone)).toBeNull()
+    expect(fitPeopleColumns(4, { width: 700, height: 200, gap: 8 })).toBeNull()
   })
 })

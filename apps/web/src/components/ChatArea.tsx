@@ -1,57 +1,56 @@
 import { getLocaleTag, t } from '../i18n'
+import SkeletonRows, { SkeletonConversation } from './Skeleton'
+import BlockedMessages from './BlockedMessages'
+import { foldedAuthors, foldedRows } from '../blockedMessages'
+import { useBlocksStore } from '../stores/blocks'
+import { formatDay } from '../dateFormat'
 import { Fragment, useRef, useEffect, useMemo, useState, useCallback, useLayoutEffect, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { COMPACT_LAYOUT_MAX_WIDTH } from '../layout'
-import { AtSign, Hash, Volume2, X, Save, Search, ChevronLeft, Users, Star } from 'lucide-react'
-import { useVirtualizer } from '@tanstack/react-virtual'
-import type { Attachment, MessageReply } from '../types'
+import { AtSign, Hash, MessageSquare, Search, Users, Star } from 'lucide-react'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
+import type { MessageReply } from '../types'
 import type { GifOption } from '../emoji'
 import type { MessageWithAuthor, Channel } from '../api'
 import AvatarImage from './AvatarImage'
-import MessageSearchPanel from './MessageSearchPanel'
-import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
+import MessageSearchPanel, { type MessageSearchOptions } from './MessageSearchPanel'
+import { NARROW_LAYOUT_MEDIA_QUERY } from '../layout'
+import { useCompactLayout } from '../hooks/useCompactLayout'
 import type { DraftAttachmentItem } from '../draftAttachments'
 import { openExternalUrl } from '../openExternalUrl'
+import { ROUTES } from '../routes'
 import { parseInviteLinkCode } from '../inviteLinks'
 import EmojiPicker from './EmojiPicker'
 import InlineMediaImage from './InlineMediaImage'
 import MessageInlineActions from './MessageInlineActions'
-import { type MemberProfileMember } from './MemberProfileDialog'
-import MessageAuthorProfileDialog from './MessageAuthorProfileDialog'
+import { openPersonMenu, openProfile } from '../stores/people'
+import { pointerAnchor } from '../menuAnchor'
+import type { MenuAnchor } from '../useViewportMenu'
 import { getFavoriteGifs, toggleFavoriteGif, getLastExpressionMode } from '../expressionPreferences'
-import { countMessageCharacters, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
-import { AttachmentLink } from './MessageAttachments'
-import { getAttachmentIdentity } from './chatAttachmentCache'
+import { countMessageCharacters, hasVisibleText, MESSAGE_MAX_CHARACTERS, truncateMessage } from '../messageLength'
+import ImageGallery, { type OpenImage } from './ImageGallery'
+import MessageAttachments from './MessageAttachments'
 import type { UiMessage } from './chatMessageLayout'
-import AutoGrowTextarea from './AutoGrowTextarea'
 import MessageReplyQuote from './MessageReplyQuote'
 import LinkPreviewCards from './LinkPreviewCards'
+import LinkText from './LinkText'
 import type { ReplyTarget } from '../messageReplies'
-import { captureVisibleMessageAnchor, estimateMessageRowHeight, extractEmbeddedMediaMarkdown, getEmojiOnlyCount, isMessageGroupedAt, parseReplyContent } from './chatMessageLayout'
+import { captureVisibleMessageAnchor, estimateFoldedRowHeight, estimateMessageRowHeight, extractEmbeddedMediaMarkdown, getEmojiOnlyCount, isMessageGroupedAt, isNewMessageDayAt, parseReplyContent } from './chatMessageLayout'
 import { ReactionButton } from './MessageReactionButton'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { describeSendError } from '../messageSendError'
 import { LINK_SOURCE, linkInText, parseMessageMarkdown, type MarkdownNode } from '../messageMarkdown'
 import { isTauri } from '../secureStorage'
 import { useAppStore } from '../stores/app'
-import { cancelVoiceJoinFromNavigation, joinVoiceChannelFromNavigation } from './voiceChannelNavigation'
-import type { VoiceJoinStage } from '../webrtc/voiceJoinTiming'
-import { prewarmVoiceConnection } from '../webrtc/voiceConnectionPrewarm'
 import { useTypingIndicator } from '../typingIndicator'
-
-/** What a connecting voice join is waiting for, in the user's words. */
-const VOICE_JOIN_STAGE_TEXT: Record<VoiceJoinStage, string> = {
-    microphoneMs: t('Waiting for your microphone.'),
-    processingMs: t('Preparing your microphone.'),
-    tokenMs: t('Getting voice access.'),
-    turnMs: t('Preparing the connection.'),
-    connectionMs: t('Connecting to the voice server.'),
-    publicationMs: t('Starting your microphone.'),
-}
+import MessageEditor from './MessageEditor'
+import { playingAttachmentId } from '../mediaPlayback'
+import ChatFileDrop from './ChatFileDrop'
 import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatComposer'
+import { useFileDrop } from '../hooks/useFileDrop'
 import ChatHeader from './ChatHeader'
 import { focusMessageComposerSoon } from '../messageComposerFocus'
-import { messageLink } from '../conversationPaths'
+import { copyToClipboard } from '../channelActions'
+import { conversationLink, conversationPath, parseConversationLink } from '../conversationPaths'
 import { useToastStore } from '../stores/toast'
 import { currentMessageTextSize } from '../messageTextSize'
 
@@ -65,6 +64,8 @@ type UnreadDividerSnapshot = {
 const MENTION_OR_LINK = new RegExp(`(@[^\\s@]{2,32}|${LINK_SOURCE})`, 'g')
 const MENTION_ALL: MentionUser = { user_id: '__all__', username: 'all' }
 const TOP_AUTO_LOAD_THRESHOLD_PX = 96
+/* Reading down needs its next messages before the end is on screen. */
+const NEWER_AUTO_LOAD_THRESHOLD_PX = 400
 const IMAGE_PREVIEW_SELECTOR = '.chat-image-preview-backdrop'
 const USER_SCROLL_INTENT_WINDOW_MS = 1200
 
@@ -98,13 +99,13 @@ interface ChatAreaProps {
     messages: UiMessage[]
     draftAttachments: DraftAttachmentItem[]
     messageInput: string
-    onPickAttachments: (files: FileList | null) => void
+    onPickAttachments: (files: FileList | File[] | null) => void
     onRemoveAttachment: (index: number) => void
     onRetryAttachment?: (localId: string) => void
     onMessageInputChange: (value: string) => void
     onSendMessage: (e?: FormEvent, forceContent?: string) => void
     onRetryMessage: (clientId: string) => void
-    onDeleteMessage?: (messageId: string) => void
+    onDeleteMessage?: (message: UiMessage) => void
     onReportMessage?: (msg: { id: string; author?: { user_id?: string; username?: string }; content: string }) => void
     /** "Mark unread" on a message of a server channel; resolves once the read mark moved. */
     onMarkUnread?: (messageId: string) => Promise<void>
@@ -131,6 +132,9 @@ interface ChatAreaProps {
     /** Pagination: more messages can be loaded above (older) */
     hasMoreOlder?: boolean
     loadingOlder?: boolean
+    /** With `onReturnToLatest`: loads the messages after the shown older part. */
+    loadingNewer?: boolean
+    onLoadNewer?: () => void
     onLoadOlder?: () => void
     onScrollRefReady?: (el: HTMLDivElement | null) => void
     /** When set, show search in header and filter/search is handled by parent (e.g. displayedMessages) */
@@ -140,7 +144,9 @@ interface ChatAreaProps {
     searchError?: string | null
     onRetrySearch?: () => void
     searchScopeLabel?: string
-    onGoToSearchResult?: (messageId: string) => void
+    /** `channelId` is that of the result, which a server search finds in any channel. */
+    onGoToSearchResult?: (messageId: string, channelId?: string) => void
+    searchOptions?: MessageSearchOptions
     searchJumpingMessageId?: string | null
     onSearchChange?: (value: string) => void
     /** Pinned messages for this channel; shown in header dropdown */
@@ -159,6 +165,8 @@ interface ChatAreaProps {
     canSendMessages?: boolean
     /** Shown in place of the composer placeholder when sending is blocked (for example a timeout). */
     composerBlockedMessage?: string | null
+    /** Stands in place of the message box when nothing can be written here. */
+    composerNotice?: React.ReactNode
     typingIndicatorLabel?: string | null
     seenMessageId?: string | null
     showMemberSheetButton?: boolean
@@ -167,9 +175,12 @@ interface ChatAreaProps {
     memberPanelOpen?: boolean
     /** Compact layouts: opens the channel list without leaving the chat. */
     onOpenChannelList?: () => void
+    /** The chat of a voice channel is a panel beside it; this closes it. */
+    onCloseVoiceChat?: () => void
     channelListLabel?: string
     /** Opens an invite link of this Voxpery instance inside the app instead of a browser. */
-    onOpenInviteLink?: (inviteCode: string) => void
+    /** Opens an invite or a channel of this instance, given its path. */
+    onOpenAppLink?: (path: string) => void
     unreadDividerCount?: number
     loading?: boolean
     topContent?: ReactNode
@@ -214,6 +225,8 @@ export default function ChatArea({
     isViewActive,
     hasMoreOlder = false,
     loadingOlder = false,
+    loadingNewer = false,
+    onLoadNewer,
     onLoadOlder,
     onScrollRefReady,
     searchQuery = '',
@@ -222,6 +235,7 @@ export default function ChatArea({
     onRetrySearch,
     searchScopeLabel = t('this conversation'),
     onGoToSearchResult,
+    searchOptions,
     searchJumpingMessageId = null,
     onSearchChange,
     pinnedMessages = [],
@@ -236,14 +250,16 @@ export default function ChatArea({
     onRemoveLinkPreviews,
     canSendMessages = true,
     composerBlockedMessage = null,
+    composerNotice,
     typingIndicatorLabel: typingIndicatorLabelProp = null,
     seenMessageId = null,
     showMemberSheetButton = false,
     onOpenMemberSheet,
     memberPanelOpen,
     onOpenChannelList,
+    onCloseVoiceChat,
     channelListLabel,
-    onOpenInviteLink,
+    onOpenAppLink,
     unreadDividerCount = 0,
     loading = false,
     topContent,
@@ -255,26 +271,15 @@ export default function ChatArea({
     onJumpToMessageHandled,
 }: ChatAreaProps) {
     const readableTextColor = useReadableTextColor()
-    const joinedVoiceChannelId = useAppStore((state) => state.joinedVoiceChannelId)
-    const joiningVoiceChannelId = useAppStore((state) => state.joiningVoiceChannelId)
-    const voiceJoinStage = useAppStore((state) => state.voiceJoinStage)
-    const voiceJoinFailedChannelId = useAppStore((state) => state.voiceJoinFailedChannelId)
-    const activeVoiceChannelId = activeChannel?.channel_type === 'voice' ? activeChannel.id : null
-    // Opening a voice channel usually comes right before joining it.
-    useEffect(() => {
-        if (activeVoiceChannelId && joinedVoiceChannelId !== activeVoiceChannelId) prewarmVoiceConnection()
-    }, [activeVoiceChannelId, joinedVoiceChannelId])
-    const voiceParticipantCount = useAppStore((state) => Object.values(state.voiceStates).filter((channelId) => !!activeChannel && channelId === activeChannel.id).length)
-    // The account is in voice, but on another tab or device rather than this one.
-    const voiceElsewhereChannelId = useAppStore((state) => (
-        currentUserId && !state.joinedVoiceChannelId ? state.voiceStates[currentUserId] ?? null : null
-    ))
+    const isVoiceChat = activeChannel?.channel_type === 'voice'
     const [useCompactMobileTimestamp, setUseCompactMobileTimestamp] = useState(
         () => typeof window !== 'undefined' ? window.innerWidth <= 520 : false
     )
-    const [useMobileMessageLayout, setUseMobileMessageLayout] = useState(
-        () => typeof window !== 'undefined' ? window.innerWidth <= COMPACT_LAYOUT_MAX_WIDTH : false
-    )
+    const useMobileMessageLayout = useCompactLayout()
+    const blockedIds = useBlocksStore((state) => state.ids)
+    const foldedAuthorIds = useMemo(() => foldedAuthors(blockedIds, { isDm, isGroupDm }), [blockedIds, isDm, isGroupDm])
+    /** Messages of blocked people the user chose to read. */
+    const [shownBlockedIds, setShownBlockedIds] = useState<ReadonlySet<string>>(new Set())
     const chatAreaRef = useRef<HTMLDivElement | null>(null)
     const messagesScrollRef = useRef<HTMLDivElement>(null)
     const virtualListSpacerRef = useRef<HTMLDivElement | null>(null)
@@ -367,15 +372,21 @@ export default function ChatArea({
     const [mentionQuery, setMentionQuery] = useState('')
     const [mentionActiveIndex, setMentionActiveIndex] = useState(0)
     const [clickedLink, setClickedLink] = useState<string | null>(null)
-    const [profileCard, setProfileCard] = useState<MemberProfileMember | null>(null)
+    /** The picture in the viewer; `pinned` when it was opened from the pinned panel. */
+    const [openedImage, setOpenedImage] = useState<(OpenImage & { pinned?: boolean }) | null>(null)
+    const [messageMenu, setMessageMenu] = useState<{ messageId: string; anchor: MenuAnchor } | null>(null)
+    const selectionBeforePressRef = useRef(false)
     const clickedLinkDialogRef = useRef<HTMLDivElement | null>(null)
     const clickedLinkTriggerRef = useRef<HTMLElement | null>(null)
-    /** Invites of this instance open in the app; every other address is confirmed first. */
+    /** Invites and channels of this instance open in the app; every other address is confirmed first. */
     const openMessageLink = (link: string, trigger: HTMLElement) => {
-        const inviteCode = onOpenInviteLink ? parseInviteLinkCode(link) : null
-        if (inviteCode && onOpenInviteLink) {
-            onOpenInviteLink(inviteCode)
-            return
+        if (onOpenAppLink) {
+            const inviteCode = parseInviteLinkCode(link)
+            const conversation = inviteCode ? null : parseConversationLink(link)
+            if (inviteCode || conversation) {
+                onOpenAppLink(conversation ? conversationPath(conversation) : ROUTES.invite(inviteCode!))
+                return
+            }
         }
         clickedLinkTriggerRef.current = trigger
         setClickedLink(link)
@@ -678,13 +689,33 @@ export default function ChatArea({
         })
     }, [runProgrammaticScroll])
 
+    // The message whose video or sound was started stays drawn, so reading on does not stop it.
+    const rowsWithPlayer = (range: Range) => {
+        const rows = defaultRangeExtractor(range)
+        const playing = playingAttachmentId()
+        const index = playing ? messages.findIndex((message) => message.attachments?.some((attachment) => attachment.id === playing)) : -1
+        return index < 0 || rows.includes(index) ? rows : [...rows, index].sort((a, b) => a - b)
+    }
+    const folded = useMemo(
+        () => foldedRows(messages, foldedAuthorIds, shownBlockedIds, (index) => isNewMessageDayAt(messages, index) || index === firstUnreadIndex),
+        [firstUnreadIndex, foldedAuthorIds, messages, shownBlockedIds],
+    )
+    const toggleBlockedMessages = (index: number, count: number, show: boolean) => setShownBlockedIds((current) => {
+        const next = new Set(current)
+        for (const { id } of messages.slice(index, index + count)) {
+            if (show) next.add(id)
+            else next.delete(id)
+        }
+        return next
+    })
     const rowVirtualizer = useVirtualizer({
+        rangeExtractor: rowsWithPlayer,
         count: virtualCount,
         getScrollElement: () => messagesScrollRef.current,
         getItemKey: (index) => messages[index]?.id ?? (index === messages.length ? 'typing-indicator' : index),
         // Keep newly-added rows close to their final measured height so bottom-locked
         // chats do not visibly settle after the virtualizer's first measurement.
-        estimateSize: (index) => estimateMessageRowHeight(
+        estimateSize: (index) => estimateFoldedRowHeight(folded.get(messages[index]?.id ?? '')) ?? estimateMessageRowHeight(
             messages,
             index,
             firstUnreadIndex,
@@ -895,7 +926,8 @@ export default function ChatArea({
         const el = messagesScrollRef.current
         if (!el) return
         if (userReadingHistoryRef.current) {
-            if (isAtBottom(el)) {
+            // The end of an older part is not the latest message: more load below it.
+            if (isAtBottom(el) && !isHistoricalView) {
                 userReadingHistoryRef.current = false
                 shouldAutoScrollRef.current = true
                 setShowJumpToLatest(false)
@@ -908,16 +940,16 @@ export default function ChatArea({
         // Layout/virtualizer scroll events are not a request to leave latest mode.
         if (!shouldAutoScrollRef.current) syncJumpToLatestVisibility()
         else setShowJumpToLatest(false)
-    }, [activeChannel?.id, isAtBottom, syncJumpToLatestVisibility])
+    }, [activeChannel?.id, isAtBottom, isHistoricalView, syncJumpToLatestVisibility])
 
     const rememberReadingPosition = useCallback((el: HTMLDivElement) => {
         const positionKey = readingPositionKey(activeChannel?.id)
         if (!positionKey || pendingReadingRestoreRef.current || el.clientHeight <= 0) return
-        if (isAtBottom(el)) readingPositions.delete(positionKey)
+        if (isAtBottom(el) && !isHistoricalView) readingPositions.delete(positionKey)
         else if (userReadingHistoryRef.current && reactionHistoryAnchorRef.current) {
             readingPositions.set(positionKey, reactionHistoryAnchorRef.current)
         }
-    }, [activeChannel?.id, isAtBottom, readingPositionKey])
+    }, [activeChannel?.id, isAtBottom, isHistoricalView, readingPositionKey])
 
     const handleMessagesScroll = useCallback(() => {
         const el = messagesScrollRef.current
@@ -938,6 +970,10 @@ export default function ChatArea({
                 && (!pendingLatestForActiveChannel || hasRecentUserScrollIntent)) {
                 startOlderMessagesLoad()
             }
+            if (isHistoricalView && isUserInitiatedScroll && currentScrollTop > previousScrollTop
+                && el.scrollHeight - currentScrollTop - el.clientHeight <= NEWER_AUTO_LOAD_THRESHOLD_PX) {
+                onLoadNewer?.()
+            }
             if (pendingLatestForActiveChannel && !isUserInitiatedScroll) {
                 lastKnownScrollTopRef.current = currentScrollTop
                 syncAutoScrollState()
@@ -953,7 +989,7 @@ export default function ChatArea({
             lastKnownScrollTopRef.current = currentScrollTop
         }
         syncAutoScrollState()
-    }, [activeChannel?.id, markUserReadingHistory, rememberReadingPosition, startOlderMessagesLoad, syncAutoScrollState])
+    }, [activeChannel?.id, isHistoricalView, markUserReadingHistory, onLoadNewer, rememberReadingPosition, startOlderMessagesLoad, syncAutoScrollState])
 
     const handleWheelScrollIntent = useCallback((event: WheelEvent<HTMLDivElement>) => {
         noteUserScrollIntent()
@@ -1293,6 +1329,9 @@ export default function ChatArea({
         return d.toLocaleDateString(getLocaleTag(), { month: 'short', day: 'numeric', year: 'numeric' }) + ' ' + formatTime(dateStr)
     }
 
+    const openImage = useCallback((image: OpenImage | null) => setOpenedImage(image), [])
+    const openPinnedImage = useCallback((image: OpenImage | null) => setOpenedImage(image && { ...image, pinned: true }), [])
+
     const formatPinnedDate = (dateStr: string) => {
         const d = new Date(dateStr)
         const today = new Date()
@@ -1305,18 +1344,9 @@ export default function ChatArea({
     }
 
     const formatMessageTimestamp = (dateStr: string) => {
-        if (useCompactMobileTimestamp) return formatTime(dateStr)
+        // The chat of a voice channel is narrow too; its day dividers name the date.
+        if (useCompactMobileTimestamp || isVoiceChat) return formatTime(dateStr)
         return formatDate(dateStr)
-    }
-
-    const formatDayDivider = (dateStr: string) => {
-        const d = new Date(dateStr)
-        const today = new Date()
-        const yesterday = new Date(today)
-        yesterday.setDate(yesterday.getDate() - 1)
-        if (d.toDateString() === today.toDateString()) return t('Today')
-        if (d.toDateString() === yesterday.toDateString()) return t('Yesterday')
-        return d.toLocaleDateString(getLocaleTag(), { day: 'numeric', month: 'long', year: 'numeric' })
     }
 
     const isSeenMessage = (messageId: string) => {
@@ -1351,6 +1381,8 @@ export default function ChatArea({
         userScrollIntentUntilRef.current = 0
         if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
         setHighlightedMessageId(messageId)
+        // Going to a message asks to read it, also when it stands folded.
+        setShownBlockedIds((current) => current.has(messageId) ? current : new Set([...current, messageId]))
         highlightTimeoutRef.current = setTimeout(() => {
             setHighlightedMessageId(null)
             highlightTimeoutRef.current = null
@@ -1465,8 +1497,8 @@ export default function ChatArea({
     }
 
     const submitMessage = useCallback((forceContent?: string) => {
-        const hasForcedContent = typeof forceContent === 'string' && forceContent.trim().length > 0
-        const hasText = messageInput.trim().length > 0
+        const hasForcedContent = typeof forceContent === 'string' && hasVisibleText(forceContent)
+        const hasText = hasVisibleText(messageInput)
         const hasAttachments = draftAttachments.length > 0
         if (!hasForcedContent && !hasText && !hasAttachments) return
         userReadingHistoryRef.current = false
@@ -1494,12 +1526,30 @@ export default function ChatArea({
         }
     }
     const pushToast = useToastStore((state) => state.pushToast)
-    const copyToClipboard = (text: string, title: string) => {
-        const write = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('Clipboard unavailable'))
-        void write.then(
-            () => pushToast({ level: 'info', title, message: '' }),
-            () => pushToast({ level: 'error', title: t('Could not copy'), message: t('The clipboard is not available here.') }),
-        )
+    // A group has no single other person, so everyone there can still be written to directly.
+    const authorPlace = (userId: string) => isDm
+        ? { serverId: null, inDm: useAppStore.getState().dmChannels.some((channel) => channel.id === activeChannel?.id && !channel.is_group && channel.peer_id === userId) }
+        : { serverId: activeChannel?.server_id ?? null }
+
+    /** Names and pictures open the menu of the person, the rest of a message opens the message menu. */
+    const openMessageMenu = (event: ReactMouseEvent<HTMLElement>, message: UiMessage) => {
+        const target = event.target as HTMLElement
+        const mention = target.closest('.mention-pill:not(.mention-pill-all)')
+        const mentioned = mention && mentionUsers.find((user) => `@${user.username}`.toLowerCase() === mention.textContent?.toLowerCase())
+        const person = mentioned
+            ? { ...mentioned, role: '' }
+            : target.closest('.message-author, .message-avatar[role="button"]') ? { ...message.author, role: '' } : null
+        if (person) {
+            event.preventDefault()
+            openPersonMenu(person, authorPlace(person.user_id), pointerAnchor(event))
+            return
+        }
+        // Selected text, links, pictures and text boxes keep the browser's own menu.
+        if (message.clientId || selectionBeforePressRef.current || target.closest('a, img, video, audio, input, textarea, .message-inline-actions, .message-attachments')) return
+        event.preventDefault()
+        // On a Mac the right-click itself selects the word under the pointer.
+        window.getSelection()?.removeAllRanges()
+        setMessageMenu({ messageId: message.id, anchor: pointerAnchor(event) })
     }
     // The divider starts at the first message of someone else from the chosen one on, like the
     // unread count of the channel.
@@ -1849,7 +1899,6 @@ export default function ChatArea({
         if (typeof window === 'undefined') return
         const onResize = () => {
             setUseCompactMobileTimestamp(window.innerWidth <= 520)
-            setUseMobileMessageLayout(window.innerWidth <= COMPACT_LAYOUT_MAX_WIDTH)
         }
         onResize()
         window.addEventListener('resize', onResize)
@@ -1875,10 +1924,13 @@ export default function ChatArea({
         }
         if (files.length === 0) return
         e.preventDefault()
-        const dataTransfer = new DataTransfer()
-        files.forEach((f) => dataTransfer.items.add(f))
-        onPickAttachments(dataTransfer.files)
+        onPickAttachments(files)
     }
+
+    const filesHeld = useFileDrop(chatAreaRef, canSendMessages && !!activeChannel, (files) => {
+        onPickAttachments(files)
+        textareaRef.current?.focus()
+    })
 
     const toggleGifFavorite = useCallback((url: string) => {
         const next = toggleFavoriteGif(savedGifOption(url))
@@ -1940,7 +1992,7 @@ export default function ChatArea({
                             // A browser opens a middle click in a new tab; the desktop app has none.
                             onAuxClick={(e) => { if (isTauri() && e.button === 1) openLink(e) }}
                         >
-                            {link}
+                            <LinkText link={link} />
                         </a>
                         {part.slice(link.length)}
                     </Fragment>
@@ -2040,159 +2092,60 @@ export default function ChatArea({
         if (!reply) return text
         return (
             <div className="message-reply-block">
-                <MessageReplyQuote reply={reply} isLoading={!!reply.id && searchJumpingMessageId === reply.id} onGoToMessage={goToMessage} />
+                <MessageReplyQuote reply={reply} fromBlocked={foldedAuthorIds.has(reply.author?.user_id ?? '')} isLoading={!!reply.id && searchJumpingMessageId === reply.id} onGoToMessage={goToMessage} />
                 {content.trim() ? text : null}
             </div>
         )
     }
 
     if (!activeChannel) {
+        if (loading) return <SkeletonConversation />
         return (
             <div className="chat-area">
-                {loading ? (
-                    <div className="chat-loading-state chat-loading-state--centered" aria-hidden="true">
-                        <div className="chat-loading-bubble" />
-                        <div className="chat-loading-bubble short" />
-                        <div className="chat-loading-bubble" />
-                    </div>
-                ) : (
-                    <div className="core-landing">
-                        <h2>{t('Welcome to Voxpery')}</h2>
-                        <p>{t('Simple communication focused on what matters most.')}</p>
-                        {!!emptyStateActions?.length && (
-                            <div className="core-landing-actions">
-                                {emptyStateActions.map((action) => (
-                                    <button
-                                        key={action.label}
-                                        type="button"
-                                        className={`home-onboarding-btn ${action.variant === 'secondary' ? 'home-onboarding-btn--secondary' : ''}`}
-                                        onClick={action.onClick}
-                                    >
-                                        {action.label}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                        <div className="core-pillars">
-                            <div className="core-pillar">
-                                <div className="core-pillar-title">{t('Messaging')}</div>
-                                <div className="core-pillar-desc">{t('Fast channel chat and direct conversation flow.')}</div>
-                            </div>
-                            <div className="core-pillar">
-                                <div className="core-pillar-title">{t('Voice Chat')}</div>
-                                <div className="core-pillar-desc">{t('Low-latency voice with clean controls.')}</div>
-                            </div>
-                            <div className="core-pillar">
-                                <div className="core-pillar-title">{t('Screen Sharing')}</div>
-                                <div className="core-pillar-desc">{t('Share your screen in voice rooms when needed.')}</div>
-                            </div>
-                        </div>
-                    </div>
-                )}
-            </div>
-        )
-    }
-
-    if (activeChannel.channel_type === 'voice') {
-        return (
-            <div className="chat-area">
-                <div className="chat-header">
-                    {onOpenChannelList && (
-                        <button
-                            type="button"
-                            className="chat-header-member-btn chat-header-channels-btn"
-                            onClick={onOpenChannelList}
-                            title={t('Channels')}
-                            aria-label={t('Open channel list')}
-                        >
-                            <ChevronLeft size={20} />
-                        </button>
-                    )}
-                    <span className="channel-hash">
-                        <Volume2 size={20} />
-                    </span>
-                    <div className="channel-header-copy">
-                        <h1 className="channel-title">{activeChannel.name}</h1>
-                        {activeChannel.description?.trim() && (
-                            <>
-                                <span className="channel-description-separator" aria-hidden="true" />
-                                <span className="channel-description">{activeChannel.description.trim()}</span>
-                            </>
-                        )}
-                    </div>
-                    {showMemberSheetButton && onOpenMemberSheet && (
-                        <div className="chat-header-right">
-                            <button
-                                type="button"
-                                className="chat-header-member-btn"
-                                onClick={onOpenMemberSheet}
-                                title={memberButtonLabel}
-                                aria-label={memberButtonLabel}
-                                aria-pressed={memberPanelOpen}
-                            >
-                                <Users size={17} />
-                            </button>
-                        </div>
-                    )}
-                </div>
-                <div className="voice-focus-panel voice-focus-panel-stage">
-                    {joinedVoiceChannelId !== activeChannel.id && (
-                        <div className="voice-channel-idle">
-                            <Volume2 size={36} aria-hidden="true" />
-                            <h2>{voiceParticipantCount === 0 ? t('No one is here yet') : t('{{voiceParticipantCount}} in voice', { voiceParticipantCount })}</h2>
-                            {joiningVoiceChannelId === activeChannel.id ? (
-                                <p role="status">
-                                    {t('Connecting to {{name}}…', { name: activeChannel.name })}
-                                    {voiceJoinStage && <span className="voice-channel-idle-stage"> {VOICE_JOIN_STAGE_TEXT[voiceJoinStage]}</span>}
-                                </p>
-                            ) : voiceJoinFailedChannelId === activeChannel.id ? (
-                                <p role="alert">{t('Could not connect to {{name}}. Check your connection and try again.', { name: activeChannel.name })}</p>
-                            ) : (
-                                <p>{voiceParticipantCount === 0 ? t('Join {{name}} to start a conversation.', { name: activeChannel.name }) : t('Join {{name}} to talk with them.', { name: activeChannel.name })}</p>
-                            )}
-                            {voiceElsewhereChannelId && (
-                                <p className="voice-channel-idle-elsewhere" role="status">
-                                    {voiceElsewhereChannelId === activeChannel.id
-                                        ? t('You are in this channel on another device. Join here to move your call to this device.')
-                                        : t('You are in voice on another device. Joining here moves your call to this device.')}
-                                </p>
-                            )}
-                            {joiningVoiceChannelId === activeChannel.id ? (
-                                // A join that takes too long can be stopped here, not only from the call bar.
+                <div className="core-landing">
+                    <h2>{t('Welcome to Voxpery')}</h2>
+                    <p>{t('Simple communication focused on what matters most.')}</p>
+                    {!!emptyStateActions?.length && (
+                        <div className="core-landing-actions">
+                            {emptyStateActions.map((action) => (
                                 <button
+                                    key={action.label}
                                     type="button"
-                                    className="btn btn-secondary"
-                                    aria-label={t('Cancel joining {{name}}', { name: activeChannel.name })}
-                                    onClick={cancelVoiceJoinFromNavigation}
+                                    className={`home-onboarding-btn ${action.variant === 'secondary' ? 'home-onboarding-btn--secondary' : ''}`}
+                                    onClick={action.onClick}
                                 >
-                                    {t('Cancel')}
+                                    {action.label}
                                 </button>
-                            ) : (
-                                <button
-                                    type="button"
-                                    className="btn btn-primary"
-                                    disabled={!!joiningVoiceChannelId}
-                                    onClick={() => { void joinVoiceChannelFromNavigation(activeChannel.id) }}
-                                >
-                                    {voiceJoinFailedChannelId === activeChannel.id
-                                        ? t('Try again')
-                                        : voiceElsewhereChannelId ? t('Join here') : t('Join voice')}
-                                </button>
-                            )}
+                            ))}
                         </div>
                     )}
+                    <div className="core-pillars">
+                        <div className="core-pillar">
+                            <div className="core-pillar-title">{t('Messaging')}</div>
+                            <div className="core-pillar-desc">{t('Fast channel chat and direct conversation flow.')}</div>
+                        </div>
+                        <div className="core-pillar">
+                            <div className="core-pillar-title">{t('Voice Chat')}</div>
+                            <div className="core-pillar-desc">{t('Low-latency voice with clean controls.')}</div>
+                        </div>
+                        <div className="core-pillar">
+                            <div className="core-pillar-title">{t('Screen Sharing')}</div>
+                            <div className="core-pillar-desc">{t('Share your screen in voice rooms when needed.')}</div>
+                        </div>
+                    </div>
                 </div>
             </div>
         )
     }
 
     return (
-        <div className={`chat-area${showSearchPanel ? ' chat-area--search-panel' : ''}`} ref={chatAreaRef}>
+        <div className={`chat-area${showSearchPanel ? ' chat-area--search-panel' : ''}${isVoiceChat ? ' chat-area--voice-chat' : ''}`} ref={chatAreaRef}>
             <ChatHeader
               activeChannel={activeChannel}
               applySearchFilter={applySearchFilter}
               closeSearch={closeSearch}
               formatPinnedDate={formatPinnedDate}
+              onOpenImage={openPinnedImage}
               headerActions={headerActions}
               isDm={isDm}
               isGroupDm={isGroupDm}
@@ -2200,6 +2153,7 @@ export default function ChatArea({
               memberPanelOpen={memberPanelOpen}
               onGoToPinnedMessage={onGoToPinnedMessage}
               onOpenChannelList={onOpenChannelList}
+              onCloseVoiceChat={onCloseVoiceChat}
               channelListLabel={channelListLabel}
               onOpenMemberSheet={onOpenMemberSheet}
               onPinMessage={onPinMessage}
@@ -2208,6 +2162,7 @@ export default function ChatArea({
               pinnedDropdownRef={pinnedDropdownRef}
               pinnedJumpLoadingId={pinnedJumpLoadingId}
               pinnedMessages={pinnedMessages}
+              foldedAuthorIds={foldedAuthorIds}
               pinnedOpen={pinnedOpen}
               scrollToMessageId={scrollToMessageId}
               searchDropdownRef={searchDropdownRef}
@@ -2230,17 +2185,23 @@ export default function ChatArea({
                     error={searchError}
                     onRetry={onRetrySearch}
                     scopeLabel={searchScopeLabel}
+                    options={searchOptions}
+                    people={mentionUsers.map((user) => user.username)}
+                    foldedAuthorIds={foldedAuthorIds}
+                    onQueryChange={onSearchChange}
                     jumpingMessageId={searchJumpingMessageId}
                     onClose={closeSearch}
-                    onGoToMessage={(messageId) => {
-                        if (window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches) closeSearch()
-                        goToMessage(messageId)
+                    onGoToMessage={(message) => {
+                        if (window.matchMedia(NARROW_LAYOUT_MEDIA_QUERY).matches) closeSearch()
+                        if (onGoToSearchResult) onGoToSearchResult(message.id, message.channel_id)
+                        else scrollToMessageId(message.id)
                     }}
                 />
             )}
 
             <div
                 className="chat-messages chat-messages-virtual"
+                onPointerDownCapture={() => { selectionBeforePressRef.current = !(window.getSelection()?.isCollapsed ?? true) }}
                 ref={setMessagesScrollRef}
                 onWheel={handleWheelScrollIntent}
                 onPointerDown={handlePointerDownScrollIntent}
@@ -2263,11 +2224,7 @@ export default function ChatArea({
                 {/* The keys matter: the virtualizer writes the list height into its own element, which
                     React must not reuse for the other states. */}
                 {loading ? (
-                    <div key="loading" className="chat-loading-state" aria-hidden="true">
-                        <div className="chat-loading-bubble" />
-                        <div className="chat-loading-bubble short" />
-                        <div className="chat-loading-bubble" />
-                    </div>
+                    <SkeletonRows key="loading" kind="message" count={8} />
                 ) : messages.length === 0 && isSearching ? (
                     <div key="no-results" className="welcome-screen" role="status">
                         <Search size={32} aria-hidden />
@@ -2277,9 +2234,9 @@ export default function ChatArea({
                 ) : messages.length === 0 ? (
                     <div key="welcome" className="welcome-screen">
                         <div className="welcome-icon">
-                            {isDm ? (isGroupDm ? <Users size={36} aria-hidden="true" /> : <AtSign size={36} aria-hidden="true" />) : <Hash size={36} />}
+                            {isDm ? (isGroupDm ? <Users size={36} aria-hidden="true" /> : <AtSign size={36} aria-hidden="true" />) : isVoiceChat ? <MessageSquare size={36} aria-hidden="true" /> : <Hash size={36} />}
                         </div>
-                        <h2>{emptyStateTitle ?? t('Welcome to #{{name}}!', { name: activeChannel.name })}</h2>
+                        <h2>{emptyStateTitle ?? (isVoiceChat ? t('{{name}} chat', { name: activeChannel.name }) : t('Welcome to #{{name}}!', { name: activeChannel.name }))}</h2>
                         <p>{emptyStateDescription ?? activeChannel.description?.trim() ?? t('This is the beginning of the channel. Start the conversation!')}</p>
                         {emptyStateActions && emptyStateActions.length > 0 && (
                             <div className="welcome-screen-actions">
@@ -2322,7 +2279,9 @@ export default function ChatArea({
                             const showDayDivider = isNewMessageDay(virtualRow.index)
                             const showUnreadDivider = firstUnreadIndex >= 0 && virtualRow.index === firstUnreadIndex
                             const isGrouped = isGroupedMessage(virtualRow.index)
-                            const messageInlineActions = !msg.clientId ? (
+                            const fold = folded.get(msg.id)
+                            const isHidden = !!fold && !fold.shown
+                            const messageInlineActions = !msg.clientId && !isHidden ? (
                                 <MessageInlineActions
                                     messageId={msg.id}
                                     currentUserId={currentUserId}
@@ -2345,12 +2304,18 @@ export default function ChatArea({
                                     } : undefined}
                                     onReport={msg.author?.user_id !== currentUserId && onReportMessage ? () => onReportMessage(msg) : undefined}
                                     onEdit={msg.author?.user_id === currentUserId && canStartEditing ? () => startEditing(msg) : undefined}
-                                    onDelete={onDeleteMessage ? () => onDeleteMessage(msg.id) : undefined}
+                                    onDelete={onDeleteMessage ? () => onDeleteMessage(msg) : undefined}
                                     onCopyText={messageCopyText(msg.content) ? () => copyToClipboard(messageCopyText(msg.content), t('Message text copied')) : undefined}
                                     onCopyLink={!isDm && activeChannel.server_id && !msg.clientId
-                                        ? () => copyToClipboard(messageLink({ serverId: activeChannel.server_id, channelId: activeChannel.id, messageId: msg.id }), t('Message link copied'))
+                                        ? () => copyToClipboard(conversationLink({ serverId: activeChannel.server_id, channelId: activeChannel.id, messageId: msg.id }), t('Message link copied'))
                                         : undefined}
                                     onMarkUnread={onMarkUnread && !msg.clientId ? () => markUnreadFrom(msg.id) : undefined}
+                                    contextAnchor={messageMenu?.messageId === msg.id ? messageMenu.anchor : null}
+                                    onContextMenuClose={() => setMessageMenu(null)}
+                                    onQuickReaction={onToggleReaction ? (emoji) => {
+                                        const reacted = !!msg.reactions?.find((reaction) => reaction.emoji === emoji)?.reacted
+                                        toggleReactionPreservingBottomAnchor(msg.id, emoji, reacted)
+                                    } : undefined}
                                 />
                             ) : null
                             const failedState = msg.clientStatus === 'failed' ? (
@@ -2361,12 +2326,13 @@ export default function ChatArea({
                                     key={msg.id}
                                     data-index={virtualRow.index}
                                     data-message-id={msg.id}
+                                    onContextMenu={isHidden ? undefined : (event) => openMessageMenu(event, msg)}
                                     ref={rowVirtualizer.measureElement}
                                     className={`virtual-list-item ${virtualRow.index === 0 ? 'virtual-list-item-first' : ''}`}
                                 >
                                     {showDayDivider && (
-                                        <div className="message-day-divider" aria-label={t('Messages from {{value}}', { value: formatDayDivider(msg.created_at) })}>
-                                            <span>{formatDayDivider(msg.created_at)}</span>
+                                        <div className="message-day-divider" aria-label={t('Messages from {{value}}', { value: formatDay(msg.created_at) })}>
+                                            <span>{formatDay(msg.created_at)}</span>
                                         </div>
                                     )}
                                     {showUnreadDivider && (
@@ -2374,18 +2340,25 @@ export default function ChatArea({
                                             <span>{t('New messages')}</span>
                                         </div>
                                     )}
-                                    <div className={`message${isGrouped ? ' message-compact' : ''}${highlightedMessageId === msg.id ? ' message-highlight-jump' : ''}`}>
+                                    {fold && fold.count !== null && (
+                                        <BlockedMessages
+                                            count={fold.count}
+                                            shown={fold.shown}
+                                            onToggle={() => toggleBlockedMessages(virtualRow.index, fold.count ?? 1, !fold.shown)}
+                                        />
+                                    )}
+                                    {!isHidden && <div className={`message${isGrouped ? ' message-compact' : ''}${highlightedMessageId === msg.id ? ' message-highlight-jump' : ''}`}>
                                         <div
                                             className="message-avatar"
                                             aria-hidden={isGrouped ? 'true' : undefined}
                                             role={isGrouped ? undefined : 'button'}
                                             tabIndex={isGrouped ? undefined : 0}
                                             aria-label={isGrouped ? undefined : t('View profile for {{username}}', { username: msg.author.username })}
-                                            onClick={() => { if (!isGrouped) setProfileCard({ ...msg.author, role: '' }) }}
+                                            onClick={() => { if (!isGrouped) openProfile({ ...msg.author, role: '' }, authorPlace(msg.author.user_id)) }}
                                             onKeyDown={(event) => {
                                                 if (!isGrouped && (event.key === 'Enter' || event.key === ' ')) {
                                                     event.preventDefault()
-                                                    setProfileCard({ ...msg.author, role: '' })
+                                                    openProfile({ ...msg.author, role: '' }, authorPlace(msg.author.user_id))
                                                 }
                                             }}
                                         >
@@ -2404,7 +2377,7 @@ export default function ChatArea({
                                                     <button
                                                         type="button"
                                                         className="message-author"
-                                                        onClick={() => setProfileCard({ ...msg.author, role: '' })}
+                                                        onClick={() => openProfile({ ...msg.author, role: '' }, authorPlace(msg.author.user_id))}
                                                         style={msg.author.role_color ? { color: readableTextColor(msg.author.role_color) } : undefined}
                                                     >
                                                         {msg.author.username}
@@ -2418,40 +2391,12 @@ export default function ChatArea({
                                                 </div>
                                                 )}
                                             {editingMessageId === msg.id ? (
-                                                <div className="dm-edit-row">
-                                                    <AutoGrowTextarea
-                                                        className="home-search"
-                                                        aria-label={t('Edit message')}
-                                                        autoFocus
-                                                        value={editingContent}
-                                                        onChange={(e) => onEditingContentChange?.(truncateMessage(e.target.value, MESSAGE_MAX_CHARACTERS))}
-                                                        onKeyDown={(e) => {
-                                                            if (e.nativeEvent.isComposing) return
-                                                            if (e.key === 'Enter' && !e.shiftKey) {
-                                                                e.preventDefault()
-                                                                if (editingContent.trim()) onSaveEdit?.()
-                                                            }
-                                                            if (e.key === 'Escape') {
-                                                                e.preventDefault()
-                                                                onCancelEdit?.()
-                                                            }
-                                                        }}
-                                                    />
-                                                    {MESSAGE_MAX_CHARACTERS - countMessageCharacters(editingContent) <= MESSAGE_COUNTER_THRESHOLD && (() => {
-                                                        const left = MESSAGE_MAX_CHARACTERS - countMessageCharacters(editingContent)
-                                                        return (
-                                                            <span className={`message-character-count${left <= 0 ? ' is-at-limit' : ''}`} aria-label={t('Characters remaining')}>{left}</span>
-                                                        )
-                                                    })()}
-                                                    <div className="message-edit-actions">
-                                                        <button type="button" className="message-menu-btn dm-msg-btn" onClick={onSaveEdit} title={t('Save')} disabled={!editingContent.trim()}>
-                                                            <Save size={14} />{' '}{t('Save')}
-                                                        </button>
-                                                        <button type="button" className="message-menu-btn dm-msg-btn" onClick={onCancelEdit} title={t('Cancel')}>
-                                                            <X size={14} />{' '}{t('Cancel')}
-                                                        </button>
-                                                    </div>
-                                                </div>
+                                                <MessageEditor
+                                                    value={editingContent}
+                                                    onChange={(value) => onEditingContentChange?.(value)}
+                                                    onSave={() => onSaveEdit?.()}
+                                                    onCancel={() => onCancelEdit?.()}
+                                                />
                                             ) : (
                                                 renderMessageContent(msg)
                                             )}
@@ -2476,7 +2421,7 @@ export default function ChatArea({
                                                             type="button"
                                                             className="message-retry-btn is-delete"
                                                             aria-label={t('Delete this unsent message')}
-                                                            onClick={() => onDeleteMessage?.(msg.id)}
+                                                            onClick={() => onDeleteMessage?.(msg)}
                                                         >
                                                             {t('Delete')}
                                                         </button>
@@ -2484,15 +2429,7 @@ export default function ChatArea({
                                                     </div>
                                                 )
                                             })()}
-                                            {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
-                                                <div className="dm-attachments">
-                                                    {msg.attachments.map((att: Attachment, i: number) => {
-                                                        return (
-                                                            <AttachmentLink key={`${getAttachmentIdentity(att)}-${i}`} attachment={att} index={i} />
-                                                        )
-                                                    })}
-                                                </div>
-                                            )}
+                                            <MessageAttachments messageId={msg.id} attachments={msg.attachments} onOpenImage={openImage} />
                                             {editingMessageId !== msg.id && (
                                                 <LinkPreviewCards
                                                     previews={msg.link_previews}
@@ -2518,15 +2455,24 @@ export default function ChatArea({
                                                 <div className="dm-seen">{t('Seen')}</div>
                                             )}
                                         </div>
-                                    </div>
+                                    </div>}
                                 </div>
                             )
                         })}
                     </div>
                 )}
+                {isHistoricalView && onLoadNewer && messages.length > 0 && !loading && (
+                    <div className="chat-load-older" aria-live="polite">
+                        {loadingNewer ? t('Loading newer messages…') : (
+                            <button type="button" className="chat-load-older-btn" onClick={onLoadNewer}>
+                                {t('Load newer messages')}
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
 
-            <ChatComposer
+            {composerNotice ?? <ChatComposer
               activeChannel={activeChannel}
               applyMention={applyMention}
               attachmentInputRef={attachmentInputRef}
@@ -2574,6 +2520,16 @@ export default function ChatArea({
               useCompactMobileTimestamp={useCompactMobileTimestamp}
               userReadingHistoryRef={userReadingHistoryRef}
               userScrollIntentUntilRef={userScrollIntentUntilRef}
+            />}
+            {filesHeld && <ChatFileDrop place={isDm || isVoiceChat ? activeChannel.name : `#${activeChannel.name}`} />}
+            <ImageGallery
+                messages={(openedImage?.pinned ? pinnedMessages : messages).filter((message) => (
+                    message.id === openedImage?.messageId || !foldedAuthorIds.has(message.author?.user_id ?? '') || folded.get(message.id)?.shown
+                ))}
+                opened={openedImage}
+                onOpen={openedImage?.pinned ? openPinnedImage : openImage}
+                place={isGroupDm || isVoiceChat ? activeChannel.name : isDm ? undefined : `#${activeChannel.name}`}
+                formatDate={formatDate}
             />
             {reactionPickerMessageId && reactionPickerPosition && onToggleReaction && createPortal(
                 <div
@@ -2596,10 +2552,6 @@ export default function ChatArea({
                     />
                 </div>,
                 document.body
-            )}
-            {profileCard && createPortal(
-                <MessageAuthorProfileDialog author={profileCard} isDm={isDm} onClose={() => setProfileCard(null)} />,
-                document.body,
             )}
             {clickedLink && createPortal(
                 <div className="modal-overlay" onClick={() => setClickedLink(null)}>

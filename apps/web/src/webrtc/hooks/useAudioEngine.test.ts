@@ -5,9 +5,9 @@ import { createRnnoiseNode, type RnnoiseNode } from '../rnnoise'
 import {
   connectSilentVoicePipelineKeepAlive,
   resumeVoiceAudioContext,
-  shouldUseLightweightMobileVoicePipeline,
   useAudioEngine,
 } from './useAudioEngine'
+import { shouldUseLightweightMobileVoicePipeline } from '../mobileVoicePipeline'
 
 vi.mock('../../sharedAudioContext', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../sharedAudioContext')>(),

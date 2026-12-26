@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   getRemotePlaybackVolume,
   normalizeRemoteScreenPlaybackVolume,
@@ -9,6 +9,7 @@ import {
   readRemotePlaybackVolumes,
   REMOTE_PLAYBACK_VOLUME_STORAGE_KEY,
   remotePlaybackVolumeKey,
+  remoteVoiceVolumeLimit,
   writePreviousScreenPlaybackVolume,
   writeRemotePlaybackVolumes,
 } from './remotePlaybackVolume'
@@ -77,5 +78,16 @@ describe('remote playback volume', () => {
       'screen:peer': 0,
     }, storage)
     expect(readPreviousScreenPlaybackVolume('peer', storage)).toBe(40)
+  })
+
+  it('ends at 100 % on phones, which cannot amplify, and keeps the saved choice', () => {
+    const volumes = { 'voice:peer': 180, 'voice:quiet': 40 }
+    expect(remoteVoiceVolumeLimit()).toBe(200)
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)', maxTouchPoints: 5 })
+    expect(remoteVoiceVolumeLimit()).toBe(100)
+    expect(getRemotePlaybackVolume(volumes, 'voice', 'peer')).toBe(100)
+    expect(getRemotePlaybackVolume(volumes, 'voice', 'quiet')).toBe(40)
+    vi.unstubAllGlobals()
+    expect(getRemotePlaybackVolume(volumes, 'voice', 'peer')).toBe(180)
   })
 })

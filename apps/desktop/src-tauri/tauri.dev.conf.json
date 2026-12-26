@@ -8,7 +8,7 @@
         "script-src": "'self' blob: 'wasm-unsafe-eval' https://challenges.cloudflare.com",
         "frame-src": "https://challenges.cloudflare.com http://localhost:3001 http://127.0.0.1:3001",
         "worker-src": "'self' blob:",
-        "media-src": "'self' blob:",
+        "media-src": "'self' blob: http://localhost:3001 http://127.0.0.1:3001",
         "style-src": "'self' 'unsafe-inline'",
         "font-src": "'self'",
         "object-src": "'none'",

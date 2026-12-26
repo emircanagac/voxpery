@@ -23,11 +23,10 @@ test.describe('attachment and server-switch release regressions', () => {
         attempts += 1
         if (attempts === 1) {
           await uploadGate
-          await route.fulfill({ json: [
-            { id: 'photo-draft', name: 'photo.png', type: 'image/png', size: photo.length, url: '/draft-photo.png' },
-            { id: 'zip-draft', name: 'notes.zip', type: 'application/zip', size: archive.length, url: '/draft-notes.zip' },
-          ] })
+          await route.fulfill({ json: [{ id: 'photo-draft', name: 'photo.png', type: 'image/png', size: photo.length, url: '/draft-photo.png' }] })
         } else if (attempts === 2) {
+          await route.fulfill({ json: [{ id: 'zip-draft', name: 'notes.zip', type: 'application/zip', size: archive.length, url: '/draft-notes.zip' }] })
+        } else if (attempts === 3) {
           await route.fulfill({ status: 500, json: { error: 'Temporary upload failure' } })
         } else {
           await route.fulfill({ json: [{ id: 'zip-retry', name: 'notes.zip', type: 'application/zip', size: archive.length, url: '/draft-notes.zip' }] })
@@ -72,7 +71,7 @@ test.describe('attachment and server-switch release regressions', () => {
     })
   }
 
-  test('downloads a ZIP attachment when its chat link is clicked', { tag: '@core' }, async ({ page }) => {
+  test('downloads a ZIP attachment from its card in the chat', { tag: '@core' }, async ({ page }) => {
     const server = buildCoreServer()
     const channels = buildCoreChannels(server.id)
     const archive = Buffer.concat([Buffer.from('PK\x05\x06'), Buffer.alloc(18)])
@@ -100,11 +99,9 @@ test.describe('attachment and server-switch release regressions', () => {
     })
 
     await page.goto('/servers')
-    const link = page.getByRole('link', { name: 'notes.zip' })
-    await expect(link).toHaveAttribute('download', 'notes.zip')
-    await expect(link).toHaveAttribute('href', /\/api\/attachments\/content\/archive\?/)
+    const button = page.getByRole('button', { name: 'Download notes.zip' })
     const downloadPromise = page.waitForEvent('download')
-    await link.click()
+    await button.click()
     const download = await downloadPromise
     expect(download.suggestedFilename()).toBe('notes.zip')
     expect(Buffer.compare(await readFile(await download.path()), archive)).toBe(0)

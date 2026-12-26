@@ -17,10 +17,10 @@ function CaptchaAttempt({ siteKey, widgetRef, onToken, onRetry }: Props & { onRe
     let cancelled = false
     loadTurnstileScript().then(() => {
       if (!cancelled) setLoaded(true)
-    }).catch((reason: unknown) => {
+    }).catch(() => {
       if (!cancelled) {
         onToken('')
-        setError(reason instanceof Error ? reason.message : t('CAPTCHA could not be loaded. Try again.'))
+        setError(t('CAPTCHA could not be loaded. Check your connection and try again.'))
       }
     })
     return () => { cancelled = true }

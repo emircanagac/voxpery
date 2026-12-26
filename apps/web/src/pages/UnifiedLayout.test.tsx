@@ -13,6 +13,7 @@ const apiMocks = vi.hoisted(() => ({
 
 vi.mock('../api', () => ({
   friendApi: { requests: apiMocks.requests },
+  serverApi: { ownershipOffers: async () => [] },
 }))
 
 vi.mock('../components/UnifiedSidebar', () => ({

@@ -5,7 +5,7 @@
 
 use super::bindings::{
     on_key, on_mouse, Bindings, Key, ListenerStatus, Modifiers, MouseButton, NamedKey,
-    NativeBindings, PushToTalk,
+    NativeBindings, PushToTalk, ToggleShortcut,
 };
 use std::os::raw::{c_int, c_uint, c_ulong};
 use std::ptr;
@@ -135,12 +135,15 @@ impl KeyCodes<'_> {
             Some(PushToTalk::Mouse(button)) => (None, Some(button)),
             None => (None, None),
         };
+        let toggle = |shortcut: ToggleShortcut| {
+            self.of(keysym(shortcut.key))
+                .map(|code| (code, shortcut.modifiers))
+        };
         NativeBindings {
             push_to_talk_key,
             push_to_talk_mouse,
-            mute: bindings
-                .mute
-                .and_then(|mute| self.of(keysym(mute.key)).map(|code| (code, mute.modifiers))),
+            mute: bindings.mute.and_then(toggle),
+            deafen: bindings.deafen.and_then(toggle),
         }
     }
 
@@ -205,7 +208,7 @@ unsafe fn listen(
 
     let root = (x.xlib.XDefaultRootWindow)(display);
     let mut mask = [0u8; ((xinput2::XI_LASTEVENT + 7) / 8) as usize];
-    if native.push_to_talk_key.is_some() || native.mute.is_some() {
+    if native.watches_keys() {
         xinput2::XISetMask(&mut mask, xinput2::XI_RawKeyPress);
         xinput2::XISetMask(&mut mask, xinput2::XI_RawKeyRelease);
     }

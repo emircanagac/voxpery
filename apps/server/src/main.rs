@@ -131,11 +131,13 @@ async fn main() {
         voice_sessions: dashmap::DashMap::new(),
         voice_session_connections: dashmap::DashMap::new(),
         voice_detached_sessions: dashmap::DashMap::new(),
+        started_at: std::time::Instant::now(),
         voice_participant_sids: dashmap::DashMap::new(),
         pending_voice_moves: dashmap::DashMap::new(),
         voice_channel_active_since_ms: dashmap::DashMap::new(),
         voice_controls: dashmap::DashMap::new(),
         screen_share_viewers: dashmap::DashMap::new(),
+        camera_viewers: dashmap::DashMap::new(),
         auth_rate_limit_max: config.auth_rate_limit_max,
         auth_rate_limit_window_secs: config.auth_rate_limit_window_secs,
         login_failure_max_attempts: config.login_failure_max_attempts,
@@ -247,6 +249,11 @@ async fn main() {
                     .await
             {
                 tracing::warn!("Link preview cache cleanup failed: {error}");
+            }
+            if let Err(error) =
+                voxpery_server::services::server_invites::purge_expired(&release_state.db).await
+            {
+                tracing::warn!("Expired invite link cleanup failed: {error}");
             }
             match voxpery_server::services::audit::purge_stale(&release_state.db).await {
                 Ok((0, 0)) => {}

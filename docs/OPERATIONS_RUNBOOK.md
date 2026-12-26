@@ -82,7 +82,17 @@ Validate a backup file and database connectivity without applying it:
 RESTORE_DRY_RUN=1 ./scripts/ops/db_restore.sh backups/postgres/<file>.sql.gz
 ```
 
-Restores create a fresh pre-restore backup by default before applying SQL. Skip
+The script loads the backup into a new database, stops the `server` service, and only then puts
+the new database in the place of the live one. So a backup from before an upgrade restores too,
+and a backup that does not load leaves the live database as it was, with the server running.
+Afterwards the server starts again and, if it is newer than the backup, upgrades the restored
+database. To stay on the older version, deploy its images first. The restore needs free disk
+space for a second copy of the database.
+
+If it stops after the swap, the message names the database from before the restore
+(`voxpery_replaced`): check it and drop it by hand.
+
+Restores create a fresh pre-restore backup by default before the swap. Skip
 that only when an external backup has already been captured:
 
 ```bash

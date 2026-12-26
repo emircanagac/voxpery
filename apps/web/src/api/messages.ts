@@ -12,9 +12,22 @@ export const messageApi = {
             { token }
         )),
 
-    search: (channelId: string, q: string, token: AuthToken, limit?: number) =>
+    after: (channelId: string, messageId: string, token: AuthToken, limit = 50) =>
         withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
-            `/api/messages/${channelId}/search?${buildMessageSearchQuery(q, limit)}`,
+            `/api/messages/${channelId}?after=${encodeURIComponent(messageId)}&limit=${limit}`,
+            { token },
+        )),
+
+    search: (channelId: string, q: string, days: number | null, token: AuthToken) =>
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
+            `/api/messages/${channelId}/search?${buildMessageSearchQuery(q, days)}`,
+            { token },
+        )),
+
+    /** Searches every channel of a server that the user can see. */
+    searchServer: (serverId: string, q: string, days: number | null, token: AuthToken) =>
+        withCurrentAuthors(() => apiFetch<MessageWithAuthor[]>(
+            `/api/messages/servers/${serverId}/search?${buildMessageSearchQuery(q, days)}`,
             { token },
         )),
 

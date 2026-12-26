@@ -232,11 +232,7 @@ pub(super) async fn list_invite_rules(
             "Invite code must be 1-32 characters".into(),
         ));
     }
-    let server_id = sqlx::query_scalar::<_, Uuid>("SELECT id FROM servers WHERE invite_code = $1")
-        .bind(code)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(AppError::NotFound("Invalid invite code".into()))?;
+    let server_id = server_invites::resolve(&state.db, code).await?;
     load_server_rules(&state, server_id).await.map(Json)
 }
 

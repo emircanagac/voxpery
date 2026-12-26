@@ -61,6 +61,19 @@ describe('service worker push', () => {
     }))
   })
 
+  it('shows a voice join push that opens the voice channel', async () => {
+    const { listeners, showNotification } = loadServiceWorker()
+    const push = pushEvent({ type: 'voice_join', sender: 'Ada', others: 2, channel: 'Gaming', server: 'Crew', server_id: 's1', channel_id: 'v1' })
+    listeners.push(push.event)
+    await push.done()
+
+    expect(showNotification).toHaveBeenCalledWith('Ada and 2 others are in Gaming', expect.objectContaining({
+      body: 'Crew',
+      tag: 'voice-join:v1',
+      data: { target: { kind: 'voice_channel', serverId: 's1', channelId: 'v1' } },
+    }))
+  })
+
   it('shows a mention push that opens the channel', async () => {
     const { listeners, showNotification } = loadServiceWorker()
     const push = pushEvent({ type: 'mention', sender: 'Ada', server_id: 's1', channel_id: 'c1' })

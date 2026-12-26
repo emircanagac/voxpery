@@ -1,5 +1,6 @@
 pub mod attachments;
 pub mod auth;
+pub mod blocks;
 pub mod channels;
 pub mod dm;
 pub mod friends;

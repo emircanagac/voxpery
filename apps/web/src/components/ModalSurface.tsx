@@ -12,7 +12,7 @@ type Props = Omit<HTMLAttributes<HTMLElement>, 'onSubmit'> & {
 
 export default function ModalSurface({ as = 'div', name, onSubmit, onEscape, onKeyDown, returnFocusRef, ...props }: Props) {
   const ref = useRef<HTMLFormElement & HTMLDivElement>(null)
-  useDialogFocus(ref, true, undefined, returnFocusRef)
+  useDialogFocus(ref, true, returnFocusRef)
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     onKeyDown?.(event)
     if (onEscape && event.key === 'Escape' && !event.defaultPrevented) {

@@ -1,13 +1,15 @@
 import { t } from '../i18n'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Activity, Radio } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
 import { resolveAvatarUrl } from '../api'
 import { ROUTES } from '../routes'
 import { getSocialActivity, type SocialActivityEntry } from '../socialActivity'
 import { canJoinVoice } from '../voiceRooms'
 import { joinVoiceChannelInPlace } from './voiceChannelNavigation'
+import { pointerAnchor } from '../menuAnchor'
+import { FRIENDS_PLACE, openPersonMenu } from '../stores/people'
+import { useSocialActivity } from '../hooks/useSocialActivity'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
@@ -25,16 +27,11 @@ function ActivityAvatar({ entry }: { entry: SocialActivityEntry }) {
 export default function SocialActivityPanel() {
   const navigate = useNavigate()
   const userId = useAuthStore(state => state.user?.id)
-  const { connected, connectionId } = useSocketStore(useShallow(state => ({ connected: state.isConnected, connectionId: state.connectionId })))
-  const source = useAppStore(useShallow(state => ({
-    servers: state.servers, channelsByServerId: state.channelsByServerId, friends: state.friends,
-    voiceStates: state.voiceStates, voiceStateServerIds: state.voiceStateServerIds,
-    voiceControls: state.voiceControls, voiceActivityConnectionIds: state.voiceActivityConnectionIds,
-  })))
+  const connected = useSocketStore(state => state.isConnected)
   const loading = useAppStore(state => state.serversLoading || !state.socialDataReady)
   const joinedChannelId = useAppStore(state => state.joinedVoiceChannelId)
   const joining = useAppStore(state => state.joiningVoiceChannelId !== null)
-  const activity = useMemo(() => getSocialActivity(source, userId, connectionId), [source, userId, connectionId])
+  const activity = useSocialActivity()
 
   const openChannel = (entry: SocialActivityEntry) => {
     if (!useSocketStore.getState().isConnected || useAuthStore.getState().user?.id !== userId) return
@@ -52,7 +49,10 @@ export default function SocialActivityPanel() {
         {!connected ? t('Reconnecting to activity...') : t('Loading activity...')}
       </p> : activity.length > 0 ? <section aria-label={t('Friends in voice')}>
         <h3 className="social-activity-heading">{t('Friends in voice')}</h3>
-        {activity.map(entry => <div className="social-activity-row" key={entry.userId}>
+        {activity.map(entry => <div className="social-activity-row" key={entry.userId} onContextMenu={(event) => {
+          event.preventDefault()
+          openPersonMenu({ user_id: entry.userId, username: entry.username, avatar_url: entry.avatarUrl, status: 'online', role: '' }, FRIENDS_PLACE, pointerAnchor(event))
+        }}>
           <button type="button" className="social-activity-channel"
             aria-label={t('Open {{name}}, {{username}} in voice', { name: entry.channel.name, username: entry.username })} title={t('Open channel')} onClick={() => openChannel(entry)}>
             <ActivityAvatar entry={entry} />

@@ -21,9 +21,9 @@ use crate::{
         link_previews::{
             attach_link_previews, hide_link_previews, previewable_links, store_link_previews,
         },
-        message_content::{exceeds_message_limit, MessageSource},
+        message_content::{exceeds_message_limit, has_visible_text, MessageSource},
         rate_limit::{enforce_rate_limit, enforce_reaction_rate_limit},
-        replies::attach_replies,
+        replies::{attach_replies, reply_preview},
     },
     ws::WsEvent,
     AppState,
@@ -32,13 +32,6 @@ use crate::{
 /// Members of a group DM, the creator included.
 pub const MAX_GROUP_DM_MEMBERS: usize = 8;
 const MAX_GROUP_DM_NAME_CHARS: usize = 64;
-
-fn escape_ilike_pattern(input: &str) -> String {
-    input
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
-}
 
 #[derive(Debug, serde::Serialize, sqlx::FromRow)]
 pub struct DmChannelInfo {
@@ -59,6 +52,8 @@ pub struct DmChannelInfo {
     #[sqlx(skip)]
     pub peer_account_created_at: Option<crate::timestamp::Timestamp>,
     pub last_message_at: Option<crate::timestamp::Timestamp>,
+    #[sqlx(default)]
+    pub last_message: Option<sqlx::types::Json<DmLastMessage>>,
     pub unread_count: i64,
     pub pinned_at: Option<crate::timestamp::Timestamp>,
     pub is_pinned: bool,
@@ -74,6 +69,51 @@ pub struct DmChannelInfo {
     /// Orders conversations that have no messages yet.
     #[sqlx(default)]
     pub created_at: Option<crate::timestamp::Timestamp>,
+}
+
+/// The line a conversation shows in the list.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DmLastMessage {
+    pub id: Uuid,
+    pub author_id: Uuid,
+    pub author: String,
+    /// The start of its text; empty for a message of files only.
+    #[serde(serialize_with = "serialize_preview")]
+    pub preview: String,
+    /// The type of the first file, such as `image/png`.
+    pub attachment_type: Option<String>,
+    pub attachment_count: i64,
+}
+
+fn serialize_preview<S: serde::Serializer>(text: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&reply_preview(text))
+}
+
+/// The newest message of the conversation `c`, as `last_message.message` and `.created_at`.
+macro_rules! last_message_join {
+    () => {
+        r#"
+             LEFT JOIN LATERAL (
+               SELECT m.created_at,
+                      jsonb_build_object(
+                        'id', m.id,
+                        'author_id', m.user_id,
+                        'author', author.username,
+                        'preview', LEFT(m.content, 1000),
+                        'attachment_type', files.list -> 0 ->> 'type',
+                        'attachment_count', jsonb_array_length(files.list)
+                      ) AS message
+               FROM dm_messages m
+               INNER JOIN users author ON author.id = m.user_id
+               CROSS JOIN LATERAL (
+                 SELECT CASE WHEN jsonb_typeof(m.attachments) = 'array'
+                             THEN m.attachments ELSE '[]'::jsonb END AS list
+               ) files
+               WHERE m.channel_id = c.id
+               ORDER BY m.created_at DESC
+               LIMIT 1
+             ) last_message ON TRUE"#
+    };
 }
 
 #[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
@@ -112,14 +152,6 @@ pub struct AddGroupDmMembersRequest {
 #[derive(Debug, serde::Serialize)]
 pub struct DmReadState {
     pub peer_last_read_message_id: Option<Uuid>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-pub struct DmSearchQuery {
-    pub q: Option<String>,
-    pub limit: Option<i64>,
-    pub from: Option<String>,
-    pub has_attachment: Option<bool>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -371,6 +403,7 @@ async fn list_dm_channels(
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<Vec<DmChannelInfo>>, AppError> {
     let rows = sqlx::query_as::<_, DmChannelInfo>(
+        concat!(
         r#"WITH channel_rows AS (
              SELECT c.id,
                     COALESCE(u.id, '00000000-0000-0000-0000-000000000000'::UUID) as peer_id,
@@ -384,13 +417,8 @@ async fn list_dm_channels(
                     self_m.hidden_at,
                     self_m.pinned_at,
                     c.created_at,
-                    (
-                      SELECT m.created_at
-                      FROM dm_messages m
-                      WHERE m.channel_id = c.id
-                      ORDER BY m.created_at DESC
-                      LIMIT 1
-                    ) as last_message_at,
+                    last_message.created_at as last_message_at,
+                    last_message.message as last_message,
                     (
                       SELECT COUNT(*)
                       FROM dm_messages m
@@ -398,11 +426,18 @@ async fn list_dm_channels(
                         ON r.channel_id = c.id AND r.user_id = $1
                       WHERE m.channel_id = c.id
                         AND m.user_id <> $1
+                        AND NOT EXISTS (
+                          SELECT 1 FROM user_blocks b
+                          WHERE b.blocker_id = $1 AND b.blocked_id = m.user_id
+                        )
                         AND (r.read_at IS NULL OR m.created_at > r.read_at)
                     ) as unread_count
              FROM dm_channels c
              INNER JOIN dm_channel_members self_m
                ON self_m.channel_id = c.id AND self_m.user_id = $1
+"#,
+        last_message_join!(),
+        r#"
              -- The other member is missing once they deleted their account; the conversation
              -- stays listed as "Deleted User" with this user's own messages.
              LEFT JOIN dm_channel_members peer_m
@@ -418,6 +453,7 @@ async fn list_dm_channels(
                   peer_status,
                   peer_status_message,
                   last_message_at,
+                  last_message,
                   unread_count,
                   pinned_at,
                   pinned_at IS NOT NULL AS is_pinned,
@@ -429,8 +465,8 @@ async fn list_dm_channels(
            ORDER BY pinned_at IS NULL ASC,
                     pinned_at DESC NULLS LAST,
                     COALESCE(last_message_at, created_at) DESC,
-                    id ASC"#,
-    )
+                    id ASC"#
+    ))
     .bind(claims.sub)
     .fetch_all(&state.db)
     .await?;
@@ -512,7 +548,7 @@ async fn load_group_dm_infos(
     user_id: Uuid,
     only_channel: Option<Uuid>,
 ) -> Result<Vec<DmChannelInfo>, AppError> {
-    let mut groups = sqlx::query_as::<_, DmChannelInfo>(
+    let mut groups = sqlx::query_as::<_, DmChannelInfo>(concat!(
         r#"WITH group_rows AS (
              SELECT c.id,
                     c.name,
@@ -520,13 +556,8 @@ async fn load_group_dm_infos(
                     c.created_at,
                     self_m.hidden_at,
                     self_m.pinned_at,
-                    (
-                      SELECT m.created_at
-                      FROM dm_messages m
-                      WHERE m.channel_id = c.id
-                      ORDER BY m.created_at DESC
-                      LIMIT 1
-                    ) as last_message_at,
+                    last_message.created_at as last_message_at,
+                    last_message.message as last_message,
                     (
                       SELECT COUNT(*)
                       FROM dm_messages m
@@ -534,11 +565,18 @@ async fn load_group_dm_infos(
                         ON r.channel_id = c.id AND r.user_id = $1
                       WHERE m.channel_id = c.id
                         AND m.user_id <> $1
+                        AND NOT EXISTS (
+                          SELECT 1 FROM user_blocks b
+                          WHERE b.blocker_id = $1 AND b.blocked_id = m.user_id
+                        )
                         AND (r.read_at IS NULL OR m.created_at > r.read_at)
                     ) as unread_count
              FROM dm_channels c
              INNER JOIN dm_channel_members self_m
                ON self_m.channel_id = c.id AND self_m.user_id = $1
+"#,
+        last_message_join!(),
+        r#"
              WHERE c.is_group
                AND ($2::uuid IS NULL OR c.id = $2)
            )
@@ -548,6 +586,7 @@ async fn load_group_dm_infos(
                   NULL::text AS peer_avatar_url,
                   'offline' AS peer_status,
                   last_message_at,
+                  last_message,
                   unread_count,
                   pinned_at,
                   pinned_at IS NOT NULL AS is_pinned,
@@ -559,8 +598,8 @@ async fn load_group_dm_infos(
            WHERE $2::uuid IS NOT NULL
               OR hidden_at IS NULL
               OR pinned_at IS NOT NULL
-              OR last_message_at > hidden_at"#,
-    )
+              OR last_message_at > hidden_at"#
+    ))
     .bind(user_id)
     .bind(only_channel)
     .fetch_all(&state.db)
@@ -633,6 +672,8 @@ async fn check_can_dm_peer(
     if peer_is_system {
         return Err(AppError::Forbidden(DELETED_ACCOUNT_DM_MESSAGE.into()));
     }
+
+    crate::services::blocks::ensure_can_write(&state.db, sender_id, peer_id).await?;
 
     // "everyone" is open; anything else (including the retired "server_members") is friends-only.
     if peer_dm_privacy == "everyone" {
@@ -792,7 +833,7 @@ async fn get_or_create_dm_channel(
     .execute(&mut *tx)
     .await?;
 
-    let info = sqlx::query_as::<_, DmChannelInfo>(
+    let info = sqlx::query_as::<_, DmChannelInfo>(concat!(
         r#"SELECT c.id,
                   u.id as peer_id,
                   u.username as peer_username,
@@ -800,13 +841,8 @@ async fn get_or_create_dm_channel(
                   public_banner_url(u.id, u.banner_version) as peer_banner_url,
                   u.status as peer_status,
                   public_status_message(u.status_text, u.status_expires_at) as peer_status_message,
-                  (
-                    SELECT m.created_at
-                    FROM dm_messages m
-                    WHERE m.channel_id = c.id
-                    ORDER BY m.created_at DESC
-                    LIMIT 1
-                  ) as last_message_at,
+                  last_message.created_at as last_message_at,
+                  last_message.message as last_message,
                   (
                     SELECT COUNT(*)
                     FROM dm_messages m
@@ -814,6 +850,10 @@ async fn get_or_create_dm_channel(
                       ON r.channel_id = c.id AND r.user_id = $1
                     WHERE m.channel_id = c.id
                       AND m.user_id <> $1
+                      AND NOT EXISTS (
+                        SELECT 1 FROM user_blocks b
+                        WHERE b.blocker_id = $1 AND b.blocked_id = m.user_id
+                      )
                       AND (r.read_at IS NULL OR m.created_at > r.read_at)
                   ) as unread_count,
                   self_m.pinned_at,
@@ -824,9 +864,12 @@ async fn get_or_create_dm_channel(
            INNER JOIN dm_channel_members peer_m
              ON peer_m.channel_id = c.id AND peer_m.user_id <> $1
            INNER JOIN users u ON u.id = peer_m.user_id
+"#,
+        last_message_join!(),
+        r#"
            WHERE c.id = $2
-           LIMIT 1"#,
-    )
+           LIMIT 1"#
+    ))
     .bind(claims.sub)
     .bind(channel_id)
     .fetch_one(&mut *tx)
@@ -900,40 +943,28 @@ async fn get_dm_messages(
 ) -> Result<Json<Vec<MessageWithAuthor>>, AppError> {
     check_dm_access(&state, channel_id, claims.sub).await?;
 
-    let limit = query.limit.unwrap_or(50).clamp(1, 100);
-    let rows: Vec<DmMessageRow> = if let Some(before) = query.before {
-        sqlx::query_as::<_, DmMessageRow>(
-            r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                      u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url
-               FROM dm_messages m
-               INNER JOIN users u ON m.user_id = u.id
-               WHERE m.channel_id = $1
-                 AND (m.created_at, m.id) < (SELECT created_at, id FROM dm_messages WHERE id = $2 AND channel_id = $1)
-               ORDER BY m.created_at DESC, m.id DESC
-               LIMIT $3"#,
-        )
-        .bind(channel_id)
-        .bind(before)
-        .bind(limit)
-        .fetch_all(&state.db)
-        .await?
-    } else {
-        sqlx::query_as::<_, DmMessageRow>(
-            r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                      u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url
-               FROM dm_messages m
-               INNER JOIN users u ON m.user_id = u.id
-               WHERE m.channel_id = $1
-               ORDER BY m.created_at DESC, m.id DESC
-               LIMIT $2"#,
-        )
-        .bind(channel_id)
-        .bind(limit)
-        .fetch_all(&state.db)
-        .await?
-    };
+    let position = super::messages::PagePosition::from_query(&query)?;
+    let ids = super::messages::message_page_ids(
+        &state.db,
+        "dm_messages",
+        channel_id,
+        position,
+        query.limit,
+    )
+    .await?;
+    let rows = sqlx::query_as::<_, DmMessageRow>(
+        r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
+                  u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url
+           FROM dm_messages m
+           INNER JOIN users u ON m.user_id = u.id
+           WHERE m.id = ANY($1)
+           ORDER BY m.created_at ASC, m.id ASC"#,
+    )
+    .bind(&ids)
+    .fetch_all(&state.db)
+    .await?;
 
-    let mut result: Vec<MessageWithAuthor> = rows.into_iter().rev().map(Into::into).collect();
+    let mut result: Vec<MessageWithAuthor> = rows.into_iter().map(Into::into).collect();
     attach_dm_message_details(&state, &mut result, claims.sub).await?;
     hydrate_dm_attachments(&state, &mut result).await?;
     Ok(Json(result))
@@ -956,7 +987,7 @@ async fn send_dm_message(
         .await?;
     let has_attachments = normalized_attachments.is_some();
 
-    if content.is_empty() && !has_attachments {
+    if !has_visible_text(&content) && !has_attachments {
         return Err(AppError::Validation(
             "Message must include content or attachments".into(),
         ));
@@ -1100,6 +1131,7 @@ async fn notify_offline_dm_members(
     .unwrap_or_default();
     crate::services::web_push::notify_users(
         state.clone(),
+        sender_id,
         members,
         crate::services::web_push::PushPayload::Dm {
             sender: sender.to_string(),
@@ -1141,7 +1173,7 @@ async fn is_group_dm(state: &AppState, channel_id: Uuid) -> Result<bool, AppErro
 }
 
 fn normalize_group_dm_name(name: Option<&str>) -> Result<Option<String>, AppError> {
-    let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
+    let Some(name) = name.map(str::trim).filter(|name| has_visible_text(name)) else {
         return Ok(None);
     };
     if name.chars().count() > MAX_GROUP_DM_NAME_CHARS || name.chars().any(char::is_control) {
@@ -1470,7 +1502,7 @@ async fn search_dm_messages(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
     Path(channel_id): Path<Uuid>,
-    Query(query): Query<DmSearchQuery>,
+    Query(query): Query<super::messages::MessageSearchQuery>,
 ) -> Result<Json<Vec<MessageWithAuthor>>, AppError> {
     check_dm_access(&state, channel_id, claims.sub).await?;
     enforce_rate_limit(
@@ -1482,23 +1514,8 @@ async fn search_dm_messages(
     )
     .await?;
 
-    let term = query.q.as_deref().unwrap_or("").trim();
-    let author = query
-        .from
-        .as_deref()
-        .unwrap_or("")
-        .trim()
-        .trim_start_matches('@');
-    let has_attachment = query.has_attachment.unwrap_or(false);
-    if term.is_empty() && author.is_empty() && !has_attachment {
+    let Some(search) = query.search() else {
         return Ok(Json(vec![]));
-    }
-    let limit = query.limit.unwrap_or(100).clamp(1, 200);
-    let pattern = (!term.is_empty()).then(|| format!("%{}%", escape_ilike_pattern(term)));
-    let author_pattern = if author.is_empty() {
-        None
-    } else {
-        Some(format!("%{}%", escape_ilike_pattern(author)))
     };
 
     let mut builder = sqlx::QueryBuilder::<sqlx::Postgres>::new(
@@ -1509,14 +1526,9 @@ async fn search_dm_messages(
            WHERE m.channel_id = "#,
     );
     builder.push_bind(channel_id);
-    super::messages::push_message_search_filters(
-        &mut builder,
-        pattern,
-        author_pattern,
-        has_attachment,
-    );
+    super::messages::push_message_search_filters(&mut builder, &search);
     builder.push(" ORDER BY m.created_at DESC LIMIT ");
-    builder.push_bind(limit);
+    builder.push_bind(search.limit);
     let rows = builder
         .build_query_as::<DmMessageRow>()
         .fetch_all(&state.db)
@@ -1691,7 +1703,7 @@ async fn edit_dm_message(
     Path(message_id): Path<Uuid>,
     Json(body): Json<EditDmMessageRequest>,
 ) -> Result<Json<MessageWithAuthor>, AppError> {
-    if body.content.trim().is_empty() || exceeds_message_limit(&body.content) {
+    if !has_visible_text(&body.content) || exceeds_message_limit(&body.content) {
         return Err(AppError::Validation(
             "Message must be 1-4000 characters".into(),
         ));

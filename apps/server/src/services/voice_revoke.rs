@@ -185,9 +185,7 @@ async fn end_local_voice_session(
     state.voice_participant_sids.remove(&user_id);
     state.voice_session_connections.remove(&user_id);
     clear_voice_claim(state, user_id, channel_id).await;
-    state
-        .screen_share_viewers
-        .retain(|(viewer_id, publisher_id), _| *viewer_id != user_id && *publisher_id != user_id);
+    ws::viewers::forget_user(state, user_id);
     let server_id = match deleted {
         Some(scope) => Some(scope.server_id),
         None => server_id_for_channel_from_state(state, channel_id).await,
@@ -361,27 +359,56 @@ fn voice_join_claim_key(user_id: Uuid, channel_id: Uuid) -> String {
     format!("voice:join_claim:{user_id}:{channel_id}")
 }
 
-/// Records that the user reported this voice join. Best effort, like the check that reads it.
-pub async fn record_voice_claim(state: &AppState, user_id: Uuid, channel_id: Uuid) {
-    let result: Result<(), redis::RedisError> = async {
+/// Whoever returns to the same channel within this time never really left, as far as the others
+/// are told: a connection that dropped, or a short way out and back.
+const VOICE_RETURN_WINDOW_SECS: u64 = 5 * 60;
+
+fn voice_left_key(user_id: Uuid, channel_id: Uuid) -> String {
+    format!("voice:left:{user_id}:{channel_id}")
+}
+
+/// Records that the user reported this voice join, and says whether they arrived: `false` for
+/// someone who was in the channel until just now. Best effort, like the check that reads it.
+pub async fn record_voice_claim(state: &AppState, user_id: Uuid, channel_id: Uuid) -> bool {
+    let result: Result<(bool, bool), redis::RedisError> = async {
         let mut conn = state.redis.connection().await?;
-        conn.set_ex(
-            voice_join_claim_key(user_id, channel_id),
-            1,
-            VOICE_JOIN_CLAIM_TTL_SECS,
-        )
-        .await
+        redis::pipe()
+            .atomic()
+            .exists(voice_join_claim_key(user_id, channel_id))
+            .exists(voice_left_key(user_id, channel_id))
+            .set_ex(
+                voice_join_claim_key(user_id, channel_id),
+                1,
+                VOICE_JOIN_CLAIM_TTL_SECS,
+            )
+            .ignore()
+            .query_async(&mut conn)
+            .await
     }
     .await;
-    if let Err(error) = result {
-        tracing::warn!("Voice join claim could not be recorded: {}", error);
+    match result {
+        Ok((still_there, just_left)) => !still_there && !just_left,
+        Err(error) => {
+            tracing::warn!("Voice join claim could not be recorded: {}", error);
+            false
+        }
     }
 }
 
 pub async fn clear_voice_claim(state: &AppState, user_id: Uuid, channel_id: Uuid) {
     let result: Result<(), redis::RedisError> = async {
         let mut conn = state.redis.connection().await?;
-        conn.del(voice_join_claim_key(user_id, channel_id)).await
+        redis::pipe()
+            .atomic()
+            .del(voice_join_claim_key(user_id, channel_id))
+            .set_ex(
+                voice_left_key(user_id, channel_id),
+                1,
+                VOICE_RETURN_WINDOW_SECS,
+            )
+            .ignore()
+            .query_async(&mut conn)
+            .await
     }
     .await;
     if let Err(error) = result {

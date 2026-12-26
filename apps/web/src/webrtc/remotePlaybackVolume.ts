@@ -1,11 +1,67 @@
+import { shouldUseLightweightMobileVoicePipeline } from './mobileVoicePipeline'
+
 export const REMOTE_PLAYBACK_VOLUME_STORAGE_KEY = 'voxpery-voice-peer-volume'
 export const REMOTE_SCREEN_PREVIOUS_VOLUME_STORAGE_KEY = 'voxpery-screen-peer-previous-volume'
+export const REMOTE_VOICE_PREVIOUS_VOLUME_STORAGE_KEY = 'voxpery-voice-peer-previous-volume'
 export const REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT = 'voxpery-voice-peer-volume-changed'
 export const DEFAULT_REMOTE_PLAYBACK_VOLUME = 100
 export const MAX_REMOTE_VOICE_PLAYBACK_VOLUME = 200
 export const MAX_REMOTE_SCREEN_PLAYBACK_VOLUME = 100
 
+/** Set when an amplified voice stayed silent on this device (ActiveCallBar), until the app starts again. */
+let voiceBoostFailed = false
+
+export function reportVoiceBoostFailed() {
+  if (voiceBoostFailed) return
+  voiceBoostFailed = true
+  window.dispatchEvent(new CustomEvent(REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT))
+}
+
+export function resetVoiceBoostForTests() {
+  voiceBoostFailed = false
+}
+
+/**
+ * How loud a person's voice can be played here. Above 100 % it goes through Web Audio, which phones
+ * leave out for the sake of smooth playback. A louder saved value counts as this limit and stays saved.
+ */
+export function remoteVoiceVolumeLimit(): number {
+  return voiceBoostFailed || shouldUseLightweightMobileVoicePipeline()
+    ? DEFAULT_REMOTE_PLAYBACK_VOLUME
+    : MAX_REMOTE_VOICE_PLAYBACK_VOLUME
+}
+
 export type RemotePlaybackVolumeKind = 'voice' | 'screen'
+
+/** Blocked people the user chose to hear on this device all the same. */
+const HEARD_THOUGH_BLOCKED_STORAGE_KEY = 'voxpery-voice-heard-though-blocked'
+let blockedVoices: ReadonlySet<string> = new Set()
+
+function heardThoughBlocked(): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(HEARD_THOUGH_BLOCKED_STORAGE_KEY) ?? '[]')
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function setHeardThoughBlocked(ids: string[]) {
+  if (ids.length === 0) localStorage.removeItem(HEARD_THOUGH_BLOCKED_STORAGE_KEY)
+  else localStorage.setItem(HEARD_THOUGH_BLOCKED_STORAGE_KEY, JSON.stringify(ids))
+}
+
+/** People whose voice starts muted here. Their own level stays saved for when the block ends. */
+export function setBlockedVoices(ids: ReadonlySet<string>) {
+  blockedVoices = ids
+  const heard = heardThoughBlocked()
+  if (heard.some((id) => !ids.has(id))) setHeardThoughBlocked(heard.filter((id) => ids.has(id)))
+  window.dispatchEvent(new CustomEvent(REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT))
+}
+
+function isSilencedByBlock(userId: string): boolean {
+  return blockedVoices.has(userId) && !heardThoughBlocked().includes(userId)
+}
 
 export function remotePlaybackVolumeKey(kind: RemotePlaybackVolumeKind, userId: string): string {
   return `${kind}:${userId}`
@@ -83,9 +139,10 @@ export function getRemotePlaybackVolume(
   kind: RemotePlaybackVolumeKind,
   userId: string,
 ): number {
+  if (kind === 'voice' && isSilencedByBlock(userId)) return 0
   const value = volumes[remotePlaybackVolumeKey(kind, userId)]
   return kind === 'voice'
-    ? normalizeRemoteVoicePlaybackVolume(value)
+    ? Math.min(normalizeRemoteVoicePlaybackVolume(value), remoteVoiceVolumeLimit())
     : normalizeRemoteScreenPlaybackVolume(value)
 }
 
@@ -133,4 +190,32 @@ export function writePreviousScreenPlaybackVolume(
   volumes[userId] = normalized
   storage.setItem(REMOTE_SCREEN_PREVIOUS_VOLUME_STORAGE_KEY, JSON.stringify(volumes))
   return normalized
+}
+
+/** Saves how loud a person's voice is here and tells the running call. */
+export function saveVoiceVolume(userId: string, volume: number) {
+  const next = normalizeRemoteVoicePlaybackVolume(volume)
+  const volumes = readRemotePlaybackVolumes()
+  const key = remotePlaybackVolumeKey('voice', userId)
+  const current = normalizeRemoteVoicePlaybackVolume(volumes[key])
+  if (blockedVoices.has(userId)) {
+    const others = heardThoughBlocked().filter((id) => id !== userId)
+    setHeardThoughBlocked(next > 0 ? [...others, userId] : others)
+  }
+  if (next === 0 && current > 0) {
+    const previous = parseRemotePlaybackVolumes(localStorage.getItem(REMOTE_VOICE_PREVIOUS_VOLUME_STORAGE_KEY))
+    localStorage.setItem(REMOTE_VOICE_PREVIOUS_VOLUME_STORAGE_KEY, JSON.stringify({ ...previous, [key]: current }))
+  }
+  writeRemotePlaybackVolumes({ ...volumes, [key]: next })
+  window.dispatchEvent(new CustomEvent(REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT))
+}
+
+/** Silences a person for this device only; undoing it brings the level they had back. */
+export function setVoiceMutedForMe(userId: string, muted: boolean) {
+  if (!muted && isSilencedByBlock(userId)) {
+    const saved = normalizeRemoteVoicePlaybackVolume(readRemotePlaybackVolumes()[remotePlaybackVolumeKey('voice', userId)])
+    if (saved > 0) return saveVoiceVolume(userId, saved)
+  }
+  const previous = parseRemotePlaybackVolumes(localStorage.getItem(REMOTE_VOICE_PREVIOUS_VOLUME_STORAGE_KEY))
+  saveVoiceVolume(userId, muted ? 0 : previous[remotePlaybackVolumeKey('voice', userId)] || DEFAULT_REMOTE_PLAYBACK_VOLUME)
 }

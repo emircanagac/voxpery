@@ -3,6 +3,8 @@ export type EmojiOption = {
   emoji: string
   label: string
   keywords: string[]
+  /** Names typed between colons, such as `smile`; the first one is shown. */
+  shortcodes?: string[]
 }
 
 export type EmojiCategory = {

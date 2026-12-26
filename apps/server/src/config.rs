@@ -107,7 +107,8 @@ pub struct Config {
     pub attachments_clamav_host: String,
     /// ClamAV TCP port.
     pub attachments_clamav_port: u16,
-    /// ClamAV request timeout in milliseconds.
+    /// ClamAV request timeout in milliseconds. Long enough for a large archive and for a signature
+    /// update, during which ClamAV does not answer.
     pub attachments_clamav_timeout_ms: u64,
     /// If true, upload fails when scanner is unavailable.
     pub attachments_clamav_fail_closed: bool,
@@ -324,7 +325,7 @@ impl Config {
                 .trim_matches('/')
                 .to_string(),
             attachments_max_file_bytes: std::env::var("ATTACHMENTS_MAX_FILE_BYTES")
-                .unwrap_or_else(|_| "10485760".into())
+                .unwrap_or_else(|_| "52428800".into())
                 .parse()
                 .expect("ATTACHMENTS_MAX_FILE_BYTES must be a number"),
             attachments_max_files_per_request: std::env::var("ATTACHMENTS_MAX_FILES_PER_REQUEST")
@@ -364,7 +365,7 @@ impl Config {
                 .parse()
                 .expect("ATTACHMENTS_CLAMAV_PORT must be a number"),
             attachments_clamav_timeout_ms: std::env::var("ATTACHMENTS_CLAMAV_TIMEOUT_MS")
-                .unwrap_or_else(|_| "5000".into())
+                .unwrap_or_else(|_| "90000".into())
                 .parse()
                 .expect("ATTACHMENTS_CLAMAV_TIMEOUT_MS must be a number"),
             attachments_clamav_fail_closed: std::env::var("ATTACHMENTS_CLAMAV_FAIL_CLOSED")

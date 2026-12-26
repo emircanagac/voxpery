@@ -66,7 +66,7 @@ export default function CustomServerPanel({ variant }: Props) {
   }
 
   // Settings buttons match the other settings actions (such as "Check now"); sign-in keeps its own.
-  const actionClass = variant === 'settings' ? 'user-toggle account-action-btn' : 'auth-btn'
+  const actionClass = variant === 'settings' ? 'settings-button' : 'auth-btn'
 
   if (!open) {
     return (
@@ -87,7 +87,7 @@ export default function CustomServerPanel({ variant }: Props) {
           {t('Use voxpery.com instead (restarts Voxpery)')}
         </button>
       )}
-      <label htmlFor={`custom-server-address-${variant}`} className={variant === 'settings' ? 'user-setting-title' : undefined}>
+      <label htmlFor={`custom-server-address-${variant}`} className={variant === 'settings' ? 'settings-row__title' : undefined}>
         {t('Self-hosted server address')}
       </label>
       <p className="custom-server-hint" id={`custom-server-hint-${variant}`}>
@@ -97,6 +97,7 @@ export default function CustomServerPanel({ variant }: Props) {
         <input
           id={`custom-server-address-${variant}`}
           type="url"
+          className={variant === 'settings' ? 'settings-input' : undefined}
           value={address}
           onChange={(event) => {
             setAddress(event.target.value)

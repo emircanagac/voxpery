@@ -192,7 +192,7 @@ async fn desktop_oauth_handoff_runs_under_the_full_api_security_middleware() {
     let html = String::from_utf8(body.to_vec()).expect("desktop OAuth HTML");
     assert!(html.contains(&format!("<style nonce=\"{csp_nonce}\">")));
     assert!(html.contains(&format!("<script nonce=\"{csp_nonce}\">")));
-    assert!(html.contains("window.setTimeout(openDesktop, 50)"));
+    assert!(html.contains("window.location.assign(appUrl); }, 50)"));
     assert!(html.contains("Return to Voxpery"));
 }
 
@@ -1907,7 +1907,7 @@ async fn pending_google_registration_requires_cookie_csrf_and_current_documents(
     let (status, html) = oneshot(&mut app, request).await;
     assert_eq!(status, StatusCode::OK);
     let html = String::from_utf8(html.to_vec()).unwrap();
-    assert!(html.contains("Complete your Voxpery account"));
+    assert!(html.contains("Finish your account"));
     assert!(!html.contains(&google_id));
     assert!(!html.contains("checked"));
 
@@ -2253,7 +2253,7 @@ async fn desktop_registration_enforces_captcha_and_shared_registration_limits() 
     let html = String::from_utf8(html.to_vec()).unwrap();
     assert!(html.contains("CAPTCHA token is required"));
     assert!(html.contains(&format!("value=\"{email}\"")));
-    assert!(html.contains("<button type=submit disabled>"));
+    assert!(html.contains("<button type=\"submit\" disabled>"));
     assert!(html.contains("registration-captcha-retry"));
     assert!(html.contains("CAPTCHA loading timed out"));
     assert!(html.contains("<script nonce=\""));

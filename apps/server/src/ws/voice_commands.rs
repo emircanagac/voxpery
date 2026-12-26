@@ -10,10 +10,12 @@ use uuid::Uuid;
 
 use super::access::{can_join_voice_channel, can_subscribe_to_channel};
 use super::cluster::ClusterUpdate;
+use super::viewers::{self, WatchedMedia};
 use super::WsEvent;
 use crate::services::audit::{self, VoiceModerationAuditEntry};
 use crate::services::permissions::{get_user_channel_permissions, Permissions};
 use crate::services::redact::ShortId;
+use crate::services::voice_join_notices;
 use crate::services::voice_moderation::{self, ServerVoiceModeration};
 use crate::services::voice_revoke;
 use crate::{AppState, PendingVoiceMove};
@@ -413,58 +415,6 @@ pub(super) fn voice_control_event_from_state(
     }
 }
 
-pub(super) fn screen_share_viewer_event(
-    viewer_id: Uuid,
-    publisher_id: Uuid,
-    channel_id: Uuid,
-    server_id: Option<Uuid>,
-    watching: bool,
-) -> WsEvent {
-    WsEvent::ScreenShareViewerUpdate {
-        viewer_id,
-        publisher_id,
-        channel_id,
-        server_id,
-        watching,
-    }
-}
-
-pub(super) fn clear_screen_share_viewer_entries_for_user(state: &AppState, user_id: Uuid) {
-    state
-        .screen_share_viewers
-        .retain(|(viewer_id, publisher_id), _| *viewer_id != user_id && *publisher_id != user_id);
-}
-
-pub(super) async fn clear_screen_share_viewers_for_publisher(
-    state: &Arc<AppState>,
-    publisher_id: Uuid,
-    channel_id: Uuid,
-    server_id: Option<Uuid>,
-) {
-    let viewer_ids = state
-        .screen_share_viewers
-        .iter()
-        .filter_map(|entry| {
-            let ((viewer_id, entry_publisher_id), _) = entry.pair();
-            (*entry_publisher_id == publisher_id).then_some(*viewer_id)
-        })
-        .collect::<Vec<_>>();
-
-    for viewer_id in viewer_ids {
-        if state
-            .screen_share_viewers
-            .remove(&(viewer_id, publisher_id))
-            .is_some()
-        {
-            super::publish_event(
-                state,
-                screen_share_viewer_event(viewer_id, publisher_id, channel_id, server_id, false),
-            )
-            .await;
-        }
-    }
-}
-
 pub(super) async fn join_voice(
     connection: &VoiceConnection,
     channel_id: Uuid,
@@ -494,8 +444,8 @@ pub(super) async fn join_voice(
                     }
                 };
             // 1. Update voice session
-            voice_revoke::record_voice_claim(state, user_id, channel_id).await;
-            clear_screen_share_viewer_entries_for_user(state, user_id);
+            let arrived = voice_revoke::record_voice_claim(state, user_id, channel_id).await;
+            viewers::forget_user(state, user_id);
             let previous_channel_id = state.voice_sessions.insert(user_id, channel_id);
             let previous_holder = state
                 .voice_session_connections
@@ -598,6 +548,10 @@ pub(super) async fn join_voice(
             )
             .await;
 
+            if arrived && previous_channel_id != Some(channel_id) {
+                voice_join_notices::announce(state, channel_id, user_id);
+            }
+
             // 3. Send existing users in this channel to the joining user
             for entry in state.voice_sessions.iter() {
                 let (other_uid, other_cid) = entry.pair();
@@ -651,7 +605,7 @@ pub(super) async fn leave_voice(connection: &VoiceConnection) {
     state.voice_session_connections.remove(&user_id);
     if let Some((_, previous_channel_id)) = state.voice_sessions.remove(&user_id) {
         voice_revoke::clear_voice_claim(state, user_id, previous_channel_id).await;
-        clear_screen_share_viewer_entries_for_user(state, user_id);
+        viewers::forget_user(state, user_id);
         let departed_sid = state
             .voice_participant_sids
             .remove(&user_id)
@@ -1178,9 +1132,14 @@ pub(super) async fn set_voice_control(
         camera_on,
     );
     let _ = state.voice_controls.insert(user_id, next_state);
-    if current.4 && !screen_sharing {
-        clear_screen_share_viewers_for_publisher(state, user_id, actor_channel_id, actor_server_id)
-            .await;
+    for (media, ended) in [
+        (WatchedMedia::Screen, current.4 && !screen_sharing),
+        (WatchedMedia::Camera, current.5 && !camera_on),
+    ] {
+        if ended {
+            viewers::clear_for_publisher(state, media, user_id, actor_channel_id, actor_server_id)
+                .await;
+        }
     }
     super::publish_event(
         state,
@@ -1189,8 +1148,9 @@ pub(super) async fn set_voice_control(
     .await;
 }
 
-pub(super) async fn set_screen_share_watching(
+pub(super) async fn set_watching(
     connection: &VoiceConnection,
+    media: WatchedMedia,
     publisher_user_id: Uuid,
     watching: bool,
 ) {
@@ -1198,52 +1158,37 @@ pub(super) async fn set_screen_share_watching(
     if publisher_user_id == user_id || !connection_holds_voice(connection) {
         return;
     }
+    let pair = (user_id, publisher_user_id);
     let viewer_channel = state.voice_sessions.get(&user_id).map(|entry| *entry);
     let publisher_channel = state
         .voice_sessions
         .get(&publisher_user_id)
         .map(|entry| *entry);
-    let Some(channel_id) = viewer_channel else {
-        state
-            .screen_share_viewers
-            .remove(&(user_id, publisher_user_id));
+    let Some(channel_id) = viewer_channel.filter(|_| viewer_channel == publisher_channel) else {
+        media.viewers(state).remove(&pair);
         return;
     };
-    if publisher_channel != Some(channel_id) {
-        state
-            .screen_share_viewers
-            .remove(&(user_id, publisher_user_id));
-        return;
-    }
 
-    let is_publisher_sharing = state
+    let is_published = state
         .voice_controls
         .get(&publisher_user_id)
-        .map(|control| control.4)
-        .unwrap_or(false);
-    if watching && !is_publisher_sharing {
+        .is_some_and(|control| match media {
+            WatchedMedia::Screen => control.4,
+            WatchedMedia::Camera => control.5,
+        });
+    if watching && !is_published {
         return;
     }
 
     let changed = if watching {
-        state
-            .screen_share_viewers
-            .insert((user_id, publisher_user_id), ())
-            .is_none()
+        media.viewers(state).insert(pair, ()).is_none()
     } else {
-        state
-            .screen_share_viewers
-            .remove(&(user_id, publisher_user_id))
-            .is_some()
+        media.viewers(state).remove(&pair).is_some()
     };
     if !changed {
         return;
     }
 
     let server_id = server_id_for_channel(&state.db, channel_id).await;
-    super::publish_event(
-        state,
-        screen_share_viewer_event(user_id, publisher_user_id, channel_id, server_id, watching),
-    )
-    .await;
+    super::publish_event(state, media.event(pair, channel_id, server_id, watching)).await;
 }

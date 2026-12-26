@@ -1,3 +1,4 @@
+import { isBlocked } from '../stores/blocks'
 import { t } from '../i18n'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useAuthStore } from '../stores/auth'
@@ -10,10 +11,12 @@ import { withPinUpdate } from '../messagePins'
 import { withoutMessage, withUpdatedMessage } from '../messageReplies'
 import { applyIncomingMessage } from '../messageResilience'
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
-import { getServerNotificationPreference, shouldNotifyForServerMessage, shouldTrackServerUnread } from '../notificationPreferences'
+import { applyNotificationChoices, notificationPreferenceForServer } from '../notificationChoices'
+import { shouldNotifyForServerMessage, shouldTrackServerUnread } from '../notificationPreferences'
 import { isAppBackgrounded, shouldShowPushNotification, showPushNotification } from '../pushNotifications'
 import { applyProfileFields } from '../knownProfiles'
 import { handleVoiceMemberMoveRequested } from '../webrtc/voiceMemberMove'
+import { channelLabel } from '../voiceChat'
 import { messageMentionsUser, removalNoticeFor, type UiMessage } from './appLayoutModel'
 import type { useSocketStore } from '../stores/socket'
 
@@ -34,12 +37,15 @@ export interface AppLayoutEventContext {
     setMessages: Dispatch<SetStateAction<UiMessage[]>>
     setMyServerPermissions: Dispatch<SetStateAction<Record<string, number>>>
     activeChannelIdRef: RefObject<string | null>
+    /** The channel whose messages are on screen; differs from the active one for a voice channel with its chat closed. */
+    chatChannelIdRef: RefObject<string | null>
     activeServerIdRef: RefObject<string | null>
     channelServerMapRef: RefObject<Record<string, string>>
     messagesByChannelRef: RefObject<Record<string, UiMessage[]>>
-    /** The channel whose loaded messages are an older page, not the latest ones. */
-    historicalChannelIdRef: RefObject<string | null>
-    onMessageBelowHistory: () => void
+    /** Whether an older part of the channel is loaded, not its latest messages. */
+    isHistorical: (channelId: string) => boolean
+    onMessageBelowHistory: (fromOther: boolean) => void
+    onHistoryMessageDeleted: (channelId: string, messageId: string) => void
     tokenRef: RefObject<string | null>
     user: ReturnType<typeof useAuthStore.getState>['user']
     send: ReturnType<typeof useSocketStore.getState>['send']
@@ -62,11 +68,13 @@ export function handleAppLayoutEvent(event: WsEvent, {
     setMessages,
     setMyServerPermissions,
     activeChannelIdRef,
+    chatChannelIdRef,
     activeServerIdRef,
     channelServerMapRef,
     messagesByChannelRef,
-    historicalChannelIdRef,
+    isHistorical,
     onMessageBelowHistory,
+    onHistoryMessageDeleted,
     tokenRef,
     user,
     send,
@@ -87,6 +95,9 @@ export function handleAppLayoutEvent(event: WsEvent, {
                     const store = useAppStore.getState()
                     const members = detail.members ?? []
                     store.setMembersForServer(sid, members)
+                    if (detail.owner_id && store.servers.some((server) => server.id === sid && server.owner_id !== detail.owner_id)) {
+                        store.setServers(store.servers.map((server) => server.id === sid ? { ...server, owner_id: detail.owner_id } : server))
+                    }
                     if (activeServerIdRef.current === sid) {
                         store.setMembers(members)
                         // A role given to an author, or its new color, shows on their messages too.
@@ -118,7 +129,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                         useToastStore.getState().pushToast({
                             level: 'info',
                             title: t('Channel unavailable'),
-                            message: t('#{{name}} is no longer available to you.', { name: lostChannel.name }),
+                            message: t('{{name}} is no longer available to you.', { name: channelLabel(lostChannel) }),
                         })
                     }
                     if (!stillValid) {
@@ -135,11 +146,12 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const incoming = d.message
                 if (!incomingChannelId || !incoming) break
                 const isCurrentVisibleChannel =
-                    incomingChannelId === activeChannelIdRef.current
+                    incomingChannelId === chatChannelIdRef.current
                     && isViewActive
-                if (historicalChannelIdRef.current === incomingChannelId) {
+                const callsForAttention = incoming.author?.user_id !== user?.id && !isBlocked(incoming.author?.user_id)
+                if (isHistorical(incomingChannelId)) {
                     // An older page is loaded: the new message is not next to it, so it is only counted.
-                    if (incoming.author?.user_id !== user?.id) onMessageBelowHistory()
+                    onMessageBelowHistory(callsForAttention)
                 } else if (isCurrentVisibleChannel) {
                     setMessages((prev) => {
                         const next = applyIncomingMessage(prev, incoming, d.client_request_id, user?.id)
@@ -158,7 +170,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 }
                 // An open channel only reads its messages while the app is in the foreground.
                 if (!isCurrentVisibleChannel || isAppBackgrounded()) {
-                    if (incoming.author?.user_id !== user?.id) {
+                    if (callsForAttention) {
                         const incomingServerId = channelServerMapRef.current[incomingChannelId]
                         const isMention = messageMentionsUser(incoming.content, user?.username)
                         const isMutedServer = !!incomingServerId && mutedServerIds.includes(incomingServerId)
@@ -173,7 +185,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                         if (
                             incomingServerId
                             && shouldNotifyForServerMessage({
-                                preference: getServerNotificationPreference(),
+                                preference: notificationPreferenceForServer(incomingServerId),
                                 isMention,
                                 isMutedServer,
                                 isMutedChannel,
@@ -183,12 +195,11 @@ export function handleAppLayoutEvent(event: WsEvent, {
                                 playMessageNotificationSound()
                             }
                             if (shouldShowPushNotification(user?.status)) {
-                                const channelName =
-                                    channelsByServerId[incomingServerId]?.find((channel) => channel.id === incomingChannelId)?.name
-                                    ?? channels.find((channel) => channel.id === incomingChannelId)?.name
-                                    ?? 'channel'
+                                const channel = channelsByServerId[incomingServerId]?.find((entry) => entry.id === incomingChannelId)
+                                    ?? channels.find((entry) => entry.id === incomingChannelId)
+                                const place = channel ? channelLabel(channel) : t('a channel')
                                 showPushNotification({
-                                    title: isMention ? t('Mention in #{{channelName}}', { channelName }) : t('New message in #{{channelName}}', { channelName }),
+                                    title: isMention ? t('Mention in {{place}}', { place }) : t('New message in {{place}}', { place }),
                                     body: `${incoming.author?.username ?? t('Someone')}: ${incoming.content.slice(0, 120)}`,
                                     tag: `server:${incomingServerId}:channel:${incomingChannelId}`,
                                     target: { kind: 'server_channel', serverId: incomingServerId, channelId: incomingChannelId },
@@ -204,26 +215,27 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const channelId = d.channel_id
                 const messageId = d.message_id
                 if (!channelId || !messageId) break
-                if (channelId === activeChannelIdRef.current) {
+                onHistoryMessageDeleted(channelId, messageId)
+                if (channelId === chatChannelIdRef.current) {
                     setMessages((prev) => withoutMessage(prev, messageId))
                 }
                 const cached = messagesByChannelRef.current[channelId]
                 if (cached) {
                     messagesByChannelRef.current[channelId] = withoutMessage(cached, messageId)
                 }
-                if (channelId === activeChannelIdRef.current) {
+                if (channelId === chatChannelIdRef.current) {
                     setChannelPins((prev) => withoutMessage(prev, messageId))
                 }
                 break
             }
             case 'MessagePinUpdated': {
                 const d = event.data
-                if (!d.channel_id || d.channel_id !== activeChannelIdRef.current) break
+                if (!d.channel_id || d.channel_id !== chatChannelIdRef.current) break
                 const message = messagesByChannelRef.current[d.channel_id]?.find((m) => m.id === d.message_id)
                 if (d.pinned && !message) {
                     messageApi.listPins(d.channel_id, tokenRef.current)
                         .then((pins) => {
-                            if (activeChannelIdRef.current === d.channel_id) setChannelPins(pins)
+                            if (chatChannelIdRef.current === d.channel_id) setChannelPins(pins)
                         })
                         .catch(() => {})
                     break
@@ -237,7 +249,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const message = d.message
                 if (!channelId || !message?.id) break
                 const update = (list: UiMessage[]) => withUpdatedMessage(list, message, d.viewer_id, user?.id)
-                if (channelId === activeChannelIdRef.current) {
+                if (channelId === chatChannelIdRef.current) {
                     setMessages(update)
                 }
                 const cached = messagesByChannelRef.current[channelId]
@@ -323,6 +335,10 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const store = useAppStore.getState()
                 store.clearServerUnread(d.channel_id)
                 store.clearServerMention(d.channel_id)
+                break
+            }
+            case 'NotificationChoicesUpdated': {
+                if (event.data.choices) applyNotificationChoices(event.data.choices)
                 break
             }
             case 'ServerUpdated': {

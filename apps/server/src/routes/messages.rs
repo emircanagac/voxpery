@@ -23,9 +23,9 @@ use crate::{
         link_previews::{
             attach_link_previews, hide_link_previews, previewable_links, store_link_previews,
         },
-        message_content::{exceeds_message_limit, MessageSource},
+        message_content::{exceeds_message_limit, has_visible_text, MessageSource},
         moderation,
-        permissions::{self, Permissions},
+        permissions::{self, Permissions, ServerPermissionSnapshot},
         rate_limit::{enforce_rate_limit, enforce_reaction_rate_limit},
         replies::attach_replies,
     },
@@ -63,6 +63,7 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
             delete(remove_link_previews),
         )
         .route("/{channel_id}/search", get(search_messages))
+        .route("/servers/{server_id}/search", get(search_server_messages))
         .route(
             "/{channel_id}/pins",
             get(list_channel_pins).post(pin_channel_message),
@@ -176,11 +177,44 @@ fn audit_content_preview(content: &str) -> (String, bool) {
 }
 
 #[derive(Debug, serde::Deserialize)]
-struct MessageSearchQuery {
+pub(super) struct MessageSearchQuery {
     q: Option<String>,
     limit: Option<i64>,
     from: Option<String>,
     has_attachment: Option<bool>,
+    /// Only messages of the last so many days.
+    days: Option<i32>,
+}
+
+/// What a search asks for, ready for the query. Shared by channels, servers and DMs.
+pub(super) struct MessageSearch {
+    pattern: Option<String>,
+    author_pattern: Option<String>,
+    has_attachment: bool,
+    days: Option<i32>,
+    pub(super) limit: i64,
+}
+
+impl MessageSearchQuery {
+    /// `None` when there is nothing to search for; a time span alone is not enough.
+    pub(super) fn search(&self) -> Option<MessageSearch> {
+        let term = self.q.as_deref().unwrap_or("").trim();
+        let author = self.from.as_deref().unwrap_or("").trim();
+        let author = author.trim_start_matches('@');
+        let has_attachment = self.has_attachment.unwrap_or(false);
+        if term.is_empty() && author.is_empty() && !has_attachment {
+            return None;
+        }
+        let pattern =
+            |text: &str| (!text.is_empty()).then(|| format!("%{}%", escape_ilike_pattern(text)));
+        Some(MessageSearch {
+            pattern: pattern(term),
+            author_pattern: pattern(author),
+            has_attachment,
+            days: self.days.map(|days| days.clamp(1, 3650)),
+            limit: self.limit.unwrap_or(100).clamp(1, 200),
+        })
+    }
 }
 
 /// Intermediate row type for JOIN query result
@@ -345,8 +379,82 @@ async fn hydrate_message_attachments(
     Ok(())
 }
 
-/// GET /api/messages/:channel_id?before=uuid|around=uuid&limit=50 — get paginated messages.
-/// Uses a single JOIN query instead of N+1 author lookups.
+/// Which page of a conversation a request asks for.
+#[derive(Clone, Copy)]
+pub(super) enum PagePosition {
+    Latest,
+    Before(Uuid),
+    After(Uuid),
+    Around(Uuid),
+}
+
+impl PagePosition {
+    pub(super) fn from_query(query: &MessageQuery) -> Result<Self, AppError> {
+        match (query.before, query.after, query.around) {
+            (None, None, None) => Ok(Self::Latest),
+            (Some(id), None, None) => Ok(Self::Before(id)),
+            (None, Some(id), None) => Ok(Self::After(id)),
+            (None, None, Some(id)) => Ok(Self::Around(id)),
+            _ => Err(AppError::Validation(
+                "Choose only one of before, after and around".into(),
+            )),
+        }
+    }
+}
+
+/// The ids of one page of a channel (`messages`) or a direct conversation (`dm_messages`). A page
+/// around a message has up to half of its messages before it, the rest from it on.
+pub(super) async fn message_page_ids(
+    db: &sqlx::PgPool,
+    table: &'static str,
+    channel_id: Uuid,
+    position: PagePosition,
+    limit: Option<i64>,
+) -> Result<Vec<Uuid>, AppError> {
+    let limit = limit.unwrap_or(50).clamp(1, 100);
+    let (cursor_id, parts) = match position {
+        PagePosition::Latest => (None, vec![("", "DESC", limit)]),
+        PagePosition::Before(id) => (Some(id), vec![("<", "DESC", limit)]),
+        PagePosition::After(id) => (Some(id), vec![(">", "ASC", limit)]),
+        PagePosition::Around(id) => (
+            Some(id),
+            vec![("<", "DESC", limit / 2), (">=", "ASC", limit - limit / 2)],
+        ),
+    };
+    let mut cursor: Option<(crate::timestamp::Timestamp, Uuid)> = None;
+    if let Some(id) = cursor_id {
+        let mut query = QueryBuilder::<Postgres>::new("SELECT created_at, id FROM ");
+        query.push(table).push(" WHERE channel_id = ");
+        query.push_bind(channel_id).push(" AND id = ").push_bind(id);
+        cursor = query.build_query_as().fetch_optional(db).await?;
+        if cursor.is_none() {
+            return match position {
+                PagePosition::Before(_) => Ok(Vec::new()),
+                _ => Err(AppError::NotFound(
+                    "Message not found in this channel".into(),
+                )),
+            };
+        }
+    }
+
+    let mut query = QueryBuilder::<Postgres>::new("");
+    for (index, (comparison, order, limit)) in parts.into_iter().enumerate() {
+        query.push(if index > 0 { " UNION ALL " } else { "" });
+        query.push("(SELECT id FROM ").push(table);
+        query.push(" WHERE channel_id = ").push_bind(channel_id);
+        if let Some((created_at, id)) = cursor {
+            query.push(" AND (created_at, id) ").push(comparison);
+            query.push(" (").push_bind(created_at);
+            query.push(", ").push_bind(id).push(")");
+        }
+        query.push(" ORDER BY created_at ").push(order);
+        query.push(", id ").push(order);
+        query.push(" LIMIT ").push_bind(limit).push(")");
+    }
+    Ok(query.build_query_scalar().fetch_all(db).await?)
+}
+
+/// GET /api/messages/:channel_id?before=uuid|after=uuid|around=uuid&limit=50 — get paginated messages.
 async fn get_messages(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
@@ -355,126 +463,32 @@ async fn get_messages(
 ) -> Result<Json<Vec<MessageWithAuthor>>, AppError> {
     check_channel_access(&state, channel_id, claims.sub).await?;
 
-    let limit = query.limit.unwrap_or(50).clamp(1, 100);
-    if query.before.is_some() && query.around.is_some() {
-        return Err(AppError::Validation(
-            "Choose either before or around, not both".into(),
-        ));
-    }
+    let position = PagePosition::from_query(&query)?;
+    let ids = message_page_ids(&state.db, "messages", channel_id, position, query.limit).await?;
+    let rows = sqlx::query_as::<_, MessageRow>(
+        r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
+                  u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  (
+                      SELECT sr.color
+                      FROM server_roles sr
+                      INNER JOIN server_member_roles smr ON sr.id = smr.role_id
+                      INNER JOIN channels c ON c.server_id = sr.server_id
+                      WHERE smr.user_id = m.user_id
+                        AND c.id = m.channel_id
+                        AND sr.color IS NOT NULL
+                      ORDER BY sr.position ASC
+                      LIMIT 1
+                  ) as role_color
+           FROM messages m
+           INNER JOIN users u ON m.user_id = u.id
+           WHERE m.id = ANY($1)
+           ORDER BY m.created_at ASC, m.id ASC"#,
+    )
+    .bind(&ids)
+    .fetch_all(&state.db)
+    .await?;
 
-    let rows: Vec<MessageRow> = if let Some(around) = query.around {
-        let cursor: Option<(crate::timestamp::Timestamp, Uuid)> =
-            sqlx::query_as("SELECT created_at, id FROM messages WHERE channel_id = $1 AND id = $2")
-                .bind(channel_id)
-                .bind(around)
-                .fetch_optional(&state.db)
-                .await?;
-        let (created_at, target_id) =
-            cursor.ok_or_else(|| AppError::NotFound("Message not found in this channel".into()))?;
-        let around_rows = sqlx::query_as::<_, MessageRow>(
-            r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                      u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
-                      (
-                          SELECT sr.color
-                          FROM server_roles sr
-                          INNER JOIN server_member_roles smr ON sr.id = smr.role_id
-                          INNER JOIN channels c ON c.server_id = sr.server_id
-                          WHERE smr.user_id = m.user_id
-                            AND c.id = m.channel_id
-                            AND sr.color IS NOT NULL
-                          ORDER BY sr.position ASC
-                          LIMIT 1
-                      ) as role_color
-               FROM messages m
-               INNER JOIN users u ON m.user_id = u.id
-               WHERE m.id IN (
-                   (SELECT id FROM messages
-                    WHERE channel_id = $1 AND (created_at, id) < ($2, $3)
-                    ORDER BY created_at DESC, id DESC
-                    LIMIT $4)
-                   UNION ALL
-                   (SELECT id FROM messages
-                    WHERE channel_id = $1 AND (created_at, id) >= ($2, $3)
-                    ORDER BY created_at ASC, id ASC
-                    LIMIT $5)
-               )
-               ORDER BY m.created_at ASC, m.id ASC"#,
-        )
-        .bind(channel_id)
-        .bind(created_at)
-        .bind(target_id)
-        .bind(limit / 2)
-        .bind(limit - limit / 2)
-        .fetch_all(&state.db)
-        .await?;
-        if !around_rows.iter().any(|row| row.id == around) {
-            return Err(AppError::NotFound(
-                "Message not found in this channel".into(),
-            ));
-        }
-        around_rows
-    } else if let Some(before) = query.before {
-        sqlx::query_as::<_, MessageRow>(
-            r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                      u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
-                      (
-                          SELECT sr.color 
-                          FROM server_roles sr 
-                          INNER JOIN server_member_roles smr ON sr.id = smr.role_id 
-                          INNER JOIN channels c ON c.server_id = sr.server_id
-                          WHERE smr.user_id = m.user_id 
-                            AND c.id = m.channel_id
-                            AND sr.color IS NOT NULL 
-                          ORDER BY sr.position ASC 
-                          LIMIT 1
-                      ) as role_color
-               FROM messages m
-               INNER JOIN users u ON m.user_id = u.id
-               INNER JOIN messages cursor ON cursor.id = $2 AND cursor.channel_id = $1
-               WHERE m.channel_id = $1
-                 AND (m.created_at, m.id) < (cursor.created_at, cursor.id)
-               ORDER BY m.created_at DESC, m.id DESC
-               LIMIT $3"#,
-        )
-        .bind(channel_id)
-        .bind(before)
-        .bind(limit)
-        .fetch_all(&state.db)
-        .await?
-    } else {
-        sqlx::query_as::<_, MessageRow>(
-            r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                      u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
-                      (
-                          SELECT sr.color 
-                          FROM server_roles sr 
-                          INNER JOIN server_member_roles smr ON sr.id = smr.role_id 
-                          INNER JOIN channels c ON c.server_id = sr.server_id
-                          WHERE smr.user_id = m.user_id 
-                            AND c.id = m.channel_id
-                            AND sr.color IS NOT NULL 
-                          ORDER BY sr.position ASC 
-                          LIMIT 1
-                      ) as role_color
-               FROM messages m
-               INNER JOIN users u ON m.user_id = u.id
-               WHERE m.channel_id = $1
-               ORDER BY m.created_at DESC, m.id DESC
-               LIMIT $2"#,
-        )
-        .bind(channel_id)
-        .bind(limit)
-        .fetch_all(&state.db)
-        .await?
-    };
-
-    // Reverse to chronological order and convert to MessageWithAuthor
-    let ordered_rows: Vec<MessageRow> = if query.around.is_some() {
-        rows
-    } else {
-        rows.into_iter().rev().collect()
-    };
-    let mut result: Vec<MessageWithAuthor> = ordered_rows.into_iter().map(Into::into).collect();
+    let mut result: Vec<MessageWithAuthor> = rows.into_iter().map(Into::into).collect();
     attach_message_details(&state, &mut result, claims.sub).await?;
     hydrate_message_attachments(&state, &mut result).await?;
 
@@ -490,24 +504,26 @@ pub(super) const SEARCH_RATE_LIMIT_PER_MINUTE: usize = 30;
 /// Turkish I/ı and İ/i match each other in both directions.
 pub(super) fn push_message_search_filters(
     builder: &mut QueryBuilder<Postgres>,
-    pattern: Option<String>,
-    author_pattern: Option<String>,
-    has_attachment: bool,
+    search: &MessageSearch,
 ) {
-    if let Some(pattern) = pattern {
+    if let Some(pattern) = &search.pattern {
         builder.push(" AND translate(m.content, 'İIı', 'iii') ILIKE ");
         builder.push_bind(pattern.replace(['İ', 'I', 'ı'], "i"));
         builder.push(r" ESCAPE '\'");
     }
-    if let Some(author_pattern) = author_pattern {
+    if let Some(author_pattern) = &search.author_pattern {
         builder.push(" AND u.username ILIKE ");
-        builder.push_bind(author_pattern);
+        builder.push_bind(author_pattern.clone());
         builder.push(r" ESCAPE '\'");
     }
-    if has_attachment {
+    if search.has_attachment {
         builder.push(
             " AND jsonb_typeof(m.attachments) = 'array' AND jsonb_array_length(m.attachments) > 0",
         );
+    }
+    if let Some(days) = search.days {
+        builder.push(" AND m.created_at > NOW() - make_interval(days => ");
+        builder.push_bind(days).push(")");
     }
 }
 
@@ -528,25 +544,60 @@ async fn search_messages(
     )
     .await?;
 
-    let term = query.q.as_deref().unwrap_or("").trim();
-    let author = query
-        .from
-        .as_deref()
-        .unwrap_or("")
-        .trim()
-        .trim_start_matches('@');
-    let has_attachment = query.has_attachment.unwrap_or(false);
-    if term.is_empty() && author.is_empty() && !has_attachment {
+    let Some(search) = query.search() else {
         return Ok(Json(vec![]));
-    }
-    let limit = query.limit.unwrap_or(100).clamp(1, 200);
-    let pattern = (!term.is_empty()).then(|| format!("%{}%", escape_ilike_pattern(term)));
-    let author_pattern = if author.is_empty() {
-        None
-    } else {
-        Some(format!("%{}%", escape_ilike_pattern(author)))
     };
+    find_messages(&state, claims.sub, &[channel_id], &search).await
+}
 
+/// GET /api/messages/servers/:server_id/search?q=... — search the channels of a server that the
+/// caller can see.
+async fn search_server_messages(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path(server_id): Path<Uuid>,
+    Query(query): Query<MessageSearchQuery>,
+) -> Result<Json<Vec<MessageWithAuthor>>, AppError> {
+    let snapshot =
+        ServerPermissionSnapshot::load(&state.db, server_id, Some(&[claims.sub])).await?;
+    if !snapshot.is_member(claims.sub) {
+        return Err(AppError::NotFound("Server not found".into()));
+    }
+    enforce_rate_limit(
+        &state.redis,
+        format!("messages:search:server:{}:{}", claims.sub, server_id),
+        SEARCH_RATE_LIMIT_PER_MINUTE,
+        Duration::from_secs(60),
+        "Search rate limit exceeded. Please slow down.",
+    )
+    .await?;
+    let Some(search) = query.search() else {
+        return Ok(Json(vec![]));
+    };
+    let mut channels =
+        sqlx::query_scalar::<_, Uuid>("SELECT id FROM channels WHERE server_id = $1")
+            .bind(server_id)
+            .fetch_all(&state.db)
+            .await?;
+    channels.retain(|channel_id| {
+        snapshot
+            .channel_permissions(*channel_id, claims.sub)
+            .contains(Permissions::VIEW_SERVER)
+    });
+    find_messages(&state, claims.sub, &channels, &search).await
+}
+
+/// The newest matches of the channels, oldest first. The caller has checked who may see them.
+///
+/// Measured on 1.2 million messages, 1 million of them in the 40 channels of the searched server:
+/// a rare word took under 1 ms, a word in every third message 0.45 s, and one or two letters,
+/// which the trigram index cannot help with, 0.6 s (20 ms within the last 7 days).
+async fn find_messages(
+    state: &Arc<AppState>,
+    user_id: Uuid,
+    channel_ids: &[Uuid],
+    search: &MessageSearch,
+) -> Result<Json<Vec<MessageWithAuthor>>, AppError> {
     let mut builder = QueryBuilder::<Postgres>::new(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
                   u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
@@ -563,20 +614,27 @@ async fn search_messages(
                   ) as role_color
            FROM messages m
            INNER JOIN users u ON m.user_id = u.id
-           WHERE m.channel_id = "#,
+           WHERE m.channel_id "#,
     );
-    builder.push_bind(channel_id);
-    push_message_search_filters(&mut builder, pattern, author_pattern, has_attachment);
+    match channel_ids {
+        // A plain comparison can read the channel's messages in order.
+        [channel_id] => builder.push("= ").push_bind(*channel_id),
+        _ => builder
+            .push("= ANY(")
+            .push_bind(channel_ids.to_vec())
+            .push(")"),
+    };
+    push_message_search_filters(&mut builder, search);
     builder.push(" ORDER BY m.created_at DESC LIMIT ");
-    builder.push_bind(limit);
+    builder.push_bind(search.limit);
     let rows = builder
         .build_query_as::<MessageRow>()
         .fetch_all(&state.db)
         .await?;
 
     let mut result: Vec<MessageWithAuthor> = rows.into_iter().rev().map(Into::into).collect();
-    attach_message_details(&state, &mut result, claims.sub).await?;
-    hydrate_message_attachments(&state, &mut result).await?;
+    attach_message_details(state, &mut result, user_id).await?;
+    hydrate_message_attachments(state, &mut result).await?;
     Ok(Json(result))
 }
 
@@ -841,7 +899,7 @@ async fn send_message(
         .await?;
     let has_attachments = normalized_attachments.is_some();
 
-    if content.is_empty() && !has_attachments {
+    if !has_visible_text(&content) && !has_attachments {
         return Err(AppError::Validation(
             "Message must include content or attachments".into(),
         ));
@@ -1037,6 +1095,7 @@ async fn send_message(
                 };
                 crate::services::web_push::notify_users(
                     state,
+                    author_id,
                     recipients,
                     crate::services::web_push::PushPayload::Mention {
                         sender,
@@ -1158,7 +1217,7 @@ async fn edit_message(
     moderation::ensure_not_timed_out(&state.db, server_id, claims.sub).await?;
 
     let raw_content = body.content.trim();
-    if raw_content.is_empty() {
+    if !has_visible_text(raw_content) {
         return Err(AppError::Validation(
             "Message content cannot be empty".into(),
         ));

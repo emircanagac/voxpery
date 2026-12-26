@@ -2,19 +2,22 @@
 
 use std::{
     collections::HashMap,
-    io::Cursor,
+    io::{Cursor, SeekFrom},
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
+use axum::body::Bytes;
 use hmac::{Hmac, KeyInit, Mac};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::{
     fs,
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
     net::TcpStream,
+    sync::{Semaphore, SemaphorePermit},
     time::timeout,
 };
 use tokio_util::io::ReaderStream;
@@ -23,7 +26,10 @@ use uuid::Uuid;
 use crate::{
     config::Config,
     errors::AppError,
-    services::object_storage::{ObjectStore, ObjectStoreConfig},
+    services::{
+        byte_range::ByteRange,
+        object_storage::{ObjectStore, ObjectStoreConfig},
+    },
 };
 
 const MAX_URL_LEN: usize = 2048;
@@ -31,6 +37,8 @@ const DEFAULT_MAX_ATTACHMENTS_PER_MESSAGE: usize = 10;
 const DEFAULT_URL_TTL_SECS: u64 = 15 * 60;
 const MAX_SAFE_IMAGE_DIMENSION: u32 = 16_384;
 const MAX_SAFE_IMAGE_ALLOC_BYTES: u64 = 128 * 1024 * 1024;
+/// Files checked and stored at the same time; each is in memory meanwhile, others wait on disk.
+const MAX_FILES_IN_PROCESS: usize = 3;
 const GENERIC_BINARY_MIME: &str = "application/octet-stream";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,6 +127,7 @@ pub struct AttachmentService {
     scanner: ClamAvConfig,
     user_quota_bytes: i64,
     total_quota_bytes: Option<i64>,
+    in_process: Arc<Semaphore>,
 }
 
 #[derive(Debug, Clone)]
@@ -138,7 +147,7 @@ pub struct PreparedAttachment {
     pub size_bytes: i64,
     pub sha256: String,
     pub timings: UploadTimings,
-    bytes: Vec<u8>,
+    bytes: Bytes,
 }
 
 /// How long the checks of one upload took, in milliseconds; logged to find slow uploads.
@@ -424,6 +433,7 @@ impl AttachmentService {
             scanner,
             user_quota_bytes: crate::config::DEFAULT_ATTACHMENTS_USER_QUOTA_BYTES,
             total_quota_bytes: None,
+            in_process: Arc::new(Semaphore::new(MAX_FILES_IN_PROCESS)),
         })
     }
 
@@ -435,12 +445,39 @@ impl AttachmentService {
         self.max_files_per_request
     }
 
+    pub fn max_file_bytes(&self) -> usize {
+        self.max_file_bytes
+    }
+
+    pub fn file_too_large(&self) -> AppError {
+        AppError::Validation(format!(
+            "Attachment file is too large (max {} MB)",
+            self.max_file_bytes / (1024 * 1024)
+        ))
+    }
+
+    /// Waits for a place among the files being checked and stored.
+    pub async fn processing_permit(&self) -> Result<SemaphorePermit<'_>, AppError> {
+        self.in_process
+            .acquire()
+            .await
+            .map_err(|_| AppError::ServiceUnavailable)
+    }
+
     pub fn signed_content_url(&self, attachment_id: Uuid, signing_secret: &str) -> String {
         let exp = crate::timestamp::Timestamp::now().timestamp() + self.url_ttl_secs as i64;
         let sig = compute_signature(signing_secret, attachment_id, exp);
         format!(
             "{}/api/attachments/content/{}?exp={}&sig={}",
             self.public_base_url, attachment_id, exp, sig
+        )
+    }
+
+    /// The address a video or audio player reads the file from.
+    pub fn media_url(&self, attachment_id: Uuid, grant: &str) -> String {
+        format!(
+            "{}/api/attachments/media/{attachment_id}?grant={grant}",
+            self.public_base_url
         )
     }
 
@@ -657,7 +694,7 @@ impl AttachmentService {
         LocalAttachmentStorageKey::parse(storage_key, &self.key_prefix)?;
         let bytes = self
             .required_object_store()?
-            .get(storage_key)
+            .get(storage_key, None)
             .await?
             .bytes()
             .await
@@ -665,18 +702,29 @@ impl AttachmentService {
         Ok(bytes.to_vec())
     }
 
-    /// A response body that streams a stored file.
+    /// A response body that streams a stored file, or one part of it.
     pub async fn attachment_body(
         &self,
         storage_backend: &str,
         storage_key: &str,
+        range: Option<ByteRange>,
     ) -> Result<axum::body::Body, AppError> {
         if storage_backend != "s3" {
-            let file = self.open_local_attachment_file(storage_key).await?;
+            let mut file = self.open_local_attachment_file(storage_key).await?;
+            if let Some(range) = range {
+                file.seek(SeekFrom::Start(range.start))
+                    .await
+                    .map_err(|e| AppError::Internal(format!("Attachment read failed: {e}")))?;
+                let part = file.take(range.length());
+                return Ok(axum::body::Body::from_stream(ReaderStream::new(part)));
+            }
             return Ok(axum::body::Body::from_stream(ReaderStream::new(file)));
         }
         LocalAttachmentStorageKey::parse(storage_key, &self.key_prefix)?;
-        let response = self.required_object_store()?.get(storage_key).await?;
+        let response = self
+            .required_object_store()?
+            .get(storage_key, range)
+            .await?;
         Ok(axum::body::Body::from_stream(response.bytes_stream()))
     }
 
@@ -753,17 +801,19 @@ impl AttachmentService {
             return Err(AppError::Validation("Attachment cannot be empty".into()));
         }
         if size_bytes > self.max_file_bytes {
-            let max_mb = self.max_file_bytes / (1024 * 1024);
-            return Err(AppError::Validation(format!(
-                "Attachment file is too large (max {max_mb} MB)"
-            )));
+            return Err(self.file_too_large());
         }
 
-        let normalized = content_type.trim().to_ascii_lowercase();
-        let normalized = if is_markdown_mime(&normalize_mime_type(&normalized)) {
-            "text/plain".to_string()
+        let declared = normalize_mime_type(content_type);
+        if is_active_markup_mime(&declared) {
+            return Err(active_markup_refused());
+        }
+        let normalized = if is_text_file_mime(&declared) {
+            "text/plain"
+        } else if is_office_mime(&declared) {
+            "application/zip"
         } else {
-            normalized
+            declared.as_str()
         };
         if !self
             .allowed_mime_prefixes
@@ -771,7 +821,7 @@ impl AttachmentService {
             .any(|prefix| normalized.starts_with(prefix))
         {
             return Err(AppError::Validation(format!(
-                "Attachment type '{content_type}' is not allowed"
+                "Files of type '{declared}' cannot be sent here"
             )));
         }
 
@@ -788,16 +838,14 @@ impl AttachmentService {
             Ok(ScanResult::Infected(signature)) => {
                 // The signature names the scan engine's rule; only operators see it.
                 tracing::warn!("Attachment blocked by the malware scanner: {}", signature);
-                Err(AppError::Validation(
+                Err(AppError::AttachmentRefused(
                     "This file did not pass the security scan".into(),
                 ))
             }
             Err(err) => {
                 tracing::warn!("Attachment malware scan unavailable: {}", err);
                 if self.scanner.fail_closed {
-                    Err(AppError::Internal(
-                        "Attachment scan service unavailable; try again later".into(),
-                    ))
+                    Err(AppError::ServiceUnavailable)
                 } else {
                     Ok(())
                 }
@@ -808,14 +856,13 @@ impl AttachmentService {
     async fn strip_image_metadata_if_needed(
         &self,
         content_type: &str,
-        bytes: &[u8],
-    ) -> Result<Vec<u8>, AppError> {
+        source: Bytes,
+    ) -> Result<Bytes, AppError> {
         let Some(format) = image_format_for_metadata_strip(content_type) else {
-            return Ok(bytes.to_vec());
+            return Ok(source);
         };
-        let source = bytes.to_vec();
 
-        let reencoded = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        let reencoded = tokio::task::spawn_blocking(move || -> Result<Bytes, String> {
             let mut reader = image::ImageReader::with_format(Cursor::new(&source), format);
             let mut limits = image::Limits::default();
             limits.max_image_width = Some(MAX_SAFE_IMAGE_DIMENSION);
@@ -827,7 +874,7 @@ impl AttachmentService {
             image
                 .write_to(&mut output, format)
                 .map_err(|e| format!("encode failed: {e}"))?;
-            Ok(output.into_inner())
+            Ok(output.into_inner().into())
         })
         .await
         .map_err(|e| AppError::Internal(format!("Image metadata cleanup task failed: {e}")))?;
@@ -843,7 +890,7 @@ impl AttachmentService {
         &self,
         original_name: &str,
         content_type: &str,
-        bytes: &[u8],
+        bytes: impl Into<Bytes>,
     ) -> Result<StoredAttachment, AppError> {
         let prepared = self
             .prepare_file_for_storage(original_name, content_type, bytes)
@@ -855,13 +902,14 @@ impl AttachmentService {
         &self,
         original_name: &str,
         content_type: &str,
-        bytes: &[u8],
+        bytes: impl Into<Bytes>,
     ) -> Result<PreparedAttachment, AppError> {
+        let bytes = bytes.into();
         let mut timings = UploadTimings::default();
         let started = std::time::Instant::now();
         self.validate_upload_file_meta(content_type, bytes.len())?;
         let detected_content_type =
-            validate_upload_content(original_name, content_type, bytes)?.to_string();
+            validate_upload_content(original_name, content_type, &bytes)?.to_string();
         self.validate_upload_file_meta(&detected_content_type, bytes.len())?;
         timings.check_ms = elapsed_ms(started);
         let started = std::time::Instant::now();
@@ -901,7 +949,7 @@ impl AttachmentService {
             size_bytes: bytes.len() as i64,
             sha256: hex_encode(&Sha256::digest(&bytes)),
             timings: UploadTimings::default(),
-            bytes,
+            bytes: bytes.into(),
         })
         .await
     }
@@ -1123,15 +1171,19 @@ fn validate_upload_content(
     }
 
     if looks_like_active_markup(bytes) {
-        return Err(AppError::Validation(
-            "Active HTML, XML, and SVG content is not allowed as an attachment".into(),
-        ));
+        return Err(active_markup_refused());
     }
 
-    let detected = detect_attachment_kind(bytes).ok_or_else(|| {
-        AppError::Validation("Attachment content type could not be identified safely".into())
-    })?;
-    let detected_mime = detected.mime_type();
+    let office_mime = office_mime_for_name(original_name);
+    let detected_mime = match detect_attachment_kind(bytes) {
+        Some(DetectedAttachmentKind::Zip) => {
+            office_mime.unwrap_or(DetectedAttachmentKind::Zip.mime_type())
+        }
+        Some(kind) => kind.mime_type(),
+        // Installers use this format too, so only the names of old Office documents pass.
+        None if bytes.starts_with(OLE_SIGNATURE) => office_mime.ok_or_else(unidentified_content)?,
+        None => return Err(unidentified_content()),
+    };
 
     if !declared_mime_matches_detected(&declared, detected_mime) {
         return Err(AppError::Validation(format!(
@@ -1140,6 +1192,12 @@ fn validate_upload_content(
     }
 
     Ok(detected_mime)
+}
+
+const OLE_SIGNATURE: &[u8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1";
+
+fn unidentified_content() -> AppError {
+    AppError::Validation("Attachment content type could not be identified safely".into())
 }
 
 fn normalize_mime_type(content_type: &str) -> String {
@@ -1151,17 +1209,86 @@ fn normalize_mime_type(content_type: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// Markdown is plain text: it passes the same checks and is stored and served as `text/plain`.
-fn is_markdown_mime(mime: &str) -> bool {
-    matches!(mime, "text/markdown" | "text/x-markdown")
+/// Files that are plain text whatever a browser calls them (Markdown, CSS, JSON, source code):
+/// they pass the same checks and are stored and served as `text/plain`.
+fn is_text_file_mime(mime: &str) -> bool {
+    if is_active_or_executable_mime(mime) {
+        return false;
+    }
+    mime.starts_with("text/")
+        || matches!(
+            mime,
+            "application/json"
+                | "application/ld+json"
+                | "application/toml"
+                | "application/yaml"
+                | "application/x-yaml"
+                | "application/sql"
+                | "application/x-sql"
+                | "application/rtf"
+                | "application/x-tex"
+                | "application/typescript"
+                | "application/x-typescript"
+        )
+}
+
+/// Office documents, which are ZIP archives (or, before 2007, OLE files): the type served for a
+/// name with that extension. Documents with macros stay ordinary archives.
+const OFFICE_TYPES: [(&str, &str); 9] = [
+    (
+        "docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ),
+    (
+        "xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ),
+    (
+        "pptx",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ),
+    ("odt", "application/vnd.oasis.opendocument.text"),
+    ("ods", "application/vnd.oasis.opendocument.spreadsheet"),
+    ("odp", "application/vnd.oasis.opendocument.presentation"),
+    ("doc", "application/msword"),
+    ("xls", "application/vnd.ms-excel"),
+    ("ppt", "application/vnd.ms-powerpoint"),
+];
+
+pub fn is_office_mime(mime: &str) -> bool {
+    OFFICE_TYPES.iter().any(|(_, office)| *office == mime)
+}
+
+fn office_mime_for_name(name: &str) -> Option<&'static str> {
+    let extension = file_extension(name);
+    OFFICE_TYPES
+        .iter()
+        .find(|(candidate, _)| *candidate == extension)
+        .map(|(_, mime)| *mime)
+}
+
+pub fn file_extension(name: &str) -> String {
+    Path::new(name.trim().trim_end_matches([' ', '.']))
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
 }
 
 fn declared_mime_matches_detected(declared: &str, detected: &str) -> bool {
     if declared == GENERIC_BINARY_MIME || declared == detected {
         return true;
     }
-    if is_markdown_mime(declared) {
-        return detected == "text/plain";
+    // Browsers know a .ts file as an MPEG stream.
+    if detected == "text/plain" && (is_text_file_mime(declared) || declared == "video/mp2t") {
+        return true;
+    }
+    if is_office_mime(detected) {
+        return is_office_mime(declared)
+            || matches!(
+                declared,
+                "application/zip" | "application/x-zip-compressed" | "application/x-zip"
+            );
     }
 
     matches!(
@@ -1184,15 +1311,8 @@ fn declared_mime_matches_detected(declared: &str, detected: &str) -> bool {
 }
 
 fn has_blocked_executable_extension(original_name: &str) -> bool {
-    let normalized_name = original_name.trim().trim_end_matches([' ', '.']);
-    let extension = Path::new(normalized_name)
-        .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-
     matches!(
-        extension.as_str(),
+        file_extension(original_name).as_str(),
         "exe"
             | "dll"
             | "com"
@@ -1232,16 +1352,23 @@ fn has_blocked_executable_extension(original_name: &str) -> bool {
     )
 }
 
-fn is_active_or_executable_mime(content_type: &str) -> bool {
+fn active_markup_refused() -> AppError {
+    AppError::Validation(
+        "HTML, XML and SVG files cannot be sent, because they can run code. Put them in a ZIP file."
+            .into(),
+    )
+}
+
+fn is_active_markup_mime(content_type: &str) -> bool {
     content_type.ends_with("+xml")
+        || matches!(content_type, "text/html" | "text/xml" | "application/xml")
+}
+
+fn is_active_or_executable_mime(content_type: &str) -> bool {
+    is_active_markup_mime(content_type)
         || matches!(
             content_type,
-            "image/svg+xml"
-                | "text/html"
-                | "application/xhtml+xml"
-                | "text/xml"
-                | "application/xml"
-                | "text/javascript"
+            "text/javascript"
                 | "application/javascript"
                 | "application/x-javascript"
                 | "application/x-httpd-php"
@@ -1779,7 +1906,7 @@ mod tests {
             .expect_err("an infected file is refused");
         scanner.await.expect("fake scanner");
         match error {
-            AppError::Validation(message) => {
+            AppError::AttachmentRefused(message) => {
                 assert_eq!(message, "This file did not pass the security scan");
             }
             other => panic!("unexpected error: {other:?}"),
@@ -1906,6 +2033,40 @@ mod tests {
     }
 
     #[test]
+    fn office_documents_and_text_files_are_accepted_under_the_names_browsers_give_them() {
+        let zip = b"PK\x03\x04[Content_Types].xml";
+        let docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        for declared in [docx, "application/zip", GENERIC_BINARY_MIME] {
+            assert_eq!(
+                validate_upload_content("report.DOCX", declared, zip).unwrap(),
+                docx
+            );
+        }
+        let old = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest";
+        assert_eq!(
+            validate_upload_content("old.xls", "application/vnd.ms-excel", old).unwrap(),
+            "application/vnd.ms-excel"
+        );
+        assert!(validate_upload_content("setup.dat", GENERIC_BINARY_MIME, old).is_err());
+
+        for (name, declared) in [
+            ("theme.css", "text/css"),
+            ("data.json", "application/json"),
+            ("main.ts", "video/mp2t"),
+            ("main.rs", GENERIC_BINARY_MIME),
+        ] {
+            assert_eq!(
+                validate_upload_content(name, declared, b"a { b: c }").unwrap(),
+                "text/plain",
+                "{name}"
+            );
+        }
+        for declared in ["text/html", "image/svg+xml", "text/css"] {
+            assert!(validate_upload_content("page", declared, b"<!doctype html>").is_err());
+        }
+    }
+
+    #[test]
     fn markdown_type_does_not_excuse_active_or_binary_content() {
         let png = b"\x89PNG\r\n\x1a\nrest";
         assert!(validate_upload_content("fake.md", "text/markdown", png).is_err());
@@ -1979,7 +2140,7 @@ mod tests {
             .expect("encode source png");
 
         let prepared = service
-            .prepare_file_for_storage("pixel.png", GENERIC_BINARY_MIME, &source.into_inner())
+            .prepare_file_for_storage("pixel.png", GENERIC_BINARY_MIME, source.into_inner())
             .await
             .expect("prepare png");
 
@@ -1999,7 +2160,7 @@ mod tests {
             .store_file(
                 "../../very-unsafe-name.png",
                 "application/octet-stream",
-                b"hello",
+                b"hello".as_slice(),
             )
             .await
             .expect("store_file");

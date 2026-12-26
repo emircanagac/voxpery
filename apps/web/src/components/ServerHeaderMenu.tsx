@@ -1,30 +1,34 @@
 import { t } from '../i18n'
 import { ChevronDown, Copy, Settings2, UserPlus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
+import { buttonAnchor } from '../menuAnchor'
+import type { Server } from '../types'
+import InviteFriends from './InviteFriends'
+import Menu, { MenuItem, type MenuAnchor } from './Menu'
 
 type View = 'closed' | 'menu' | 'invite'
 
 /** Server name button in the channel sidebar header, with Invite People and Server Settings. */
 export default function ServerHeaderMenu({
-    serverName,
+    server,
     inviteLink,
     onOpenServerSettings,
 }: {
-    serverName: string
+    server: Pick<Server, 'id' | 'name' | 'invite_code'>
     inviteLink?: string
     onOpenServerSettings?: () => void
 }) {
+    const serverName = server.name
     const [view, setView] = useState<View>('closed')
+    const [anchor, setAnchor] = useState<MenuAnchor | null>(null)
     const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
     const containerRef = useRef<HTMLDivElement>(null)
     const triggerRef = useRef<HTMLButtonElement>(null)
     const copyButtonRef = useRef<HTMLButtonElement>(null)
-    const menuRef = useRef<HTMLDivElement>(null)
     const hasActions = !!inviteLink || !!onOpenServerSettings
 
     useEffect(() => {
-        if (view === 'closed') return
+        if (view !== 'invite') return
         const closeOnOutsidePress = (event: PointerEvent) => {
             if (!containerRef.current?.contains(event.target as Node)) setView('closed')
         }
@@ -33,7 +37,6 @@ export default function ServerHeaderMenu({
     }, [view])
 
     useEffect(() => {
-        if (view === 'menu') menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
         if (view === 'invite') copyButtonRef.current?.focus()
         if (view !== 'invite') setCopyState('idle')
     }, [view])
@@ -65,7 +68,7 @@ export default function ServerHeaderMenu({
             className="server-header-menu-root"
             ref={containerRef}
             onKeyDown={(event) => {
-                if (event.key === 'Escape' && view !== 'closed') {
+                if (event.key === 'Escape' && view === 'invite') {
                     event.stopPropagation()
                     close()
                 }
@@ -75,7 +78,10 @@ export default function ServerHeaderMenu({
                 ref={triggerRef}
                 type="button"
                 className="channel-header-server"
-                onClick={() => setView((current) => (current === 'closed' ? 'menu' : 'closed'))}
+                onClick={(event) => {
+                    setAnchor(buttonAnchor(event, { matchWidth: true }))
+                    setView((current) => (current === 'closed' ? 'menu' : 'closed'))
+                }}
                 title={hasActions ? t('Server menu') : undefined}
                 aria-haspopup="menu"
                 aria-expanded={view !== 'closed'}
@@ -89,44 +95,19 @@ export default function ServerHeaderMenu({
                 )}
             </button>
 
-            {view === 'menu' && (
-                <div
-                    ref={menuRef}
-                    className="server-context-menu server-header-menu"
-                    role="menu"
-                    aria-label={t('{{serverName}} menu', { serverName })}
-                    onKeyDown={handleMenuKeyboardNavigation}
-                >
+            {view === 'menu' && anchor && (
+                <Menu anchor={anchor} label={t('{{serverName}} menu', { serverName })} onClose={() => setView('closed')}>
                     {inviteLink && (
-                        <button
-                            type="button"
-                            className="server-context-menu-item"
-                            role="menuitem"
-                            onClick={() => setView('invite')}
-                        >
-                            <UserPlus size={15} aria-hidden="true" />
-                            {t('Invite People')}
-                        </button>
+                        <MenuItem icon={<UserPlus size={16} />} onSelect={() => setView('invite')}>{t('Invite people')}</MenuItem>
                     )}
                     {onOpenServerSettings && (
-                        <button
-                            type="button"
-                            className="server-context-menu-item"
-                            role="menuitem"
-                            onClick={() => {
-                                setView('closed')
-                                onOpenServerSettings()
-                            }}
-                        >
-                            <Settings2 size={15} aria-hidden="true" />
-                            {t('Server Settings')}
-                        </button>
+                        <MenuItem icon={<Settings2 size={16} />} onSelect={onOpenServerSettings}>{t('Server settings')}</MenuItem>
                     )}
-                </div>
+                </Menu>
             )}
 
             {view === 'invite' && inviteLink && (
-                <div className="server-header-menu server-invite-panel" role="dialog" aria-label={t('Invite people')}>
+                <div className="server-invite-panel" role="dialog" aria-label={t('Invite people')}>
                     <div className="server-invite-panel-head">
                         <span>{t('Invite people to {{name}}', { name: serverName })}</span>
                         <button type="button" className="server-invite-panel-close" onClick={close} aria-label={t('Close invite panel')}>
@@ -150,6 +131,7 @@ export default function ServerHeaderMenu({
                         {copyState === 'copied' && t('Invite link copied to your clipboard.')}
                         {copyState === 'failed' && t('Could not copy automatically. Select the link and copy it.')}
                     </p>
+                    <InviteFriends server={server} />
                 </div>
             )}
         </div>

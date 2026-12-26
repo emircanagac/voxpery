@@ -78,7 +78,7 @@ test.describe('voice focus view', () => {
       await page.setViewportSize(viewport)
       await page.goto('/social')
       await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
-      const mobile = viewport.width < 960
+      const mobile = viewport.width < 620
 
       for (const tiles of [3, 30]) {
         const view = await mountFocusView(page, tiles, true, mobile)
@@ -108,7 +108,7 @@ test.describe('voice focus view', () => {
       await page.setViewportSize(viewport)
       await page.goto('/social')
       await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
-      await mountFocusView(page, 3, true, viewport.width < 960)
+      await mountFocusView(page, 3, true, viewport.width < 620)
 
       // The same markup VoiceStage renders for a stream the user does not watch yet.
       const result = await page.evaluate(() => {
@@ -116,7 +116,7 @@ test.describe('voice focus view', () => {
         const tile = document.createElement('div')
         tile.className = 'voice-stage-hidden-media-tile voice-stage-share-tile'
         tile.innerHTML = '<span class="voice-stage-media-avatar"><span aria-label="Profile of alice">A</span></span>'
-          + '<div class="voice-stage-hidden-media-title">Stream available</div>'
+          + '<div class="voice-stage-hidden-media-title">alice is sharing their screen</div>'
           + '<div class="voice-stage-hidden-media-sub">alice</div>'
           + '<button type="button" class="voice-stage-hidden-media-show">Watch stream</button>'
         stage.querySelector('.is-theater-focused')!.after(tile)

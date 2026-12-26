@@ -4,13 +4,14 @@
 //! Buckets stay private: files are only ever read by the server, which keeps enforcing signed
 //! links and viewer permissions.
 
+use axum::body::Bytes;
 use std::time::Duration;
 
 use hmac::{Hmac, KeyInit, Mac};
 use reqwest::{Method, Response, StatusCode, Url};
 use sha2::{Digest, Sha256};
 
-use crate::errors::AppError;
+use crate::{errors::AppError, services::byte_range::ByteRange};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Covers a stalled download; a slow client must not cut a healthy one off.
@@ -174,8 +175,9 @@ impl ObjectStore {
         &self,
         method: Method,
         path: String,
-        body: Option<Vec<u8>>,
+        body: Option<Bytes>,
         content_type: Option<&str>,
+        range: Option<ByteRange>,
     ) -> Result<Response, AppError> {
         let is_read = method == Method::GET;
         let payload_hash = sha256_hex(body.as_deref().unwrap_or_default());
@@ -218,6 +220,10 @@ impl ObjectStore {
         if let Some(content_type) = content_type {
             request = request.header("content-type", content_type);
         }
+        // Not part of the signature, which is optional for headers outside `x-amz-`.
+        if let Some(range) = range {
+            request = request.header("range", format!("bytes={}-{}", range.start, range.end));
+        }
         if let Some(body) = body {
             request = request.body(body);
         }
@@ -234,10 +240,10 @@ impl ObjectStore {
         Ok(format!("{}/{key}", self.path_prefix))
     }
 
-    pub async fn put(&self, key: &str, bytes: Vec<u8>, content_type: &str) -> Result<(), AppError> {
+    pub async fn put(&self, key: &str, bytes: Bytes, content_type: &str) -> Result<(), AppError> {
         let path = self.object_path(key)?;
         let response = self
-            .send(Method::PUT, path, Some(bytes), Some(content_type))
+            .send(Method::PUT, path, Some(bytes), Some(content_type), None)
             .await?;
         if !response.status().is_success() {
             return Err(AppError::Internal(format!(
@@ -248,12 +254,14 @@ impl ObjectStore {
         Ok(())
     }
 
-    /// The object's response, whose body can be streamed to a client.
-    pub async fn get(&self, key: &str) -> Result<Response, AppError> {
+    /// The object's response, or that of one part of it, whose body can be streamed to a client.
+    pub async fn get(&self, key: &str, range: Option<ByteRange>) -> Result<Response, AppError> {
         let path = self.object_path(key)?;
-        let response = self.send(Method::GET, path, None, None).await?;
+        let response = self.send(Method::GET, path, None, None, range).await?;
         match response.status() {
-            status if status.is_success() => Ok(response),
+            StatusCode::PARTIAL_CONTENT if range.is_some() => Ok(response),
+            // The caller has promised this part to a client, so the whole object will not do.
+            status if status.is_success() && range.is_none() => Ok(response),
             StatusCode::NOT_FOUND => Err(AppError::NotFound("Attachment file missing".into())),
             status => Err(AppError::Internal(format!(
                 "Object storage refused a read ({})",
@@ -265,7 +273,7 @@ impl ObjectStore {
     /// Removing an object that does not exist succeeds.
     pub async fn delete(&self, key: &str) -> Result<(), AppError> {
         let path = self.object_path(key)?;
-        let response = self.send(Method::DELETE, path, None, None).await?;
+        let response = self.send(Method::DELETE, path, None, None, None).await?;
         let status = response.status();
         if status.is_success() || status == StatusCode::NOT_FOUND {
             return Ok(());
@@ -279,7 +287,7 @@ impl ObjectStore {
     /// Creates the bucket for tests against a fresh local server.
     pub async fn create_bucket(&self) -> Result<(), AppError> {
         let response = self
-            .send(Method::PUT, self.path_prefix.clone(), None, None)
+            .send(Method::PUT, self.path_prefix.clone(), None, None, None)
             .await?;
         let status = response.status();
         if status.is_success() || status == StatusCode::CONFLICT {

@@ -1,7 +1,9 @@
 import { t } from '../i18n'
 import { useEffect, useId, useRef, useState } from 'react'
+import { LockKeyhole } from 'lucide-react'
 import { userNoteApi } from '../api/userNotes'
 import { useAuthStore } from '../stores/auth'
+import AutoGrowTextarea from './AutoGrowTextarea'
 
 const MAX_NOTE_LENGTH = 1000
 
@@ -12,10 +14,12 @@ interface MemberNoteFieldProps {
   userId: string
   username: string
   autoFocus?: boolean
+  /** In the profile card: one framed box with its heading and hint on the same line. */
+  framed?: boolean
 }
 
 /** The viewer's private note about a member; saved on blur and when the profile closes. */
-export default function MemberNoteField({ userId, username, autoFocus }: MemberNoteFieldProps) {
+export default function MemberNoteField({ userId, username, autoFocus, framed }: MemberNoteFieldProps) {
   const token = useAuthStore((state) => state.token)
   const [note, setNote] = useState('')
   const [status, setStatus] = useState<'loading' | 'unavailable' | 'ready' | 'saved' | 'failed'>('loading')
@@ -70,13 +74,12 @@ export default function MemberNoteField({ userId, username, autoFocus }: MemberN
   useEffect(() => () => { void saveRef.current().catch(() => { }) }, [])
 
   return (
-    <div className="member-profile-section">
-      <label className="member-profile-section-title" htmlFor={inputId}>{t('Note')}</label>
-      <textarea
+    <div className={framed ? 'member-profile-note' : 'member-profile-section'}>
+      <label className="member-profile-section-title" htmlFor={inputId}>{framed ? t('Your note') : t('Note')}</label>
+      <AutoGrowTextarea
         id={inputId}
         ref={inputRef}
         className="member-profile-note-input"
-        rows={2}
         maxLength={MAX_NOTE_LENGTH}
         placeholder={t('Add a note about {{username}}', { username })}
         value={note}
@@ -93,6 +96,7 @@ export default function MemberNoteField({ userId, username, autoFocus }: MemberN
         }}
       />
       <div className="member-profile-note-hint" role="status">
+        {framed && status !== 'unavailable' && status !== 'failed' && <LockKeyhole size={12} aria-hidden="true" />}
         {status === 'unavailable' ? t('Could not load this note. Try again later.') : status === 'failed' ? t('Could not save this note. Try again.') : status === 'saved' ? t('Saved. Only you can see this note.') : t('Only you can see this note.')}
       </div>
     </div>

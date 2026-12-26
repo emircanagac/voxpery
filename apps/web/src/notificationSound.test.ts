@@ -42,6 +42,6 @@ describe('message notification sound', () => {
 
   it('plays the same catalog through the shared renderer and AudioContext', () => {
     playMessageNotificationSound()
-    expect(playSharedCueStack).toHaveBeenCalledExactlyOnceWith(MESSAGE_NOTIFICATION_TONES)
+    expect(playSharedCueStack).toHaveBeenCalledExactlyOnceWith(MESSAGE_NOTIFICATION_TONES, 1)
   })
 })

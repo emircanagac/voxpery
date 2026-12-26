@@ -3,7 +3,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { ChevronUp, LogIn, MicOff, Plus } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { resolveAvatarUrl, serverApi } from '../api'
-import { handleMenuKeyboardNavigation } from '../menuKeyboardNavigation'
+import { buttonAnchor } from '../menuAnchor'
+import Menu, { MenuGroup, MenuItem, type MenuAnchor } from './Menu'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { occupiedVoiceRooms, quietVoiceRoom, readLastVoiceChannelId, type VoiceRoom } from '../voiceRooms'
@@ -79,51 +80,28 @@ function RoomCard({ room, subtitle, people, busy }: { room: VoiceRoom; subtitle:
 }
 
 function MoreRooms({ rooms, busy }: { rooms: VoiceRoom[]; busy: boolean }) {
-  const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
+  const [anchor, setAnchor] = useState<MenuAnchor | null>(null)
   const menuId = useId()
-
-  useEffect(() => {
-    if (!open) return
-    rootRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    return () => window.removeEventListener('pointerdown', onPointerDown)
-  }, [open])
-
   const label = t('{{count}} more in voice', { count: rooms.length })
   return (
-    <div className="voice-rooms-more" ref={rootRef}>
-      <button type="button" ref={buttonRef} className="voice-rooms-more-btn" onClick={() => setOpen((current) => !current)}
-        aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}>
+    <div className="voice-rooms-more">
+      <button type="button" className="voice-rooms-more-btn" onClick={(event) => setAnchor(anchor ? null : buttonAnchor(event, { side: 'above', align: 'end' }))}
+        aria-label={label} title={label} aria-haspopup="menu" aria-expanded={!!anchor} aria-controls={anchor ? menuId : undefined}>
         +{rooms.length}<ChevronUp size={14} aria-hidden="true" />
       </button>
-      {open && (
-        <div className="voice-rooms-menu" id={menuId} role="menu" aria-label={label}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' || event.key === 'Tab') {
-              event.preventDefault()
-              event.stopPropagation()
-              setOpen(false)
-              buttonRef.current?.focus()
-              return
-            }
-            handleMenuKeyboardNavigation(event)
-          }}>
-          <span className="voice-rooms-menu-title" aria-hidden="true">{label}</span>
-          {rooms.map(({ server, channel, userIds }) => (
-            <button type="button" role="menuitem" key={channel.id} disabled={busy} className="voice-rooms-menu-item"
-              title={t('Join {{name}}', { name: channel.name })}
-              onClick={() => { setOpen(false); void joinVoiceChannelInPlace(channel.id) }}>
-              <ServerPicture server={server} className="voice-room-picture" />
-              <span className="voice-rooms-menu-name"><strong>{channel.name}</strong> <span>{server.name}</span></span>
-              <span className="voice-rooms-menu-count">{peopleLabel(userIds.length)}</span>
-            </button>
-          ))}
-        </div>
+      {anchor && (
+        <Menu anchor={anchor} id={menuId} label={label} className="voice-rooms-menu" onClose={() => setAnchor(null)}>
+          <MenuGroup label={label}>
+            {rooms.map(({ server, channel, userIds }) => (
+              <MenuItem key={channel.id} disabled={busy} title={t('Join {{name}}', { name: channel.name })} detail={server.name}
+                icon={<ServerPicture server={server} className="voice-room-picture" />}
+                trailing={<span className="menu-item-detail">{peopleLabel(userIds.length)}</span>}
+                onSelect={() => { void joinVoiceChannelInPlace(channel.id) }}>
+                {channel.name}
+              </MenuItem>
+            ))}
+          </MenuGroup>
+        </Menu>
       )}
     </div>
   )

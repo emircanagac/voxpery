@@ -116,10 +116,10 @@ Platform references: [Chrome Page Lifecycle](https://developer.chrome.com/docs/w
 Raw mic track
     |
 getUserMedia({
-  noiseSuppression: <On/Off from settings>,
-  echoCancellation: true,
+  noiseSuppression: <phones only, On/Off from settings>,
+  echoCancellation: <On/Off from settings, On at first>,
   autoGainControl: !noiseSuppression
-})  <- Browser EC always on; browser NS is used as a light fallback layer
+})  <- on computers RNNoise is the only noise suppression; the browser's joins only if RNNoise fails to load
     |
 AudioContext.createMediaStreamSource
     |
@@ -145,12 +145,17 @@ Room.localParticipant.publishTrack
 ### Noise Suppression
 
 - **RNNoise WASM**: ML-based denoiser (Mozilla-grade, open source)
+  - Two builds with the same model: our own with WebAssembly SIMD (`src/webrtc/rnnoise-simd/`, made by `apps/web/rnnoise/build.sh`), which needs about 0.27 ms for 10 ms of sound where the other one, `@shiguredo/rnnoise-wasm`, needs 0.88 ms (Node on one Linux machine), and that package for browsers without SIMD. Both pass the speech test (`npm run test:voice`) with the same numbers
+  - Its files (3.6 MB) are fetched when a computer user points at a voice channel or joins one, and only with noise suppression on. Their names carry a hash of their content, so an update that does not change them downloads nothing again
   - Implemented via `@shiguredo/rnnoise-wasm` v2025.1.5 (maintained by Shiguredo, Japanese Jitsi infrastructure company)
   - Runs inside an `AudioWorkletNode` for low-latency realtime processing
-  - Lazy-loaded on first enable (~4.8 MB WASM, 3.1 MB gzipped) -> separate chunk in Vite build
   - Removes keyboard clicks, fan noise, background hum while preserving voice clarity
   - While RNNoise is loading, the worklet briefly outputs silence instead of raw mic audio so startup cannot leak background noise before the denoiser is ready
   - Toggle: Live on/off in Voice Settings (no voice channel re-join required)
+  - It gets the sound without the browser's noise suppression. With both, RNNoise removed parts of the speech: in a simulated headset call 5% of the speech was cut by more than 12 dB with nobody else talking, and 10% to 30% while someone else talked
+  - While RNNoise hears speech, and 200 ms after, a fifth of the original sound (-14 dB) stays in its output, so a word it takes for noise dips instead of vanishing (`rnnoiseDryMix.ts`)
+  - `npm run test:voice` (`apps/web/voice-check/`) runs recorded speech, normal, quiet and with someone else talking, through the real chain (`micProcessingGraph.ts`) and fails when too much is cut. It runs in the preflight of a desktop release, not on pull requests
+- **Echo cancellation** is the browser's, on at first. Voice Settings can turn it off for headphone users whose voice is cut while others talk; a change during a call captures the microphone again
 - **Simple user-facing model**
   - Voice Settings intentionally exposes only `Off` / `On`
   - When `On`, Voxpery automatically changes cleanup strength based on the current **Input sensitivity** threshold
@@ -181,15 +186,14 @@ Room.localParticipant.publishTrack
   - `Balanced` is the recommended default. It keeps a `110 Hz .. 7.6 kHz` post-denoise band, uses gentle `2.6:1` compression, and keeps detected speech above a `0.90` residual-floor gain so everyday voices retain body and upper detail.
   - `Noisy room` remains stronger without collapsing into a telephone-like voice band. It keeps a `145 Hz .. 5.6 kHz` band, uses bounded `4.8:1` compression, and keeps detected speech above a `0.82` residual-floor gain.
   - Spectral isolation and attack/recovery smoothing are profile-aware: `Balanced` recovers speech faster and attenuates it less, while `Noisy room` applies stronger isolation only to noise-dominant frames such as keyboard and fan fixtures.
-  - Clean speech bypasses post-RNNoise floor and spectral attenuation in both presets. Quiet speech remains fully open in `Balanced`; `Noisy room` may apply bounded cleanup but must not mute or hard-gate it.
+  - Clean speech bypasses post-RNNoise floor and spectral attenuation in both presets. `Balanced` treats sound above -52 dB after RNNoise as speech, so quiet speakers are as loud as others; `Noisy room` may apply bounded cleanup but must not mute or hard-gate it.
 - **Microphone publish quality**
   - Firefox, Chromium, and desktop webviews use the same 48 kHz processing graph required by RNNoise. A zero-volume connection to the hardware destination keeps that graph rendering without playing the local microphone through the speakers.
   - **One AudioContext** (`apps/web/src/sharedAudioContext.ts`): the microphone chain, the local and remote speaking detectors, received-audio mixing on the web, voice cues and message notifications all run in the page's one AudioContext. Every running context keeps an output stream and audio rendering thread busy even while it plays silence, so the context runs only while something holds it: a call from the start of the join until it ends, a remote playback graph while it exists, a cue or notification for its length plus a short tail. 1.5 s after the last hold ends it is suspended, and a context resumed by code that does not hold it is suspended again. The opt-in screen-audio PCM diagnostics read the context without holding it, so they measure only while a call keeps it running and never wake it.
   - While the microphone is muted (by the user or the server), RNNoise passes audio through instead of denoising silence; it stays loaded, so unmuting needs no model load.
   - Browser identity never bypasses noise suppression. If Web Audio is unavailable before publication, Voxpery uses the browser-native capture track; it does not replace a healthy processed sender based on a browser-local analyser reading.
   - Built-in input profiles are authoritative for activation mode and suppression, while explicit push-to-talk remains available through the custom profile.
-  - The selected microphone track is published with LiveKit's high-quality mono Opus preset.
-  - Mobile web/PWA clients use the resilient 48 kbps mono Opus preset. Desktop clients keep the 96 kbps preset; both retain RED and DTX so unstable mobile uplinks do not have to carry the desktop bitrate.
+  - The selected microphone track is published as mono Opus at 48 kbit/s on every device (`MICROPHONE_AUDIO_PRESET`). The microphone chain already cuts everything above 7.6 kHz, so a higher rate carries nothing more. With RED a speaker sends about 90 kbit/s.
   - DTX remains enabled to avoid sending unnecessary silence, and RED remains enabled for packet-loss resilience.
   - Stereo is forced off for microphone audio so bitrate stays focused on voice clarity rather than duplicate channels.
   - If the raw capture track ends or the operating-system default input changes during a call, Voxpery re-captures the preferred/default device and atomically replaces the existing LiveKit sender track. The working publication remains in place until the replacement is ready.
@@ -215,13 +219,14 @@ Two modes:
    - Focus loss, voice-mode changes, channel leave, and shortcut capture fail closed by returning the microphone to the non-transmitting state.
    - On Windows, an elevated game hides its input from a non-elevated Voxpery process because of OS integrity-level isolation; run both applications at the same privilege level.
 
-### Microphone Mute Shortcut
+### Mute And Deafen Shortcuts
 
-- Users can assign a single letter, digit, function key, or modifier combination from `Settings -> Voice & Microphone`.
-- On web, the shortcut works only while the Voxpery tab is focused, as required by browser security restrictions.
-- In the desktop app, the shortcut also works in other applications, minimized or in the tray included, while the user is in a voice channel; it is watched like push-to-talk and never blocks its key there.
-- The shortcut dispatches through the same mute control used by the call bar, so microphone tracks, LiveKit state, realtime voice control state, and local cues stay synchronized.
-- Unmodified keyboard shortcuts are ignored while typing in editable controls. The same single key cannot be assigned to both mute and push-to-talk.
+- Mute and deafen each have their own shortcut, unassigned at first: a single letter, digit, function key, or modifier combination from `Settings -> Voice & Microphone`.
+- On web, a shortcut works only while the Voxpery tab is focused, as required by browser security restrictions.
+- In the desktop app, the shortcuts also work in other applications, minimized or in the tray included, while the user is in a voice channel; they are watched like push-to-talk and never block their keys there.
+- The shortcuts dispatch through the same mute and deafen controls used by the call bar, so microphone tracks, LiveKit state, realtime voice control state, and local cues stay synchronized.
+- Unmodified keyboard shortcuts are ignored while typing in editable controls. The same key cannot be assigned to two of mute, deafen and push-to-talk.
+- Deafening by key turns the microphone off too; pressing it again brings back the microphone state from before, as the button does. The deafen key does nothing outside a voice channel or while the server has turned the user's sound off.
 
 ### Sensitivity Threshold
 
@@ -252,11 +257,11 @@ Tauri/mobile: independent direct <audio> output per source
 Speaker
 ```
 
-- **Output volume**: Global 1-100%, per-peer microphone 0-200%, and per-screen-share audio 0-100%.
+- **Output volume**: Global 1-100%, per-peer microphone 0-200% (0-100% on phones), and per-screen-share audio 0-100%. A person the user blocked starts muted; unmuting them from their menu is remembered on that device until the block ends, and their own level stays saved.
 - **Desktop-safe playback**: Tauri plays each remote microphone and watched screen-share track through its own direct media element. This avoids routing incoming audio through a WebView-specific `MediaStreamAudioDestination` bridge while preserving source-level mute, volume, output-device, and playback recovery controls.
 - **Stable startup**: Output-device changes are serialized per media element, and an unchanged remote track has at most one pending playback start. Initial LiveKit subscription and mute-state events therefore cannot restart watched screen audio while the first playback promise settles.
 - **Source-aware browser dynamics**: Browser microphone amplification keeps its peak limiter, while screen-share audio bypasses voice compression so music and game dynamics are preserved. Tauri and mobile web keep the more resilient direct media path.
-- **Deafen**: Mutes remote microphone playback while leaving watched screen-share audio under its independent stream volume/mute controls
+- **Deafen**: Mutes remote microphone playback while leaving watched screen-share audio under its independent stream volume/mute controls. The server also stops sending the microphones meanwhile (`syncMicrophoneDownload`), so nothing is downloaded that nobody hears; the speaking lights of others, which are measured from that sound, stay off until then.
 - **Immediate deafen**: Every active browser microphone bus is set to zero synchronously with the control click. Direct Tauri and mobile microphone elements are muted in the same pass, and newly subscribed microphone outputs start muted while deafened, closing reconnect and render/effect windows where voice could otherwise leak briefly.
 - **Track-level deafen guard**: Remote microphone `MediaStreamTrack` playback is disabled locally while deafened and the policy is re-applied on subscribe, LiveKit `TrackMuted`/`TrackUnmuted`, remote stream refresh, and reconnect. This is applied after LiveKit updates the underlying track's enabled state, while screen-share audio remains independent.
 - **Deafened speaking feedback**: Self-deafen and server-deafen suppress remote speaking rings in both the channel sidebar and voice stage. The underlying speaking state remains intact, so indicators resume immediately after undeafen without waiting for a new speaking event.
@@ -276,7 +281,7 @@ Speaker
 - Permission failures, devices that are temporarily busy, and output-selection policy failures do not overwrite a valid custom preference.
 - The same microphone fallback is used by call preflight, LiveKit capture, the microphone test, and the legacy WebRTC path.
 - Mobile browsers use their hardware/browser AEC and noise suppression with a lightweight Web Audio gain path. They skip the desktop RNNoise analyser/refinement loop and play remote microphone tracks through the browser's direct media path, so capture and multiple remote playbacks do not compete for the mobile main thread.
-- Desktop browsers also play remote microphone and watched screen audio directly at normal volume. The independent Web Audio voice gain path is created only for an explicit per-user voice level above 100%; screen audio remains direct and independently controlled from 0% to 100%.
+- Desktop browsers and the desktop app also play remote microphone and watched screen audio directly at normal volume. The independent Web Audio voice gain path is created only for an explicit per-user voice level above 100%; screen audio remains direct and independently controlled from 0% to 100%. In the desktop app the amplified path is watched, because some webviews gave Web Audio only silence for received voice: when the media server reports the person as speaking for 1.5 seconds while Web Audio gets nothing, every voice returns to direct playback and the slider ends at 100% until the app starts again. Phones never amplify, so their slider ends at 100% too; a louder saved value counts as 100% there and stays saved.
 
 ## Screen Sharing
 
@@ -286,17 +291,31 @@ Speaker
 |-----------|------------|-----|----------------|------|
 | Auto      | 1080p      | 60  | 8.0            | Default where the graphics card encodes the share (H.264) |
 | Auto      | 1080p      | 30  | 6.0            | Default with a software encoder (VP9/VP8, or after the H.264 check falls back) |
-| 1080p 60  | 1080p      | 60  | 8.0            | Picked by the sharer |
-| 1080p 30  | 1080p      | 30  | 6.0            | Picked by the sharer |
-| 720p 60   | 720p       | 60  | 5.0            | Picked by the sharer |
+| Games and video | 1080p      | 60  | 8.0            | Picked by the sharer |
+| Text and work | 1080p      | 30  | 6.0            | Picked by the sharer |
+| Slow connection | 720p       | 60  | 5.0            | Picked by the sharer |
 
-The share button first opens a small dialog that asks only for the stream quality (Auto, 1080p 60, 1080p 30, 720p 60; the last choice is selected, Auto at first), then the system's screen and window picker (`src/components/ActiveCallBar.tsx`, `src/webrtc/screenShareQuality.ts`); screens, windows and games are not told apart. The sharer's own stream tile has the same choices in a quality menu: a choice there applies to the running share without restarting it (`applyConstraints` on the capture track for the size and frame rate, `RTCRtpSender.setParameters` for the full layer's bitrate and frame rate caps and the 360p layer's scale, which dynacast leaves alone since it only switches layers on and off) and is remembered on this device (`voxpery-screen-share-quality`). The old dialog's setting (`voxpery-settings-screen-share-quality`: Presentation, Video, Gaming) is ignored and deleted. Every quality keeps the frame rate first (`maintain-framerate`): when the CPU or the upload cannot keep up, the resolution drops.
+The share button first opens a small dialog that asks only for the stream quality (Auto, Games and video, Text and work or Slow connection; the last choice is selected, Auto at first), then the system's screen and window picker (`src/components/ActiveCallBar.tsx`, `src/webrtc/screenShareQuality.ts`); screens, windows and games are not told apart. The sharer's own stream tile has the same choices in a quality menu: a choice there applies to the running share without restarting it (`applyConstraints` on the capture track for the size and frame rate, `RTCRtpSender.setParameters` for the full layer's bitrate and frame rate caps and the 720p layer's scale, which dynacast leaves alone since it only switches layers on and off) and is remembered on this device (`voxpery-screen-share-quality`). The old dialog's setting (`voxpery-settings-screen-share-quality`: Presentation, Video, Gaming) is ignored and deleted. Every quality keeps the frame rate first (`maintain-framerate`): when the CPU cannot keep up, the resolution drops. When the upload cannot keep up, the share goes on in its 720p layer (see below).
 
 ### The bar shown while sharing (Windows desktop app)
 
-WebView2 shows its own "tauri.localhost is sharing your screen" bar and has no setting for it. The desktop app shows a Voxpery bar instead, in the middle above the main display's taskbar: what is shared, Stop sharing and Hide (`src/hooks/useWindowsShareBar.ts`, `share-bar.html`, `apps/desktop/src-tauri/src/share_bar.rs`). It is a small window that stays above others, never takes the keyboard from a game, and is left out of captures, so viewers do not see it (Windows 10 version 2004 and later). The app hides WebView2's bar only after its own is on screen; it finds that window by its process, its "always on top" style, its height and the page's host in its title. If it is not found within 10 seconds, both bars stay and either one ends the share.
+WebView2 shows its own "tauri.localhost is sharing your screen" bar and has no setting for it. The desktop app shows a Voxpery bar instead, in the middle above the main display's taskbar: what is shared, Stop sharing and Hide (`src/hooks/useWindowsShareBar.ts`, `share-bar.html`, `apps/desktop/src-tauri/src/share_bar.rs`). It is a small window that stays above others, never takes the keyboard from a game, and is left out of captures, so viewers do not see it (Windows 10 version 2004 and later). The app hides WebView2's bar only after its own is on screen; it finds that window by its process, its "always on top" style, its height and the page's host in its title. If it is not found within 10 seconds, both bars stay and either one ends the share. The window is created with the first share, then hidden and used again: destroying a window while the app runs can crash or freeze it (tauri-apps/tauri#16811).
 
 Browsers and the macOS and Linux apps keep the bar or indicator of their own system.
+
+### A watched stream in its own window
+
+"Open in its own window", on the stream's tile and on the small floating preview, moves a watched stream to a separate window that stays above other windows (`src/webrtc/streamWindow.ts`, `src/hooks/useStreamWindow.ts`, `src/components/StreamWindow.tsx`). Voxpery then shows no second copy of the picture; the tile says where the stream is and can bring it back.
+
+| Where | How | Always on top |
+| --- | --- | --- |
+| Chrome and Edge on a computer, Firefox 151 and later | Document Picture-in-Picture | Always, the browser decides |
+| Windows and macOS desktop apps | An empty window of the app (`apps/desktop/src-tauri/src/stream_window.rs`) | On at first, can be turned off; the choice is remembered |
+| Safari, phones, the Linux desktop app | Not offered | |
+
+- The video is drawn in the new window by the same page, so the stream is received once and at the size of that window. The page tells LiveKit that the video is still on screen while Voxpery itself is hidden or minimized; otherwise adaptive streaming would pause it.
+- Closing the window, or "Return to Voxpery", brings the stream back. "Stop watching", leaving the channel and the end of the share close the window. A share that ends without notice is closed after the 5 s in which it may come back (`SCREEN_REPUBLISH_GRACE_MS`).
+- The desktop app hides this window and uses it again instead of destroying it, for the same reason as the share bar.
 
 ### Screen-share audio by system
 
@@ -326,7 +345,7 @@ await room.localParticipant.publishTrack(videoTrack, {
   videoCodec: 'h264', // hardware where available; otherwise 'vp9', or 'vp8'
   scalabilityMode: undefined, // 'L1T3' for VP9
   simulcast: true,
-  screenShareSimulcastLayers: [screenShare360p30], // plus the full picture
+  screenShareSimulcastLayers: [screenShare720p30], // plus the full picture
   backupCodec: true, // VP8 for viewers that cannot decode H.264/VP9
   backupCodecPolicy: BackupCodecPolicy.SIMULCAST, // H.264 only
 })
@@ -342,7 +361,17 @@ await room.localParticipant.publishTrack(audioTrack, {
 
 Screen publishing uses H.264 where the graphics card can encode it, so a shared game costs the GPU's video engine (NVENC, Quick Sync, AMF, VideoToolbox) instead of a CPU core: Chromium and WebKit on Windows and macOS (`src/webrtc/hardwareVideoCodec.ts`). Senders offer the H.264 High profile before Constrained Baseline: LiveKit answers with the first profile offered, and Chromium encodes Constrained Baseline only in software (OpenH264), while its hardware encoders (D3D12, Media Foundation) take High. Browsers list High only where a hardware encoder provides it, so devices without one keep their order. Firefox (OpenH264 is software) and Linux (Chromium has no hardware H.264 encoder by default) use VP9, or VP8 where VP9 is missing. After an H.264 share starts, the client reads `powerEfficientEncoder` (or the encoder name) of the full picture's layer from the sender's statistics every two seconds until the encoder is known (after half a minute every ten seconds, for five minutes at most); `navigator.mediaCapabilities.encodingInfo` cannot tell, it reports every codec as not power efficient. A software H.264 encoder (no graphics card, remote desktop, old driver) makes the share switch to VP9 once, which viewers see as a short restart, and the device shares with VP9 for the next day. The switch needs three software reads in a row of a picture of at least 360p: graphics cards refuse very small pictures, so Chromium encodes those in software and moves to the graphics card by itself when the picture grows, and a shared full-screen game can be captured as 2x2 pixels for its first 15 seconds. Browsers show these statistics only while the page captures the microphone or camera; when they stay hidden the share keeps H.264.
 
-Every share goes out in two layers: the full picture and 360p (30 fps for motion shares, 15 fps for text). Viewers get the full picture whatever the size of their tile: adaptive stream asks for the tile size times a pixel density of 8, more than any layer has, so LiveKit drops a viewer to 360p only when their connection cannot carry the full picture. Cameras work the same way. Adaptive stream still pauses video that is off screen or in a background page, and dynacast stops a layer nobody watches. When the sharer's upload is congested for a moment, WebRTC lowers its bandwidth estimate and raises it again by only about 8% a second, so the full layer would be missing or stutter for 11 to 18 seconds on a line that can carry it. `watchShareBandwidth` (`screenShareBandwidth.ts`) checks the share every 2 seconds; when the full layer lags behind the capture while the estimate is low, it switches that layer off and holds the 360p one at 300 kbit/s for one second, which makes WebRTC measure the line again when the layers return. Where that does not help (a line that really is slow) it tries again after 5, 10, 20 seconds and so on, up to every 5 minutes. Browsers that do not report the estimate (Firefox) are left alone. VP9 sends one `L1T3` stream per layer (VP9 simulcast, LiveKit server 1.13.7 or later); where the browser (Safari) or the server cannot, `livekit-client` sends a single `L1T3` stream. H.264 and VP9 shares keep VP8 as a backup codec, which LiveKit publishes only while a viewer that cannot decode the main codec (such as a Chromium build without H.264) watches. For H.264 the backup runs next to the hardware stream (`BackupCodecPolicy.SIMULCAST`), so the other viewers keep H.264; a software VP9 share lets LiveKit move everyone to the cheaper VP8 instead (the default policy). Remote LiveKit video tracks are rendered through `RemoteVideoTrack.attach()` so adaptive stream can pause them from the element's visibility. Incompatible runtimes retain the VP8 path. The local preview uses a separate `MediaStream` wrapper around the capture tracks, so entering or leaving fullscreen never rebinds or restarts the published capture. The preview shows the capture at its own frame rate, so the sharer can judge how smooth the stream is. Each preview frame makes the browser draw the window again, so the sharer can pause that preview to save local resources: the preview element is removed, the tile says the stream is still running, and the published track is not touched. Every share starts with the preview off, saying it is off to save resources, with Show preview: drawing it costs CPU next to a game, and in an entire-screen share the preview sits on the shared screen, so it would appear in the share again and again (a mirror) and keep the encoder at full bitrate even on a still desktop. While the preview is off, the tile reads the frame size from the capture track (`getSettings()`), so it still warns that viewers see no picture when a minimized window gives placeholder frames. On Windows a minimized window usually keeps its size and repeats its last picture once a second instead, just like a window that stands still. `components/streamFreeze.ts` therefore reports a still picture to the sharer and the viewers only when a window moved without a break for 10 seconds, as games do, and then drops to that one frame a second; no frames at all is a connection problem and is not reported as this. A share of a single window is published under the track name `window`, so viewers do not get the notice for an entire screen. Voxpery's window is not excluded from capture, so a user can still show it on purpose. The choice belongs to the capture track, so it survives the stream refreshes the hook does (such as turning the camera on) and the next share decides afresh.
+A share goes out in two layers (`screenShareSmallLayer`): the full picture and one that fits 1280x720 at 30 fps and 1.5 Mbit/s. Nobody gets a share smaller than that: a line too slow for it freezes the picture, while the sound goes on. A 720p 60 fps share gets a second layer of the same size at half the frames; a window that is hardly larger than 720p, or smaller, goes out in one layer. `readCaptureSize` waits for the first frame, because Chrome's `getSettings()` gives the size that was asked for until then. Viewers get the full picture whatever the size of their tile: adaptive stream asks for the tile size times a pixel density of 8, more than any layer has, so LiveKit drops a viewer to 720p only when their connection cannot carry the full picture. Cameras work the same way with their three layers. Adaptive stream still pauses video that is off screen or in a background page, and dynacast stops a layer nobody watches.
+
+**When a line gets weak for a while**, both WebRTC (the sender's line) and the LiveKit server (the viewer's line) return to full quality very slowly on their own, so Voxpery helps both:
+
+- *Sender* (`watchUploadBandwidth`, `uploadBandwidth.ts`; shares and cameras): WebRTC raises a lowered estimate by only about 8% a second, so the full layer would be missing or stutter for over 20 seconds on a line that can carry it. The client checks every 2 seconds. When the full layer lags behind the capture while the estimate is low, it sends only the smallest layer, at 10 fps and a low bitrate, for one second; when the layers return, WebRTC measures the line again. A share whose line turns out to be too slow then switches its full layer off and stays at a smooth 720p (it keeps that size, `maintain-resolution`), and tries again after 5, 10, 20 seconds and so on, up to every 2 minutes. A camera leaves the choice of layers to WebRTC and tries again after 4, 6, 9 seconds and so on, up to every minute. Browsers that do not report the estimate (Firefox) are left alone.
+- *Viewer* (`remoteVideoRecovery.ts`; shares and cameras): the server sends the full layer again only after its own probing has found room for all of it, which took 20 to over 46 seconds after a dip of 4 seconds. The client reads the size of the picture that arrives once a second. When it is smaller than what the tile should get for 4 seconds, the client asks the server to stop the video and send it again 0.3 seconds later (`UpdateTrackSettings`; the subscription and the last picture stay), which makes the server plan the line anew. On a line that is still weak this costs a freeze of about 3 seconds, so it waits 10 seconds, 1, 5 and then 10 minutes between tries. While only the sender's connection is reported as poor, a try costs the viewer nothing and comes every 6 to 20 seconds. When both connections are fine the sender sends a smaller picture on purpose, and it stops after four tries. The sizes in LiveKit's track info are not used alone: they follow the first pictures, which are small while the line is being measured.
+- While a picture is lowered and LiveKit reports a poor connection, the tile says whose connection is weak.
+
+Measured with a local LiveKit 1.14.1 and artificial line limits (software H.264, Linux Chromium): after a 4 second dip of the viewer's line to 2 Mbit/s the share was back at 1080p after 5 seconds; after 15 seconds at 0.5 to 1 Mbit/s a portrait phone camera was back in full after 3 seconds (viewer's line) and 9 seconds (sender's line); with an upload of 2 Mbit/s a 1080p share became a smooth 720p within 10 seconds. A viewer at 3 Mbit/s holds 720p; at 2 Mbit/s too, with short freezes when the server probes the line.
+
+VP9 sends one `L1T3` stream per layer (VP9 simulcast, LiveKit server 1.13.7 or later); where the browser (Safari) or the server cannot, `livekit-client` sends a single `L1T3` stream. H.264 and VP9 shares keep VP8 as a backup codec, which LiveKit publishes only while a viewer that cannot decode the main codec (such as a Chromium build without H.264) watches. For H.264 the backup runs next to the hardware stream (`BackupCodecPolicy.SIMULCAST`), so the other viewers keep H.264; a software VP9 share lets LiveKit move everyone to the cheaper VP8 instead (the default policy). Remote LiveKit video tracks are rendered through `RemoteVideoTrack.attach()` so adaptive stream can pause them from the element's visibility. Incompatible runtimes retain the VP8 path. The local preview uses a separate `MediaStream` wrapper around the capture tracks, so entering or leaving fullscreen never rebinds or restarts the published capture. The preview shows the capture at its own frame rate, so the sharer can judge how smooth the stream is. Each preview frame makes the browser draw the window again, so the sharer can pause that preview to save local resources: the preview element is removed, the tile says the stream is still running, and the published track is not touched. Every share starts with the preview off, saying it is off to save resources, with Show preview: drawing it costs CPU next to a game, and in an entire-screen share the preview sits on the shared screen, so it would appear in the share again and again (a mirror) and keep the encoder at full bitrate even on a still desktop. While the preview is off, the tile reads the frame size from the capture track (`getSettings()`), so it still warns that viewers see no picture when a minimized window gives placeholder frames. On Windows a minimized window usually keeps its size and repeats its last picture once a second instead, just like a window that stands still. `components/streamFreeze.ts` therefore reports a still picture to the sharer and the viewers only when a window moved without a break for 10 seconds, as games do, and then drops to that one frame a second; no frames at all is a connection problem and is not reported as this. A share of a single window is published under the track name `window`, so viewers do not get the notice for an entire screen. Voxpery's window is not excluded from capture, so a user can still show it on purpose. The choice belongs to the capture track, so it survives the stream refreshes the hook does (such as turning the camera on) and the next share decides afresh.
 
 ### Content Hints
 
@@ -361,7 +390,9 @@ Every share goes out in two layers: the full picture and 360p (30 fps for motion
 ### Remote Viewing Controls
 
 - Remote camera tiles can be hidden per viewer without leaving the voice channel.
-- A remote screen share appears first as a compact `Stream available` tile. `Watch stream` subscribes that viewer to both `ScreenShare` and `ScreenShareAudio`; `Stop watching` unsubscribes both while leaving microphone audio untouched.
+- Cameras fill their 16:9 tile. An enlarged portrait camera (a phone) is shown whole instead, with bars at the sides, and follows the phone being turned.
+- Everyone sees who enlarged a camera, in the same Watching box as for a share. Receiving a camera does not count as watching it, since everyone does.
+- A remote screen share appears first as a card that says who is sharing, large above the people. `Watch stream` subscribes that viewer to both `ScreenShare` and `ScreenShareAudio`; `Stop watching` unsubscribes both while leaving microphone audio untouched.
 - Viewer subscription state is local to the current voice session, survives visibility changes and LiveKit reconnects, and resets when the share ends, the participant disconnects, or the viewer leaves voice. The app also broadcasts that explicit watch decision as short-lived voice presence so the publisher and other channel participants can see compact viewer avatars without receiving screen media themselves.
 - A watched stream gets its video element at once, with `Connecting to stream` and `Stop watching` over it until the picture arrives; cameras are attached the same way, unseen. The element cannot wait for the picture: adaptive stream asks the server for a video only while an element shows it, so a stream whose first packets were lost would never start (`e2e/stream-connecting.spec.ts`). If there is no picture after 8 seconds, `remoteScreenWatchdog.ts` renews the subscription once; 6 seconds later the tile says that the picture is not arriving and offers `Try again`. The wait does not run while Voxpery itself asks for no picture (hidden page, tile off screen, reconnecting).
 - A share that ends and is published again within 5 seconds, as when its codec changes, keeps its viewers (`SCREEN_REPUBLISH_GRACE_MS`).
@@ -467,10 +498,9 @@ When debugging a production voice report, capture:
 
 ## Performance
 
-- **Latency**: 50-150ms typical (through the LiveKit SFU)
-- **Bandwidth**: ~50 kbps per audio stream (Opus codec)
-- **CPU**: Minimal (SFU does forwarding, not transcoding)
-- **Scalability**: Tested up to 20 concurrent users per room on 2-core VPS
+- **Bandwidth**: a talking microphone sends about 90 kbit/s: Opus at 48 kbit/s plus RED, which sends the previous audio again to cover lost packets. Someone hearing four people talk at once received about 256 kbit/s. Measured on 2026-12-25 with v1.0.0 set to 48 kbit/s, Chromium on Linux and a local LiveKit 1.14.1. A deafened person downloads no voices.
+- **Server CPU**: LiveKit forwards audio and video without decoding them. It peaked at about 10% of a core with five people in voice on 2026-11-21; see [Resource Usage](RESOURCE_USAGE.md).
+- **Latency and room size**: not measured yet. Latency depends mostly on the distance to the server.
 
 ## Release Validation
 

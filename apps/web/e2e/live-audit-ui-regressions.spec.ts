@@ -14,10 +14,13 @@ function stateWithImage() {
 }
 
 async function expectMenuNavigation(page: Page, menu: Locator) {
-  const actions = menu.locator('button:enabled:not([aria-disabled="true"])')
+  const actions = menu.locator('button:enabled:not([aria-disabled="true"]), input[type="range"]')
   const count = await actions.count()
   expect(count).toBeGreaterThan(1)
-  await actions.first().press('ArrowDown')
+  // A menu opened with the mouse takes the focus with the first arrow key.
+  await page.keyboard.press('Home')
+  await expect(actions.first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(actions.nth(1)).toBeFocused()
   await page.keyboard.press('End')
   await expect(actions.last()).toBeFocused()
@@ -27,8 +30,6 @@ async function expectMenuNavigation(page: Page, menu: Locator) {
   await expect(actions.last()).toBeFocused()
   await page.keyboard.press('Home')
   await expect(actions.first()).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(actions.nth(1)).toBeFocused()
 }
 
 for (const width of [1920, 390]) {
@@ -46,7 +47,7 @@ for (const width of [1920, 390]) {
     await page.keyboard.press('Escape')
     await expect(menu).toHaveCount(0)
     await expect(opener).toBeFocused()
-    if (width < 960) await page.getByRole('link', { name: 'Social', exact: true }).click()
+    if (width < 620) await page.getByRole('link', { name: 'Social', exact: true }).click()
     const dm = page.getByRole('button', { name: 'Open DM with Friend 01', exact: true })
     await dm.press('Shift+F10')
     await expectMenuNavigation(page, menu)
@@ -86,8 +87,10 @@ for (const width of [1920, 320]) {
     const close = dialog.getByRole('button', { name: 'Close image preview' })
     await expect(close).toBeFocused()
     for (const key of ['Tab', 'Shift+Tab']) {
-      await page.keyboard.press(key)
-      await expect(close).toBeFocused()
+      for (let step = 0; step < 4; step++) {
+        await page.keyboard.press(key)
+        expect(await dialog.evaluate(element => element.contains(document.activeElement))).toBe(true)
+      }
     }
     await expect(page.locator('#root')).toHaveAttribute('inert', '')
     await page.keyboard.press('Escape')
@@ -122,7 +125,9 @@ for (const width of [320, 844]) {
     await channels.getByRole('button', { name: 'Text channel general', exact: true }).click()
     await expect(channels).toHaveCSS('visibility', 'hidden')
     expect(await channels.locator('.channel-item').first().evaluate(el => getComputedStyle(el).visibility)).toBe('hidden')
-    await page.getByRole('button', { name: 'Settings', exact: true }).press('Tab')
+    // The conversation has the screen to itself; the settings are in the list.
+    await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeHidden()
+    await page.getByRole('button', { name: 'Open channel list', exact: true }).press('Tab')
     for (let step = 0; step < 20; step++) {
       expect(await channels.evaluate(el => ({ inDrawer: el.contains(document.activeElement), active: document.activeElement?.outerHTML.slice(0, 200), visibility: document.activeElement ? getComputedStyle(document.activeElement).visibility : null }))).toMatchObject({ inDrawer: false })
       await page.keyboard.press('Tab')
@@ -157,7 +162,7 @@ test('disables empty and whitespace-only server forms without changing valid sub
   await installMockCoreApi(page, createMockCoreState())
   await page.goto('/social')
   for (const form of [
-    { name: 'Create a server', dialog: 'Create a Server', placeholder: 'My Awesome Server', action: 'Create' },
+    { name: 'Create a server', dialog: 'Create your server', placeholder: 'My Awesome Server', action: 'Create server' },
     { name: 'Join with an invite', dialog: 'Join a Server', placeholder: 'Paste an invite link or short code', action: 'Join' },
   ]) {
     await page.getByRole('button', { name: 'Add a server', exact: true }).click()
@@ -194,7 +199,7 @@ for (const viewport of [{ width: 1920, height: 1080 }, { width: 390, height: 844
         await expect(input).toHaveCount(0)
         await expect(trigger).toBeFocused()
       }
-      if (viewport.width >= 960) {
+      if (viewport.width >= 620) {
         await trigger.click()
         const pins = page.getByRole('button', { name: 'Pinned messages', exact: true })
         await pins.click()

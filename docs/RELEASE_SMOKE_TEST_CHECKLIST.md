@@ -26,13 +26,31 @@ For releases that touch voice, WebRTC, LiveKit, service workers, build output, o
 
 ## Release Candidate Info
 
-### v1.0.0 preparation (not release sign-off)
+### v1.1.0 preparation (not release sign-off)
 
-Version metadata is prepared for `1.0.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
+Version metadata is prepared for `1.1.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
 
 Record real desktop smoke results, two-user voice/screen-share and moderation/reconnect checks, real-device mobile results, required CI/security/build results, and any platform limitations before publishing. Confirm that the glib 0.18 advisory (#242) still stays out of every shipped build (see `docs/DESKTOP_RELEASE_HARDENING.md`, Upstream issues tracked).
 
-For the final tag build, verify Docker images `voxpery/voxpery-server:v1.0.0` and `voxpery/voxpery-web:v1.0.0`, the embedded web badge/build tag, desktop version `1.0.0`, the `Voxpery_1.0.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+For the final tag build, verify Docker images `voxpery/voxpery-server:v1.1.0` and `voxpery/voxpery-web:v1.1.0`, the embedded web badge/build tag, desktop version `1.1.0`, the `Voxpery_1.1.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+
+### v1.1.0 checks
+
+This release adds database migrations `073_server_ownership_transfers.sql` to `077_user_blocks.sql`. Take a fresh database backup before the deploy; the release workflow also takes one.
+
+- [ ] Before the deploy: `docker version` on the server reports Engine 25 or newer and `docker compose version` reports 2.23.1 or newer. Older versions refuse the new health checks and the stack does not start.
+- [ ] Before the deploy: `ATTACHMENTS_TOTAL_QUOTA_BYTES` in the production `.env` leaves room for the database and its backups, because one file may now be 50 MB. An `.env` that sets `ATTACHMENTS_MAX_FILE_BYTES=10485760` keeps the old limit.
+- [ ] voxpery.com `/version.json` reports `v1.1.0` after the deploy, the header badge shows `v1.1.0`, and the server starts without migration errors. Signed-in users stay signed in. Every container is healthy, and `docker stats` shows the idle stack using less CPU than v1.0.0.
+- [ ] A 50 MB file arrives in a channel and a direct message through the public address, and a larger one is refused with a clear message.
+- [ ] Update from 1.0.0 (installed Windows and macOS apps): the update downloads in the background, and both "Restart to update" and quitting from the tray install 1.1.0.
+- [ ] Windows app: a stream opened in its own window stays above a full-screen window, and turning that off, resizing and closing it work. Stopping the share closes it.
+- [ ] Windows app: the tray icon and menu, the taskbar dot, the deafen shortcut inside a game, and 20 shares with Alt+Tab after each stop (see `docs/VOICE_RELEASE_SMOKE_TEST.md`).
+- [ ] A headset of the kind that lost words before (Logitech G435): with noise suppression on, speech stays clear while others talk.
+- [ ] Two accounts, one blocks the other: direct messages and friend requests are refused, the blocked person's channel messages are folded and they are silent in voice. The blocked person sees no notice. Unblocking brings everything back.
+- [ ] An invite limited to one person and 30 minutes admits one person and then says that it can no longer be used. The server's older link still works.
+- [ ] The owner hands a server to a member: nothing changes until the member accepts, and then the roles of both are right.
+- [ ] Real phones (Safari on iOS, Chrome on Android): a conversation fills the screen, the back button leads to the list, the chat of a voice channel opens over the call, and a video in a message plays.
+- [ ] A verification and a password email look right in Gmail and Outlook, in English and Turkish.
 
 ### v1.0.0 checks
 
@@ -54,7 +72,7 @@ This release adds database migration `069_profile_banner_and_status.sql`. Take a
 - [ ] voxpery.com `/version.json` reports `v0.9.1` after the deploy, the header badge shows `v0.9.1`, and the server starts without migration errors. Signed-in users stay signed in.
 - [ ] The deploy ran from `/opt/voxpery`, and only the release images of `v0.9.1` and `v0.9.0` are left on the server.
 - [ ] `docker buildx imagetools inspect voxpery/voxpery-server:v0.9.1` and the same for `voxpery/voxpery-web:v0.9.1` list `linux/amd64` and `linux/arm64`; the `docker_arm64_smoke` job of the tag run passed.
-- [ ] Windows desktop: push-to-talk and the microphone shortcut work with Voxpery in front, behind another window, minimized and in the tray, and the key still types in other programs.
+- [ ] Windows desktop: push-to-talk and the mute and deafen shortcuts work with Voxpery in front, behind another window, minimized and in the tray, and the key still types in other programs.
 - [ ] Windows and Linux desktop, in a call: F5 and Ctrl+F5 do nothing unless F5 is a shortcut, and Ctrl+R reloads.
 - [ ] Windows with a graphics card that encodes H.264: about 20 shares in a row, one of a full-screen game, all use the hardware encoder.
 - [ ] Two shares opened at the same moment both show a picture. When one does not arrive, the tile offers Try again and Stop watching.
@@ -102,6 +120,7 @@ This release has no database migration. Take a fresh database backup before the 
 - [ ] Keyboard shortcuts in the desktop app: Alt+Up/Down, Alt+Shift+Up/Down, Shift+Esc and Ctrl+/ (Shift+Esc opens the Chrome task manager in Chrome, so check it in the desktop app and Firefox).
 - [ ] The member list groups online members by role in role order; members without a role stay under "ONLINE" and everyone offline under "OFFLINE". In a server with more than 25 members, the search box above it finds an offline member, says when nobody matches, and Escape clears it (desktop and phone).
 - [ ] A direct message shows the other person on the right; switching conversations switches the person, a group shows Friend Activity, and a note written there appears on that person's profile card. In Settings > Profile, the banner and photo can each be changed and removed with the buttons on and beside them.
+- [ ] Send an mp4, a webm and an mp3 in a channel and a DM; on Chrome, Safari and the Windows app each plays after pressing play, seeks to the middle, and starting another pauses the first. Without pressing play the network log shows no request for them. A video opened 20 minutes after the page still plays.
 - [ ] The emoji picker finds emoji by Turkish words (for example "kalp", "gülmek") and shows every category tab without a scrollbar.
 
 ### v0.7.0 checks
@@ -118,7 +137,7 @@ Server migration `068` runs on the first start (it adds `users.disabled_at`). Ta
 - [ ] Two accounts: the typing indicator shows and clears in a channel and in a DM; your own typing does not show for you.
 - [ ] Phone, signed out: an invite link shows the server preview; "Create account" and "Sign in" each return to the invite afterwards.
 - [ ] A moderator moves a member to another voice channel: the member's view follows to the new channel with a notice; a member reading a text channel stays there.
-- [ ] Real phone (320 and 375 px wide where possible): the "Stream available" tile with a "Watching" line and the hidden camera tile stay inside their row; the "Connection lost" banner after a return from the background covers no button.
+- [ ] Real phone (320 and 375 px wide where possible): the card of an unwatched stream with a "Watching" line and the hidden camera tile stay inside their row; the "Connection lost" banner after a return from the background covers no button.
 - [ ] Five messages sent quickly on a slow connection keep their order for the sender, for another user and after a reload, in a channel and a DM.
 - [ ] Desktop and phone: switching between channels and servers whose newest messages include photos keeps the newest message in place from the first frame, also after a reload; only a photo never opened in that browser may settle once.
 - [ ] `curl -I https://voxpery.com/manifest.webmanifest` shows `Content-Type: application/manifest+json`, and `curl -I https://voxpery.com` shows a single `Strict-Transport-Security` header.
@@ -133,7 +152,7 @@ No migrations. A server restart is enough; take the usual backup.
 - [ ] voxpery.com `/version.json` reports `v0.6.1` after the deploy and the header badge shows `v0.6.1`.
 - [ ] Two users in a voice channel: cutting one user's network for about 3 seconds shows no leave and rejoin to the other, and audio comes back by itself; a cut longer than 10 seconds shows the user leaving and removes them from the call.
 - [ ] With two server instances, the reconnect after a short cut may land on the other instance: the call goes on and nobody sees a leave.
-- [ ] Phone (320 and 375 px wide): with someone sharing their screen, the "Stream available" tile keeps its viewers and "Watch stream" button inside; the same for a hidden camera tile.
+- [ ] Phone (320 and 375 px wide): with someone sharing their screen, the card of an unwatched stream keeps its viewers and "Watch stream" button inside; the same for a hidden camera tile.
 - [ ] Voice settings on Linux, macOS and in a browser show the default microphone and speaker as "Default".
 - [ ] README on GitHub shows the Sponsor badge and no AUR install line.
 
@@ -276,6 +295,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 
 ### v0.4.3 checks
 
+- [ ] Windows desktop app: start and stop sharing a whole screen and a window 20 times, pressing Alt+Tab right after each stop. The app keeps answering, Voxpery's share bar appears every time, and its Stop sharing and Hide work. `voxpery.log` (see `docs/DESKTOP_RELEASE_HARDENING.md`) lists the shares and no freeze.
 - [ ] Desktop title bar (Windows, macOS, Linux): no system title bar; drag the header and the sign-in strip, double-click to maximize and restore, minimize/maximize/close; close follows "Keep running in tray on close"; Linux edge resizing on GNOME and KDE.
 - [ ] Quick Search is centered in the header on web and desktop; narrow windows and mobile show the search icon on the right.
 - [ ] Change and then remove a profile photo: the avatar next to that account's messages updates at once in a server channel and a DM, for another signed-in account too, and stays after switching channels.
@@ -318,7 +338,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 ### Chat state regression checks (#361)
 
 - [ ] Open an attachment preview using Enter. Initial focus is inside the dialog; Tab/Shift+Tab stay inside, Escape closes it, and focus returns to the trigger. Background controls are inert until dismissal.
-- [ ] At 320/390px and landscape, closed Social/channel drawers are excluded from Tab navigation. Open drawers remain interactive; desktop sidebars stay visible after resizing.
+- [ ] At 320/390px and landscape, an open conversation fills the screen, and its back button, the phone's back key and the edge swipe lead to the list. The closed list is excluded from Tab navigation; desktop sidebars stay visible after resizing.
 - [ ] Compact Attach, emoji/media and Send hit targets are at least 44px without enlarged icons or overlap. The counter appears near the character limit. Empty/whitespace Create, Join and Send stay disabled; uploaded attachment-only messages remain sendable and pending/failed uploads stay blocked.
 - [ ] Audit Log has one heading and readable category/raid actions. Safety raid rows show counts and time windows; raw metadata is available only after expanding Event details and wraps without horizontal overflow.
 
@@ -412,7 +432,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] Create a server: its welcome guide starts disabled with no selected channels. Configure multiple text/voice channels and enable it. Text opens chat and voice uses the normal join flow. Renaming updates labels; deleted channels disappear and replacements are not selected automatically. Dismiss and reload; disable in server settings and reload. Existing preferences remain unchanged.
 - [ ] Select an oversized profile image: the error appears below photo controls without moving the profile card or About me field. Clicking it keeps Settings open; a valid selection clears it.
 - [ ] Edit a multiline message: Enter saves, Shift+Enter adds a line, Escape cancels, and IME composition does not submit. Save and Cancel remain reachable in narrow chat panes.
-- [ ] Desktop channel/member panels keep their default widths with no resize handles. Previously stored widths have no effect after reload; narrow windows use the compact drawer/sheet layout.
+- [ ] Desktop channel/member panels keep their default widths with no resize handles. Previously stored widths have no effect after reload. On Windows at 100%, 125% and 150% scaling, a window snapped to half the screen still shows the channels; at 125% and 150% the member list opens over the chat. A message being written and a call go on while the window changes size.
 - [ ] Switch Custom theme between Light and Dark, set an accent color, and reload: palette, control contrast, and selection persist without unreadable links.
 - [ ] Signed-out `/` and signed-in `/about` show the landing page; signed-in `/` still opens the app. `/compare` opens directly and after refresh with its own title/canonical URL. All three public routes keep the same logo size and header alignment. `Open Voxpery` returns to the app and still enforces current legal acceptance. The desktop landing navigation fits without overflow, and the Contribute link opens the contribution guide.
 - [ ] At 1920x1080, 1366x768, and 1024x768, the full landing preview, actions, and legal footer fit without vertical scrolling or image cropping. Compare's default view also fits these desktop viewports with its complete table and footer. Expanded sources and shorter windows may scroll naturally. At 1023px and below, desktop installer/release links are absent and the browser entry is prominent; test 800x600, 390x844, and 320x568 with natural scrolling and usable compact navigation. Compare highlights Voxpery, preserves keyboard-scrollable comparison data, sources, and legal links, and makes no unsupported performance claims.
@@ -488,7 +508,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 - [ ] On Android Chrome (real device or emulator) with notifications enabled, put Voxpery in the background and receive a direct message and a server mention: each shows a notification, the chat still receives the message, and tapping the notification opens that DM or channel. Repeat with every Voxpery tab closed: tapping opens a new window at the target.
 - [ ] Web app is installable as a PWA; a normal reload (without `Ctrl+F5`) discovers the current release; the app shell and `/sw.js` require revalidation; and the service worker does not cache API, auth, WebSocket, or navigation responses.
 - [ ] A tab opened before the deploy: after the deploy, opening an invite link, a legal page or an unknown address in it and opening the emoji picker work without the error screen (one automatic reload at most); in a voice call it shows "A new version of Voxpery is ready" instead and the call continues. Afterwards the browser's Cache Storage holds one `voxpery-static-<build>` cache.
-- [ ] Production voice call with noise suppression on does not reuse a stale cached RNNoise worklet after deploy.
+- [ ] In a production voice call with noise suppression on, `/assets/rnnoise-worklet-simd-*.js` and `/assets/rnnoise-simd-*.wasm` load. Someone who only chats, or turned noise suppression off, never requests the `.wasm` file.
 - [ ] Uploaded chat image attachments render inline after channel/server navigation and open only in the in-app preview modal on web and desktop, with no external tab/browser navigation.
 - [ ] On web and desktop, clicking a ZIP attachment in chat starts a download with the expected filename; the saved archive opens and its contents match the uploaded file.
 - [ ] Switch rapidly between two servers with distinct channels/categories, including a slow response and a return to a previously visited server: no channel or category from the other server appears, even briefly.

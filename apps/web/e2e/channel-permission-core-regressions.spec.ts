@@ -6,6 +6,7 @@ import {
   buildServerMessage,
   createMockCoreState,
   installMockCoreApi,
+  waitForApp,
 } from './mock-core-api'
 
 const PERM_VIEW_CHANNEL = 1 << 0
@@ -63,7 +64,7 @@ test.describe('mocked channel permission regressions', () => {
     const bounds = await list.boundingBox()
     if (!bounds) throw new Error('Channel list is missing')
     await list.click({ button: 'right', position: { x: 10, y: bounds.height - 12 } })
-    await page.getByRole('menuitem', { name: 'Create Category', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Create category', exact: true }).click()
     const modal = page.locator('.modal-create-channel')
     await modal.getByPlaceholder('e.g. Squad 1').fill('@invalid')
     await modal.getByRole('button', { name: 'Create Category', exact: true }).click()
@@ -74,13 +75,15 @@ test.describe('mocked channel permission regressions', () => {
     await expect(modal).toBeHidden()
     for (const [type, name] of [['Text', '#general'], ['Voice', 'voice #1']]) {
       await page.getByRole('button', { name: 'Create channel in #Topics', exact: true }).click()
-      await modal.getByPlaceholder('e.g. general').fill(name)
-      await modal.locator('.channel-type-option', { hasText: type }).click()
-      await modal.getByRole('button', { name: 'Create Channel', exact: true }).click()
-      await expect(modal).toBeHidden()
+      const dialog = page.getByRole('dialog', { name: 'Create a channel' })
+      await expect(dialog.getByRole('button', { name: '#Topics', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await dialog.getByPlaceholder('e.g. general').fill(name)
+      await dialog.getByRole('radio', { name: type }).click()
+      await dialog.getByRole('button', { name: 'Create channel', exact: true }).click()
+      await expect(dialog).toBeHidden()
       expect(state.channelsByServerId[server.id].find(channel => channel.name === name)?.channel_type).toBe(type.toLowerCase())
       await page.locator('.channel-item', { hasText: name }).click({ button: 'right' })
-      await page.getByRole('menuitem', { name: 'Edit Channel', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Edit channel', exact: true }).click()
       const rename = page.locator('.modal', { has: page.getByRole('heading', { name: 'Edit Channel', exact: true }) })
       await rename.getByPlaceholder('new-channel-name').fill(`${name} #2`)
       await rename.getByRole('button', { name: 'Save', exact: true }).click()
@@ -88,7 +91,7 @@ test.describe('mocked channel permission regressions', () => {
       expect(state.channelsByServerId[server.id].some(channel => channel.name === `${name} #2`)).toBe(true)
     }
     await page.locator('.channel-category-btn', { hasText: '#Topics' }).click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Rename Category', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Rename category', exact: true }).click()
     const renameCategory = page.locator('.modal', { has: page.getByRole('heading', { name: 'Rename Category', exact: true }) })
     await renameCategory.locator('input').fill('#Renamed')
     await renameCategory.getByRole('button', { name: 'Save', exact: true }).click()
@@ -245,8 +248,9 @@ test.describe('mocked channel permission regressions', () => {
     await installMockCoreApi(page, state)
     await page.setViewportSize({ width: 1366, height: 768 })
     await page.goto('/servers')
+    await waitForApp(page)
 
-    const scroller = page.locator('.chat-messages')
+    const scroller = page.locator('.chat-messages-virtual')
     const lastRow = page.locator('[data-message-id="reaction-bottom-last"]')
     await expect(lastRow).toBeVisible()
     await scroller.evaluate((element) => {
@@ -289,7 +293,7 @@ test.describe('mocked channel permission regressions', () => {
     await page.setViewportSize({ width: 1366, height: 768 })
     await page.goto('/servers')
 
-    const scroller = page.locator('.chat-messages')
+    const scroller = page.locator('.chat-messages-virtual')
     await expect.poll(() => scroller.evaluate((element) => (
       element.scrollHeight - element.clientHeight
     ))).toBeGreaterThan(200)
@@ -378,8 +382,9 @@ test.describe('mocked channel permission regressions', () => {
     await row.hover()
     await row.getByRole('button', { name: 'More message actions' }).click()
     await page.getByRole('menuitem', { name: 'Delete message' }).click()
-    await page.locator('.confirm-modal', { hasText: 'Delete message' }).getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog', { name: 'Delete this message?' }).getByRole('button', { name: 'Delete message' }).click()
 
+    await expect(page.getByRole('dialog', { name: 'Delete this message?' })).toBeHidden()
     await expect(page.getByText('Moderator managed message')).toBeHidden()
     expect(state.messagesByChannelId[general.id].some((message) => message.id === 'moderated-message')).toBe(false)
   })
@@ -391,29 +396,92 @@ test.describe('mocked channel permission regressions', () => {
       membersByServerId: { [server.id]: buildCoreMembers() },
     })
     await installMockCoreApi(page, state)
-    await page.route('**/api/channels/*/overrides', route => route.fulfill({ json: [] }))
+    const saved: { place: string; allow: number; deny: number }[] = []
+    await page.route(/\/api\/channels\/(server\/)?[^/]+\/(categories\/[^/]+\/)?overrides(\/|$)/, async (route) => {
+      const request = route.request()
+      if (request.method() === 'GET') return route.fulfill({ json: [] })
+      const body = request.postDataJSON() as { allow: number; deny: number }
+      saved.push({ place: request.url().includes('/categories/') ? 'category' : 'channel', ...body })
+      await route.fulfill({ json: { role_id: request.url().split('/').at(-1), ...body } })
+    })
     await page.setViewportSize({ width: 1366, height: 768 })
     await page.goto('/servers')
 
-    await page.locator('.channel-item', { hasText: 'general' }).click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Channel Permissions', exact: true }).click()
-    const settings = page.locator('.server-settings-content')
+    const general = page.locator('.channel-item', { hasText: 'general' })
+    await general.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Permissions', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: 'Channel settings', exact: true })
     await expect(settings.getByRole('heading', { name: 'Permissions', exact: true })).toBeVisible()
-    await expect(settings.getByText('Roles', { exact: true })).toBeVisible()
-    await settings.getByRole('button', { name: /everyone/i }).first().click()
-    const viewChannel = settings.getByRole('group', { name: 'View Channel' })
-    await expect(viewChannel.getByRole('button', { name: 'View Channel: Inherit' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(viewChannel.getByRole('button', { name: 'View Channel: Deny' })).toHaveAttribute('aria-pressed', 'false')
-    await expect(viewChannel.getByRole('button', { name: 'View Channel: Allow' })).toHaveAttribute('aria-pressed', 'false')
+    const role = settings.getByRole('group', { name: 'Roles' }).getByRole('button', { name: /everyone/i })
+    await expect(role).toHaveAttribute('aria-current', 'true')
+    const choices = (name: string) => settings.getByRole('radiogroup', { name }).getByRole('radio')
+    await expect(choices('View channel')).toHaveText(['Deny', 'Role default', 'Allow'])
+    await expect(choices('View channel').nth(1)).toBeChecked()
+
+    // Every choice is saved at once and counted beside the role.
+    await choices('Send messages').nth(0).click()
+    await choices('Manage pins').nth(2).click()
+    await expect(role).toContainText('2 changes')
+    await expect.poll(() => saved).toEqual([
+      { place: 'channel', allow: 0, deny: 1 << 7 },
+      { place: 'channel', allow: 1 << 9, deny: 1 << 7 },
+    ])
+    await choices('Send messages').nth(1).click()
+    await expect(role).toContainText('1 change')
+
+    // The category's own rules, which hold for both kinds of channels.
+    await settings.getByRole('radio', { name: 'Category: GENERAL' }).click()
+    await expect(choices('Manage pins').nth(1)).toBeChecked()
+    await choices('Connect to voice').nth(0).click()
+    await expect.poll(() => saved.at(-1)).toEqual({ place: 'category', allow: 0, deny: 1 << 10 })
     await page.keyboard.press('Escape')
-    await expect(settings).toBeHidden()
+    await expect(settings).toHaveCount(0)
+    await expect(general).toBeFocused()
+
+    await page.locator('.channel-category-btn', { hasText: 'GENERAL' }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: /Permissions/ }).click()
+    const category = page.getByRole('dialog', { name: 'Category permissions', exact: true })
+    await expect(category.getByRole('radiogroup')).toHaveCount(9)
+    await page.keyboard.press('Escape')
+    await expect(category).toHaveCount(0)
 
     // A channel manager who is not the owner keeps Rename but gets no permission overrides.
     server.owner_id = 'server-owner'
     state.serverPermissionsByServerId[server.id] = PERM_VIEW_CHANNEL | PERM_MANAGE_CHANNELS
     await page.reload()
     await page.locator('.channel-item', { hasText: 'general' }).click({ button: 'right' })
-    await expect(page.getByRole('menuitem', { name: 'Edit Channel', exact: true })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'Channel Permissions', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('menuitem', { name: 'Edit channel', exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Permissions', exact: true })).toHaveCount(0)
+  })
+
+  test('fits the permissions of a channel on a narrow phone in Turkish', async ({ page }) => {
+    const server = buildCoreServer()
+    const state = createMockCoreState({
+      servers: [server],
+      channelsByServerId: { [server.id]: buildCoreChannels(server.id) },
+      membersByServerId: { [server.id]: buildCoreMembers() },
+    })
+    await installMockCoreApi(page, state)
+    await page.route('**/overrides', route => route.fulfill({ json: [] }))
+    await page.addInitScript(() => localStorage.setItem('voxpery-settings-language', 'tr'))
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto('/servers')
+    await page.getByRole('button', { name: 'Kanal listesini aç', exact: true }).click()
+    await page.locator('.channel-item', { hasText: 'general' }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'İzinler', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: 'Kanal ayarları', exact: true })
+    await settings.getByRole('button', { name: /everyone/i }).click()
+    await expect(settings.getByRole('heading', { level: 2 })).toHaveText(/everyone/i)
+    const content = settings.locator('.settings-window__content')
+    for (const scope of ['Bu kanal', 'Kategori: GENERAL']) {
+      await settings.getByRole('radio', { name: scope }).click()
+      await expect(settings.getByRole('radio', { name: 'Rolün ayarı' }).first()).toBeVisible()
+      expect(await content.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      const clipped = await content.evaluate(el => [...el.querySelectorAll('.settings-segmented__option')].filter(option => option.scrollWidth > option.clientWidth + 1).length)
+      expect(clipped).toBe(0)
+    }
+    // Back goes to the roles first.
+    await page.goBack()
+    await expect(settings.getByRole('group', { name: 'Roller' })).toBeVisible()
   })
 })

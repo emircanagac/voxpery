@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
 import { checkHealth } from '../api/client'
+import AppLoading from './AppLoading'
 
 const RETRY_INTERVAL_MS = 5000
 
@@ -13,7 +14,7 @@ interface Props {
  * Shows a connection screen with auto-retry while backend is down.
  */
 export default function ConnectionGate({ children }: Props) {
-    const [status, setStatus] = useState<'checking' | 'connected' | 'offline'>('checking')
+    const [status, setStatus] = useState<'starting' | 'checking' | 'connected' | 'offline'>('starting')
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
     const mountedRef = useRef(true)
 
@@ -52,6 +53,9 @@ export default function ConnectionGate({ children }: Props) {
     if (status === 'connected') {
         return <>{children}</>
     }
+
+    // The first check runs while the app starts, behind its layout.
+    if (status === 'starting') return <AppLoading />
 
     const isChecking = status === 'checking'
 

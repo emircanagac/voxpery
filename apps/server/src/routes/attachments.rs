@@ -1,10 +1,11 @@
 use std::{sync::Arc, time::Duration};
 
 use axum::{
-    extract::{Multipart, Path, Query, State},
-    http::{header, HeaderMap, HeaderValue},
+    body::Body,
+    extract::{multipart::MultipartError, DefaultBodyLimit, Multipart, Path, Query, State},
+    http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode},
     middleware,
-    response::IntoResponse,
+    response::Response,
     routing::{get, post},
     Extension, Json, Router,
 };
@@ -15,21 +16,33 @@ use crate::{
     errors::AppError,
     middleware::auth::{require_auth_and_current_legal_consent, Claims},
     services::{
-        attachments::AttachmentResponseItem,
+        attachments::UploadedAttachmentRecord,
+        attachments::{file_extension, is_office_mime, AttachmentResponseItem, PreparedAttachment},
+        byte_range::{self, RequestedRange},
         idempotency::acquire_transaction_lock,
+        image_proxy_grant, media_grant,
         permissions::{self, Permissions},
         rate_limit::enforce_rate_limit,
+        upload_spool::UploadSpool,
     },
     AppState,
 };
 
+const UPLOAD_FORM_BYTES: usize = 1024 * 1024;
 const ATTACHMENT_CONTENT_USER_RATE_LIMIT_MAX: usize = 240;
 const ATTACHMENT_CONTENT_ITEM_RATE_LIMIT_MAX: usize = 30;
+const ATTACHMENT_LINK_RATE_LIMIT_MAX: usize = 120;
+/// A player asks for a new part on every seek, some browsers for many small ones.
+const ATTACHMENT_MEDIA_RATE_LIMIT_MAX: usize = 600;
 const ATTACHMENT_CONTENT_RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 
 pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
+    // Only this route takes requests larger than the server-wide limit: one file, with room for
+    // the form around it.
+    let upload_limit = state.attachment_service.max_file_bytes() + UPLOAD_FORM_BYTES;
     let protected = Router::new()
         .route("/upload", post(upload_attachments))
+        .layer(DefaultBodyLimit::max(upload_limit))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_auth_and_current_legal_consent,
@@ -37,12 +50,16 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
 
     let content = Router::new()
         .route("/content/{attachment_id}", get(get_attachment_content))
+        .route("/link/{attachment_id}", get(get_attachment_link))
         .route_layer(middleware::from_fn_with_state(
             state,
             require_auth_and_current_legal_consent,
         ));
 
-    protected.merge(content)
+    // The grant in the address stands for the session: a player sends no Bearer token.
+    let media = Router::new().route("/media/{attachment_id}", get(get_attachment_media));
+
+    protected.merge(content).merge(media)
 }
 
 /// A quota for people: whole gigabytes or megabytes when it is one, bytes otherwise.
@@ -58,9 +75,17 @@ fn format_quota(bytes: i64) -> String {
     }
 }
 
-fn should_force_attachment_download(content_type: &str) -> bool {
+/// Files a browser would open in a tab of its own although they are there to be saved: archives,
+/// Office documents, and text that is not a note (CSS, JSON, source code).
+fn should_force_attachment_download(content_type: &str, name: &str) -> bool {
     let ct = content_type.to_ascii_lowercase();
-    ct.contains("application/zip")
+    let is_note = matches!(
+        file_extension(name).as_str(),
+        "" | "txt" | "md" | "markdown" | "log"
+    );
+    (ct == "text/plain" && !is_note)
+        || is_office_mime(&ct)
+        || ct.contains("application/zip")
         || ct.contains("application/x-zip")
         || ct.contains("image/svg")
         || ct.contains("text/html")
@@ -97,22 +122,21 @@ async fn upload_attachments(
     enforce_rate_limit(
         &state.redis,
         format!("attachments:upload:{}", claims.sub),
-        20,
+        60,
         Duration::from_secs(60),
         "Attachment upload rate limit exceeded. Please slow down.",
     )
     .await?;
 
+    // A slow upload holds neither a database connection nor its bytes in memory while it arrives.
+    let files = receive_files(&state, &mut multipart).await?;
+    let _permit = state.attachment_service.processing_permit().await?;
+    let prepared = prepare_files(&state, files).await?;
+
     let mut tx = state.db.begin().await?;
     let mut stored_keys = Vec::new();
-    let upload_result = process_attachment_upload(
-        &state,
-        claims.sub,
-        &mut multipart,
-        &mut tx,
-        &mut stored_keys,
-    )
-    .await;
+    let upload_result =
+        store_uploaded_files(&state, claims.sub, prepared, &mut tx, &mut stored_keys).await;
 
     match upload_result {
         Ok(uploaded) => {
@@ -136,34 +160,50 @@ async fn upload_attachments(
     }
 }
 
-async fn process_attachment_upload(
-    state: &Arc<AppState>,
-    user_id: Uuid,
-    multipart: &mut Multipart,
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    stored_keys: &mut Vec<String>,
-) -> Result<Vec<AttachmentResponseItem>, AppError> {
-    let mut uploaded = Vec::<AttachmentResponseItem>::new();
-    let mut file_count = 0usize;
-    let mut reserved_bytes = 0i64;
-    let max_files = state.attachment_service.max_files_per_request();
-    let total_quota = state.attachment_service.total_quota_bytes();
+struct ReceivedFile {
+    name: String,
+    content_type: String,
+    spool: UploadSpool,
+    read_ms: u128,
+}
 
-    while let Some(field) = multipart
+/// What the client sent could not be read; a request over the route's limit is a file too large.
+fn unreadable_upload(state: &AppState, error: MultipartError) -> AppError {
+    if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        return refused(state.attachment_service.file_too_large());
+    }
+    AppError::Validation(format!("Invalid multipart payload: {error}"))
+}
+
+/// Marks a check the file did not pass: the client offers no retry for it.
+fn refused(error: AppError) -> AppError {
+    match error {
+        AppError::Validation(message) => AppError::AttachmentRefused(message),
+        other => other,
+    }
+}
+
+async fn receive_files(
+    state: &Arc<AppState>,
+    multipart: &mut Multipart,
+) -> Result<Vec<ReceivedFile>, AppError> {
+    let service = &state.attachment_service;
+    let max_files = service.max_files_per_request();
+    let spool_dir = service.local_storage_dir().unwrap_or_default();
+    let mut files = Vec::new();
+    while let Some(mut field) = multipart
         .next_field()
         .await
-        .map_err(|e| AppError::Validation(format!("Invalid multipart payload: {e}")))?
+        .map_err(|error| unreadable_upload(state, error))?
     {
-        let Some(file_name) = field.file_name().map(|v| v.to_string()) else {
+        let Some(name) = field.file_name().map(str::to_string) else {
             continue;
         };
         let field_name = field.name().unwrap_or_default();
         if !field_name.is_empty() && field_name != "files" {
             continue;
         }
-
-        file_count += 1;
-        if file_count > max_files {
+        if files.len() >= max_files {
             return Err(AppError::Validation(format!(
                 "At most {max_files} files can be uploaded per request"
             )));
@@ -174,15 +214,56 @@ async fn process_attachment_upload(
             .unwrap_or("application/octet-stream")
             .to_string();
         let read_started = std::time::Instant::now();
-        let bytes = field
-            .bytes()
+        let mut spool = UploadSpool::new(&spool_dir);
+        while let Some(chunk) = field
+            .chunk()
             .await
-            .map_err(|e| AppError::Validation(format!("Failed to read uploaded file: {e}")))?;
-        let read_ms = read_started.elapsed().as_millis();
-        let prepared = state
+            .map_err(|error| unreadable_upload(state, error))?
+        {
+            if spool.size() + chunk.len() > service.max_file_bytes() {
+                return Err(refused(service.file_too_large()));
+            }
+            spool.push(&chunk).await?;
+        }
+        files.push(ReceivedFile {
+            name,
+            content_type,
+            spool,
+            read_ms: read_started.elapsed().as_millis(),
+        });
+    }
+    Ok(files)
+}
+
+async fn prepare_files(
+    state: &Arc<AppState>,
+    files: Vec<ReceivedFile>,
+) -> Result<Vec<(PreparedAttachment, u128)>, AppError> {
+    let mut prepared = Vec::with_capacity(files.len());
+    for file in files {
+        let bytes = file.spool.into_bytes().await?;
+        let checked = state
             .attachment_service
-            .prepare_file_for_storage(&file_name, &content_type, &bytes)
-            .await?;
+            .prepare_file_for_storage(&file.name, &file.content_type, bytes)
+            .await
+            .map_err(refused)?;
+        prepared.push((checked, file.read_ms));
+    }
+    Ok(prepared)
+}
+
+async fn store_uploaded_files(
+    state: &Arc<AppState>,
+    user_id: Uuid,
+    files: Vec<(PreparedAttachment, u128)>,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    stored_keys: &mut Vec<String>,
+) -> Result<Vec<AttachmentResponseItem>, AppError> {
+    let mut uploaded = Vec::<AttachmentResponseItem>::new();
+    let mut reserved_bytes = 0i64;
+    let total_quota = state.attachment_service.total_quota_bytes();
+
+    for (prepared, read_ms) in files {
         let prepare_timings = prepared.timings;
 
         acquire_transaction_lock(
@@ -394,7 +475,8 @@ async fn get_attachment_content(
     Extension(claims): Extension<Claims>,
     Path(attachment_id): Path<Uuid>,
     Query(query): Query<AttachmentContentQuery>,
-) -> Result<impl IntoResponse, AppError> {
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
     enforce_rate_limit(
         &state.redis,
         format!("attachments:content:user:{}", claims.sub),
@@ -421,23 +503,153 @@ async fn get_attachment_content(
     if !allowed {
         return Err(AppError::Forbidden("Attachment access denied".into()));
     }
-    ensure_attachment_view_access(&state, claims.sub, attachment_id).await?;
+    let row = viewable_attachment(&state, claims.sub, attachment_id).await?;
+    attachment_response(&state, &row, &headers).await
+}
 
-    let row = state
+#[derive(Debug, serde::Serialize)]
+struct AttachmentLinkResponse {
+    /// A new signed address of the file; the one in a message works for a few minutes.
+    url: String,
+    /// For a video or sound: the address a player reads it from.
+    media_url: Option<String>,
+}
+
+fn is_media(content_type: &str) -> bool {
+    content_type.starts_with("video/") || content_type.starts_with("audio/")
+}
+
+/// GET /api/attachments/link/{attachment_id} — new addresses of a file the user can see.
+async fn get_attachment_link(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path(attachment_id): Path<Uuid>,
+) -> Result<
+    (
+        [(HeaderName, &'static str); 1],
+        Json<AttachmentLinkResponse>,
+    ),
+    AppError,
+> {
+    enforce_rate_limit(
+        &state.redis,
+        format!("attachments:link:{}", claims.sub),
+        ATTACHMENT_LINK_RATE_LIMIT_MAX,
+        ATTACHMENT_CONTENT_RATE_LIMIT_WINDOW,
+        "Attachment content rate limit exceeded. Please retry shortly.",
+    )
+    .await?;
+    let row = viewable_attachment(&state, claims.sub, attachment_id).await?;
+    let service = &state.attachment_service;
+    let media_url = is_media(&row.content_type).then(|| {
+        let grant = media_grant::issue(
+            &state.jwt_secret,
+            attachment_id,
+            &image_proxy_grant::GrantSession::from_claims(&claims),
+            crate::timestamp::Timestamp::now().timestamp(),
+        );
+        service.media_url(attachment_id, &grant)
+    });
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(AttachmentLinkResponse {
+            url: service.signed_content_url(attachment_id, &state.jwt_secret),
+            media_url,
+        }),
+    ))
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct AttachmentMediaQuery {
+    grant: String,
+}
+
+/// GET /api/attachments/media/{attachment_id} — a video or sound for a player, whole or in parts.
+async fn get_attachment_media(
+    State(state): State<Arc<AppState>>,
+    Path(attachment_id): Path<Uuid>,
+    Query(query): Query<AttachmentMediaQuery>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let session = media_grant::verify(
+        &state.jwt_secret,
+        &query.grant,
+        attachment_id,
+        crate::timestamp::Timestamp::now().timestamp(),
+    )
+    .ok_or_else(|| AppError::Forbidden("Attachment access denied".into()))?;
+    enforce_rate_limit(
+        &state.redis,
+        format!("attachments:media:{}", session.user_id),
+        ATTACHMENT_MEDIA_RATE_LIMIT_MAX,
+        ATTACHMENT_CONTENT_RATE_LIMIT_WINDOW,
+        "Attachment content rate limit exceeded. Please retry shortly.",
+    )
+    .await?;
+    if !image_proxy_grant::session_is_active(&state.db, &state.redis, &session).await {
+        return Err(AppError::Forbidden("Attachment access denied".into()));
+    }
+    let row = viewable_attachment(&state, session.user_id, attachment_id).await?;
+    if !is_media(&row.content_type) {
+        return Err(AppError::NotFound("Attachment not found".into()));
+    }
+    attachment_response(&state, &row, &headers).await
+}
+
+async fn viewable_attachment(
+    state: &Arc<AppState>,
+    viewer_id: Uuid,
+    attachment_id: Uuid,
+) -> Result<UploadedAttachmentRecord, AppError> {
+    ensure_attachment_view_access(state, viewer_id, attachment_id).await?;
+    state
         .attachment_service
         .get_clean_attachment_by_id(&state.db, attachment_id)
         .await?
-        .ok_or_else(|| AppError::NotFound("Attachment not found".into()))?;
+        .ok_or_else(|| AppError::NotFound("Attachment not found".into()))
+}
+
+/// The file, or the part of it the request's `Range` header names.
+async fn attachment_response(
+    state: &Arc<AppState>,
+    row: &UploadedAttachmentRecord,
+    request_headers: &HeaderMap,
+) -> Result<Response, AppError> {
+    let size = u64::try_from(row.size_bytes).unwrap_or_default();
+    let requested = request_headers
+        .get(header::RANGE)
+        .and_then(|value| value.to_str().ok());
+    let (status, range, length) = match byte_range::parse(requested, size) {
+        RequestedRange::Whole => (StatusCode::OK, None, size),
+        RequestedRange::Part(range) => (StatusCode::PARTIAL_CONTENT, Some(range), range.length()),
+        RequestedRange::Unsatisfiable => {
+            return Response::builder()
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(header::CONTENT_RANGE, format!("bytes */{size}"))
+                .body(Body::empty())
+                .map_err(|e| AppError::Internal(format!("Attachment response failed: {e}")));
+        }
+    };
 
     let body = state
         .attachment_service
-        .attachment_body(&row.storage_backend, &row.storage_key)
+        .attachment_body(&row.storage_backend, &row.storage_key, range)
         .await?;
 
     let content_type = HeaderValue::from_str(&row.content_type)
         .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
-    let mut headers = HeaderMap::new();
+    let mut response = Response::new(body);
+    *response.status_mut() = status;
+    let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, content_type);
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    if let Some(range) = range {
+        let value = format!("bytes {}-{}/{size}", range.start, range.end);
+        if let Ok(value) = HeaderValue::from_str(&value) {
+            headers.insert(header::CONTENT_RANGE, value);
+        }
+    }
     headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, max-age=300, immutable"),
@@ -446,15 +658,12 @@ async fn get_attachment_content(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    if let Ok(content_length) = HeaderValue::from_str(&row.size_bytes.to_string()) {
-        headers.insert(header::CONTENT_LENGTH, content_length);
-    }
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
     );
 
-    if should_force_attachment_download(&row.content_type) {
+    if should_force_attachment_download(&row.content_type, &row.original_name) {
         let safe_name = sanitize_content_disposition_filename(&row.original_name);
         let disposition = format!("attachment; filename=\"{}\"", safe_name);
         let value = HeaderValue::from_str(&disposition)
@@ -462,7 +671,7 @@ async fn get_attachment_content(
         headers.insert(header::CONTENT_DISPOSITION, value);
     }
 
-    Ok((headers, body))
+    Ok(response)
 }
 
 async fn ensure_attachment_view_access(
@@ -539,11 +748,21 @@ mod tests {
 
     #[test]
     fn archives_download_while_images_remain_previewable() {
-        assert!(should_force_attachment_download("application/zip"));
-        assert!(should_force_attachment_download(
-            "application/x-zip-compressed"
-        ));
-        assert!(should_force_attachment_download("image/svg+xml"));
-        assert!(!should_force_attachment_download("image/png"));
+        for (content_type, name, download) in [
+            ("application/zip", "a.zip", true),
+            ("application/x-zip-compressed", "a.zip", true),
+            ("image/svg+xml", "a.svg", true),
+            ("application/msword", "a.doc", true),
+            ("text/plain", "theme.css", true),
+            ("text/plain", "notes.txt", false),
+            ("text/plain", "README", false),
+            ("image/png", "a.png", false),
+        ] {
+            assert_eq!(
+                should_force_attachment_download(content_type, name),
+                download,
+                "{name}"
+            );
+        }
     }
 }

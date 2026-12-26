@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { Maximize2, EyeOff } from 'lucide-react'
+import { Maximize2, EyeOff, PictureInPicture2 } from 'lucide-react'
 import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { resizeStreamPreview, streamPreviewFrame, streamPreviewPosition, type PreviewBounds, type PreviewCorner, type PreviewPosition } from '../streamPreviewLayout'
@@ -10,6 +10,8 @@ type Props = {
   layoutKey: string | null
   onReturn: () => void
   onStop: () => void
+  /** Undefined where no window can stay on top of other apps. */
+  onOpenWindow?: () => void
   children: ReactNode
 }
 
@@ -33,7 +35,7 @@ function readBounds(): PreviewBounds {
   return { left: x, top: y, width: Math.max(0, endX - x), height: Math.max(0, endY - y) }
 }
 
-export default function FloatingScreenShare({ visible, owner, layoutKey, onReturn, onStop, children }: Props) {
+export default function FloatingScreenShare({ visible, owner, layoutKey, onReturn, onStop, onOpenWindow, children }: Props) {
   const location = useLocation()
   const playerRef = useRef<HTMLElement | null>(null)
   const boundsRef = useRef<PreviewBounds>({ left: 0, top: 0, width: 0, height: 0 })
@@ -194,6 +196,7 @@ export default function FloatingScreenShare({ visible, owner, layoutKey, onRetur
         <span className="screen-share-mini-player-label">{owner}</span>
       </button>
       <div className="screen-share-mini-player-toolbar">
+        {onOpenWindow && <button type="button" title={t('Open in its own window')} aria-label={t('Open {{owner}}\'s stream in its own window', { owner })} onClick={onOpenWindow}><PictureInPicture2 size={15} aria-hidden="true" /></button>}
         <button type="button" className="screen-share-mini-player-stop" title={t('Stop watching')} aria-label={t('Stop watching {{owner}}\'s screen share', { owner })} onClick={onStop}><EyeOff size={15} aria-hidden="true" /></button>
       </div>
       {(['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).map(corner => (

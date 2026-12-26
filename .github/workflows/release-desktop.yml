@@ -68,6 +68,14 @@ jobs:
       - name: Test Linux launchers and local QA URL normalization
         run: node --test .github/scripts/validate-linux-launchers.test.mjs scripts/dev/local-qa-config.test.mjs
 
+      # Speech that the microphone's processing cuts is only heard in calls, so it is measured here.
+      - name: Check that the microphone keeps speech whole
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:voice
+
       - name: Verify smoke checklist confirmation (manual runs)
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.smoke_checklist_confirmed != 'yes'
         run: |
@@ -139,7 +147,11 @@ jobs:
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY || secrets.VITE_TURNSTILE_SITE_KEY }}
           VITE_GIPHY_API_KEY: ${{ vars.VITE_GIPHY_API_KEY }}
-        run: npm run build
+        shell: bash
+        run: |
+          npm run build
+          # The demo film of the landing page, which the app does not open; it would only add to the installer.
+          rm -f dist/assets/voxpery-demo-*.mp4
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable

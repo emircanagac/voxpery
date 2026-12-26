@@ -193,6 +193,7 @@ async fn report_quotes_stay_hidden_after_their_channel_is_deleted() {
     let reports_uri = format!("/api/servers/{server_id}/reports");
     let (_, reports) = api_json(&mut app, "GET", &reports_uri, &owner_auth, None).await;
     assert_eq!(reports[0]["message_excerpt"], "quoted secret");
+    assert!(reports[0].get("reported_avatar_url").is_some());
 
     let (status, body) = api_json(
         &mut app,

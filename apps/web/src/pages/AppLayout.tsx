@@ -1,23 +1,29 @@
 import { t } from '../i18n'
-import { useEffect, useState, useRef, useCallback, useMemo, type FormEvent, type RefObject, type SetStateAction } from 'react'
+import { useEffect, useState, useRef, useCallback, useMemo, type FormEvent, type RefObject } from 'react'
 import { markStartup } from '../startupTiming'
 import { createPortal } from 'react-dom'
-import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
+import { useCompactLayout, useNarrowLayout } from '../hooks/useCompactLayout'
+import { useMemberDrawer } from '../hooks/useMemberDrawer'
 import { useNavigate } from 'react-router'
 import { useAuthStore } from '../stores/auth'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
+import { usePeopleStore } from '../stores/people'
 import { useSocketStore } from '../stores/socket'
 import { listInviteRules } from '../api/inviteRules'
-import { resolveServerIconUrl, serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type ServerRole, type ServerRule, type AuditLogEntry, type ServerBanEntry, type ServerReportEntry, type ServerTimeoutEntry, type RaidEventEntry, type ServerOnboardingGuide, type UpdateServerOnboardingGuideRequest, type WsEvent } from '../api'
+import { serverApi, messageApi, channelApi, friendApi, type MessageWithAuthor, type Channel, type Server, type ServerRule, type ServerOnboardingGuide, type WsEvent } from '../api'
 import ServerSidebar from '../components/ServerSidebar'
 import ChannelSidebar from '../components/ChannelSidebar'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { useChannelSubscriptions } from '../hooks/useChannelSubscriptions'
 import { useMessageSearch } from '../hooks/useMessageSearch'
+import { useHistoryWindow } from '../hooks/useHistoryWindow'
 import ChatArea from '../components/ChatArea'
 import MemberSidebar from '../components/MemberSidebar'
-import { type SafetySettingsTab } from '../components/ServerSettingsSafety'
+import VoiceChannelView from '../components/VoiceChannelView'
+import { channelLabel, openChannelChat, shownChatChannelId } from '../voiceChat'
+import ServerSettingsWindow from '../components/settings/server/ServerSettingsWindow'
+import type { ServerSettingsPlace } from '../components/settings/server/serverSections'
 import ServerWelcomeGuide from '../components/ServerWelcomeGuide'
 import { joinVoiceChannelFromNavigation } from '../components/voiceChannelNavigation'
 import { shouldShowServerWelcomeGuide } from '../serverWelcomeGuideVisibility'
@@ -26,7 +32,7 @@ import { activeTimeoutUntil, formatTimeoutUntil } from '../timeouts'
 import { X } from 'lucide-react'
 import { getUploadedDraftAttachments, hasPendingDraftAttachments } from '../draftAttachments'
 import { useAttachmentDrafts } from '../hooks/useAttachmentDrafts'
-import { enqueueMessageSend, isUnsentMessageId, mergeLatestPageWithHistory, mergeRemoteWithRetryableLocals, reconcileConfirmedMessage, savedMessageOver, unsentMessageId, withoutFailedDuplicates } from '../messageResilience'
+import { enqueueMessageSend, isUnsentMessageId, mergeLatestPageWithHistory, reconcileConfirmedMessage, savedMessageOver, unsentMessageId, withoutFailedDuplicates } from '../messageResilience'
 import { withAuthorsFrom } from '../messageAuthors'
 import {
     clearMessageDraftIfUnchanged,
@@ -34,23 +40,24 @@ import {
     saveMessageDraft,
 } from '../messageDrafts'
 import { isAppBackgrounded } from '../pushNotifications'
-import { isChannelKeptUnread, keepChannelUnread, loadNotificationState, releaseChannelUnread, scheduleChannelRead, startMuteSync } from '../notificationSync'
-import { adjacentId, sidebarTextChannelIds } from '../channelNavigation'
-import { isEditableShortcutTarget } from '../globalMuteShortcut'
+import { isChannelKeptUnread, keepChannelUnread, loadNotificationState, releaseChannelUnread, scheduleChannelRead } from '../notificationSync'
+import { watchMutes } from '../notificationChoices'
+import { adjacentId, sidebarChannelIds, sidebarTextChannelIds } from '../channelNavigation'
+import { isEditableShortcutTarget } from '../voiceShortcuts'
 import { getMemberPanelOpen, setMemberPanelOpen } from '../memberPanelPreference'
 import { replyTo, withoutMessage, type ReplyTarget } from '../messageReplies'
-import { countMessageCharacters, MESSAGE_MAX_CHARACTERS } from '../messageLength'
+import { countMessageCharacters, hasVisibleText, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { createSecureId } from '../secureId'
 import { ROUTES } from '../routes'
-import { resolveInviteBaseUrl } from '../inviteLinks'
+import { serverInviteLink } from '../serverInvites'
 import { handleAppLayoutEvent } from './appLayoutEvents'
-import type { UiMessage, ServerSettingsLocalTab, ServerSettingsOpenTab } from './appLayoutModel'
-import { isSafetySettingsTab, normalizeServerSettingsTab, MESSAGE_PAGE_SIZE, REPORT_REASONS, PERM_VIEW_SERVER, PERM_MANAGE_SERVER, PERM_MANAGE_ROLES, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_VIEW_AUDIT_LOG, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_CONNECT_VOICE, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
-import ServerSettingsModal from './ServerSettingsModal'
+import type { UiMessage } from './appLayoutModel'
+import { MESSAGE_PAGE_SIZE, PERM_MANAGE_SERVER, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
 import { notificationApi } from '../api/notifications'
-import { MAX_PROFILE_IMAGE_BYTES, MAX_PROFILE_IMAGE_MB } from '../profileImageLimits'
 import { useConversationUrl } from './useConversationUrl'
-import { serverSettingsUpdate } from './serverSettingsDraft'
+import CreateChannelDialog from './CreateChannelDialog'
+import CreateServerDialog from './CreateServerDialog'
+import ReportDialog, { type ReportTarget } from './ReportDialog'
 import ServerCreationDialogs from './ServerCreationDialogs'
 import ServerConfirmDialogs from './ServerConfirmDialogs'
 
@@ -71,7 +78,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const { token, user } = useAuthStore()
     const navigate = useNavigate()
     const {
-        servers, serversLoading, activeServerId, activeChannelId, channels, members,
+        servers, serversLoading, activeServerId, activeChannelId, openVoiceChatId, setOpenVoiceChat, channels, members,
         setServers, setServersLoading, setActiveServer, setActiveChannel, setChannels, setMembers,
         setChannelsForServer, setMembersForServer,
         channelsByServerId,
@@ -99,6 +106,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             serversLoading: s.serversLoading,
             activeServerId: s.activeServerId,
             activeChannelId: s.activeChannelId,
+            openVoiceChatId: s.openVoiceChatId,
+            setOpenVoiceChat: s.setOpenVoiceChat,
             channels: s.channels,
             members: s.members,
             setServers: s.setServers,
@@ -147,55 +156,42 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [editingContent, setEditingContent] = useState('')
     const [editingReplyQuotePart, setEditingReplyQuotePart] = useState<string | null>(null)
     const [emptyInviteCopied, setEmptyInviteCopied] = useState(false)
-    const [newServerName, setNewServerName] = useState('')
-    const [newServerDescription, setNewServerDescription] = useState('')
     const [inviteCode, setInviteCode] = useState('')
     // The rules found for an invite pasted into the join dialog; they must be accepted before joining.
     const [joinRules, setJoinRules] = useState<{ code: string; rules: ServerRule[]; accepted: boolean } | null>(null)
     const [isJoiningServer, setIsJoiningServer] = useState(false)
-    const [createServerError, setCreateServerError] = useState<string | null>(null)
-    const [isCreatingServer, setIsCreatingServer] = useState(false)
     const [joinServerError, setJoinServerError] = useState<string | null>(null)
-    const [showServerSettings, setShowServerSettings] = useState(false)
-    const [serverSettingsServerId, setServerSettingsServerId] = useState<string | null>(null)
-    const [serverSettingsTab, setServerSettingsTab] = useState<ServerSettingsLocalTab>('overview')
-    const [safetySettingsTab, setSafetySettingsTab] = useState<SafetySettingsTab>('reports')
-    const [isMobileViewport, setIsMobileViewport] = useState(() =>
-        typeof window !== 'undefined' ? window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches : false,
-    )
+    const isMobileViewport = useCompactLayout()
+    // Compact or not, there is no room for a right column.
+    const isNarrowViewport = useNarrowLayout()
+    // The channel whose messages are loaded, shown and marked read.
+    const chatChannelId = shownChatChannelId({ activeChannelId, channelsByServerId, openVoiceChatId })
     const [memberPanelOpen, setMemberPanelOpenState] = useState(getMemberPanelOpen)
+    // In a narrow window the list opens over the chat for the moment; the choice for wide windows stays.
+    const memberDrawer = useMemberDrawer(isNarrowViewport && !isMobileViewport, activeChannelId)
+    const isMemberListOpen = isNarrowViewport ? memberDrawer.isOpen : memberPanelOpen
     const toggleMemberPanel = useCallback(() => {
-        setMemberPanelOpenState((open) => !open)
-    }, [])
+        if (isNarrowViewport) memberDrawer.toggle()
+        else setMemberPanelOpenState((open) => !open)
+    }, [isNarrowViewport, memberDrawer])
 
     useEffect(() => {
         setMemberPanelOpen(memberPanelOpen)
     }, [memberPanelOpen])
 
     useEffect(() => {
-        setMessageInput(readMessageDraft(user?.id, 'channel', activeChannelId))
-    }, [activeChannelId, user?.id])
+        setMessageInput(readMessageDraft(user?.id, 'channel', chatChannelId))
+    }, [chatChannelId, user?.id])
 
     const handleMessageInputChange = useCallback((value: string) => {
         setMessageInput(value)
-        saveMessageDraft(user?.id, 'channel', activeChannelId, value)
-    }, [activeChannelId, user?.id])
-    const [serverSettingsName, setServerSettingsName] = useState('')
-    const [serverSettingsDescription, setServerSettingsDescription] = useState('')
-    const [serverSettingsIconDraft, setServerSettingsIconDraft] = useState<string | null | undefined>(undefined)
-    const [serverIconEditor, setServerIconEditor] = useState<{ file: File; key: number } | null>(null)
-    const serverIconEditorKeyRef = useRef(0)
-    const [serverSettingsError, setServerSettingsError] = useState<string | null>(null)
-    const [showDeleteServerConfirm, setShowDeleteServerConfirm] = useState(false)
-    const [deleteServerInput, setDeleteServerInput] = useState('')
-    const [deleteServerError, setDeleteServerError] = useState<string | null>(null)
-    const [showCreateChannel, setShowCreateChannel] = useState(false)
+        saveMessageDraft(user?.id, 'channel', chatChannelId, value)
+    }, [chatChannelId, user?.id])
+    // Where the settings of the open server are; null when they are closed.
+    const [serverSettings, setServerSettings] = useState<{ serverId: string; place: ServerSettingsPlace | null } | null>(null)
+    // The window for a new channel, with the category whose plus opened it.
+    const [createChannel, setCreateChannel] = useState<{ category?: string } | null>(null)
     const [showCreateCategory, setShowCreateCategory] = useState(false)
-    const [createChannelName, setCreateChannelName] = useState('')
-    const [createChannelType, setCreateChannelType] = useState<'text' | 'voice'>('text')
-    const [createChannelCategory, setCreateChannelCategory] = useState('')
-    const [createChannelDescription, setCreateChannelDescription] = useState('')
-    const [createChannelError, setCreateChannelError] = useState<string | null>(null)
     const [createCategoryName, setCreateCategoryName] = useState('')
     const [createCategoryError, setCreateCategoryError] = useState<string | null>(null)
     const [channelCategoriesByServerId, setChannelCategoriesByServerId] = useState<Record<string, string[]>>({})
@@ -219,21 +215,21 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [renameChannelDescription, setRenameChannelDescription] = useState('')
     const [renameChannelError, setRenameChannelError] = useState<string | null>(null)
     const [channelServerMap, setChannelServerMap] = useState<Record<string, string>>({})
-    const [deleteMessageConfirmId, setDeleteMessageConfirmId] = useState<string | null>(null)
+    const [deleteMessageConfirm, setDeleteMessageConfirm] = useState<UiMessage | null>(null)
     const [deleteChannelConfirm, setDeleteChannelConfirm] = useState<Channel | null>(null)
     const [channelSettingsTarget, setChannelSettingsTarget] = useState<Channel | null>(null)
-    const [copiedInvite, setCopiedInvite] = useState<'link' | 'code' | null>(null)
     const [hasMoreOlder, setHasMoreOlder] = useState(true)
     const [loadingOlder, setLoadingOlder] = useState(false)
     const [olderMessagesReady, setOlderMessagesReady] = useState(false)
     const [channelUnreadDividerCount, setChannelUnreadDividerCount] = useState(0)
     const [channelSearch, setChannelSearch] = useState('')
+    const [searchDays, setSearchDays] = useState<number | null>(null)
+    const [searchWholeServer, setSearchWholeServer] = useState(false)
+    // Set while a result opens another channel: its search stays open there.
+    const keepSearchRef = useRef(false)
     const [channelPins, setChannelPins] = useState<MessageWithAuthor[]>([])
     const [pinnedJumpTargetId, setPinnedJumpTargetId] = useState<string | null>(null)
     const [pinnedJumpLoadingId, setPinnedJumpLoadingId] = useState<string | null>(null)
-    const [historicalChannelId, setHistoricalChannelId] = useState<string | null>(null)
-    const [newSinceHistoricalCount, setNewSinceHistoricalCount] = useState(0)
-    const [returningToLatest, setReturningToLatest] = useState(false)
     const [showMobileMemberSheet, setShowMobileMemberSheet] = useState(false)
     const [serverBootstrapLoadingId, setServerBootstrapLoadingId] = useState<string | null>(null)
     const [serverListReady, setServerListReady] = useState(false)
@@ -242,66 +238,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         [members, user?.id],
     )
     const pushToast = useToastStore((s) => s.pushToast)
-    const attachmentDrafts = useAttachmentDrafts(user?.id, activeChannelId, token)
+    const attachmentDrafts = useAttachmentDrafts(user?.id, chatChannelId, token)
     const { connect, send, subscribe, isConnected, onReconnect } = useSocketStore()
-    const [showUnsavedServerSettingsConfirm, setShowUnsavedServerSettingsConfirm] = useState(false)
-    const [serverRoles, setServerRoles] = useState<ServerRole[]>([])
-    const [visibleRoleCount, setVisibleRoleCount] = useState(40)
-    const [rolesLoading, setRolesLoading] = useState(false)
-    const [rolesError, setRolesError] = useState<string | null>(null)
-    const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
-    const [draggingRoleId, setDraggingRoleId] = useState<string | null>(null)
-    const [roleEditName, setRoleEditName] = useState('')
-    const [roleEditPermissions, setRoleEditPermissions] = useState(0)
-    const [roleEditPreAdminPermissions, setRoleEditPreAdminPermissions] = useState<number | null>(null)
-    const [roleEditColor, setRoleEditColor] = useState<string | null>(null)
-    const [deleteRoleConfirmId, setDeleteRoleConfirmId] = useState<string | null>(null)
-    const [serverRules, setServerRules] = useState<ServerRule[]>([])
-    const [rulesLoading, setRulesLoading] = useState(false)
-    const [rulesError, setRulesError] = useState<string | null>(null)
-    const [newRuleText, setNewRuleText] = useState('')
-    const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
-    const [editingRuleText, setEditingRuleText] = useState('')
     const [activeOnboardingGuide, setActiveOnboardingGuide] = useState<ServerOnboardingGuide | null>(null)
     const onboardingGuideCacheRef = useRef<Record<string, ServerOnboardingGuide>>({})
     const [welcomeGuideDismissed, setWelcomeGuideDismissed] = useState(false)
-    const [settingsOnboardingGuide, setSettingsOnboardingGuide] = useState<ServerOnboardingGuide | null>(null)
-    const [onboardingLoading, setOnboardingLoading] = useState(false)
-    const [onboardingSaving, setOnboardingSaving] = useState(false)
-    const [onboardingError, setOnboardingError] = useState<string | null>(null)
-    const [auditLogEntries, setAuditLogEntries] = useState<AuditLogEntry[] | null>(null)
-    const [auditLogLoading, setAuditLogLoading] = useState(false)
-    const [auditLogLoadingMore, setAuditLogLoadingMore] = useState(false)
-    const [auditLogError, setAuditLogError] = useState<string | null>(null)
-    const [auditLogActionFilter, setAuditLogActionFilter] = useState('')
-    const [auditLogNextBefore, setAuditLogNextBefore] = useState<string | null>(null)
-    const auditLogRequestSequence = useRef(0)
-    const [reportEntries, setReportEntries] = useState<ServerReportEntry[] | null>(null)
-    const [reportEntriesLoading, setReportEntriesLoading] = useState(false)
-    const [reportEntriesError, setReportEntriesError] = useState<string | null>(null)
-    const [resolveReportInFlightId, setResolveReportInFlightId] = useState<string | null>(null)
-    const [timeoutEntries, setTimeoutEntries] = useState<ServerTimeoutEntry[] | null>(null)
-    const [raidEventEntries, setRaidEventEntries] = useState<RaidEventEntry[] | null>(null)
-    const [clearTimeoutInFlightUserId, setClearTimeoutInFlightUserId] = useState<string | null>(null)
-    const [banEntries, setBanEntries] = useState<ServerBanEntry[] | null>(null)
-    const [banEntriesLoading, setBanEntriesLoading] = useState(false)
-    const [banEntriesError, setBanEntriesError] = useState<string | null>(null)
-    const [unbanInFlightUserId, setUnbanInFlightUserId] = useState<string | null>(null)
-    const [reportTarget, setReportTarget] = useState<{
-        kind: 'user' | 'message'
-        userId: string
-        username: string
-        messageId?: string
-        messageContent?: string
-    } | null>(null)
-    const [reportReason, setReportReason] = useState<(typeof REPORT_REASONS)[number]['value']>('spam')
-    const [reportDetails, setReportDetails] = useState('')
-    const [reportSubmitting, setReportSubmitting] = useState(false)
-    const memberUsernameById = useMemo(() => {
-        const byId = new Map<string, string>()
-        for (const member of members) byId.set(member.user_id, member.username)
-        return byId
-    }, [members])
+    const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
     const allKnownChannelIds = useMemo(() => {
         const seen = new Set<string>()
         for (const channel of channels) seen.add(channel.id)
@@ -310,52 +252,67 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         })
         return Array.from(seen)
     }, [channels, channelsByServerId])
-    const visibleServerRoles = useMemo(
-        () => serverRoles.slice(0, Math.min(visibleRoleCount, serverRoles.length)),
-        [serverRoles, visibleRoleCount]
-    )
-    const hasMoreServerRoles = visibleServerRoles.length < serverRoles.length
-
     // Refs to avoid stale closures in WebSocket handlers
     const activeChannelIdRef = useRef(activeChannelId)
+    const chatChannelIdRef = useRef(chatChannelId)
     const pendingMessageFingerprintsRef = useRef(new Set<string>())
     const activeServerIdRef = useRef(activeServerId)
     const channelServerMapRef = useRef<Record<string, string>>({})
     const tokenRef = useRef(token)
-    const selectedRoleIdRef = useRef<string | null>(selectedRoleId)
-    const createServerInFlightRef = useRef(false)
-    const createServerRequestIdRef = useRef<string | null>(null)
     const serverDialogRef = useRef<HTMLFormElement | null>(null)
     const serverDialogTriggerRef = useRef<HTMLElement | null>(null)
     const serverSettingsReturnFocusRef = useRef<HTMLElement | null>(null)
     const channelDialogReturnFocusRef = useRef<HTMLElement | null>(null)
-    const serverIconInputRef = useRef<HTMLInputElement | null>(null)
+    // The menu item that opens a channel or category dialog is gone when the dialog closes.
+    const returnFocusToServerMenu = () => {
+        channelDialogReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
+    }
     const messagesByChannelRef = useRef<Record<string, UiMessage[]>>({})
-    const historicalChannelIdRef = useRef<string | null>(null)
     const serverBootstrapRequestRef = useRef(0)
     const channelMessagesRequestRef = useRef(0)
+    const historyWindow = useHistoryWindow<UiMessage>({
+        channelId: user ? chatChannelId : null,
+        activeChannelIdRef: chatChannelIdRef,
+        requestRef: channelMessagesRequestRef,
+        pageSize: MESSAGE_PAGE_SIZE,
+        read: (channelId) => messagesByChannelRef.current[channelId] ?? [],
+        store: (channelId, next) => { messagesByChannelRef.current[channelId] = next },
+        show: (_channelId, next, hasOlder) => {
+            setMessages(next)
+            setOlderMessagesReady(true)
+            if (hasOlder !== undefined) setHasMoreOlder(hasOlder)
+        },
+        fetchAround: (channelId, messageId, limit) => messageApi.around(channelId, messageId, token, limit),
+        fetchAfter: (channelId, messageId, limit) => messageApi.after(channelId, messageId, token, limit),
+        fetchLatest: (channelId) => messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE),
+        onLoadError: (which) => pushToast({
+            level: 'error',
+            title: which === 'latest' ? t('Could not load latest messages') : t('Could not load newer messages'),
+            message: t('Try again.'),
+        }),
+    })
+    const { close: closeHistoryWindow, isHistorical, jump: jumpInHistory, noteArrival, noteDeleted, returnToLatest, shown: shownMessages } = historyWindow
 
-    useDialogFocus(serverDialogRef, showCreateServer || showJoinServer, undefined, serverDialogTriggerRef)
+    useDialogFocus(serverDialogRef, showJoinServer, serverDialogTriggerRef)
 
     useEffect(() => { activeChannelIdRef.current = activeChannelId }, [activeChannelId])
+    useEffect(() => { chatChannelIdRef.current = chatChannelId }, [chatChannelId])
     const isViewActiveRef = useRef(isViewActive)
     useEffect(() => { isViewActiveRef.current = isViewActive }, [isViewActive])
     useEffect(() => { activeServerIdRef.current = activeServerId }, [activeServerId])
     useEffect(() => { channelServerMapRef.current = channelServerMap }, [channelServerMap])
     useEffect(() => { tokenRef.current = token }, [token])
-    useEffect(() => { selectedRoleIdRef.current = selectedRoleId }, [selectedRoleId])
 
     useEffect(() => {
         setEditingMessageId(null)
         setEditingContent('')
         setEditingReplyQuotePart(null)
         setReplyingTo(null)
-    }, [activeChannelId])
+    }, [chatChannelId])
 
     // ─── Data Fetching ─────────────────────────
     // Use user (not token) so web works: on web token is null and auth is via httpOnly cookie.
     const isLoggedIn = !!user
-    const inviteBaseUrl = resolveInviteBaseUrl()
 
     useEffect(() => {
         if (!isLoggedIn) {
@@ -380,12 +337,17 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
     }, [isLoggedIn, token, setServers, setServersLoading])
 
-    // Unread counts, mention counts and mutes are kept by the server: load them at sign-in and
-    // send this window's mute changes back.
+    // Unread counts, mention counts and mutes are kept by the server: load them at sign-in,
+    // and again when something stops being muted.
     useEffect(() => {
         if (!isLoggedIn) return
-        void loadNotificationState(token, () => (isViewActive ? activeChannelIdRef.current : null)).catch(() => {})
-        return startMuteSync(() => tokenRef.current ?? null)
+        void loadNotificationState(token, () => (isViewActive ? chatChannelIdRef.current : null)).catch(() => {})
+        return watchMutes(() => {
+            void loadNotificationState(
+                tokenRef.current ?? null,
+                () => (isViewActiveRef.current ? chatChannelIdRef.current : null),
+            ).catch(() => {})
+        })
         // The view state is read when the response arrives; it must not restart the load.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isLoggedIn, token])
@@ -406,7 +368,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             if (hiddenFor < UNREAD_RELOAD_AFTER_HIDDEN_MS) return
             void loadNotificationState(
                 tokenRef.current ?? null,
-                () => (isViewActiveRef.current ? activeChannelIdRef.current : null),
+                () => (isViewActiveRef.current ? chatChannelIdRef.current : null),
             ).catch(() => {})
         }
         document.addEventListener('visibilitychange', onVisibilityChange)
@@ -448,15 +410,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [isLoggedIn, token, setFriends])
 
     useEffect(() => {
-        if (typeof window === 'undefined') return
-        const media = window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY)
-        const sync = () => setIsMobileViewport(media.matches)
-        sync()
-        media.addEventListener('change', sync)
-        return () => media.removeEventListener('change', sync)
-    }, [])
-
-    useEffect(() => {
         if (!isMobileViewport) setShowMobileMemberSheet(false)
     }, [isMobileViewport])
 
@@ -481,7 +434,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const closeButton = document.querySelector<HTMLElement>('.mobile-member-sheet-close')
         closeButton?.focus()
         const onKeyDown = (event: KeyboardEvent) => {
-            if (document.querySelector('.member-profile-dialog, .member-context-menu')) return
+            if (document.querySelector('.member-profile-dialog, [data-menu-layer]')) return
             if (event.key === 'Escape') {
                 event.preventDefault()
                 setShowMobileMemberSheet(false)
@@ -524,11 +477,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     // When unified sidebar requested server settings for this server, open the modal.
     useEffect(() => {
         if (!openServerSettingsForServerId || openServerSettingsForServerId !== activeServerId) return
-        const initialTab = openServerSettingsForServerTab ?? 'overview'
-        if (isSafetySettingsTab(initialTab)) setSafetySettingsTab(initialTab)
-        setServerSettingsTab(normalizeServerSettingsTab(initialTab))
-        setServerSettingsServerId(activeServerId)
-        setShowServerSettings(true)
+        setServerSettings({ serverId: activeServerId, place: openServerSettingsForServerTab })
         setOpenServerSettingsForServerId(null)
         setOpenServerSettingsForServerTab(null)
     }, [
@@ -654,21 +603,22 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [activeServerId, activeChannelId, channels])
 
     useEffect(() => {
-        if (!activeChannelId || !isLoggedIn) return
-        const channelId = activeChannelId
+        if (!chatChannelId || !isLoggedIn) return
+        const channelId = chatChannelId
         const requestId = ++channelMessagesRequestRef.current
         let cancelled = false
-        setChannelSearch('')
+        if (!keepSearchRef.current) setChannelSearch('')
+        keepSearchRef.current = false
         setPinnedJumpTargetId(null)
         setPinnedJumpLoadingId(null)
-        setHistoricalChannelId(null)
+        closeHistoryWindow()
         setHasMoreOlder(true)
         setOlderMessagesReady(false)
-        const cached = historicalChannelIdRef.current === channelId ? undefined : messagesByChannelRef.current[channelId]
+        const cached = messagesByChannelRef.current[channelId]
         setMessages(cached ?? [])
         messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE).then((rows) => {
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
-            if (cancelled || requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) {
+            if (cancelled || requestId !== channelMessagesRequestRef.current || chatChannelIdRef.current !== channelId) {
                 return
             }
             // Read now, not before the request: a message sent meanwhile is in there.
@@ -678,10 +628,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             markStartup('firstMessages')
             setHasMoreOlder(rows.length >= MESSAGE_PAGE_SIZE)
             setOlderMessagesReady(true)
-            if (historicalChannelIdRef.current === channelId) historicalChannelIdRef.current = null
         }).catch((err) => {
             console.error(err)
-            if (cancelled || requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) {
+            if (cancelled || requestId !== channelMessagesRequestRef.current || chatChannelIdRef.current !== channelId) {
                 return
             }
             setHasMoreOlder(false)
@@ -690,7 +639,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         return () => {
             cancelled = true
         }
-    }, [activeChannelId, isLoggedIn, token])
+    }, [chatChannelId, closeHistoryWindow, isLoggedIn, token])
 
     const refreshActiveChannelMessages = useCallback(async (channelId: string) => {
         if (!isLoggedIn) return
@@ -698,59 +647,60 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         try {
             const rows = await messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE)
             if (requestId !== channelMessagesRequestRef.current) return
+            if (isHistorical(channelId)) closeHistoryWindow()
             const cached = messagesByChannelRef.current[channelId] ?? []
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
             const merged = mergeLatestPageWithHistory(ui, withAuthorsFrom(cached, ui))
             messagesByChannelRef.current[channelId] = merged
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setMessages(merged)
-                setHistoricalChannelId(null)
-                if (historicalChannelIdRef.current === channelId) historicalChannelIdRef.current = null
                 setHasMoreOlder(rows.length >= MESSAGE_PAGE_SIZE)
                 setOlderMessagesReady(true)
             }
         } catch (err) {
             console.error(err)
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setHasMoreOlder(false)
                 setOlderMessagesReady(true)
             }
         }
-    }, [isLoggedIn, token])
+    }, [closeHistoryWindow, isHistorical, isLoggedIn, token])
 
     const channelSearchState = useMessageSearch(
-        isLoggedIn ? activeChannelId : null,
+        !isLoggedIn || !chatChannelId ? null : `${searchWholeServer ? activeServerId : chatChannelId}:${searchDays ?? ''}`,
         channelSearch,
-        (channelId, q) => messageApi.search(channelId, q, token),
+        (_key, q) => searchWholeServer && activeServerId
+            ? messageApi.searchServer(activeServerId, q, searchDays, token)
+            : messageApi.search(chatChannelId ?? '', q, searchDays, token),
     )
 
     useEffect(() => {
-        if (!activeChannelId || !isLoggedIn) return
-        const channelId = activeChannelId
+        if (!chatChannelId || !isLoggedIn) return
+        const channelId = chatChannelId
         let cancelled = false
         messageApi.listPins(channelId, token)
             .then((pins) => {
-                if (!cancelled && activeChannelIdRef.current === channelId) setChannelPins(pins)
+                if (!cancelled && chatChannelIdRef.current === channelId) setChannelPins(pins)
             })
             .catch(() => {
-                if (!cancelled && activeChannelIdRef.current === channelId) setChannelPins([])
+                if (!cancelled && chatChannelIdRef.current === channelId) setChannelPins([])
             })
         return () => {
             cancelled = true
         }
-    }, [activeChannelId, token, isLoggedIn])
+    }, [chatChannelId, token, isLoggedIn])
 
     const refreshChannelPins = useCallback(() => {
-        if (!activeChannelId) return
-        const channelId = activeChannelId
+        if (!chatChannelId) return
+        const channelId = chatChannelId
         messageApi.listPins(channelId, token)
             .then((pins) => {
-                if (activeChannelIdRef.current === channelId) setChannelPins(pins)
+                if (chatChannelIdRef.current === channelId) setChannelPins(pins)
             })
             .catch(() => {
-                if (activeChannelIdRef.current === channelId) setChannelPins([])
+                if (chatChannelIdRef.current === channelId) setChannelPins([])
             })
-    }, [activeChannelId, token])
+    }, [chatChannelId, token])
 
     useEffect(() => {
         if (!isLoggedIn) return
@@ -763,22 +713,22 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
             friendApi.list(token).then(setFriends).catch(() => {})
             // Messages missed while disconnected show up as badges again.
-            void loadNotificationState(token, () => activeChannelIdRef.current).catch(() => {})
+            void loadNotificationState(token, () => chatChannelIdRef.current).catch(() => {})
 
             const currentServerId = activeServerIdRef.current
             if (currentServerId) {
                 void refreshActiveServerView(currentServerId)
             }
 
-            const currentChannelId = activeChannelIdRef.current
+            const currentChannelId = chatChannelIdRef.current
             if (currentChannelId) {
                 void refreshActiveChannelMessages(currentChannelId)
                 messageApi.listPins(currentChannelId, token)
                     .then((pins) => {
-                        if (activeChannelIdRef.current === currentChannelId) setChannelPins(pins)
+                        if (chatChannelIdRef.current === currentChannelId) setChannelPins(pins)
                     })
                     .catch(() => {
-                        if (activeChannelIdRef.current === currentChannelId) setChannelPins([])
+                        if (chatChannelIdRef.current === currentChannelId) setChannelPins([])
                     })
             }
         })
@@ -786,28 +736,28 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [isLoggedIn, onReconnect, refreshActiveChannelMessages, refreshActiveServerView, setFriends, setServers, setServersLoading, token])
 
     const handlePinChannelMessage = useCallback(async (messageId: string) => {
-        if (!activeChannelId || !isLoggedIn) return
+        if (!chatChannelId || !isLoggedIn) return
         try {
-            await messageApi.pinMessage(activeChannelId, messageId, token)
+            await messageApi.pinMessage(chatChannelId, messageId, token)
             refreshChannelPins()
         } catch (e) {
             pushToast({ level: 'error', title: t('Pin failed'), message: e instanceof Error ? e.message : t('Failed to pin') })
         }
-    }, [activeChannelId, token, isLoggedIn, refreshChannelPins, pushToast])
+    }, [chatChannelId, token, isLoggedIn, refreshChannelPins, pushToast])
 
     const handleUnpinChannelMessage = useCallback(async (messageId: string) => {
-        if (!activeChannelId || !isLoggedIn) return
+        if (!chatChannelId || !isLoggedIn) return
         try {
-            await messageApi.unpinMessage(activeChannelId, messageId, token)
+            await messageApi.unpinMessage(chatChannelId, messageId, token)
             refreshChannelPins()
         } catch (e) {
             pushToast({ level: 'error', title: t('Unpin failed'), message: e instanceof Error ? e.message : t('Failed to unpin') })
         }
-    }, [activeChannelId, token, isLoggedIn, refreshChannelPins, pushToast])
+    }, [chatChannelId, token, isLoggedIn, refreshChannelPins, pushToast])
 
     const loadOlderMessages = useCallback(async () => {
-        if (!activeChannelId || !isLoggedIn || loadingOlder || !hasMoreOlder) return
-        const channelId = activeChannelId
+        if (!chatChannelId || !isLoggedIn || loadingOlder || !hasMoreOlder) return
+        const channelId = chatChannelId
         const requestId = channelMessagesRequestRef.current
         const current = messagesByChannelRef.current[channelId] ?? []
         const oldestId = current[0]?.id
@@ -815,11 +765,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setLoadingOlder(true)
         try {
             const rows = await messageApi.list(channelId, token, oldestId, MESSAGE_PAGE_SIZE)
-            if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return
+            if (requestId !== channelMessagesRequestRef.current || chatChannelIdRef.current !== channelId) return
             const ui = rows.map((m) => ({ ...m, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
             const merged = [...ui, ...current]
             messagesByChannelRef.current[channelId] = merged
-            if (activeChannelIdRef.current !== channelId) return
+            if (chatChannelIdRef.current !== channelId) return
             setMessages(merged)
             if (rows.length < MESSAGE_PAGE_SIZE) setHasMoreOlder(false)
         } catch (e) {
@@ -827,34 +777,20 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         } finally {
             setLoadingOlder(false)
         }
-    }, [activeChannelId, isLoggedIn, token, loadingOlder, hasMoreOlder])
+    }, [chatChannelId, isLoggedIn, token, loadingOlder, hasMoreOlder])
 
     const handleJumpToPinnedMessage = useCallback(async (messageId: string, source: 'pin' | 'search' = 'pin') => {
-        if (!activeChannelId || !isLoggedIn || pinnedJumpLoadingId) return
-        const channelId = activeChannelId
-        if (messages.some((message) => message.id === messageId)) {
+        if (!chatChannelId || !isLoggedIn || pinnedJumpLoadingId) return
+        const channelId = chatChannelId
+        if (shownMessages(messages).some((message) => message.id === messageId)) {
             setPinnedJumpTargetId(messageId)
             return
         }
-        const requestId = ++channelMessagesRequestRef.current
         setPinnedJumpLoadingId(messageId)
         try {
-            const rows = await messageApi.around(channelId, messageId, token, MESSAGE_PAGE_SIZE * 2)
-            if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return
-            if (!rows.some((message) => message.id === messageId)) {
-                throw new Error('Message not found in this channel')
-            }
-            const ui = rows.map((message) => ({ ...message, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
-            messagesByChannelRef.current[channelId] = ui
-            setMessages(ui)
-            setHasMoreOlder(true)
-            setOlderMessagesReady(true)
-            setHistoricalChannelId(channelId)
-            setNewSinceHistoricalCount(0)
-            historicalChannelIdRef.current = channelId
+            if (!(await jumpInHistory(channelId, messageId))) return
             setPinnedJumpTargetId(messageId)
         } catch (error) {
-            if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return
             pushToast({
                 level: 'error',
                 title: t('Message unavailable'),
@@ -864,38 +800,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             })
             if (source === 'pin') refreshChannelPins()
         } finally {
-            if (requestId === channelMessagesRequestRef.current) setPinnedJumpLoadingId(null)
+            if (chatChannelIdRef.current === channelId) setPinnedJumpLoadingId(null)
         }
-    }, [activeChannelId, isLoggedIn, messages, pinnedJumpLoadingId, pushToast, refreshChannelPins, token])
-
-    const handleReturnToLatest = useCallback(async () => {
-        if (!activeChannelId || !isLoggedIn || returningToLatest) return false
-        const channelId = activeChannelId
-        const requestId = ++channelMessagesRequestRef.current
-        setReturningToLatest(true)
-        try {
-            const rows = await messageApi.list(channelId, token, undefined, MESSAGE_PAGE_SIZE)
-            if (requestId !== channelMessagesRequestRef.current || activeChannelIdRef.current !== channelId) return false
-            const ui = rows.map((message) => ({ ...message, clientStatus: undefined, clientId: undefined, clientError: undefined, clientDraft: undefined }))
-            const merged = mergeRemoteWithRetryableLocals(ui, messagesByChannelRef.current[channelId] ?? [])
-            messagesByChannelRef.current[channelId] = merged
-            setMessages(merged)
-            setHasMoreOlder(rows.length >= MESSAGE_PAGE_SIZE)
-            setHistoricalChannelId(null)
-            historicalChannelIdRef.current = null
-            return true
-        } catch {
-            if (requestId === channelMessagesRequestRef.current && activeChannelIdRef.current === channelId) {
-                pushToast({ level: 'error', title: t('Could not load latest messages'), message: t('Try again.') })
-            }
-            return false
-        } finally {
-            setReturningToLatest(false)
-        }
-    }, [activeChannelId, isLoggedIn, pushToast, returningToLatest, token])
+    }, [chatChannelId, isLoggedIn, jumpInHistory, messages, pinnedJumpLoadingId, pushToast, refreshChannelPins, shownMessages])
 
     const showLatestMessages = async () => {
-        if (await handleReturnToLatest()) setPinnedJumpTargetId(messagesByChannelRef.current[activeChannelIdRef.current ?? '']?.at(-1)?.id ?? null)
+        if (await returnToLatest()) setPinnedJumpTargetId(messagesByChannelRef.current[chatChannelIdRef.current ?? '']?.at(-1)?.id ?? null)
     }
 
     const handlePinnedJumpVisible = useCallback(() => setPinnedJumpTargetId(null), [])
@@ -934,7 +844,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                     const channels = server.id === serverId
                         ? store.channels.filter((channel) => channel.server_id === serverId)
                         : store.channelsByServerId[server.id] ?? []
-                    const ordered = sidebarTextChannelIds(channels, channelCategoriesByServerIdRef.current[server.id] ?? [])
+                    const ordered = sidebarChannelIds(channels, channelCategoriesByServerIdRef.current[server.id] ?? [])
                     for (const id of ordered) serverOf.set(id, server.id)
                     return ordered
                 })
@@ -952,7 +862,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                     setStoredChannelId(nextServer, next)
                     setActiveServer(nextServer)
                 }
-                setActiveChannel(next)
+                openChannelChat(next)
                 return
             }
             if (event.key === 'Escape' && event.shiftKey && !event.altKey && channelId) {
@@ -972,8 +882,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     // "Mark unread": the server moves the read mark back; the badge shows what is unread again and
     // the conversation draws its divider at the chosen message (ChatArea) instead of the old one.
     const handleMarkUnread = useCallback(async (messageId: string) => {
-        if (!activeChannelId) return
-        const channelId = activeChannelId
+        if (!chatChannelId) return
+        const channelId = chatChannelId
         keepChannelUnread(channelId)
         let result: Awaited<ReturnType<typeof notificationApi.markChannelUnread>>
         try {
@@ -986,7 +896,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             serverUnreadByChannel: { ...state.serverUnreadByChannel, [channelId]: result.unread_count },
         }))
         setChannelUnreadDividerCount(0)
-    }, [activeChannelId])
+    }, [chatChannelId])
 
     // A message opened from elsewhere (a report card) once its channel is the open one.
     const [pendingMessageJump, setPendingMessageJump] = useState<{ channelId: string; messageId: string } | null>(null)
@@ -996,63 +906,66 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         activeChannelId,
         setActiveServer,
         setActiveChannel,
-        openMessage: setPendingMessageJump,
+        openMessage: (target) => {
+            openChannelChat(target.channelId)
+            setPendingMessageJump(target)
+        },
     })
     useEffect(() => {
-        if (!pendingMessageJump || activeChannelId !== pendingMessageJump.channelId || !olderMessagesReady) return
+        if (!pendingMessageJump || chatChannelId !== pendingMessageJump.channelId || !olderMessagesReady) return
         setPendingMessageJump(null)
         void handleJumpToPinnedMessage(pendingMessageJump.messageId, 'search')
-    }, [activeChannelId, handleJumpToPinnedMessage, olderMessagesReady, pendingMessageJump])
+    }, [chatChannelId, handleJumpToPinnedMessage, olderMessagesReady, pendingMessageJump])
 
     useEffect(() => {
-        if (!activeChannelId || !isViewActive) {
+        if (!chatChannelId || !isViewActive) {
             setChannelUnreadDividerCount(0)
             return
         }
 
-        const unreadCount = useAppStore.getState().serverUnreadByChannel[activeChannelId] ?? 0
+        const unreadCount = useAppStore.getState().serverUnreadByChannel[chatChannelId] ?? 0
         setChannelUnreadDividerCount(unreadCount > 0 ? unreadCount : 0)
-        clearServerUnread(activeChannelId)
-        clearServerMention(activeChannelId)
+        clearServerUnread(chatChannelId)
+        clearServerMention(chatChannelId)
         // A channel opened before the window has focus (a clicked system notification, a return
         // from the tray) still owes the server its read mark: the badge here is already cleared,
         // and without the mark the account's other devices keep showing it as unread.
         let readMarkOwed = isAppBackgrounded()
-        if (!readMarkOwed) scheduleChannelRead(activeChannelId, tokenRef.current ?? null)
+        if (!readMarkOwed) scheduleChannelRead(chatChannelId, tokenRef.current ?? null)
 
         // Messages that arrived while the app was in the background stay unread until the
         // user returns; then they get the divider and are marked read.
         // A channel the user marked unread stays unread until they leave it (or mark it read).
         const syncReadOnReturn = () => {
-            if (isAppBackgrounded() || isChannelKeptUnread(activeChannelId)) return
-            const pendingUnread = useAppStore.getState().serverUnreadByChannel[activeChannelId] ?? 0
+            if (isAppBackgrounded() || isChannelKeptUnread(chatChannelId)) return
+            const pendingUnread = useAppStore.getState().serverUnreadByChannel[chatChannelId] ?? 0
             if (pendingUnread <= 0 && !readMarkOwed) return
             readMarkOwed = false
             if (pendingUnread > 0) setChannelUnreadDividerCount(pendingUnread)
-            clearServerUnread(activeChannelId)
-            clearServerMention(activeChannelId)
-            scheduleChannelRead(activeChannelId, tokenRef.current ?? null)
+            clearServerUnread(chatChannelId)
+            clearServerMention(chatChannelId)
+            scheduleChannelRead(chatChannelId, tokenRef.current ?? null)
         }
         window.addEventListener('focus', syncReadOnReturn)
         document.addEventListener('visibilitychange', syncReadOnReturn)
         return () => {
             window.removeEventListener('focus', syncReadOnReturn)
             document.removeEventListener('visibilitychange', syncReadOnReturn)
-            releaseChannelUnread(activeChannelId)
+            releaseChannelUnread(chatChannelId)
         }
-    }, [activeChannelId, clearServerMention, clearServerUnread, isViewActive])
+    }, [chatChannelId, clearServerMention, clearServerUnread, isViewActive])
 
     useEffect(() => {
-        if (!activeChannelId) return
+        if (!chatChannelId) return
         const draft = sessionStorage.getItem('voxpery-draft-mention')
         if (!draft) return
         setMessageInput((prev) => {
             if (prev.trim()) return prev
-            saveMessageDraft(user?.id, 'channel', activeChannelId, draft)
+            saveMessageDraft(user?.id, 'channel', chatChannelId, draft)
             return draft
         })
         sessionStorage.removeItem('voxpery-draft-mention')
-    }, [activeChannelId, user?.id])
+    }, [chatChannelId, user?.id])
 
     // ─── WebSocket ─────────────────────────────
 
@@ -1074,17 +987,19 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             setMessages,
             setMyServerPermissions,
             activeChannelIdRef,
+            chatChannelIdRef,
             activeServerIdRef,
             channelServerMapRef,
             messagesByChannelRef,
-            historicalChannelIdRef,
-            onMessageBelowHistory: () => setNewSinceHistoricalCount((count) => count + 1),
+            isHistorical,
+            onMessageBelowHistory: noteArrival,
+            onHistoryMessageDeleted: noteDeleted,
             tokenRef,
             user,
             send,
             pushToast,
         })
-    }, [channels, channelsByServerId, incrementServerMention, incrementServerUnread, isViewActive, mutedChannelIds, mutedServerIds, pushToast, send, setChannelCategoriesForServer, setChannels, user])
+    }, [channels, channelsByServerId, incrementServerMention, incrementServerUnread, isHistorical, isViewActive, mutedChannelIds, mutedServerIds, noteArrival, noteDeleted, pushToast, send, setChannelCategoriesForServer, setChannels, user])
 
     // Subscribe to WebSocket events (connection is managed globally by AppShell)
     useEffect(() => {
@@ -1105,8 +1020,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const handleSendMessage = async (e?: FormEvent, forceContent?: string) => {
         e?.preventDefault()
         if (!canSendMessages) return
-        if (!activeChannelId || !isLoggedIn) return
-        const channelId = activeChannelId
+        if (!chatChannelId || !isLoggedIn) return
+        const channelId = chatChannelId
         if (hasPendingDraftAttachments(attachmentDrafts.attachments)) {
             pushToast({
                 level: 'error',
@@ -1118,7 +1033,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         const attachments = getUploadedDraftAttachments(attachmentDrafts.attachments)
         const isForcedContent = typeof forceContent === 'string'
         const inputValue = isForcedContent ? forceContent : messageInput
-        if ((!inputValue.trim() && attachments.length === 0)) return
+        if ((!hasVisibleText(inputValue) && attachments.length === 0)) return
         const bodyText = inputValue.trim()
         const answered = replyingTo
         if (countMessageCharacters(bodyText) > MESSAGE_MAX_CHARACTERS) {
@@ -1129,7 +1044,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (pendingMessageFingerprintsRef.current.has(sendFingerprint)) return
         pendingMessageFingerprintsRef.current.add(sendFingerprint)
         // An older page is on screen: the message belongs below the latest ones, so load those first.
-        if (historicalChannelIdRef.current === channelId && !(await handleReturnToLatest())) {
+        if (isHistorical(channelId) && !(await returnToLatest())) {
             pendingMessageFingerprintsRef.current.delete(sendFingerprint)
             return
         }
@@ -1166,7 +1081,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const applySentMessage = (current: UiMessage[]) => {
                 return reconcileConfirmedMessage(current, clientId, msg)
             }
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setMessages((prev) => {
                     const next = applySentMessage(prev)
                     messagesByChannelRef.current[channelId] = next
@@ -1186,7 +1101,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : t('Send failed'), clientDraft: isForcedContent ? undefined : inputValue }
                         : m
                 ) as UiMessage[]
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setMessages((prev) => {
                     const next = applyFailedMessage(prev)
                     messagesByChannelRef.current[channelId] = next
@@ -1195,7 +1110,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             } else {
                 messagesByChannelRef.current[channelId] = applyFailedMessage(messagesByChannelRef.current[channelId] ?? [])
             }
-            if (!isForcedContent && activeChannelIdRef.current === channelId && !messageInputRef.current) {
+            if (!isForcedContent && chatChannelIdRef.current === channelId && !messageInputRef.current) {
                 setMessageInput(inputValue)
                 if (answered) setReplyingTo((current) => current ?? { ...answered, restored: true })
             }
@@ -1206,8 +1121,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     const handleRetryMessage = async (clientId: string) => {
         if (!canSendMessages) return
-        if (!activeChannelId || !isLoggedIn) return
-        const channelId = activeChannelId
+        if (!chatChannelId || !isLoggedIn) return
+        const channelId = chatChannelId
         const target = messages.find((m) => m.clientId === clientId)
         if (!target || target.clientStatus !== 'failed') return
         setMessages((prev) => {
@@ -1227,7 +1142,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 target.reply_to?.id,
             ))
             const applyRetriedMessage = (current: UiMessage[]) => reconcileConfirmedMessage(current, clientId, msg)
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setMessages((prev) => {
                     const next = applyRetriedMessage(prev)
                     messagesByChannelRef.current[channelId] = next
@@ -1236,7 +1151,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             } else {
                 messagesByChannelRef.current[channelId] = applyRetriedMessage(messagesByChannelRef.current[channelId] ?? [])
             }
-            if (target.clientDraft && activeChannelIdRef.current === channelId) {
+            if (target.clientDraft && chatChannelIdRef.current === channelId) {
                 setMessageInput((current) => (current === target.clientDraft ? '' : current))
                 setReplyingTo((current) => (current?.restored ? null : current))
                 clearMessageDraftIfUnchanged(user?.id, 'channel', channelId, target.clientDraft)
@@ -1248,7 +1163,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         ? { ...m, clientStatus: 'failed' as const, clientError: err instanceof Error ? err.message : t('Retry failed') }
                         : m
                 ) as UiMessage[]
-            if (activeChannelIdRef.current === channelId) {
+            if (chatChannelIdRef.current === channelId) {
                 setMessages((prev) => {
                     const next = applyFailedRetry(prev)
                     messagesByChannelRef.current[channelId] = next
@@ -1261,12 +1176,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }
 
     const handleRemoveLinkPreviews = async (messageId: string) => {
-        if (!activeChannelId || !isLoggedIn) return
+        if (!chatChannelId || !isLoggedIn) return
         try {
             const updated = await messageApi.removeLinkPreviews(messageId, token)
             setMessages((prev) => {
                 const next = prev.map((m) => (m.id === updated.id ? updated : m))
-                messagesByChannelRef.current[activeChannelId] = next
+                messagesByChannelRef.current[chatChannelId] = next
                 return next
             })
         } catch (err) {
@@ -1283,14 +1198,14 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         emoji: string,
         reacted: boolean,
     ) => {
-        if (!activeChannelId || !isLoggedIn || !canSendMessages) return
+        if (!chatChannelId || !isLoggedIn || !canSendMessages) return
         try {
             const updated = reacted
                 ? await messageApi.removeReaction(messageId, emoji, token)
                 : await messageApi.addReaction(messageId, emoji, token)
             setMessages((prev) => {
                 const next = prev.map((m) => (m.id === updated.id ? { ...updated } : m))
-                messagesByChannelRef.current[activeChannelId] = next
+                messagesByChannelRef.current[chatChannelId] = next
                 return next
             })
         } catch (err) {
@@ -1304,8 +1219,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     /** Drops a message that was never stored. Its text leaves the message box too, unless it was changed there. */
     const discardUnsentMessage = (messageId: string) => {
-        if (!activeChannelId) return
-        const channelId = activeChannelId
+        if (!chatChannelId) return
+        const channelId = chatChannelId
         const draft = messages.find((message) => message.id === messageId)?.clientDraft
         setMessages((prev) => {
             const next = prev.filter((message) => message.id !== messageId)
@@ -1319,23 +1234,13 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }
 
     const handleDeleteMessage = async (messageId: string) => {
-        if (!activeChannelId || !isLoggedIn) return
-        try {
-            await messageApi.delete(messageId, token)
-            setMessages((prev) => {
-                const next = withoutMessage(prev, messageId)
-                messagesByChannelRef.current[activeChannelId] = next
-                return next
-            })
-            setDeleteMessageConfirmId(null)
-        } catch (err) {
-            pushToast({
-                level: 'error',
-                title: t('Delete failed'),
-                message: err instanceof Error ? err.message : t('Could not delete message'),
-            })
-            setDeleteMessageConfirmId(null)
-        }
+        if (!chatChannelId || !isLoggedIn) return
+        await messageApi.delete(messageId, token)
+        setMessages((prev) => {
+            const next = withoutMessage(prev, messageId)
+            messagesByChannelRef.current[chatChannelId] = next
+            return next
+        })
     }
 
     const handleReplyToMessage = useCallback((msg: UiMessage) => setReplyingTo(replyTo(msg)), [])
@@ -1353,7 +1258,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const updated = await messageApi.edit(editingMessageId, contentToSend, token)
             const withEdit = (list: UiMessage[]) => list.map((m) => (m.id === updated.id ? savedMessageOver<UiMessage>(m, updated) : m))
             setMessages(withEdit)
-            if (activeChannelId) messagesByChannelRef.current[activeChannelId] = withEdit(messagesByChannelRef.current[activeChannelId] ?? [])
+            if (chatChannelId) messagesByChannelRef.current[chatChannelId] = withEdit(messagesByChannelRef.current[chatChannelId] ?? [])
             setEditingMessageId(null)
             setEditingContent('')
             setEditingReplyQuotePart(null)
@@ -1364,7 +1269,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 message: err instanceof Error ? err.message : t('Could not edit message'),
             })
         }
-    }, [editingMessageId, editingContent, editingReplyQuotePart, token, activeChannelId, pushToast, isLoggedIn])
+    }, [editingMessageId, editingContent, editingReplyQuotePart, token, chatChannelId, pushToast, isLoggedIn])
 
     const handleCancelEdit = useCallback(() => {
         setEditingMessageId(null)
@@ -1372,37 +1277,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         setEditingReplyQuotePart(null)
     }, [])
 
-    const handleCreateServer = async (e: FormEvent) => {
-        e.preventDefault()
-        if (createServerInFlightRef.current) return
-        setCreateServerError(null)
-        if (!newServerName.trim() || !isLoggedIn) return
-        createServerInFlightRef.current = true
-        setIsCreatingServer(true)
-        const requestId = createServerRequestIdRef.current ?? createSecureId()
-        createServerRequestIdRef.current = requestId
-        try {
-            const server = await serverApi.create(
-                newServerName,
-                newServerDescription.trim() || undefined,
-                token,
-                requestId,
-            )
-            const allServers = await serverApi.list(token)
-            setServers(allServers)
-            setActiveServer(server.id)
-            if (!isViewActive) navigate(ROUTES.servers)
-            setNewServerName('')
-            setNewServerDescription('')
-            createServerRequestIdRef.current = null
-            setShowCreateServer(false)
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : t('Failed to create server.')
-            setCreateServerError(message)
-        } finally {
-            createServerInFlightRef.current = false
-            setIsCreatingServer(false)
-        }
+    const showNewServer = async (server: Server) => {
+        setServers(await serverApi.list(token).catch(() => [...useAppStore.getState().servers, server]))
+        setActiveServer(server.id)
+        if (!isViewActive) navigate(ROUTES.servers)
     }
 
     const handleJoinServer = async (e: FormEvent) => {
@@ -1436,10 +1314,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
 
     const openCreateModal = (trigger?: HTMLElement) => {
         serverDialogTriggerRef.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
-        createServerInFlightRef.current = false
-        createServerRequestIdRef.current = null
-        setIsCreatingServer(false)
-        setCreateServerError(null)
         setShowCreateServer(true)
     }
     const openJoinModal = (trigger?: HTMLElement) => {
@@ -1451,7 +1325,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     if (!showJoinServer && joinRules) setJoinRules(null)
 
     useEffect(() => {
-        if (!showCreateServer && !showJoinServer) return
+        if (!showJoinServer) return
         const dialog = serverDialogRef.current
         const trigger = serverDialogTriggerRef.current
             ?? externalServerDialogTriggerRef?.current
@@ -1460,15 +1334,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             if (event.key === 'Escape') {
                 event.preventDefault()
                 event.stopPropagation()
-                if (showCreateServer && createServerInFlightRef.current) return
-                if (showCreateServer) {
-                    setShowCreateServer(false)
-                    setCreateServerError(null)
-                    createServerRequestIdRef.current = null
-                } else {
-                    setShowJoinServer(false)
-                    setJoinServerError(null)
-                }
+                setShowJoinServer(false)
+                setJoinServerError(null)
                 return
             }
             if (event.key !== 'Tab' || !dialog) return
@@ -1502,27 +1369,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 if (trigger?.isConnected) trigger.focus()
             })
         }
-    }, [externalServerDialogTriggerRef, setShowCreateServer, setShowJoinServer, showCreateServer, showJoinServer])
-    const openServerSettingsModal = (
-        serverId?: string | null,
-        initialTab: ServerSettingsOpenTab = 'overview',
-    ) => {
+    }, [externalServerDialogTriggerRef, setShowJoinServer, showJoinServer])
+    const openServerSettings = (serverId: string, place: ServerSettingsPlace | null = null) => {
         serverSettingsReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
-        setServerSettingsError(null)
-        setDeleteServerError(null)
-        setDeleteServerInput('')
-        setShowDeleteServerConfirm(false)
-        if (isSafetySettingsTab(initialTab)) setSafetySettingsTab(initialTab)
-        setServerSettingsTab(normalizeServerSettingsTab(initialTab))
-        setServerSettingsServerId(serverId ?? activeServerId ?? null)
-        setShowServerSettings(true)
-    }
-    const openServerSettingsForServer = (
-        serverId: string,
-        initialTab: ServerSettingsOpenTab = 'overview',
-    ) => {
         if (activeServerId !== serverId) setActiveServer(serverId)
-        openServerSettingsModal(serverId, initialTab)
+        setServerSettings({ serverId, place })
     }
 
     const activeServer = servers.find((s) => s.id === activeServerId)
@@ -1535,7 +1386,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         || (servers.length > 0 && !activeServerId)
         || (!!activeServerId && channels.length > 0 && !hasResolvedActiveChannel)
     )
-    const activeServerInviteLink = activeServer ? `${inviteBaseUrl}/invite/${activeServer.invite_code}` : ''
+    const activeServerInviteLink = activeServer ? serverInviteLink(activeServer) : ''
     const isSoloServer = !!activeServer && members.length <= 1
     const activePerms = activeServerId ? myServerPermissions[activeServerId] ?? 0 : 0
     const activeChannelForPerms = activeChannelId ? channels.find((c) => c.id === activeChannelId) : null
@@ -1567,42 +1418,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         hasManageServer || (activePerms & PERM_MOVE_MEMBERS) === PERM_MOVE_MEMBERS
     const canDisconnectMembers = hasManageServer || canMuteMembers || canDeafenMembers
     const canBanMembers = (activePerms & PERM_BAN_MEMBERS) === PERM_BAN_MEMBERS
-    const canManageBans = canBanMembers
-    const canViewAuditLog = (activePerms & PERM_VIEW_AUDIT_LOG) === PERM_VIEW_AUDIT_LOG
-    // Timeouts and deleting others' messages both need Manage Messages (the server checks it).
-    const canManageMessagesInServer = hasManageServer || (activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES
-    const settingsServer = servers.find((s) => s.id === serverSettingsServerId) ?? activeServer
-    const settingsServerId = settingsServer?.id ?? null
-    const settingsServerInviteLink = settingsServer ? `${inviteBaseUrl}/invite/${settingsServer.invite_code}` : ''
-    const isOwner = !!(settingsServer && user && settingsServer.owner_id === user.id)
-    const canManageAutoMod = isOwner || (activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES
-    const canViewReports = isOwner || canViewAuditLog || canManageBans || canManageAutoMod
-    const availableSafetyTabs = useMemo(() => {
-        const tabs: SafetySettingsTab[] = []
-        if (canViewReports) tabs.push('reports')
-        if (canManageAutoMod) tabs.push('automod')
-        if (isOwner || canManageBans) tabs.push('bans')
-        return tabs
-    }, [canManageAutoMod, canManageBans, canViewReports, isOwner])
-    const canViewSafety = availableSafetyTabs.length > 0
-    const effectiveServerIcon = serverSettingsIconDraft !== undefined
-        ? serverSettingsIconDraft
-        : (settingsServer?.icon_url ?? null)
-    const effectiveServerIconSrc = resolveServerIconUrl(effectiveServerIcon)
-    const serverSettingsChanges = isOwner && settingsServer
-        ? serverSettingsUpdate(
-            { name: serverSettingsName, description: serverSettingsDescription, icon: serverSettingsIconDraft },
-            settingsServer,
-        )
-        : {}
-    const canSaveServerSettings = Object.keys(serverSettingsChanges).length > 0
-
-    useEffect(() => {
-        setServerSettingsName(settingsServer?.name ?? '')
-        setServerSettingsDescription(settingsServer?.description ?? '')
-        setServerSettingsIconDraft(undefined)
-    }, [settingsServer?.id, settingsServer?.name, settingsServer?.description])
-
     useEffect(() => {
         setEmptyInviteCopied(false)
     }, [activeServerId, activeChannelId])
@@ -1629,784 +1444,45 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [activeServerInviteLink, pushToast])
 
     const openUserReport = useCallback((target: { user_id: string; username: string }) => {
-        setReportTarget({
-            kind: 'user',
-            userId: target.user_id,
-            username: target.username,
-        })
-        setReportReason('spam')
-        setReportDetails('')
+        setReportTarget({ userId: target.user_id, username: target.username })
     }, [])
+
+    // The person menu opens from many places; it asks here what the viewer may do in this server.
+    const canKickMembers = (activePerms & PERM_KICK_MEMBERS) === PERM_KICK_MEMBERS
+    const canTimeoutMembers = (activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES
+    useEffect(() => {
+        usePeopleStore.setState({
+            server: activeServerId ? {
+                serverId: activeServerId,
+                kick: canKickMembers,
+                ban: canBanMembers,
+                timeout: canTimeoutMembers,
+                mute: canMuteMembers,
+                deafen: canDeafenMembers,
+                move: canMoveMembers,
+                disconnect: canDisconnectMembers,
+                report: openUserReport,
+            } : null,
+        })
+    }, [activeServerId, canBanMembers, canDeafenMembers, canDisconnectMembers, canKickMembers, canMoveMembers, canMuteMembers, canTimeoutMembers, openUserReport])
 
     const openMessageReport = useCallback((target: { id: string; author?: { user_id?: string; username?: string }; content: string }) => {
         if (!target.author?.user_id) return
         setReportTarget({
-            kind: 'message',
             userId: target.author.user_id,
             username: target.author.username ?? t('Unknown user'),
-            messageId: target.id,
-            messageContent: target.content,
+            message: { id: target.id, content: target.content },
         })
-        setReportReason('spam')
-        setReportDetails('')
     }, [])
-
-    const closeReportDialog = useCallback(() => {
-        if (reportSubmitting) return
-        setReportTarget(null)
-        setReportReason('spam')
-        setReportDetails('')
-    }, [reportSubmitting])
-
-    const handleSubmitReport = useCallback(async () => {
-        if (!reportTarget || !activeServerId) return
-        setReportSubmitting(true)
-        try {
-            if (reportTarget.kind === 'user') {
-                await serverApi.reportUser(
-                    activeServerId,
-                    reportTarget.userId,
-                    reportReason,
-                    reportDetails.trim() || null,
-                    token,
-                )
-            } else if (reportTarget.messageId) {
-                await serverApi.reportMessage(
-                    activeServerId,
-                    reportTarget.messageId,
-                    reportReason,
-                    reportDetails.trim() || null,
-                    token,
-                )
-            }
-            pushToast({
-                level: 'info',
-                title: t('Report submitted'),
-                message: reportTarget.kind === 'message'
-                    ? t('The message was reported to the server moderators.')
-                    : t('The user was reported to the server moderators.'),
-            })
-            if (showServerSettings && serverSettingsTab === 'safety' && safetySettingsTab === 'reports' && settingsServerId === activeServerId) {
-                const refreshed = await serverApi.listReports(activeServerId, token)
-                setReportEntries(refreshed)
-            }
-            setReportTarget(null)
-            setReportReason('spam')
-            setReportDetails('')
-        } catch (err) {
-            pushToast({
-                level: 'error',
-                title: t('Report failed'),
-                message: err instanceof Error ? err.message : t('Could not submit report.'),
-            })
-        } finally {
-            setReportSubmitting(false)
-        }
-    }, [activeServerId, pushToast, reportDetails, reportReason, reportTarget, safetySettingsTab, serverSettingsTab, settingsServerId, showServerSettings, token])
-
-    // Load roles when Roles tab is opened.
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'roles') return
-        if (!isLoggedIn || !settingsServerId) return
-        const load = async () => {
-            setRolesLoading(true)
-            setRolesError(null)
-            try {
-                const roles = await serverApi.listRoles(settingsServerId, token)
-                setServerRoles(roles)
-                if (roles.length === 0) {
-                    // No roles yet: keep editor blank until user creates one.
-                    setSelectedRoleId(null)
-                    setRoleEditName('')
-                    setRoleEditPermissions(0)
-                } else if (selectedRoleIdRef.current) {
-                    // If a specific role (or "new") was already selected, try to keep that state.
-                    const existing = roles.find((r) => r.id === selectedRoleIdRef.current)
-                    if (existing) {
-                        setSelectedRoleId(existing.id)
-                        setRoleEditName(existing.name)
-                        setRoleEditPermissions(existing.permissions)
-                    }
-                } else {
-                    // User hasn't selected anything yet: do not auto-select a role.
-                    setRoleEditName('')
-                    setRoleEditPermissions(0)
-                }
-            } catch (err) {
-                const message = err instanceof Error ? err.message : t('Failed to load roles.')
-                setRolesError(message)
-            } finally {
-                setRolesLoading(false)
-            }
-        }
-        void load()
-    }, [showServerSettings, serverSettingsTab, isLoggedIn, settingsServerId, token])
-
-    // Load rules when Rules tab is opened.
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'rules') return
-        if (!isLoggedIn || !settingsServerId) return
-        const load = async () => {
-            setRulesLoading(true)
-            setRulesError(null)
-            try {
-                const rules = await serverApi.listRules(settingsServerId, token)
-                setServerRules(rules)
-            } catch (err) {
-                const message = err instanceof Error ? err.message : t('Failed to load rules.')
-                setRulesError(message)
-            } finally {
-                setRulesLoading(false)
-            }
-        }
-        void load()
-    }, [showServerSettings, serverSettingsTab, isLoggedIn, settingsServerId, token])
-
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'rules') return
-        if (!isLoggedIn || !settingsServerId) return
-        let active = true
-        setOnboardingLoading(true)
-        setOnboardingError(null)
-        serverApi.getOnboardingGuide(settingsServerId, token)
-            .then((guide) => {
-                if (active) setSettingsOnboardingGuide(guide)
-            })
-            .catch((err) => {
-                if (active) setOnboardingError(err instanceof Error ? err.message : t('Failed to load welcome guide.'))
-            })
-            .finally(() => {
-                if (active) setOnboardingLoading(false)
-            })
-        return () => {
-            active = false
-        }
-    }, [showServerSettings, serverSettingsTab, isLoggedIn, settingsServerId, token])
-
-    // Load audit log when Audit tab is opened.
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'audit') return
-        if (!isLoggedIn || !settingsServerId) return
-        const requestSequence = ++auditLogRequestSequence.current
-        const load = async () => {
-            setAuditLogLoading(true)
-            setAuditLogLoadingMore(false)
-            setAuditLogError(null)
-            setAuditLogEntries(null)
-            setAuditLogNextBefore(null)
-            try {
-                const page = await serverApi.auditLog(settingsServerId, token, {
-                    action: auditLogActionFilter || undefined,
-                    limit: 50,
-                })
-                if (auditLogRequestSequence.current !== requestSequence) return
-                setAuditLogEntries(page.entries)
-                setAuditLogNextBefore(page.next_before)
-            } catch (err) {
-                if (auditLogRequestSequence.current !== requestSequence) return
-                const message =
-                    err instanceof Error ? err.message : t('Failed to load audit log.')
-                setAuditLogError(message)
-            } finally {
-                if (auditLogRequestSequence.current === requestSequence) {
-                    setAuditLogLoading(false)
-                }
-            }
-        }
-        void load()
-        return () => {
-            if (auditLogRequestSequence.current === requestSequence) {
-                auditLogRequestSequence.current += 1
-            }
-        }
-    }, [showServerSettings, serverSettingsTab, isLoggedIn, settingsServerId, token, auditLogActionFilter])
-
-    const loadOlderAuditLog = useCallback(async () => {
-        if (!settingsServerId || !auditLogNextBefore || auditLogLoadingMore) return
-        const requestSequence = auditLogRequestSequence.current
-        setAuditLogLoadingMore(true)
-        setAuditLogError(null)
-        try {
-            const page = await serverApi.auditLog(settingsServerId, token, {
-                action: auditLogActionFilter || undefined,
-                before: auditLogNextBefore,
-                limit: 50,
-            })
-            if (auditLogRequestSequence.current !== requestSequence) return
-            setAuditLogEntries((current) => [...(current ?? []), ...page.entries])
-            setAuditLogNextBefore(page.next_before)
-        } catch (err) {
-            if (auditLogRequestSequence.current !== requestSequence) return
-            setAuditLogError(err instanceof Error ? err.message : t('Failed to load older audit entries.'))
-        } finally {
-            if (auditLogRequestSequence.current === requestSequence) {
-                setAuditLogLoadingMore(false)
-            }
-        }
-    }, [auditLogActionFilter, auditLogLoadingMore, auditLogNextBefore, settingsServerId, token])
-
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'safety' || safetySettingsTab !== 'reports' || !canViewReports) return
-        if (!isLoggedIn || !settingsServerId) return
-
-        let active = true
-        setReportEntriesLoading(true)
-        setReportEntriesError(null)
-        void Promise.all([
-            serverApi.listReports(settingsServerId, token),
-            serverApi.listTimeouts(settingsServerId, token),
-            serverApi.listRaidEvents(settingsServerId, token),
-        ])
-            .then(([entries, timeouts, raidEvents]) => {
-                if (!active) return
-                setReportEntries(entries)
-                setTimeoutEntries(timeouts)
-                setRaidEventEntries(raidEvents)
-            })
-            .catch((err) => {
-                if (!active) return
-                setReportEntriesError(err instanceof Error ? err.message : t('Failed to load moderation activity.'))
-            })
-            .finally(() => {
-                if (!active) return
-                setReportEntriesLoading(false)
-            })
-
-        return () => {
-            active = false
-        }
-    }, [showServerSettings, serverSettingsTab, safetySettingsTab, canViewReports, isLoggedIn, settingsServerId, token])
-
-    // Load bans when Bans tab is opened.
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'safety' || safetySettingsTab !== 'bans' || !(isOwner || canManageBans)) return
-        if (!isLoggedIn || !settingsServerId) return
-        const load = async () => {
-            setBanEntriesLoading(true)
-            setBanEntriesError(null)
-            try {
-                const entries = await serverApi.listBans(settingsServerId, token)
-                setBanEntries(entries)
-            } catch (err) {
-                const message = err instanceof Error ? err.message : t('Failed to load banned members.')
-                setBanEntriesError(message)
-            } finally {
-                setBanEntriesLoading(false)
-            }
-        }
-        void load()
-    }, [showServerSettings, serverSettingsTab, safetySettingsTab, isOwner, canManageBans, isLoggedIn, settingsServerId, token])
-
-    // When leaving Roles tab or closing Server Settings, drop any unsaved role edits.
-    useEffect(() => {
-        if (!showServerSettings || serverSettingsTab !== 'roles') {
-            setSelectedRoleId(null)
-            setRoleEditName('')
-            setRoleEditPermissions(0)
-            setRoleEditPreAdminPermissions(null)
-            setRolesError(null)
-        }
-    }, [showServerSettings, serverSettingsTab])
-
-    useEffect(() => {
-        setVisibleRoleCount(40)
-    }, [serverSettingsServerId, serverRoles])
-
-    useEffect(() => {
-        if (availableSafetyTabs.length === 0) return
-        if (!availableSafetyTabs.includes(safetySettingsTab)) {
-            setSafetySettingsTab(availableSafetyTabs[0])
-        }
-    }, [availableSafetyTabs, safetySettingsTab])
-
-    const handleCreateRoleDraft = () => {
-        setRolesError(null)
-        setSelectedRoleId('new')
-        setRoleEditName('')
-        setRoleEditPermissions(0)
-        setRoleEditPreAdminPermissions(null)
-        setRoleEditColor(null)
-    }
-
-    // A role error belongs to the edit that caused it; typing a new name starts a new attempt.
-    const setRoleEditNameClearingError = useCallback((value: SetStateAction<string>) => {
-        setRolesError(null)
-        setRoleEditName(value)
-    }, [])
-
-    const handleSelectRole = (role: ServerRole) => {
-        setRolesError(null)
-        if (selectedRoleId === role.id) {
-            // Toggle off: collapse editor for this role.
-            setSelectedRoleId(null)
-            setRoleEditName('')
-            setRoleEditPermissions(0)
-            setRoleEditPreAdminPermissions(null)
-            return
-        }
-        openRoleForEdit(role)
-    }
-
-    const openRoleForEdit = (role: ServerRole) => {
-        setSelectedRoleId(role.id)
-        setRoleEditName(role.name)
-        setRoleEditPermissions(role.permissions)
-        setRoleEditPreAdminPermissions(null)
-        setRoleEditColor(role.color)
-    }
-
-    const handleDropRole = async (targetRoleId: string) => {
-        if (!draggingRoleId || !settingsServer) return
-        if (draggingRoleId === targetRoleId) return
-        const fromIndex = serverRoles.findIndex((r) => r.id === draggingRoleId)
-        const toIndex = serverRoles.findIndex((r) => r.id === targetRoleId)
-        if (fromIndex === -1 || toIndex === -1) return
-
-        const previous = [...serverRoles]
-        const next = [...serverRoles]
-        const [moved] = next.splice(fromIndex, 1)
-        next.splice(toIndex, 0, moved)
-        setServerRoles(next)
-        setDraggingRoleId(null)
-        try {
-            await serverApi.reorderRoles(
-                settingsServer.id,
-                next.map((r) => r.id),
-                token,
-            )
-        } catch (err) {
-            setServerRoles(previous)
-            const message =
-                err instanceof Error
-                    ? err.message
-                    : t('Failed to reorder roles.')
-            setRolesError(message)
-        }
-    }
-
-    const handleToggleRolePermission = (bit: number, isFullAdmin: boolean, checked: boolean) => {
-        const ADMIN_MASK =
-            PERM_VIEW_SERVER |
-            PERM_MANAGE_SERVER |
-            PERM_MANAGE_ROLES |
-            PERM_MANAGE_CHANNELS |
-            PERM_KICK_MEMBERS |
-            PERM_BAN_MEMBERS |
-            PERM_VIEW_AUDIT_LOG |
-            PERM_SEND_MESSAGES |
-            PERM_MANAGE_MESSAGES |
-            PERM_MANAGE_PINS |
-            PERM_CONNECT_VOICE |
-            PERM_MUTE_MEMBERS |
-            PERM_DEAFEN_MEMBERS |
-            PERM_MOVE_MEMBERS
-
-        if (isFullAdmin) {
-            if (checked) {
-                // Snapshot current custom set once, so unchecking Full admin can restore it.
-                if ((roleEditPermissions & PERM_MANAGE_SERVER) !== PERM_MANAGE_SERVER) {
-                    setRoleEditPreAdminPermissions(roleEditPermissions)
-                }
-                setRoleEditPermissions(roleEditPermissions | ADMIN_MASK)
-            } else {
-                const restored =
-                    roleEditPreAdminPermissions != null
-                        ? roleEditPreAdminPermissions
-                        : (roleEditPermissions & ~ADMIN_MASK)
-                setRoleEditPermissions(restored)
-                setRoleEditPreAdminPermissions(null)
-            }
-            return
-        }
-
-        const next = checked ? roleEditPermissions | bit : roleEditPermissions & ~bit
-        setRoleEditPermissions(next)
-    }
-
-    const handleCancelRoleEdit = () => {
-        setSelectedRoleId(null)
-        setRoleEditName('')
-        setRoleEditPermissions(0)
-        setRoleEditPreAdminPermissions(null)
-        setRoleEditColor(null)
-    }
-
-    const handleSaveRole = async () => {
-        if (!settingsServer) return
-        const existing = selectedRoleId
-            ? serverRoles.find((r) => r.id === selectedRoleId)
-            : undefined
-        setRolesError(null)
-        let created: ServerRole | null = null
-        try {
-            if (!existing) {
-                created = await serverApi.createRole(
-                    settingsServer.id,
-                    roleEditName.trim(),
-                    roleEditPermissions,
-                    token,
-                    roleEditColor,
-                )
-            } else {
-                await serverApi.updateRole(
-                    settingsServer.id,
-                    existing.id,
-                    {
-                        name: roleEditName.trim(),
-                        permissions: roleEditPermissions,
-                        color: roleEditColor,
-                    },
-                    token,
-                )
-            }
-        } catch (err) {
-            const message =
-                err instanceof Error
-                    ? err.message
-                    : t('Failed to save role.')
-            setRolesError(message)
-            return
-        }
-
-        // Prevent duplicate submissions if the follow-up refresh fails. A new role stays open in
-        // the editor, so its permissions can be set right away.
-        handleCancelRoleEdit()
-        if (created) {
-            const role = created
-            setServerRoles((prev) => (prev.some((entry) => entry.id === role.id) ? prev : [...prev, role]))
-            openRoleForEdit(role)
-        }
-
-        try {
-            const roles = await serverApi.listRoles(
-                settingsServer.id,
-                token,
-            )
-            setServerRoles(roles)
-        } catch (err) {
-            const message =
-                err instanceof Error
-                    ? err.message
-                    : t('Role was saved, but the latest role list could not be loaded.')
-            setRolesError(message)
-            pushToast({
-                level: 'error',
-                title: t('Role refresh failed'),
-                message: t('The role change was saved, but the role list could not be refreshed yet.'),
-            })
-        }
-    }
-
-    const handleServerSettingsProfileRender = useCallback(
-        (
-            id: string,
-            phase: 'mount' | 'update' | 'nested-update',
-            actualDuration: number,
-            baseDuration: number,
-            startTime: number,
-            commitTime: number,
-        ) => {
-            const store = ((window as unknown as { __voxperyProfile?: Array<Record<string, unknown>> }).__voxperyProfile ??= [])
-            store.push({
-                id,
-                phase,
-                actualDuration,
-                baseDuration,
-                startTime,
-                commitTime,
-                at: Date.now(),
-            })
-            if (store.length > 400) {
-                store.splice(0, store.length - 400)
-            }
-        },
-        []
-    )
-
-    const refreshServerList = useCallback(async () => {
-        if (!isLoggedIn) return []
-        const allServers = await serverApi.list(token)
-        setServers(allServers)
-        return allServers
-    }, [setServers, isLoggedIn, token])
-
-    const handleUpdateServerSettings = async () => {
-        if (!isLoggedIn || !settingsServer) return
-        if (!canSaveServerSettings) return
-        setServerSettingsError(null)
-        try {
-            await serverApi.update(settingsServer.id, serverSettingsChanges, token)
-            await refreshServerList()
-            setServerSettingsIconDraft(undefined)
-            pushToast({ level: 'info', title: t('Server settings saved'), message: t('Changes to {{name}} are saved.', { name: settingsServer.name }) })
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : t('Failed to update server settings.')
-            setServerSettingsError(message)
-        }
-    }
-
-    const handleSaveOnboardingGuide = async (payload: UpdateServerOnboardingGuideRequest) => {
-        if (!isLoggedIn || !settingsServerId) return
-        setOnboardingSaving(true)
-        setOnboardingError(null)
-        try {
-            const guide = await serverApi.updateOnboardingGuide(settingsServerId, payload, token)
-            setSettingsOnboardingGuide(guide)
-            if (activeServerId === settingsServerId) {
-                setActiveOnboardingGuide(guide)
-                if (guide.enabled) setWelcomeGuideDismissed(isWelcomeGuideDismissed(settingsServerId))
-            }
-            pushToast({
-                level: 'info',
-                title: t('Welcome guide saved'),
-                message: guide.enabled ? t('New members will see the welcome guide.') : t('The welcome guide is disabled.'),
-            })
-        } catch (err) {
-            setOnboardingError(err instanceof Error ? err.message : t('Failed to save welcome guide.'))
-        } finally {
-            setOnboardingSaving(false)
-        }
-    }
-
-    const handleResolveSafetyReport = useCallback((reportId: string) => {
-        if (!settingsServerId) return
-        void (async () => {
-            setResolveReportInFlightId(reportId)
-            setReportEntriesError(null)
-            try {
-                await serverApi.resolveReport(settingsServerId, reportId, token)
-                const refreshed = await serverApi.listReports(settingsServerId, token)
-                setReportEntries(refreshed)
-            } catch (err) {
-                setReportEntriesError(err instanceof Error ? err.message : t('Failed to resolve report.'))
-            } finally {
-                setResolveReportInFlightId(null)
-            }
-        })()
-    }, [settingsServerId, token])
-
-    const handleDeleteReportedMessage = useCallback(async (report: ServerReportEntry) => {
-        if (!report.message_id || !settingsServerId) return
-        try {
-            await messageApi.delete(report.message_id, token)
-            pushToast({ level: 'info', title: t('Message deleted'), message: t('The reported message from {{reported_username}} is deleted.', { reported_username: report.reported_username }) })
-            setReportEntries(await serverApi.listReports(settingsServerId, token))
-        } catch (err) {
-            setReportEntriesError(err instanceof Error ? err.message : t('Failed to delete the message.'))
-        }
-    }, [pushToast, settingsServerId, token])
-
-    const handleTimeoutReportedMember = useCallback(async (report: ServerReportEntry, durationMinutes: number, reason: string) => {
-        if (!settingsServerId) return
-        try {
-            await serverApi.timeoutMember(settingsServerId, report.reported_user_id, token, {
-                duration_minutes: durationMinutes,
-                reason: reason.trim() || null,
-            })
-            pushToast({ level: 'info', title: t('Member timed out'), message: t('{{reported_username}} cannot send messages or join voice until the timeout ends.', { reported_username: report.reported_username }) })
-            setTimeoutEntries(await serverApi.listTimeouts(settingsServerId, token))
-        } catch (err) {
-            setReportEntriesError(err instanceof Error ? err.message : t('Failed to timeout the member.'))
-        }
-    }, [pushToast, settingsServerId, token])
-
-    const handleClearSafetyTimeout = useCallback((userId: string) => {
-        if (!settingsServerId) return
-        void (async () => {
-            setClearTimeoutInFlightUserId(userId)
-            setReportEntriesError(null)
-            try {
-                await serverApi.clearMemberTimeout(settingsServerId, userId, token)
-                const refreshed = await serverApi.listTimeouts(settingsServerId, token)
-                setTimeoutEntries(refreshed)
-            } catch (err) {
-                setReportEntriesError(err instanceof Error ? err.message : t('Failed to clear timeout.'))
-            } finally {
-                setClearTimeoutInFlightUserId(null)
-            }
-        })()
-    }, [settingsServerId, token])
-
-    const handleUnbanSafetyMember = useCallback((userId: string) => {
-        if (!settingsServerId) return
-        void (async () => {
-            setUnbanInFlightUserId(userId)
-            setBanEntriesError(null)
-            try {
-                await serverApi.unbanMember(settingsServerId, userId, token)
-                const refreshed = await serverApi.listBans(settingsServerId, token)
-                setBanEntries(refreshed)
-            } catch (err) {
-                const message = err instanceof Error ? err.message : t('Failed to unban member.')
-                setBanEntriesError(message)
-            } finally {
-                setUnbanInFlightUserId(null)
-            }
-        })()
-    }, [settingsServerId, token])
-
-    const actuallyCloseServerSettings = useCallback(() => {
-        setShowServerSettings(false)
-        setServerSettingsError(null)
-        setServerSettingsServerId(null)
-        setCopiedInvite(null)
-        setServerSettingsName(settingsServer?.name ?? '')
-        setServerSettingsDescription(settingsServer?.description ?? '')
-        setServerSettingsIconDraft(undefined)
-        setServerIconEditor(null)
-        setShowDeleteServerConfirm(false)
-        setDeleteServerError(null)
-        setDeleteServerInput('')
-    }, [settingsServer?.name, settingsServer?.description])
-
-    const handleCloseServerSettings = useCallback(() => {
-        if (canSaveServerSettings || serverIconEditor) {
-            setShowUnsavedServerSettingsConfirm(true)
-            return
-        }
-        actuallyCloseServerSettings()
-    }, [canSaveServerSettings, serverIconEditor, actuallyCloseServerSettings])
-
-    const handleOpenReportedMessage = useCallback((report: ServerReportEntry) => {
-        if (!report.channel_id || !report.message_id) return
-        if (canSaveServerSettings || serverIconEditor) {
-            handleCloseServerSettings()
-            return
-        }
-        actuallyCloseServerSettings()
-        setStoredChannelId(report.server_id, report.channel_id)
-        if (activeServerId !== report.server_id) setActiveServer(report.server_id)
-        setActiveChannel(report.channel_id)
-        setPendingMessageJump({ channelId: report.channel_id, messageId: report.message_id })
-    }, [activeServerId, actuallyCloseServerSettings, canSaveServerSettings, handleCloseServerSettings, serverIconEditor, setActiveChannel, setActiveServer])
-
-    const handleServerIconPick = (files: FileList | null) => {
-        if (!files || files.length === 0 || !settingsServer) return
-        const file = files[0]
-        if (!file.type.startsWith('image/')) {
-            pushToast({
-                level: 'error',
-                title: t('Invalid file type'),
-                message: t('Only image files are supported for server icon uploads.'),
-            })
-            return
-        }
-        if (file.size > MAX_PROFILE_IMAGE_BYTES) {
-            pushToast({
-                level: 'error',
-                title: t('Image too large'),
-                message: t('Server icon must be {{maxMb}} MB or smaller.', { maxMb: MAX_PROFILE_IMAGE_MB }),
-            })
-            return
-        }
-        // The icon changes only when the cropped photo is saved from the editor.
-        serverIconEditorKeyRef.current += 1
-        setServerIconEditor({ file, key: serverIconEditorKeyRef.current })
-        setServerSettingsError(null)
-    }
-
-    const saveServerIcon = async (iconDataUrl: string): Promise<boolean> => {
-        if (!isLoggedIn || !settingsServer) return false
-        await serverApi.update(settingsServer.id, { icon_url: iconDataUrl }, token)
-        setServerIconEditor(null)
-        setServerSettingsIconDraft(undefined)
-        setServerSettingsError(null)
-        try {
-            await refreshServerList()
-        } catch {
-            // The icon is saved; the realtime server update refreshes the list as well.
-        }
-        return true
-    }
-
-    const handleClearServerIcon = () => {
-        if (!settingsServer) return
-        setServerSettingsIconDraft(null)
-        setServerSettingsError(null)
-    }
-
-    const handleDeleteServer = useCallback(async () => {
-        if (!isLoggedIn || !settingsServer) return
-        setServerSettingsError(null)
-        setDeleteServerError(null)
-        if (deleteServerInput.trim() !== settingsServer.name) {
-            setDeleteServerError(t('Server name does not match.'))
-            return
-        }
-        try {
-            await serverApi.delete(settingsServer.id, token)
-            const allServers = await refreshServerList()
-            const next = allServers.find((s) => s.invite_code === 'voxpery' || s.name === 'Voxpery')?.id ?? allServers[0]?.id ?? null
-            setActiveServer(next)
-            setShowServerSettings(false)
-            setServerSettingsServerId(null)
-            setShowDeleteServerConfirm(false)
-            setDeleteServerInput('')
-            setDeleteServerError(null)
-            setCopiedInvite(null)
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : t('Failed to delete server.')
-            setDeleteServerError(message)
-        }
-    }, [deleteServerInput, refreshServerList, setActiveServer, token, settingsServer, isLoggedIn])
-
-    useEffect(() => {
-        if (!showServerSettings) return
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                if (
-                    channelSettingsTarget
-                    || categoryPermissionsTarget
-                    || showUnsavedServerSettingsConfirm
-                    || deleteRoleConfirmId
-                    || showDeleteServerConfirm
-                    || showRenameCategory
-                    || deleteCategoryConfirm
-                    || showRenameChannel
-                    || deleteChannelConfirm
-                    || deleteMessageConfirmId
-                ) {
-                    return
-                }
-                e.preventDefault()
-                handleCloseServerSettings()
-            }
-        }
-        window.addEventListener('keydown', onKeyDown)
-        return () => {
-            window.removeEventListener('keydown', onKeyDown)
-        }
-    }, [
-        showServerSettings,
-        handleCloseServerSettings,
-        channelSettingsTarget,
-        categoryPermissionsTarget,
-        showUnsavedServerSettingsConfirm,
-        deleteRoleConfirmId,
-        showDeleteServerConfirm,
-        showRenameCategory,
-        deleteCategoryConfirm,
-        showRenameChannel,
-        deleteChannelConfirm,
-        deleteMessageConfirmId,
-    ])
 
     useEffect(() => {
         if (
-            !showCreateChannel
-            && !showCreateCategory
-            && !showCreateServer
+            !showCreateCategory
             && !showJoinServer
             && !showRenameChannel
             && !showRenameCategory
-            && !showDeleteServerConfirm
-            && !showUnsavedServerSettingsConfirm
-            && !deleteRoleConfirmId
-            && !deleteMessageConfirmId
             && !deleteChannelConfirm
             && !deleteCategoryConfirm
-            && !channelSettingsTarget
-            && !categoryPermissionsTarget
         ) return
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return
@@ -2418,23 +1494,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             }
             if (deleteChannelConfirm) {
                 setDeleteChannelConfirm(null)
-                return
-            }
-            if (deleteMessageConfirmId) {
-                setDeleteMessageConfirmId(null)
-                return
-            }
-            if (deleteRoleConfirmId) {
-                setDeleteRoleConfirmId(null)
-                return
-            }
-            if (showUnsavedServerSettingsConfirm) {
-                setShowUnsavedServerSettingsConfirm(false)
-                return
-            }
-            if (showDeleteServerConfirm) {
-                setShowDeleteServerConfirm(false)
-                setDeleteServerError(null)
                 return
             }
             if (showRenameCategory) {
@@ -2449,20 +1508,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 setRenameChannelId(null)
                 return
             }
-            if (categoryPermissionsTarget) {
-                setCategoryPermissionsTarget(null)
-                return
-            }
-            if (channelSettingsTarget) {
-                setChannelSettingsTarget(null)
-                return
-            }
-            if (showCreateChannel) {
-                setShowCreateChannel(false)
-                setCreateChannelError(null)
-                setCreateChannelCategory('')
-                return
-            }
             if (showCreateCategory) {
                 setShowCreateCategory(false)
                 setCreateCategoryError(null)
@@ -2471,11 +1516,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             if (showJoinServer) {
                 setShowJoinServer(false)
                 setJoinServerError(null)
-                return
-            }
-            if (showCreateServer) {
-                setShowCreateServer(false)
-                setCreateServerError(null)
             }
         }
         window.addEventListener('keydown', onKeyDown)
@@ -2483,29 +1523,21 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             window.removeEventListener('keydown', onKeyDown)
         }
     }, [
-        showCreateChannel,
         showCreateCategory,
-        showCreateServer,
         showJoinServer,
         showRenameChannel,
         showRenameCategory,
-        showDeleteServerConfirm,
-        showUnsavedServerSettingsConfirm,
-        deleteRoleConfirmId,
-        deleteMessageConfirmId,
         deleteChannelConfirm,
         deleteCategoryConfirm,
-        channelSettingsTarget,
-        categoryPermissionsTarget,
-        setShowCreateServer,
         setShowJoinServer,
     ])
 
     const activeChannel = channels.find((c) => c.id === activeChannelId)
+    const voiceChatOpen = activeChannel?.channel_type === 'voice' && openVoiceChatId === activeChannel.id
     // Search results open in their own panel; the conversation stays visible.
     const displayedChannelMessages = useMemo(() => (
-        messages.filter((message) => message.channel_id === activeChannelId)
-    ), [activeChannelId, messages])
+        shownMessages(messages.filter((message) => message.channel_id === chatChannelId))
+    ), [chatChannelId, messages, shownMessages])
     const channelCategorySuggestions = useMemo(
         () =>
             Array.from(
@@ -2514,7 +1546,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         .map((c) => c.trim())
                         .filter((c): c is string => !!c),
                 ),
-            ).sort((a, b) => a.localeCompare(b)),
+            ),
         [channels, channelCategories],
     )
     const welcomeGuideNode = activeServer && activeOnboardingGuide && shouldShowServerWelcomeGuide({
@@ -2532,6 +1564,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 if (isMobileViewport) setMobileSidebarPanel('none')
             }}
             onJoinVoice={(channelId) => { void joinVoiceChannelFromNavigation(channelId) }}
+            folded={isMobileViewport}
             onDismiss={() => {
                 dismissWelcomeGuide(activeServer.id)
                 setWelcomeGuideDismissed(true)
@@ -2539,70 +1572,32 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         />
     ) : undefined
 
-    const handleCreateChannel = async (e: FormEvent) => {
-        e.preventDefault()
-        if (!isLoggedIn || !activeServerId || !createChannelName.trim()) return
-        const validationError = validateChannelNameInput(createChannelName)
-        if (validationError) {
-            setCreateChannelError(validationError)
-            return
-        }
-        const normalizedCategory = createChannelCategory.trim() || 'GENERAL'
-        const categoryValidation = validateCategoryNameInput(normalizedCategory)
-        if (categoryValidation) {
-            setCreateChannelError(categoryValidation)
-            return
-        }
-        const descriptionValidation = validateChannelDescriptionInput(createChannelDescription)
-        if (descriptionValidation) {
-            setCreateChannelError(descriptionValidation)
-            return
-        }
-        setCreateChannelError(null)
-        try {
-            const created = await channelApi.create(
-                activeServerId,
-                createChannelName.trim(),
-                createChannelType,
-                token,
-                normalizedCategory,
-                createChannelDescription.trim() || undefined,
-            )
-            const chs = await serverApi.channels(activeServerId, token)
-            setChannels(chs)
-            setChannelsForServer(activeServerId, chs)
-            const categories = await channelApi.listCategories(activeServerId, token)
-            setChannelCategoriesForServer(activeServerId, categories.map((c) => c.name))
-            setChannelServerMap((prev) => {
-                const next = { ...prev }
-                for (const ch of chs) next[ch.id] = ch.server_id
-                return next
-            })
-            setShowCreateChannel(false)
-            // A new text channel opens right away; a voice channel is not joined or opened.
-            if (created.channel_type === 'text') setActiveChannel(created.id)
-            setCreateChannelName('')
-            setCreateChannelType('text')
-            setCreateChannelCategory('')
-            setCreateChannelDescription('')
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : t('Failed to create channel.')
-            setCreateChannelError(message)
-        }
+    const showNewChannel = async (created: Channel) => {
+        const { server_id: serverId } = created
+        const [chs, categories] = await Promise.all([
+            serverApi.channels(serverId, token).catch(() => [...channels, created]),
+            channelApi.listCategories(serverId, token).then((list) => list.map((c) => c.name), () => null),
+        ])
+        setChannelsForServer(serverId, chs)
+        if (categories) setChannelCategoriesForServer(serverId, categories)
+        if (useAppStore.getState().activeServerId !== serverId) return
+        setChannels(chs)
+        setChannelServerMap((prev) => {
+            const next = { ...prev }
+            for (const ch of chs) next[ch.id] = ch.server_id
+            return next
+        })
+        // A new text channel opens right away; a voice channel is not joined or opened.
+        if (created.channel_type === 'text') setActiveChannel(created.id)
     }
 
     const openCreateChannelModal = (category?: string) => {
-        channelDialogReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
-        setCreateChannelError(null)
-        setCreateChannelName('')
-        setCreateChannelType('text')
-        setCreateChannelCategory(category ?? '')
-        setCreateChannelDescription('')
-        setShowCreateChannel(true)
+        returnFocusToServerMenu()
+        setCreateChannel({ category })
     }
 
     const openCreateCategoryModal = () => {
-        channelDialogReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
+        returnFocusToServerMenu()
         setCreateCategoryError(null)
         setCreateCategoryName('')
         setShowCreateCategory(true)
@@ -2630,7 +1625,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }
 
     const openRenameCategoryModal = (category: string) => {
-        channelDialogReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
+        returnFocusToServerMenu()
         setRenameCategoryError(null)
         setRenameCategoryFrom(category)
         setRenameCategoryName(category)
@@ -2690,7 +1685,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     )
 
     const openRenameChannelModal = (channel: Channel) => {
-        channelDialogReturnFocusRef.current = document.querySelector<HTMLElement>('.channel-header-server')
+        returnFocusToServerMenu()
         setRenameChannelError(null)
         setRenameChannelId(channel.id)
         setRenameChannelName(channel.name)
@@ -2935,16 +1930,16 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 <ServerSidebar
                     onCreateServer={openCreateModal}
                     onJoinServer={openJoinModal}
-                    onOpenServerSettings={openServerSettingsForServer}
+                    onOpenServerSettings={openServerSettings}
                 />
             )}
             <ChannelSidebar
                 loading={serverRouteLoading || (!activeServerId && serversLoading)}
-                onOpenServerSettings={() => openServerSettingsModal()}
+                onOpenServerSettings={activeServerId ? () => openServerSettings(activeServerId) : undefined}
                 inviteLink={activeServerInviteLink || undefined}
                 onOpenCreateChannel={openCreateChannelModal}
                 onOpenCreateCategory={openCreateCategoryModal}
-                onOpenCategoryPermissions={isActiveServerOwner ? (category) => setCategoryPermissionsTarget(category) : undefined}
+                onOpenCategoryPermissions={isActiveServerOwner ? (category) => { returnFocusToServerMenu(); setCategoryPermissionsTarget(category) } : undefined}
                 onRenameCategory={openRenameCategoryModal}
                 onDeleteCategory={(category) => {
                     setDeleteCategoryError(null)
@@ -2954,30 +1949,35 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onMoveChannelToCategory={handleMoveChannelToCategory}
                 channelCategories={channelCategories}
                 canManageChannels={canManageChannels}
-                canMuteMembers={canMuteMembers}
-                canDeafenMembers={canDeafenMembers}
-                canMoveMembers={canMoveMembers}
-                canDisconnectMembers={canDisconnectMembers}
                 unreadByChannel={serverUnreadByChannel}
                 mentionByChannel={serverMentionsByChannel}
                 voiceControls={voiceControls}
                 onRenameChannel={openRenameChannelModal}
-                onOpenChannelPermissions={isActiveServerOwner ? (channel) => setChannelSettingsTarget(channel) : undefined}
+                onOpenChannelPermissions={isActiveServerOwner ? (channel) => { returnFocusToServerMenu(); setChannelSettingsTarget(channel) } : undefined}
                 onDeleteChannel={(channel) => setDeleteChannelConfirm(channel)}
                 onReorderChannels={handleReorderChannels}
-                onOpenDirectMessage={(userId) => navigate(ROUTES.dm, { state: { openDmUserId: userId } })}
             />
-            {mobileSidebarPanel === 'channels' && (
-                <button
-                    type="button"
-                    className="mobile-sidebar-backdrop"
-                    aria-label={t('Close channel sidebar')}
-                    onClick={() => setMobileSidebarPanel('none')}
+            {activeChannel?.channel_type === 'voice' && !(isNarrowViewport && voiceChatOpen) && (
+                <VoiceChannelView
+                    channel={activeChannel}
+                    currentUserId={user?.id ?? null}
+                    chatOpen={voiceChatOpen}
+                    onToggleChat={() => setOpenVoiceChat(voiceChatOpen ? null : activeChannel.id)}
+                    onOpenMembers={() => {
+                        if (isMobileViewport) setShowMobileMemberSheet(true)
+                        else if (voiceChatOpen) {
+                            // The chat is in the place of the member list.
+                            setOpenVoiceChat(null)
+                            if (!memberPanelOpen) toggleMemberPanel()
+                        } else toggleMemberPanel()
+                    }}
+                    memberPanelOpen={isMobileViewport ? undefined : isMemberListOpen && !voiceChatOpen}
+                    onOpenChannelList={isMobileViewport && activeServerId ? () => setMobileSidebarPanel('channels') : undefined}
                 />
             )}
-            <ChatArea
+            {(activeChannel?.channel_type !== 'voice' || voiceChatOpen) && <ChatArea
                 activeChannel={activeChannel}
-                loading={serverRouteLoading || (!activeServerId && serversLoading) || (!!activeChannelId && !olderMessagesReady && displayedChannelMessages.length === 0)}
+                loading={serverRouteLoading || (!activeServerId && serversLoading) || (!!chatChannelId && !olderMessagesReady && displayedChannelMessages.length === 0)}
                 messages={displayedChannelMessages}
                 unreadDividerCount={channelUnreadDividerCount}
                 draftAttachments={attachmentDrafts.attachments}
@@ -2989,9 +1989,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onMessageInputChange={handleMessageInputChange}
                 onSendMessage={handleSendMessage}
                 onRetryMessage={handleRetryMessage}
-                onDeleteMessage={(messageId) => {
-                    if (isUnsentMessageId(messageId)) discardUnsentMessage(messageId)
-                    else setDeleteMessageConfirmId(messageId)
+                onDeleteMessage={(message) => {
+                    if (isUnsentMessageId(message.id)) discardUnsentMessage(message.id)
+                    else setDeleteMessageConfirm(message)
                 }}
                 onReportMessage={openMessageReport}
                 onMarkUnread={handleMarkUnread}
@@ -3028,13 +2028,36 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 searchResults={channelSearchState.results}
                 searchError={channelSearchState.error}
                 onRetrySearch={channelSearchState.retry}
-                searchScopeLabel={activeChannel ? `#${activeChannel.name}` : t('this channel')}
-                onGoToSearchResult={(messageId) => { void handleJumpToPinnedMessage(messageId, 'search') }}
+                searchScopeLabel={searchWholeServer && activeServer ? activeServer.name : activeChannel ? channelLabel(activeChannel) : t('this channel')}
+                searchOptions={activeChannel ? {
+                    days: searchDays,
+                    onDaysChange: setSearchDays,
+                    scope: {
+                        channelLabel: channelLabel(activeChannel),
+                        wholeServer: searchWholeServer,
+                        onChange: setSearchWholeServer,
+                        labelOf: (channelId) => {
+                            const channel = channels.find((entry) => entry.id === channelId)
+                            return channel && channelLabel(channel)
+                        },
+                    },
+                } : undefined}
+                onGoToSearchResult={(messageId, channelId) => {
+                    if (!channelId || channelId === chatChannelId) {
+                        void handleJumpToPinnedMessage(messageId, 'search')
+                        return
+                    }
+                    keepSearchRef.current = !isNarrowViewport
+                    openChannelChat(channelId)
+                    setPendingMessageJump({ channelId, messageId })
+                }}
                 searchJumpingMessageId={pinnedJumpLoadingId}
                 pinnedJumpLoadingId={pinnedJumpLoadingId}
-                onReturnToLatest={historicalChannelId === activeChannelId ? () => { void showLatestMessages() } : undefined}
-                newSinceHistoricalCount={newSinceHistoricalCount}
-                returningToLatest={returningToLatest}
+                onReturnToLatest={historyWindow.historical ? () => { void showLatestMessages() } : undefined}
+                newSinceHistoricalCount={historyWindow.newCount}
+                loadingNewer={historyWindow.loadingNewer}
+                onLoadNewer={historyWindow.loadNewer}
+                returningToLatest={historyWindow.returning}
                 jumpToMessageId={pinnedJumpTargetId}
                 onJumpToMessageHandled={handlePinnedJumpVisible}
                 onPinMessage={canManagePins ? handlePinChannelMessage : undefined}
@@ -3043,10 +2066,11 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onRemoveLinkPreviews={handleRemoveLinkPreviews}
                 canSendMessages={canSendMessages}
                 composerBlockedMessage={composerBlockedMessage}
-                showMemberSheetButton={!!activeServerId}
+                showMemberSheetButton={!!activeServerId && !voiceChatOpen}
+                onCloseVoiceChat={voiceChatOpen ? () => setOpenVoiceChat(null) : undefined}
                 onOpenMemberSheet={isMobileViewport ? () => setShowMobileMemberSheet(true) : toggleMemberPanel}
-                memberPanelOpen={isMobileViewport ? undefined : memberPanelOpen}
-                onOpenInviteLink={(code) => navigate(ROUTES.invite(code))}
+                memberPanelOpen={isMobileViewport ? undefined : isMemberListOpen}
+                onOpenAppLink={(path) => navigate(path)}
                 onOpenChannelList={isMobileViewport && activeServerId ? () => setMobileSidebarPanel('channels') : undefined}
                 emptyStateDescription={activeServer
                     ? isSoloServer
@@ -3062,15 +2086,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         onClick: copyActiveServerInvite,
                     },
                 ] : undefined}
-            />
+            />}
             <MemberSidebar
-                canKickMembers={(activePerms & PERM_KICK_MEMBERS) === PERM_KICK_MEMBERS}
-                canBanMembers={canBanMembers}
-                canTimeoutMembers={(activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES}
-                canMuteMembers={canMuteMembers}
-                canDeafenMembers={canDeafenMembers}
-                onReportMember={openUserReport}
-                collapsed={!isMobileViewport && !memberPanelOpen}
+                collapsed={!isMobileViewport && (!isMemberListOpen || voiceChatOpen)}
             />
             {showMobileMemberSheet && isMobileViewport && createPortal(
                 <>
@@ -3102,12 +2120,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                             </button>
                         </header>
                         <MemberSidebar
-                            canKickMembers={(activePerms & PERM_KICK_MEMBERS) === PERM_KICK_MEMBERS}
-                            canBanMembers={canBanMembers}
-                            canTimeoutMembers={(activePerms & PERM_MANAGE_MESSAGES) === PERM_MANAGE_MESSAGES}
-                            canMuteMembers={canMuteMembers}
-                            canDeafenMembers={canDeafenMembers}
-                            onReportMember={openUserReport}
                             variant="sheet"
                         />
                     </aside>
@@ -3119,203 +2131,105 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 <>
                     <ServerCreationDialogs
                       activeServerId={activeServerId}
-                      channelCategorySuggestions={channelCategorySuggestions}
                       channelDialogReturnFocusRef={channelDialogReturnFocusRef}
                       createCategoryError={createCategoryError}
                       createCategoryName={createCategoryName}
-                      createChannelCategory={createChannelCategory}
-                      createChannelDescription={createChannelDescription}
-                      createChannelError={createChannelError}
-                      createChannelName={createChannelName}
-                      createChannelType={createChannelType}
-                      createServerError={createServerError}
-                      createServerRequestIdRef={createServerRequestIdRef}
                       handleCreateCategory={handleCreateCategory}
-                      handleCreateChannel={handleCreateChannel}
-                      handleCreateServer={handleCreateServer}
                       handleJoinServer={handleJoinServer}
                       handleRenameChannel={handleRenameChannel}
                       inviteCode={inviteCode}
-                      isCreatingServer={isCreatingServer}
                       isJoiningServer={isJoiningServer}
                       isMobileViewport={isMobileViewport}
                       joinRules={joinRules}
                       joinServerError={joinServerError}
-                      newServerDescription={newServerDescription}
-                      newServerName={newServerName}
                       renameChannelDescription={renameChannelDescription}
                       renameChannelError={renameChannelError}
                       renameChannelName={renameChannelName}
                       serverDialogRef={serverDialogRef}
                       setCreateCategoryError={setCreateCategoryError}
                       setCreateCategoryName={setCreateCategoryName}
-                      setCreateChannelCategory={setCreateChannelCategory}
-                      setCreateChannelDescription={setCreateChannelDescription}
-                      setCreateChannelError={setCreateChannelError}
-                      setCreateChannelName={setCreateChannelName}
-                      setCreateChannelType={setCreateChannelType}
-                      setCreateServerError={setCreateServerError}
                       setInviteCode={setInviteCode}
                       setJoinRules={setJoinRules}
                       setJoinServerError={setJoinServerError}
-                      setNewServerDescription={setNewServerDescription}
-                      setNewServerName={setNewServerName}
                       setRenameChannelDescription={setRenameChannelDescription}
                       setRenameChannelError={setRenameChannelError}
                       setRenameChannelId={setRenameChannelId}
                       setRenameChannelName={setRenameChannelName}
                       setShowCreateCategory={setShowCreateCategory}
-                      setShowCreateChannel={setShowCreateChannel}
-                      setShowCreateServer={setShowCreateServer}
                       setShowJoinServer={setShowJoinServer}
                       setShowRenameChannel={setShowRenameChannel}
                       showCreateCategory={showCreateCategory}
-                      showCreateChannel={showCreateChannel}
-                      showCreateServer={showCreateServer}
                       showJoinServer={showJoinServer}
                       showRenameChannel={showRenameChannel}
                     />
 
-                    {/* Server Settings Modal */}
-                    <ServerSettingsModal
-                      auditLogActionFilter={auditLogActionFilter}
-                      auditLogEntries={auditLogEntries}
-                      auditLogError={auditLogError}
-                      auditLogLoading={auditLogLoading}
-                      auditLogLoadingMore={auditLogLoadingMore}
-                      auditLogNextBefore={auditLogNextBefore}
-                      banEntries={banEntries}
-                      banEntriesError={banEntriesError}
-                      banEntriesLoading={banEntriesLoading}
-                      canManageAutoMod={canManageAutoMod}
-                      canManageBans={canManageBans}
-                      canSaveServerSettings={canSaveServerSettings}
-                      canViewAuditLog={canViewAuditLog}
-                      canViewReports={canViewReports}
-                      canViewSafety={canViewSafety}
-                      channels={channels}
-                      clearTimeoutInFlightUserId={clearTimeoutInFlightUserId}
-                      copiedInvite={copiedInvite}
-                      editingRuleId={editingRuleId}
-                      editingRuleText={editingRuleText}
-                      effectiveServerIcon={effectiveServerIcon}
-                      effectiveServerIconSrc={effectiveServerIconSrc}
-                      handleCancelRoleEdit={handleCancelRoleEdit}
-                      handleClearSafetyTimeout={handleClearSafetyTimeout}
-                      handleClearServerIcon={handleClearServerIcon}
-                      handleCloseServerSettings={handleCloseServerSettings}
-                      handleCreateRoleDraft={handleCreateRoleDraft}
-                      handleDropRole={handleDropRole}
-                      handleResolveSafetyReport={handleResolveSafetyReport}
-                      reportQuickActions={{
-                          onOpenReportedMessage: handleOpenReportedMessage,
-                          onDeleteReportedMessage: isOwner || canManageMessagesInServer ? handleDeleteReportedMessage : undefined,
-                          onTimeoutReportedMember: isOwner || canManageMessagesInServer ? handleTimeoutReportedMember : undefined,
-                      }}
-                      handleSaveOnboardingGuide={handleSaveOnboardingGuide}
-                      handleSaveRole={handleSaveRole}
-                      handleSelectRole={handleSelectRole}
-                      handleServerIconPick={handleServerIconPick}
-                      handleServerSettingsProfileRender={handleServerSettingsProfileRender}
-                      handleToggleRolePermission={handleToggleRolePermission}
-                      handleUnbanSafetyMember={handleUnbanSafetyMember}
-                      handleUpdateServerSettings={handleUpdateServerSettings}
-                      hasMoreServerRoles={hasMoreServerRoles}
-                      isMobileViewport={isMobileViewport}
-                      isOwner={isOwner}
-                      loadOlderAuditLog={loadOlderAuditLog}
-                      memberUsernameById={memberUsernameById}
-                      newRuleText={newRuleText}
-                      onboardingError={onboardingError}
-                      onboardingLoading={onboardingLoading}
-                      onboardingSaving={onboardingSaving}
-                      pushToast={pushToast}
-                      raidEventEntries={raidEventEntries}
-                      reportEntries={reportEntries}
-                      reportEntriesError={reportEntriesError}
-                      reportEntriesLoading={reportEntriesLoading}
-                      resolveReportInFlightId={resolveReportInFlightId}
-                      roleEditColor={roleEditColor}
-                      roleEditName={roleEditName}
-                      roleEditPermissions={roleEditPermissions}
-                      rolesError={rolesError}
-                      rolesLoading={rolesLoading}
-                      rulesError={rulesError}
-                      rulesLoading={rulesLoading}
-                      safetySettingsTab={safetySettingsTab}
-                      saveServerIcon={saveServerIcon}
-                      selectedRoleId={selectedRoleId}
-                      serverIconEditor={serverIconEditor}
-                      serverIconInputRef={serverIconInputRef}
-                      serverRoles={serverRoles}
-                      serverRules={serverRules}
-                      serverSettingsDescription={serverSettingsDescription}
-                      serverSettingsError={serverSettingsError}
-                      serverSettingsName={serverSettingsName}
-                      serverSettingsReturnFocusRef={serverSettingsReturnFocusRef}
-                      serverSettingsTab={serverSettingsTab}
-                      setAuditLogActionFilter={setAuditLogActionFilter}
-                      setCopiedInvite={setCopiedInvite}
-                      setDeleteRoleConfirmId={setDeleteRoleConfirmId}
-                      setDeleteServerError={setDeleteServerError}
-                      setDeleteServerInput={setDeleteServerInput}
-                      setDraggingRoleId={setDraggingRoleId}
-                      setEditingRuleId={setEditingRuleId}
-                      setEditingRuleText={setEditingRuleText}
-                      setNewRuleText={setNewRuleText}
-                      setRoleEditColor={setRoleEditColor}
-                      setRoleEditName={setRoleEditNameClearingError}
-                      setRulesError={setRulesError}
-                      setSafetySettingsTab={setSafetySettingsTab}
-                      setServerIconEditor={setServerIconEditor}
-                      setServerRules={setServerRules}
-                      setServerSettingsDescription={setServerSettingsDescription}
-                      setServerSettingsName={setServerSettingsName}
-                      setServerSettingsTab={setServerSettingsTab}
-                      setShowDeleteServerConfirm={setShowDeleteServerConfirm}
-                      setVisibleRoleCount={setVisibleRoleCount}
-                      settingsOnboardingGuide={settingsOnboardingGuide}
-                      settingsServer={settingsServer}
-                      settingsServerId={settingsServerId}
-                      settingsServerInviteLink={settingsServerInviteLink}
-                      canRotateInvite={(isOwner || hasManageServer) && settingsServer?.invite_code !== 'voxpery'}
-                      showServerSettings={showServerSettings}
-                      timeoutEntries={timeoutEntries}
-                      token={token}
-                      unbanInFlightUserId={unbanInFlightUserId}
-                      visibleServerRoles={visibleServerRoles}
-                    />
+                    {showCreateServer && (
+                        <CreateServerDialog
+                            returnFocusRef={externalServerDialogTriggerRef ?? serverDialogTriggerRef}
+                            onCreated={showNewServer}
+                            onClose={() => {
+                                setShowCreateServer(false)
+                                if (externalServerDialogTriggerRef) externalServerDialogTriggerRef.current = null
+                            }}
+                        />
+                    )}
+                    {createChannel && activeServer && (
+                        <CreateChannelDialog
+                            serverId={activeServer.id}
+                            serverName={activeServer.name}
+                            categories={channelCategorySuggestions}
+                            category={createChannel.category}
+                            returnFocusRef={channelDialogReturnFocusRef}
+                            onCreated={showNewChannel}
+                            onClose={() => setCreateChannel(null)}
+                        />
+                    )}
+                    {reportTarget && activeServerId && (
+                        <ReportDialog serverId={activeServerId} target={reportTarget} onClose={() => setReportTarget(null)} />
+                    )}
+
+                    {activeServer && serverSettings?.serverId === activeServer.id && (
+                        <ServerSettingsWindow
+                            key={activeServer.id}
+                            server={activeServer}
+                            members={members}
+                            channels={channels}
+                            permissions={activePerms}
+                            place={serverSettings.place}
+                            compact={isMobileViewport}
+                            returnFocusRef={serverSettingsReturnFocusRef}
+                            onClose={() => setServerSettings(null)}
+                            onOpenMessage={(report) => {
+                                if (!report.channel_id || !report.message_id) return
+                                setServerSettings(null)
+                                setActiveChannel(report.channel_id)
+                                openChannelChat(report.channel_id)
+                                setPendingMessageJump({ channelId: report.channel_id, messageId: report.message_id })
+                            }}
+                            onGuideSaved={(guide) => {
+                                setActiveOnboardingGuide(guide)
+                                if (guide.enabled) setWelcomeGuideDismissed(isWelcomeGuideDismissed(activeServer.id))
+                            }}
+                        />
+                    )}
                     <ServerConfirmDialogs
                       activeServerId={activeServerId}
-                      actuallyCloseServerSettings={actuallyCloseServerSettings}
                       categoryPermissionsTarget={categoryPermissionsTarget}
                       channelDialogReturnFocusRef={channelDialogReturnFocusRef}
                       channelSettingsTarget={channelSettingsTarget}
                       channels={channels}
-                      closeReportDialog={closeReportDialog}
                       deleteCategoryConfirm={deleteCategoryConfirm}
                       deleteCategoryError={deleteCategoryError}
                       deleteChannelConfirm={deleteChannelConfirm}
-                      deleteMessageConfirmId={deleteMessageConfirmId}
-                      deleteRoleConfirmId={deleteRoleConfirmId}
-                      deleteServerError={deleteServerError}
-                      deleteServerInput={deleteServerInput}
+                      deleteMessageConfirm={deleteMessageConfirm}
                       handleDeleteChannel={handleDeleteChannel}
                       handleDeleteMessage={handleDeleteMessage}
-                      handleDeleteServer={handleDeleteServer}
                       handleRenameCategory={handleRenameCategory}
-                      handleSubmitReport={handleSubmitReport}
                       isActiveServerOwner={isActiveServerOwner}
-                      isLoggedIn={isLoggedIn}
+                      isMobileViewport={isMobileViewport}
                       renameCategoryError={renameCategoryError}
                       renameCategoryName={renameCategoryName}
-                      reportDetails={reportDetails}
-                      reportReason={reportReason}
-                      reportSubmitting={reportSubmitting}
-                      reportTarget={reportTarget}
                       resolveDeleteCategoryMoveTarget={resolveDeleteCategoryMoveTarget}
-                      serverRoles={serverRoles}
-                      serverSettingsReturnFocusRef={serverSettingsReturnFocusRef}
                       setCategoryPermissionsTarget={setCategoryPermissionsTarget}
                       setChannelCategoriesForServer={setChannelCategoriesForServer}
                       setChannelSettingsTarget={setChannelSettingsTarget}
@@ -3324,28 +2238,12 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       setDeleteCategoryConfirm={setDeleteCategoryConfirm}
                       setDeleteCategoryError={setDeleteCategoryError}
                       setDeleteChannelConfirm={setDeleteChannelConfirm}
-                      setDeleteMessageConfirmId={setDeleteMessageConfirmId}
-                      setDeleteRoleConfirmId={setDeleteRoleConfirmId}
-                      setDeleteServerError={setDeleteServerError}
-                      setDeleteServerInput={setDeleteServerInput}
+                      setDeleteMessageConfirm={setDeleteMessageConfirm}
                       setRenameCategoryError={setRenameCategoryError}
                       setRenameCategoryFrom={setRenameCategoryFrom}
                       setRenameCategoryName={setRenameCategoryName}
-                      setReportDetails={setReportDetails}
-                      setReportReason={setReportReason}
-                      setRoleEditName={setRoleEditName}
-                      setRoleEditPermissions={setRoleEditPermissions}
-                      setRoleEditPreAdminPermissions={setRoleEditPreAdminPermissions}
-                      setRolesError={setRolesError}
-                      setSelectedRoleId={setSelectedRoleId}
-                      setServerRoles={setServerRoles}
-                      setShowDeleteServerConfirm={setShowDeleteServerConfirm}
                       setShowRenameCategory={setShowRenameCategory}
-                      setShowUnsavedServerSettingsConfirm={setShowUnsavedServerSettingsConfirm}
-                      settingsServer={settingsServer}
-                      showDeleteServerConfirm={showDeleteServerConfirm}
                       showRenameCategory={showRenameCategory}
-                      showUnsavedServerSettingsConfirm={showUnsavedServerSettingsConfirm}
                       token={token}
                     />
                 </>,

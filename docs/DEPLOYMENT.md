@@ -10,10 +10,10 @@ This repository now supports a **full Docker Compose deployment**:
 
 ## Prerequisites
 
-- Docker Engine + Docker Compose v2
+- Docker Engine 25 or newer + Docker Compose v2.23.1 or newer (the health checks use `start_interval`; an older version refuses to start the stack)
 - A copied `.env` file from `.env.example`
 - A 64-bit Linux server, x86-64 (amd64) or ARM (arm64): release images are published for both. The optional ClamAV scanner (`security` profile) has no ARM image and runs only on x86-64.
-- Memory, measured on voxpery.com with `docker stats`: about 250 MB for the whole stack while idle and about 350 MB with five people in voice calls, without ClamAV. ClamAV adds about 1 GB. Leave room for the operating system, so 1 GB of RAM is a comfortable minimum without ClamAV and 2 GB with it. The method and numbers per container are in [Resource Usage](RESOURCE_USAGE.md).
+- Memory, measured on voxpery.com with `docker stats`: the whole stack without ClamAV used about 350 MB with five people in voice (2026-11-21) and about 180 MB with four (2026-12-24, v1.0.0). ClamAV adds about 1 GB. Leave room for the operating system, so 1 GB of RAM is a comfortable minimum without ClamAV and 2 GB with it. The method and numbers per container are in [Resource Usage](RESOURCE_USAGE.md).
 
 ## Public server with HTTPS
 
@@ -22,7 +22,8 @@ behind a bundled reverse proxy (Caddy) that obtains and renews TLS certificates 
 
 You need:
 
-- A Linux server with a public IPv4 address, Docker Engine and a current Docker Compose v2.
+- A Linux server with a public IPv4 address, Docker Engine 25 or newer and a current Docker
+  Compose v2.
 - Three DNS `A` records pointing at that server, for example `chat.example.com` (the address
   people open), `api.example.com` and `livekit.example.com`. Keep all three under the same
   domain, as in this example, so the sign-in cookie set by the API is sent from the web app.
@@ -119,6 +120,9 @@ Reverse proxy note:
   `docker network inspect voxpery_default` and prefer its exact `/32` or `/128`
   address over trusting the entire bridge network.
 
+- Let the proxy pass uploads of `ATTACHMENTS_MAX_FILE_BYTES` (default 50 MB) plus 1 MB to the API.
+  nginx stops at 1 MB unless you set `client_max_body_size 51m;`. The bundled Caddy has no limit.
+
 LiveKit note:
 
 - Compose uses `use_external_ip: false` (deterministic mode).
@@ -171,6 +175,7 @@ Optional integrations note:
 - `OBSERVABILITY_RATE_LIMIT_MAX` and `OBSERVABILITY_RATE_LIMIT_WINDOW_SECS` control the
   unauthenticated event endpoint's per-network-fingerprint limit. Defaults are `120` and `60`.
 - Email delivery is disabled unless `SMTP_HOST`, `SMTP_USER`, and `SMTP_PASSWORD` are all set.
+- Verification and password emails carry their picture inside the email and also go out as plain text; their links open `FRONTEND_URL` of your own server (the first `CORS_ORIGINS` address when it is not set). The texts are in `apps/server/src/services/email_content.rs`.
 - SMTP delivery uses STARTTLS on submission port 587 and forces an IPv4 outbound connection, matching hosts that do not provide Docker IPv6 routing.
 - Failed deliveries are logged by kind and reply code only (for example `permanent SMTP error (550)`); the mail server's reply text is not logged because it often contains the recipient address. Look it up in the mail provider's logs.
 - Password reset and email verification depend on email delivery.
@@ -240,6 +245,8 @@ ATTACHMENTS_CLAMAV_ENABLED=1 docker compose --profile security up -d
 
 Or set `ATTACHMENTS_CLAMAV_ENABLED=1` in `.env` and always deploy with `--profile security`.
 
+Compose sets `ConcurrentDatabaseReload no` and `IdleTimeout 5` for ClamAV, so the daily signature update does not double its memory from about 1 GB to 2 GB. A file uploaded during the update (about 15 seconds) waits, up to `ATTACHMENTS_CLAMAV_TIMEOUT_MS` (default `90000`). Do the same if you run your own `clamd`.
+
 The bundled GitHub Actions production deploy workflow expects your production `.env` to already contain the correct attachment scanning settings and deploys with `docker compose --profile security ...`.
 
 Default ports:
@@ -287,7 +294,7 @@ The backend is ready for multiple instances for REST traffic and cross-instance 
 - Redis is required for JWT blacklist checks, distributed rate limits, and the WebSocket event bus.
 - The bundled Redis runs with `--maxmemory ${REDIS_MAXMEMORY:-512mb}` and `--maxmemory-policy noeviction`: when full it rejects new writes instead of evicting keys, so revoked tokens and sessions are never dropped silently. An external Redis should use a memory cap and `noeviction` as well.
 - The bundled Redis keeps an append-only file (`--appendonly yes --appendfsync everysec`), so a crash loses at most the last second of sign-outs and rate-limit state. `scripts/ops/redis_start.sh` starts it; on the first start after updating from 0.5.x it converts the existing snapshot once, which takes a few seconds, and Redis does not start if that conversion fails. An external Redis should enable the append-only file as well.
-- `server` and `web` report their health to Docker (`/health` and `/healthz`), `docker compose ps` shows both as `healthy`, and `web` starts once `server` is healthy.
+- `server` and `web` report their health to Docker (`/health` and `/healthz`), `docker compose ps` shows both as `healthy`, and `web` starts once `server` is healthy. While a container starts it is checked every 2 seconds, afterwards once a minute, so one that stops answering shows as `unhealthy` after about 3 minutes. `scripts/ops/stack_healthcheck.sh` asks the services directly and notices at once.
 - WebSocket broadcast events are bridged through Redis Pub/Sub so clients connected to different backend instances receive message, server, channel, member, profile, presence, friend, and DM notifications.
 - Active WebSocket socket handles remain process-local. This is expected; each instance only writes to the sockets it owns.
 - Presence and voice state are shared between instances through Redis, so `/ws` needs no sticky routing. Each instance writes a snapshot every 10 seconds; one that stops writing for 35 seconds is treated as gone and its sessions are cleared.
@@ -488,8 +495,7 @@ version for both the top-bar badge and `/version.json`. Deployment tags take
 precedence over this fallback.
 
 The web container requires release entry points (`/`, `/index.html`, `/sw.js`,
-and `/version.json`) and the stable RNNoise worklet URL to be revalidated on
-every normal reload. Fingerprinted `/assets/` files are cached for one year
+and `/version.json`) to be revalidated on every normal reload. Fingerprinted `/assets/` files are cached for one year
 because a new
 build produces new URLs. Do not override the entry-point headers with a CDN
 browser-cache rule: the release smoke workflow verifies that the app shell,
@@ -508,13 +514,12 @@ worker's cache is named after the build (`public/sw.js`, stamped by
 when it takes over. The desktop app carries its files and is not affected.
 
 For Cloudflare, set Browser Cache TTL to `Respect existing headers` and do not
-apply an Edge Cache TTL override to `/`, `/index.html`, `/sw.js`,
-`/version.json`, or `/assets/rnnoise-worklet.js`. A broad four-hour Browser
+apply an Edge Cache TTL override to `/`, `/index.html`, `/sw.js`, or
+`/version.json`. A broad four-hour Browser
 Cache TTL rule, for
 example, replaces the origin's revalidation header with `max-age=14400` and
 causes the post-deploy cache smoke to fail. Fingerprinted `/assets/*` files may
-keep a long-lived edge/browser cache rule, except for the stable RNNoise worklet
-path above.
+keep a long-lived edge/browser cache rule.
 
 ## 8) Backups
 
@@ -538,7 +543,9 @@ Restore (explicit confirmation required):
 RESTORE_CONFIRM=YES ./scripts/ops/db_restore.sh backups/postgres/<backup-file>.sql.gz
 ```
 
-A restore runs as `POSTGRES_USER` and then re-runs the `postgres-app-role` service so the
+The backup is loaded into a new database that then replaces the live one, with the server stopped
+for that moment. A backup from an older Voxpery version works too, and a broken backup leaves the
+live database unchanged. A restore runs as `POSTGRES_USER` and then re-runs the `postgres-app-role` service so the
 restored tables belong to the server's role again.
 
 Dry-run restore validation:

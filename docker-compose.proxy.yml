@@ -77,6 +77,7 @@ configs:
       }
 
       ${PROXY_API_DOMAIN:?PROXY_API_DOMAIN must be set in .env} {
+      	encode zstd gzip
       	reverse_proxy server:3001 {
       		# Caddy replaces X-Forwarded-For itself; these two headers are the other ways the
       		# server reads a client address, so a client must not be able to supply them.

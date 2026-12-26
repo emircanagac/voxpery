@@ -68,7 +68,7 @@ describe('VoiceJoinCards', () => {
     const more = screen.getByRole('button', { name: '2 more in voice' })
     fireEvent.click(more)
     const items = screen.getAllByRole('menuitem')
-    expect(items.map((item) => item.textContent)).toEqual(['THRoom Three Three2 people', 'ONRoom One One1 person'])
+    expect(items.map((item) => item.textContent)).toEqual(['THRoom ThreeThree2 people', 'ONRoom OneOne1 person'])
     expect(items[0]).toHaveFocus()
     fireEvent.keyDown(items[0], { key: 'Escape' })
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()

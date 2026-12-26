@@ -3,7 +3,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Menu, X } from 'lucide-react'
 import { ROUTES } from '../routes'
 import { useAuthStore } from '../stores/auth'
-import { useCompactLayout } from '../hooks/useCompactLayout'
+import { useMediaQuery } from '../hooks/useMediaQuery'
+import { PUBLIC_SITE_COMPACT_QUERY } from '../layout'
 
 export const REPO_URL = 'https://github.com/emircanagac/voxpery'
 export const SECURITY_URL = `${REPO_URL}/blob/main/SECURITY.md`
@@ -13,7 +14,7 @@ export const DEPLOY_URL = `${REPO_URL}/blob/main/docs/DEPLOYMENT.md`
 
 export function PublicSiteHeader({ releaseUrl = RELEASE_URL, page }: { releaseUrl?: string; page: 'about' | 'compare' }) {
   const isAuthenticated = useAuthStore((state) => Boolean(state.user))
-  const isCompact = useCompactLayout()
+  const isCompact = useMediaQuery(PUBLIC_SITE_COMPACT_QUERY)
   const [menuOpen, setMenuOpen] = useState(false)
   const headerRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)

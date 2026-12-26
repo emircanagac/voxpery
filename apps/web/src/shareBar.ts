@@ -37,6 +37,7 @@ async function start(bar: HTMLElement) {
   ]).catch(() => undefined)
   const { width, height } = bar.getBoundingClientRect()
   await invoke('desktop_share_bar_ready', {
+    share: Number(new URLSearchParams(window.location.search).get('share')),
     width: Math.ceil(width * window.devicePixelRatio),
     height: Math.ceil(height * window.devicePixelRatio),
   })

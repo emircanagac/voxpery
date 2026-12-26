@@ -33,11 +33,8 @@ export function resolveInviteBaseUrl(): string {
   return deriveInviteBaseFromApiEnv() ?? 'https://voxpery.com'
 }
 
-/**
- * Returns the invite code when `url` is an invite link of this Voxpery instance, so it can open
- * inside the app instead of a browser. Links to other hosts return null.
- */
-export function parseInviteLinkCode(url: string): string | null {
+/** The path of a link to this Voxpery instance, or null for a link to anywhere else. */
+export function ownLinkPath(url: string): string | null {
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -52,5 +49,13 @@ export function parseInviteLinkCode(url: string): string | null {
   if (typeof window !== 'undefined' && !isTauri()) allowedHosts.add(window.location.host)
   if (!allowedHosts.has(parsed.host) || parsed.protocol !== base.protocol) return null
 
-  return parsed.pathname.match(INVITE_PATH)?.[1] ?? null
+  return parsed.pathname
+}
+
+/**
+ * Returns the invite code when `url` is an invite link of this Voxpery instance, so it can open
+ * inside the app instead of a browser. Links to other hosts return null.
+ */
+export function parseInviteLinkCode(url: string): string | null {
+  return ownLinkPath(url)?.match(INVITE_PATH)?.[1] ?? null
 }

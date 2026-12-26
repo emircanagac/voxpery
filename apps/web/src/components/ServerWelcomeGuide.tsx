@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import { useId, useState } from 'react'
 import { Hash, Mic, X } from 'lucide-react'
 import type { Channel, ServerOnboardingGuide } from '../api'
 
@@ -19,6 +20,8 @@ interface ServerWelcomeGuideProps {
     onSelectChannel: (channelId: string) => void
     onJoinVoice: (channelId: string) => void
     onDismiss: () => void
+    /** One line until it is opened, as on phones. */
+    folded?: boolean
 }
 
 export default function ServerWelcomeGuide({
@@ -28,7 +31,11 @@ export default function ServerWelcomeGuide({
     onSelectChannel,
     onJoinVoice,
     onDismiss,
+    folded = false,
 }: ServerWelcomeGuideProps) {
+    const [opened, setOpened] = useState(false)
+    const actionsId = useId()
+    const showAll = !folded || opened
     const recommendedChannels = guide.recommended_channel_ids
         .map((channelId) => channels.find((channel) => channel.id === channelId))
         .filter((channel): channel is Channel => !!channel)
@@ -39,7 +46,7 @@ export default function ServerWelcomeGuide({
     const starterTasks = guide.starter_tasks.filter((task) => !actionTasks.has(task) && task.trim().toLowerCase() !== PROJECT_TASK)
 
     return (
-        <section className="server-welcome-guide">
+        <section className={`server-welcome-guide${!folded ? '' : opened ? ' server-welcome-guide--opened' : ' server-welcome-guide--folded'}`}>
             <button
                 type="button"
                 className="server-welcome-guide__dismiss"
@@ -50,9 +57,20 @@ export default function ServerWelcomeGuide({
             </button>
             <div className="server-welcome-guide__copy">
                 <h2>{title}</h2>
-                {body && <p>{body}</p>}
+                {body && showAll && <p>{body}</p>}
             </div>
-            <div className="server-welcome-guide__actions">
+            {folded && (
+                <button
+                    type="button"
+                    className="server-welcome-guide__toggle"
+                    aria-expanded={opened}
+                    aria-controls={actionsId}
+                    onClick={() => setOpened(!opened)}
+                >
+                    {opened ? t('Hide guide') : t('See guide')}
+                </button>
+            )}
+            <div className="server-welcome-guide__actions" id={actionsId} hidden={!showAll}>
             {recommendedChannels.length > 0 && (
                 <div className="server-welcome-guide__channels">
                     {recommendedChannels.map((channel) => {

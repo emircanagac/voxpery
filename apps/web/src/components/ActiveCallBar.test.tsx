@@ -10,11 +10,7 @@ import { useToastStore } from '../stores/toast'
 import { useLiveKitVoice, type UseLiveKitVoiceState } from '../webrtc/useLiveKitVoice'
 import { MicrophoneBlockedError } from '../webrtc/microphoneBlocked'
 import { markRemoteVideoTrackSource } from '../webrtc/remoteMediaControls'
-import {
-  GLOBAL_MUTE_SHORTCUT_EVENT,
-  GLOBAL_MUTE_SHORTCUT_STORAGE_KEY,
-  setGlobalMuteShortcutCaptureActive,
-} from '../globalMuteShortcut'
+import { setVoiceShortcutCaptureActive, VOICE_SHORTCUT_EVENTS, VOICE_SHORTCUT_STORAGE_KEYS } from '../voiceShortcuts'
 import ActiveCallBar from './ActiveCallBar'
 import type { VoiceJoinOptions } from './voiceChannelNavigation'
 import { SCREEN_SHARE_CAPTURE_READY_EVENT } from '../webrtc/hooks/useLocalMedia'
@@ -38,6 +34,8 @@ import {
   readRemotePlaybackVolumes,
   writePreviousScreenPlaybackVolume,
   writeRemotePlaybackVolumes,
+  remoteVoiceVolumeLimit,
+  resetVoiceBoostForTests,
 } from '../webrtc/remotePlaybackVolume'
 
 vi.mock('../webrtc/useLiveKitVoice', () => ({
@@ -124,6 +122,9 @@ type MockAudioContextInstance = {
 
 let restoreAudioContextMock: (() => void) | null = null
 
+/** What analysers of the (shared) AudioContext read. */
+let receivedSample = 0.1
+
 function installAudioContextMock(options: { failMediaStreamSource?: boolean } = {}): MockAudioContextInstance[] {
   const original = Object.getOwnPropertyDescriptor(window, 'AudioContext')
   const instances: MockAudioContextInstance[] = []
@@ -134,6 +135,7 @@ function installAudioContextMock(options: { failMediaStreamSource?: boolean } = 
     createMediaStreamSource = vi.fn(() => {
       if (options.failMediaStreamSource) throw new Error('Web Audio source unavailable')
       return {
+        context: this,
         connect: vi.fn(),
         disconnect: vi.fn(),
       }
@@ -148,6 +150,11 @@ function installAudioContextMock(options: { failMediaStreamSource?: boolean } = 
         setValueAtTime: vi.fn(),
         setTargetAtTime: vi.fn(),
       },
+    }))
+    createAnalyser = vi.fn(() => ({
+      fftSize: 2048,
+      disconnect: vi.fn(),
+      getFloatTimeDomainData: vi.fn((samples: Float32Array) => { samples.fill(receivedSample) }),
     }))
     createDynamicsCompressor = vi.fn(() => ({
       connect: vi.fn(),
@@ -198,6 +205,7 @@ function voiceState(overrides?: Record<string, unknown>): UseLiveKitVoiceState {
     remoteScreenTrackIds: new Set<string>(),
     watchedRemoteScreenPeerIds: new Set<string>(),
     stalledRemoteScreenPeerIds: new Set<string>(),
+    loweredRemoteVideos: new Map(),
     lastJoinMs: null,
     lastError: null,
     livekit: {
@@ -233,7 +241,9 @@ function renderActiveCallBar(
     enableMicrophone: vi.fn(),
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed: vi.fn(),
+    setEnlargedCamera: vi.fn(),
     retryRemoteScreenShare: vi.fn(),
+    isRemoteParticipantSpeaking: vi.fn(() => false),
     playVoiceCue: vi.fn(),
   }
   setRemoteMicrophonePlaybackMuted.mockImplementation((muted) => {
@@ -588,12 +598,12 @@ describe('ActiveCallBar regressions', () => {
   })
 
   it('locks audio preferences while joining to avoid changing the capture mid-connection', () => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F9')
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, 'F9')
     const { voice } = renderActiveCallBar({ joinedChannelId: null, localStream: null, isJoining: true })
     expect(screen.getByRole('button', { name: 'Mute microphone' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Deafen' })).toBeDisabled()
     fireEvent.keyDown(window, { code: 'F9' })
-    fireEvent(window, new Event(GLOBAL_MUTE_SHORTCUT_EVENT))
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.mute))
     expect(voice.setVoiceControls).not.toHaveBeenCalled()
   })
 
@@ -614,7 +624,7 @@ describe('ActiveCallBar regressions', () => {
 
   beforeEach(() => {
     localStorage.clear()
-    setGlobalMuteShortcutCaptureActive(false)
+    setVoiceShortcutCaptureActive(false)
     vi.clearAllMocks()
     mockMobileViewport(false)
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getDisplayMedia: vi.fn() } })
@@ -730,6 +740,21 @@ describe('ActiveCallBar regressions', () => {
     expect(voice.setRemoteMediaSubscribed).toHaveBeenCalledWith('peer-1', 'screen', true)
   })
 
+  it('brings a stream that starts to be watched into focus', () => {
+    useAppStore.getState().setVoiceControl('peer-1', false, false, true)
+    const { container, voice, rerender } = renderActiveCallBar()
+    const button = screen.getByRole('button', { name: 'Watch stream' })
+    voice.state = voiceState({
+      remoteStreams: new Map([['peer-1', new MediaStream([mediaTrack('video', 'screen-track')])]]),
+      remoteScreenTrackIds: new Set(['screen-track']),
+      watchedRemoteScreenPeerIds: new Set(['peer-1']),
+    }) as typeof voice.state
+    fireEvent.click(button)
+    rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
+    expect(container.querySelector('.screen-share-stage')).toHaveClass('screen-share-stage--theater')
+    expect(container.querySelector('.is-theater-focused')).toHaveClass('voice-stage-stream-tile')
+  })
+
   it('stops only the viewer subscription for a watched screen share', () => {
     const screenTrack = mediaTrack('video', 'screen-track')
     const remoteStream = new MediaStream([screenTrack])
@@ -827,11 +852,13 @@ describe('ActiveCallBar regressions', () => {
     expect(voice.setRemoteMediaSubscribed).not.toHaveBeenCalled()
   })
 
-  it('represents an unwatched stream by its available card rather than another empty avatar', () => {
+  it('puts an unwatched stream over the people and watches it in its place', () => {
     useAppStore.setState({ members: members.map(member => ({ ...member, avatar_url: member.user_id === 'peer-1' ? 'https://example.test/admin-avatar.png' : null })) })
     useAppStore.getState().setVoiceControl('peer-1', false, false, true)
     const { container } = renderActiveCallBar()
-    expect(container.querySelectorAll('.voice-stage-tile')).toHaveLength(1)
+    expect(container.querySelector('.screen-share-stage')).toHaveClass('screen-share-stage--offers')
+    expect(container.querySelectorAll('.voice-stage-tile')).toHaveLength(2)
+    expect(screen.getByText('admin is sharing their screen')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Watch stream' })).toBeVisible()
     expect(screen.getByRole('img', { name: "admin's profile" })).toHaveAttribute('src', resolveAvatarUrl('https://example.test/admin-avatar.png'))
     expect(container.querySelector('.screen-share-stage')).toHaveAttribute('data-participant-count', '2')
@@ -955,10 +982,53 @@ describe('ActiveCallBar regressions', () => {
     expect(screen.getByRole('status', { name: 'Watching: cooluser' })).toBeVisible()
 
     act(() => {
-      useAppStore.getState().clearScreenShareViewerMembership(localUser.id)
+      useAppStore.getState().clearMediaViewerMembership(localUser.id)
     })
 
     expect(screen.queryByRole('status', { name: 'Watching: cooluser' })).not.toBeInTheDocument()
+  })
+
+  it('counts an enlarged camera as watched, apart from the same person\'s screen share', () => {
+    const cameraTrack = mediaTrack('video', 'camera-track', { label: 'webcam' })
+    useAppStore.setState({
+      voiceControls: { 'peer-1': { muted: false, deafened: false, serverMuted: false, serverDeafened: false, screenSharing: true, cameraOn: true } },
+      screenShareViewerIdsByPublisherId: {},
+      cameraViewerIdsByPublisherId: {},
+    })
+    const { container, voice } = renderActiveCallBar({
+      remoteStreams: new Map([['peer-1', new MediaStream([cameraTrack])]]),
+    })
+    expect(voice.setEnlargedCamera).toHaveBeenLastCalledWith(null)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Focus camera' }))
+    expect(voice.setEnlargedCamera).toHaveBeenLastCalledWith('peer-1')
+
+    act(() => { useAppStore.getState().setMediaViewer('screen', 'peer-1', localUser.id, true) })
+    expect(container.querySelector('[data-media-kind="camera"] .screen-share-viewers')).toBeNull()
+    act(() => { useAppStore.getState().setMediaViewer('camera', 'peer-1', localUser.id, true) })
+    expect(container.querySelector('[data-media-kind="camera"] .screen-share-viewers')).toHaveAccessibleName('Watching: cooluser')
+    act(() => { useAppStore.getState().clearMediaViewersForPublisher('screen', 'peer-1') })
+    expect(container.querySelector('[data-media-kind="camera"] .screen-share-viewers')).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exit focus view' }))
+    expect(voice.setEnlargedCamera).toHaveBeenLastCalledWith(null)
+  })
+
+  it('knows a portrait camera, and notices when the phone is turned', () => {
+    const { container } = renderActiveCallBar({
+      remoteStreams: new Map([['peer-1', new MediaStream([mediaTrack('video', 'camera-track', { label: 'webcam' })])]]),
+    })
+    const video = container.querySelector<HTMLVideoElement>('[data-media-kind="camera"] video')!
+    const turn = (width: number, height: number) => {
+      Object.defineProperty(video, 'videoWidth', { configurable: true, value: width })
+      Object.defineProperty(video, 'videoHeight', { configurable: true, value: height })
+      fireEvent(video, new Event('resize'))
+    }
+
+    turn(720, 1280)
+    expect(video).toHaveAttribute('data-portrait')
+    turn(1280, 720)
+    expect(video).not.toHaveAttribute('data-portrait')
   })
 
   it('focuses a watched screen share in the in-app theater view without changing its subscription', () => {
@@ -1282,7 +1352,7 @@ describe('ActiveCallBar regressions', () => {
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('camera-start'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose what to share' }))
     await waitFor(() => expect(voice.playVoiceCue).toHaveBeenCalledWith('screen-start'))
   })
 
@@ -1307,7 +1377,7 @@ describe('ActiveCallBar regressions', () => {
     voice.startScreenShare.mockResolvedValueOnce({ hasAudio: false, audioPublished: false })
 
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose what to share' }))
 
     await waitFor(() => expect(voice.startScreenShare).toHaveBeenCalledOnce())
     expect(useToastStore.getState().toasts).toEqual([])
@@ -1320,7 +1390,7 @@ describe('ActiveCallBar regressions', () => {
       const { voice } = renderActiveCallBar()
       voice.startScreenShare.mockResolvedValueOnce({ hasAudio: false, audioPublished: false })
       fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Start sharing' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Choose what to share' }))
       await waitFor(() => expect(useToastStore.getState().toasts).toHaveLength(1))
       expect(useToastStore.getState().toasts[0]).toMatchObject({ level: 'info', title: 'Screen share has no sound' })
       act(() => useToastStore.getState().dismissToast(useToastStore.getState().toasts[0].id))
@@ -1346,10 +1416,10 @@ describe('ActiveCallBar regressions', () => {
 
     expect(voice.startScreenShare).not.toHaveBeenCalled()
     const dialog = screen.getByRole('dialog', { name: 'Share screen' })
-    expect(within(dialog).getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(within(dialog).getByRole('radio', { name: '1080p 30' }))
-    expect(within(dialog).getByRole('radio', { name: '1080p 30' })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start sharing' }))
+    expect(within(dialog).getByRole('radio', { name: 'Auto, Recommended' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Text and work' }))
+    expect(within(dialog).getByRole('radio', { name: 'Text and work' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Choose what to share' }))
 
     expect(voice.startScreenShare).toHaveBeenCalledOnce()
     expect(localStorage.getItem('voxpery-screen-share-quality')).toBe('1080p30')
@@ -1359,7 +1429,7 @@ describe('ActiveCallBar regressions', () => {
     cleanup()
     renderActiveCallBar()
     fireEvent.click(screen.getByRole('button', { name: 'Share screen' }))
-    expect(screen.getByRole('radio', { name: '1080p 30' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Text and work' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -1368,13 +1438,13 @@ describe('ActiveCallBar regressions', () => {
     const { voice } = renderActiveCallBar({ isScreenSharing: true, screenStream: new MediaStream([mediaTrack('video', 'window-capture')]) })
 
     fireEvent.click(screen.getByRole('button', { name: 'Stream quality' }))
-    expect(screen.getByRole('menuitemradio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '720p 60' }))
+    expect(screen.getByRole('menuitemradio', { name: /^Auto/ })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Slow connection/ }))
 
     expect(voice.setScreenShareQuality).toHaveBeenCalledWith('720p60')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Stream quality' }))
-    expect(screen.getByRole('menuitemradio', { name: '720p 60' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('menuitemradio', { name: /^Slow connection/ })).toHaveAttribute('aria-checked', 'true')
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
@@ -1853,8 +1923,40 @@ describe('ActiveCallBar regressions', () => {
     expect(remoteScreenOutput.muted).toBe(false)
   })
 
+  it.each([
+    ['keeps a voice above 100 percent amplified in Tauri while its sound arrives', 0.1, true],
+    ['plays it directly again when the webview gives Web Audio only silence', 0, false],
+  ])('%s', async (_name, sample, staysAmplified) => {
+    receivedSample = sample
+    vi.useFakeTimers()
+    try {
+      installAudioContextMock()
+      ;(window as Window & { __TAURI_INTERNALS__?: Record<string, unknown> }).__TAURI_INTERNALS__ = {}
+      writeRemotePlaybackVolumes({ 'voice:peer-1': 200 })
+      const remoteMic = mediaTrack('audio', 'loud-peer-mic')
+      markRemoteAudioTrackSource(remoteMic, 'voice')
+      const { container, voice } = renderActiveCallBar({
+        joinedChannelId: 'voice-1',
+        remoteStreams: new Map([['peer-1', new MediaStream([remoteMic])]]),
+      })
+      vi.mocked(voice.isRemoteParticipantSpeaking).mockReturnValue(true)
+      const output = container.querySelector('audio[data-remote-audio-kind="mic"]') as HTMLAudioElement
+      const playsDirectly = () => (output.srcObject as MediaStream).getAudioTracks()[0] === remoteMic
+      expect(playsDirectly()).toBe(false)
+
+      await act(() => vi.advanceTimersByTimeAsync(3_000))
+      expect(playsDirectly()).toBe(!staysAmplified)
+      expect(remoteVoiceVolumeLimit()).toBe(staysAmplified ? 200 : 100)
+      // The choice stays saved for the next start.
+      expect(readRemotePlaybackVolumes()['voice:peer-1']).toBe(200)
+    } finally {
+      resetVoiceBoostForTests()
+      vi.useRealTimers()
+    }
+  })
+
   it('uses the configured shortcut while the web tab is focused', () => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'CommandOrControl+Shift+M')
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, 'CommandOrControl+Shift+M')
     const localMic = mediaTrack('audio', 'local-mic')
     const { voice } = renderActiveCallBar({
       localStream: new MediaStream([localMic]),
@@ -1867,7 +1969,7 @@ describe('ActiveCallBar regressions', () => {
   })
 
   it('uses F5 as the shortcut although the desktop app already keeps it from reloading', () => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F5')
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, 'F5')
     const localMic = mediaTrack('audio', 'local-mic')
     renderActiveCallBar({ localStream: new MediaStream([localMic]) })
     const press = new KeyboardEvent('keydown', { key: 'F5', code: 'F5', cancelable: true })
@@ -1877,7 +1979,7 @@ describe('ActiveCallBar regressions', () => {
   })
 
   it('uses a single key without triggering while typing or conflicting with push-to-talk', () => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F')
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, 'F')
     const localMic = mediaTrack('audio', 'local-mic')
     const { voice } = renderActiveCallBar({ localStream: new MediaStream([localMic]) })
 
@@ -1902,17 +2004,39 @@ describe('ActiveCallBar regressions', () => {
       localStream: new MediaStream([localMic]),
     })
 
-    fireEvent(window, new Event(GLOBAL_MUTE_SHORTCUT_EVENT))
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.mute))
 
     expect(localMic.enabled).toBe(false)
     expect(voice.setVoiceControls).toHaveBeenCalledWith(true, false, false)
     expect(voice.playVoiceCue).toHaveBeenCalledWith('mute')
   })
 
-  it('ignores the mute shortcut while not in voice, where nothing would show its effect', () => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, 'F9')
+  it('turns the sound off and back on from the deafen shortcut, with the microphone as it was', () => {
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.deafen, 'F8')
+    const { voice } = renderActiveCallBar({ localStream: new MediaStream([mediaTrack('audio', 'local-mic')]) })
+    fireEvent.keyDown(window, { code: 'F8' })
+    expect(voice.setVoiceControls).toHaveBeenLastCalledWith(true, true, false)
+    fireEvent.keyDown(window, { code: 'F8' })
+    expect(voice.setVoiceControls).toHaveBeenLastCalledWith(false, false, false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mute microphone' }))
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.deafen))
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.deafen))
+    expect(voice.setVoiceControls).toHaveBeenLastCalledWith(true, false, false)
+  })
+
+  it('ignores the deafen shortcut while not in voice', () => {
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.deafen, 'F8')
     const { voice } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
-    fireEvent(window, new Event(GLOBAL_MUTE_SHORTCUT_EVENT))
+    fireEvent.keyDown(window, { code: 'F8' })
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.deafen))
+    expect(voice.setVoiceControls).not.toHaveBeenCalled()
+  })
+
+  it('ignores the mute shortcut while not in voice, where nothing would show its effect', () => {
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, 'F9')
+    const { voice } = renderActiveCallBar({ joinedChannelId: null, localStream: null })
+    fireEvent(window, new Event(VOICE_SHORTCUT_EVENTS.mute))
     fireEvent.keyDown(window, { code: 'F9' })
     expect(voice.setVoiceControls).not.toHaveBeenCalled()
     expect(voice.playVoiceCue).not.toHaveBeenCalled()
@@ -1923,7 +2047,7 @@ describe('ActiveCallBar regressions', () => {
     { shortcut: 'G', code: 'KeyG', modifiers: {} },
     { shortcut: 'CommandOrControl+Shift+M', code: 'KeyM', modifiers: { ctrlKey: true, shiftKey: true } },
   ])('uses $shortcut while preserving typing, repeat and deafen guards', ({ shortcut, code, modifiers }) => {
-    localStorage.setItem(GLOBAL_MUTE_SHORTCUT_STORAGE_KEY, shortcut)
+    localStorage.setItem(VOICE_SHORTCUT_STORAGE_KEYS.mute, shortcut)
     const { voice } = renderActiveCallBar()
     const input = document.createElement('input')
     document.body.append(input)

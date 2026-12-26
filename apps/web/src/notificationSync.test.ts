@@ -7,7 +7,6 @@ import {
   loadNotificationState,
   releaseChannelUnread,
   scheduleChannelRead,
-  startMuteSync,
 } from './notificationSync'
 import { useAppStore } from './stores/app'
 
@@ -64,7 +63,6 @@ describe('notificationSync', () => {
       muted_server_ids: ['local-server', 'other-device-server'],
       muted_channel_ids: ['local-channel'],
     })
-    const stop = startMuteSync(() => null)
 
     await loadNotificationState(null, () => null)
 
@@ -76,25 +74,9 @@ describe('notificationSync', () => {
     expect(state.serverUnreadByChannel).toEqual({ c1: 2 })
     expect(state.serverMentionsByChannel).toEqual({ c1: 1 })
 
-    // A later load, also for another account in this browser, never sends local mutes again,
-    // and applying the server list is not reported back as a change.
+    // A later load, also for another account in this browser, never sends local mutes again.
     await loadNotificationState(null, () => null)
     expect(notificationApi.setMutes).toHaveBeenCalledTimes(1)
-    stop()
-  })
-
-  it('reports mute changes made in this window', () => {
-    useAppStore.setState({ mutedServerIds: ['s1'], mutedChannelIds: [] })
-    const stop = startMuteSync(() => null)
-
-    useAppStore.getState().toggleMutedChannel('c9')
-    expect(notificationApi.setMutes).toHaveBeenLastCalledWith({ server_ids: [], channel_ids: ['c9'] }, true, null)
-    useAppStore.getState().toggleMutedServer('s1')
-    expect(notificationApi.setMutes).toHaveBeenLastCalledWith({ server_ids: ['s1'], channel_ids: [] }, false, null)
-
-    stop()
-    useAppStore.getState().toggleMutedChannel('c9')
-    expect(notificationApi.setMutes).toHaveBeenCalledTimes(2)
   })
 
   it('sends one read mark for a burst and keeps the newest message id', () => {

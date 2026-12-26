@@ -29,7 +29,7 @@ test('tells screen readers about the username hint and the email verification re
   await expect(username).toHaveAccessibleDescription('')
 
   await page.goto('/verify-email')
-  await expect(page.getByRole('status')).toHaveText('This verification link is missing a token.')
+  await expect(page.getByRole('status')).toContainText('Open the newest email from Voxpery')
 })
 
 test('chooses a microphone with the keyboard alone', async ({ page }) => {
@@ -41,7 +41,7 @@ test('chooses a microphone with the keyboard alone', async ({ page }) => {
   await voice.click()
   await expect(voice).toHaveAttribute('aria-current', 'true')
 
-  const trigger = page.locator('.device-select-trigger').first()
+  const trigger = page.locator('.settings-select').first()
   const list = page.getByRole('listbox', { name: 'Input device' })
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await trigger.focus()
@@ -81,8 +81,8 @@ test('moves between the Safety tabs with the arrow keys', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.goto('/servers')
   await page.getByTitle('Server menu').click()
-  await page.getByRole('menuitem', { name: 'Server Settings' }).click()
-  await page.getByRole('button', { name: 'Safety', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Server settings' }).click()
+  await page.getByRole('button', { name: /^Safety/ }).click()
   const tab = (name: string) => page.getByRole('tab', { name })
   await expect(tab('Reports')).toHaveAttribute('aria-selected', 'true')
   await tab('Reports').focus()
@@ -104,7 +104,8 @@ test('connects the custom color error to its box in Turkish', async ({ page }) =
   await page.goto('/social')
   await page.getByRole('button', { name: 'Ayarlar', exact: true }).click()
   await page.getByRole('button', { name: 'Görünüm' }).click()
-  const accent = page.locator('.theme-accent-panel .theme-accent-input')
+  await page.getByRole('button', { name: 'Başka bir renk' }).click()
+  const accent = page.locator('.theme-accent-picker .theme-accent-input')
   await accent.fill('#12')
   await accent.blur()
   await expect(accent).toHaveAccessibleDescription('Hex renkler altı rakamdan oluşur.')

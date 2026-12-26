@@ -12,7 +12,9 @@ import {
   dropMockSocketServer,
   installMockCoreApi,
   restoreMockSocketServer,
+  waitForApp,
 } from './mock-core-api'
+import { openSettingsSection } from './settings-navigation'
 
 test.describe('mocked mobile web smoke', () => {
   test('opens the DM or channel a clicked notification is about on a phone', async ({ page }) => {
@@ -50,7 +52,8 @@ test.describe('mocked mobile web smoke', () => {
         }))
         await page.clock.install()
         await page.goto(path)
-        await expect(page.locator('.shell-topbar')).toBeVisible()
+        // A conversation has no top bar on a phone.
+        await expect(page.locator(path === '/servers' ? '.chat-header' : '.shell-topbar').first()).toBeVisible()
         const banner = page.getByRole('status').filter({ hasText: 'Connection lost' })
         await expect(banner).toHaveCount(0)
 
@@ -82,7 +85,7 @@ test.describe('mocked mobile web smoke', () => {
         })
         expect(overlap.covered).toEqual([])
         expect(overlap.contentTop).toBeGreaterThanOrEqual(overlap.bannerBottom - 0.5)
-        await page.getByRole('button', { name: 'Voxpery', exact: false }).first().click({ trial: true })
+        await page.getByRole('button', path === '/servers' ? { name: 'Open channel list' } : { name: 'Voxpery', exact: false }).first().click({ trial: true })
 
         // With the clock stopped no automatic retry can clear the banner: only the button reconnects.
         await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
@@ -106,6 +109,7 @@ test.describe('mocked mobile web smoke', () => {
       await page.setViewportSize({ width, height: width === 800 ? 600 : 844 })
       for (const path of ['/social', '/servers']) {
         await page.goto(path)
+        if (path === '/servers' && width < 620) await page.getByRole('button', { name: 'Open channel list', exact: true }).click()
         const opener = page.getByRole('button', { name: 'Settings', exact: true })
         await expect(opener).toHaveCount(1)
         await expect(opener).toBeInViewport()
@@ -117,6 +121,8 @@ test.describe('mocked mobile web smoke', () => {
         await page.keyboard.press('Escape')
         await expect(settings).toHaveCount(0)
         await expect(opener).toBeFocused()
+        // Closing takes its step out of the history; loading a page before that would be cut short.
+        await expect.poll(() => page.evaluate(() => (history.state as { voxperyLayer?: number } | null)?.voxperyLayer ?? 0)).toBe(0)
       }
     }
     await page.setViewportSize({ width: 1920, height: 1080 })
@@ -136,12 +142,15 @@ test.describe('mocked mobile web smoke', () => {
       await page.setViewportSize(viewport)
       for (const route of ['/social', '/servers']) {
         await page.goto(route)
+        await waitForApp(page)
+        if (route === '/servers' && viewport.width !== 800) await page.getByRole('button', { name: 'Open channel list', exact: true }).click()
         const dock = (await page.locator('.left-bottom-panel').boundingBox())!
         const button = page.getByRole('button', { name: 'Add a server', exact: true })
         await expect(button).toBeInViewport({ ratio: 1 })
         const box = (await button.boundingBox())!
-        expect(box.y + box.height).toBeLessThanOrEqual(dock.y)
-        for (const [action, dialog] of [['Create a server', 'Create a Server'], ['Join with an invite', 'Join a Server']]) {
+        // Above the phone layout the dock starts beside the servers.
+        expect(box.y + box.height <= dock.y || box.x + box.width <= dock.x).toBe(true)
+        for (const [action, dialog] of [['Create a server', 'Create your server'], ['Join with an invite', 'Join a Server']]) {
           await button.click()
           await expect(page.getByRole('menu', { name: 'Add a server' })).toBeInViewport({ ratio: 1 })
           await page.getByRole('menuitem', { name: action }).click()
@@ -229,6 +238,7 @@ test.describe('mocked mobile web smoke', () => {
     await expect(composer).toBeInViewport()
     await page.screenshot({ path: 'test-results/notification-prompt-mobile.png' })
     expect(await page.evaluate(() => Reflect.get(window, '__notificationRequests'))).toBe(0)
+    await page.getByRole('button', { name: 'Open channel list', exact: true }).click()
     await enableNotificationsFromSettings(page)
     await expect(page.getByRole('region', { name: 'Enable notifications' })).toHaveCount(0)
     expect(await page.evaluate(() => Reflect.get(window, '__notificationRequests'))).toBe(1)
@@ -269,15 +279,8 @@ test.describe('mocked mobile web smoke', () => {
     await modal.evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished))
     })
-    const profileHeader = await modal.locator('.user-settings-header').boundingBox()
-    const profileFooter = await modal.locator('.user-settings-footer').boundingBox()
-    await page.getByRole('combobox', { name: 'Settings section', exact: true }).selectOption('appearance')
-    const appearanceHeader = await modal.locator('.user-settings-header').boundingBox()
-    const appearanceFooter = await modal.locator('.user-settings-footer').boundingBox()
-    expect(appearanceHeader?.y).toBeCloseTo(profileHeader!.y, 0)
-    expect(appearanceHeader?.height).toBeCloseTo(profileHeader!.height, 0)
-    expect(appearanceFooter?.y).toBeCloseTo(profileFooter!.y, 0)
-    expect(appearanceFooter?.height).toBeCloseTo(profileFooter!.height, 0)
+    expect(await modal.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize()! })
+    await openSettingsSection(modal, 'Appearance')
     await expect(modal.getByRole('heading', { name: 'Appearance' })).toBeVisible()
     await expectNoHorizontalOverflow(modal)
     await modal.locator('.theme-option', { hasText: 'Dark' }).click()
@@ -298,6 +301,49 @@ test.describe('mocked mobile web smoke', () => {
     await expect(page.locator('html')).toHaveAttribute('data-custom-theme', 'true')
     await expect(page.locator('html')).toHaveAttribute('data-custom-accent', 'true')
     await expect(page.locator('.support-dock')).not.toBeVisible()
+  })
+
+  test('steps back through the settings with the back button of a phone', async ({ page }) => {
+    await installMockCoreApi(page, createMockCoreState())
+    await page.goto('/social')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    const list = settings.getByRole('navigation', { name: 'Settings sections' })
+    for (const row of await list.getByRole('button').all()) {
+      expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+
+    await openSettingsSection(settings, 'Appearance')
+    await expect(settings.getByRole('heading', { name: 'Appearance' })).toBeVisible()
+    await page.goBack()
+    await expect(list.getByRole('button', { name: 'Appearance' })).toBeFocused()
+    await page.goBack()
+    await expect(settings).toHaveCount(0)
+    await expect(page).toHaveURL(/\/social$/)
+
+    // Closed another way, the window leaves nothing behind for the back button.
+    const entries = () => page.evaluate(() => (window.history.state as { voxperyLayer?: number } | null)?.voxperyLayer ?? 0)
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await openSettingsSection(settings, 'Appearance')
+    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(settings).toHaveCount(0)
+    await expect.poll(entries).toBe(0)
+
+    // An unsaved photo is asked about first.
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await openSettingsSection(settings, 'Profile')
+    const image = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 64
+      canvas.height = 64
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    await settings.locator('input[type="file"]').setInputFiles({ name: 'square.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64') })
+    await expect(settings.getByRole('button', { name: 'Save photo' })).toBeEnabled()
+    await page.goBack()
+    await page.getByRole('dialog', { name: 'Save your new profile photo?' }).getByRole('button', { name: 'Discard' }).click()
+    await expect(list).toBeVisible()
+    await expect.poll(entries).toBe(1)
   })
 
   for (const width of [320, 390]) {
@@ -326,10 +372,10 @@ test.describe('mocked mobile web smoke', () => {
         await page.goto('/servers')
         await page.getByRole('button', { name: say('Open channel list', 'Kanal listesini aç'), exact: true }).click()
         await page.locator('.channel-header-server').click()
-        await page.getByRole('menuitem', { name: say('Server Settings', 'Sunucu Ayarları'), exact: true }).click()
-        const serverSettings = page.locator('.modal-server-settings')
-        await serverSettings.locator('.server-settings-nav').getByRole('button', { name: say('Safety', 'Güvenlik'), exact: true }).click()
-        await expectButtonsInside(serverSettings.locator('.server-report-actions button'), serverSettings.locator('.server-settings-content'))
+        await page.getByRole('menuitem', { name: say('Server settings', 'Sunucu ayarları'), exact: true }).click()
+        const serverSettings = page.locator('.server-settings-window')
+        await serverSettings.getByRole('button', { name: say('Safety', 'Güvenlik') }).click()
+        await expectButtonsInside(serverSettings.locator('.report-card__buttons button'), serverSettings.locator('.settings-window__content'))
         await page.keyboard.press('Escape')
         await expect(serverSettings).toHaveCount(0)
 
@@ -337,8 +383,8 @@ test.describe('mocked mobile web smoke', () => {
         await page.locator('.user-avatar-btn').click()
         await page.getByRole('button', { name: say('Edit profile', 'Profili düzenle'), exact: true }).click()
         const settings = page.locator('.user-settings-modal')
-        await settings.getByRole('combobox').first().selectOption('appearance')
-        await expectButtonsInside(settings.locator('.message-text-size-options button'), settings)
+        await openSettingsSection(settings, say('Appearance', 'Görünüm'))
+        await expectButtonsInside(settings.getByRole('radiogroup', { name: say('Message text size', 'Mesaj yazı boyutu') }).getByRole('radio'), settings)
       })
     }
   }
@@ -350,7 +396,8 @@ test.describe('mocked mobile web smoke', () => {
       await page.addInitScript((value) => localStorage.setItem('voxpery-settings-language', value), language)
       await page.goto('/social')
       await page.getByRole('button', { name: language === 'tr' ? 'Ayarlar' : 'Settings', exact: true }).click()
-      const buttons = page.locator('.profile-status-btn')
+      await openSettingsSection(page.locator('.user-settings-modal'), language === 'tr' ? 'Profil' : 'Profile')
+      const buttons = page.locator('.settings-profile').getByRole('radio')
       await expect(buttons).toHaveCount(3)
       for (const width of [320, 360, 390, 430]) {
         await page.setViewportSize({ width, height: 740 })
@@ -371,7 +418,7 @@ test.describe('mocked mobile web smoke', () => {
     await page.goto('/social')
     await page.getByRole('button', { name: 'View my profile', exact: true }).click()
     await page.getByRole('button', { name: 'Edit profile', exact: true }).click()
-    const profile = page.locator('.user-settings-section--profile')
+    const profile = page.locator('.settings-profile')
     const image = await page.evaluate(() => {
       const canvas = document.createElement('canvas')
       canvas.width = 80
@@ -392,7 +439,7 @@ test.describe('mocked mobile web smoke', () => {
     await editor.screenshot({ path: testInfo.outputPath('profile-photo-editor-mobile.png') })
     await editor.getByRole('button', { name: 'Cancel' }).click()
     await expect(editor).toHaveCount(0)
-    await expect(profile.getByRole('button', { name: 'Upload' })).toBeVisible()
+    await expect(profile.getByRole('button', { name: 'Change profile photo' })).toBeVisible()
   })
 
   test('keeps Social friends, requests, and DM entry usable on a phone viewport', async ({ page }) => {
@@ -407,7 +454,7 @@ test.describe('mocked mobile web smoke', () => {
 
     await expect(page.getByRole('button', { name: /Online/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /All/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Add Friend/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add friend' })).toBeVisible()
     await expectNoHorizontalOverflow(page.locator('.shell-layout'))
 
     await page.getByRole('button', { name: /All/ }).click()
@@ -423,8 +470,8 @@ test.describe('mocked mobile web smoke', () => {
     await expectNoHorizontalOverflow(page.locator('.shell-layout'))
 
     await page.goto('/social')
-    await page.getByRole('button', { name: /^Pending/ }).click()
-    const requestsScroller = page.locator('.home-friends-scroll--requests')
+    await page.getByRole('button', { name: /^Requests/ }).click()
+    const requestsScroller = page.locator('.home-friends-scroll')
     await expectScrollable(requestsScroller)
     await requestsScroller.evaluate((element) => element.scrollTo(0, element.scrollHeight))
     await expect(page.getByText('Request Out 18')).toBeVisible()
@@ -603,7 +650,7 @@ test.describe('mocked mobile web smoke', () => {
     await member.press('Enter')
     const profile = page.getByRole('dialog', { name: 'Friend 01' })
     await expect(profile).toBeVisible()
-    await expect(profile.locator('.member-profile-avatar')).toHaveCSS('width', '64px')
+    await expect(profile.locator('.member-profile-avatar')).toHaveCSS('width', '88px')
     await expectNoHorizontalOverflow(profile)
     await page.keyboard.press('Escape')
     await expect(profile).toHaveCount(0)

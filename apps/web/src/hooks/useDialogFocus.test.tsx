@@ -4,17 +4,16 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDialogFocus } from './useDialogFocus'
 
-function Dialog({ name, owned, fallback }: { name: string; owned?: boolean; fallback?: RefObject<HTMLElement | null> }) {
+function Dialog({ name, withMenu, fallback }: { name: string; withMenu?: boolean; fallback?: RefObject<HTMLElement | null> }) {
   const ref = useRef<HTMLDivElement>(null)
-  const portalRef = useRef<HTMLDivElement>(null)
-  useDialogFocus(ref, true, owned ? portalRef : undefined, fallback)
+  useDialogFocus(ref, true, fallback)
   return createPortal(<div className="modal-overlay">
     <div ref={ref} role="dialog" aria-label={name} tabIndex={-1}>
       <button>{name} first</button>
       <button disabled>Disabled</button>
       <button>{name} last</button>
     </div>
-    {owned && createPortal(<div ref={portalRef}><button>Device option</button></div>, document.body)}
+    {withMenu && createPortal(<div data-menu-layer><button>Device option</button></div>, document.body)}
   </div>, document.body)
 }
 
@@ -67,8 +66,8 @@ describe('dialog focus', () => {
     background.remove()
   })
 
-  it('keeps an owned device portal interactive and includes it in the Tab cycle', () => {
-    render(<Dialog name="Voice" owned />)
+  it('keeps a menu of the dialog interactive and includes it in the Tab cycle', () => {
+    render(<Dialog name="Voice" withMenu />)
     const option = screen.getByText('Device option')
     expect(option.closest('[inert]')).toBeNull()
     option.focus()

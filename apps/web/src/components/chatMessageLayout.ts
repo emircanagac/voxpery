@@ -1,6 +1,7 @@
 import type { Attachment } from '../types'
 import { type MessageWithAuthor } from '../api'
 import { cleanReplyQuotePreview } from '../replyPreview'
+import { playableKind } from '../mediaPlayback'
 import { isImageAttachment } from './chatAttachmentCache'
 import { MESSAGE_LINE_HEIGHT_PX, type MessageTextSize } from '../messageTextSize'
 import { linkPreviewsShown } from '../linkPreviewPreference'
@@ -16,7 +17,7 @@ export type UiMessage = MessageWithAuthor & {
 export const MESSAGE_GROUP_WINDOW_MS = 5 * 60 * 1000
 
 // Includes the virtual item's 1px bottom padding. Keep these values aligned with
-// the desktop and max-width: 959px message/divider rules in styles/chat.css.
+// the message and divider rules in styles/chat.css and the compact ones in styles/responsive.css.
 export const MESSAGE_ROW_METRICS = {
     desktop: {
         grouped: 23,
@@ -50,7 +51,9 @@ export const MESSAGE_ROW_SIZE_METRICS: Record<MessageTextSize, { desktop: { grou
 /** The answered message above a reply: name, one line of text and its margins. */
 export const ESTIMATED_REPLY_QUOTE_PX = 56
 
-export const ESTIMATED_ATTACHMENT_ROW_PX = 36
+/** The boxes of social.css with their gap. */
+const FILE_ROW_PX = 72
+const PLAYER_ROW_PX = { video: 312, audio: 126 }
 
 export const ESTIMATED_MEDIA_ROW_PX = 228
 
@@ -146,11 +149,13 @@ export function estimateEmbeddedMediaHeight(content: string) {
     return extra
 }
 
-export function estimateAttachmentHeight(attachments?: Attachment[]) {
+export function estimateAttachmentHeight(attachments?: Attachment[]): number {
     if (!Array.isArray(attachments) || attachments.length === 0) return 0
-    const hasImage = attachments.some(isImageAttachment)
-    if (hasImage) return ESTIMATED_MEDIA_ROW_PX
-    return ESTIMATED_ATTACHMENT_ROW_PX * Math.ceil(attachments.length / 2)
+    const imageRow = attachments.some(isImageAttachment) ? ESTIMATED_MEDIA_ROW_PX : 0
+    return attachments.filter((attachment) => !isImageAttachment(attachment)).reduce((height, attachment) => {
+        const media = playableKind(attachment)
+        return height + (media ? PLAYER_ROW_PX[media] : FILE_ROW_PX)
+    }, imageRow)
 }
 
 /** Parses "> @username: quote\n\nreply" into { replyUsername, replyQuote, replyBody } or null. */
@@ -163,6 +168,15 @@ export function parseReplyContent(content: string): { replyUsername: string; rep
     const match = quotePart.match(/^>\s*@([^:]+):\s*(.*)$/s)
     if (!match) return null
     return { replyUsername: match[1].trim(), replyQuote: cleanReplyQuotePreview(match[2]), replyBody }
+}
+
+/** The line that messages of blocked people stand folded behind (`.blocked-messages`). */
+const FOLDED_LINE_PX = 35
+
+/** The height of a row whose message is folded, or undefined for one that shows its message. */
+export function estimateFoldedRowHeight(row: { count: number | null; shown: boolean } | undefined): number | undefined {
+    if (!row || row.shown) return undefined
+    return row.count === null ? 1 : FOLDED_LINE_PX
 }
 
 export function estimateMessageRowHeight(

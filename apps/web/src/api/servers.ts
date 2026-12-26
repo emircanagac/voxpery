@@ -1,6 +1,6 @@
 import { apiFetch } from './client'
 import { withCurrentMembers } from '../memberProfiles'
-import type { AuditLogPage, AuditLogQuery, AuthToken, AutoModRule, AutoModTriggerType, Channel, MemberInfo, RaidEventEntry, Server, ServerBanEntry, ServerDetail, ServerInvitePreview, ServerOnboardingGuide, ServerReportEntry, ServerRole, ServerRule, ServerTimeoutEntry, ServerVoiceRestrictionEntry, UpdateServerOnboardingGuideRequest } from './contracts'
+import type { AuditLogPage, AuditLogQuery, AuthToken, AutoModRule, AutoModTriggerType, Channel, MemberInfo, OwnershipOffer, OwnershipTransfer, RaidEventEntry, Server, ServerBanEntry, ServerDetail, ServerInvite, ServerInvitePreview, ServerInvites, ServerOnboardingGuide, ServerReportEntry, ServerRole, ServerRule, ServerTimeoutEntry, ServerVoiceRestrictionEntry, UpdateServerOnboardingGuideRequest } from './contracts'
 
 export const serverApi = {
     getInvitePreview: (inviteCode: string) =>
@@ -14,16 +14,10 @@ export const serverApi = {
         withCurrentMembers(() => apiFetch<ServerDetail>(`/api/servers/${serverId}`, { token })),
 
     create: (
-        name: string,
-        description: string | undefined,
+        server: { name: string; description?: string; icon_url?: string; client_request_id?: string },
         token: AuthToken,
-        clientRequestId?: string,
     ) =>
-        apiFetch<Server>('/api/servers', {
-            method: 'POST',
-            body: { name, description, client_request_id: clientRequestId },
-            token,
-        }),
+        apiFetch<Server>('/api/servers', { method: 'POST', body: server, token }),
 
     update: (
         serverId: string,
@@ -36,6 +30,16 @@ export const serverApi = {
     rotateInvite: (serverId: string, token: AuthToken) =>
         apiFetch<Server>(`/api/servers/${serverId}/invite/rotate`, { method: 'POST', token }),
 
+    invites: (serverId: string, token: AuthToken) =>
+        apiFetch<ServerInvites>(`/api/servers/${serverId}/invites`, { token }),
+
+    /** `null` stands for no expiry and no limit. */
+    createInvite: (serverId: string, limits: { expires_in_minutes: number | null; max_uses: number | null }, token: AuthToken) =>
+        apiFetch<ServerInvite>(`/api/servers/${serverId}/invites`, { method: 'POST', body: limits, token }),
+
+    deleteInvite: (serverId: string, code: string, token: AuthToken) =>
+        apiFetch<void>(`/api/servers/${serverId}/invites/${encodeURIComponent(code)}`, { method: 'DELETE', token }),
+
     join: (inviteCode: string, token: AuthToken) =>
         apiFetch<Server>('/api/servers/join', { method: 'POST', body: { invite_code: inviteCode }, token }),
 
@@ -44,6 +48,22 @@ export const serverApi = {
 
     delete: (serverId: string, token: AuthToken) =>
         apiFetch<void>(`/api/servers/${serverId}`, { method: 'DELETE', token }),
+
+    ownershipOffers: (token: AuthToken) =>
+        apiFetch<OwnershipOffer[]>('/api/servers/ownership-offers', { token }),
+
+    ownershipTransfer: (serverId: string, token: AuthToken) =>
+        apiFetch<OwnershipTransfer | null>(`/api/servers/${serverId}/ownership-transfer`, { token }),
+
+    offerOwnership: (serverId: string, userId: string, password: string | undefined, token: AuthToken) =>
+        apiFetch<OwnershipTransfer>(`/api/servers/${serverId}/ownership-transfer`, { method: 'POST', body: { user_id: userId, password }, token }),
+
+    /** Withdrawn by the owner, or declined by the member it was made to. */
+    cancelOwnershipTransfer: (serverId: string, token: AuthToken) =>
+        apiFetch<void>(`/api/servers/${serverId}/ownership-transfer`, { method: 'DELETE', token }),
+
+    acceptOwnership: (serverId: string, token: AuthToken) =>
+        apiFetch<void>(`/api/servers/${serverId}/ownership-transfer/accept`, { method: 'POST', token }),
 
     auditLog: (serverId: string, token: AuthToken, query: AuditLogQuery = {}) => {
         const params = new URLSearchParams()

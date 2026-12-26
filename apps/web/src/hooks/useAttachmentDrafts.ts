@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { attachmentApi } from '../api'
+import { apiErrorParts } from '../api/client'
 import { getMaxChatAttachmentMb, MAX_CHAT_ATTACHMENT_BYTES } from '../attachments'
 import {
-  applyUploadedDraftAttachments,
+  applyUploadedDraftAttachment,
   createUploadingDraftAttachments,
-  markDraftAttachmentsFailed,
+  markDraftAttachmentFailed,
   setDraftAttachmentUploading,
   type DraftAttachmentItem,
 } from '../draftAttachments'
@@ -32,22 +33,23 @@ export function useAttachmentDrafts(userId: string | null | undefined, conversat
     })
   }, [])
 
-  const upload = useCallback(async (id: string, localIds: string[], files: File[]) => {
-    try {
-      const uploaded = await attachmentApi.uploadFiles(files, token)
-      if (uploaded.length === 0) throw new Error(t('Could not upload attachment(s).'))
-      update(id, (items) => applyUploadedDraftAttachments(items, localIds, uploaded))
-    } catch (err) {
-      update(id, (items) => markDraftAttachmentsFailed(items, localIds, t('Upload failed')))
-      pushToast({
-        level: 'error',
-        title: t('Upload failed'),
-        message: err instanceof Error ? err.message : t('Could not upload attachment(s).'),
-      })
+  /** One request per file, one after another: a file that fails says so itself and holds back no other. */
+  const upload = useCallback(async (id: string, items: DraftAttachmentItem[]) => {
+    for (const { localId, file } of items) {
+      if (!file) continue
+      try {
+        const uploaded = await attachmentApi.uploadFile(file, token)
+        update(id, (current) => applyUploadedDraftAttachment(current, localId, uploaded))
+      } catch (error) {
+        const { message, code } = apiErrorParts(error)
+        update(id, (current) => markDraftAttachmentFailed(
+          current, localId, message ? t(message) : t('Upload failed'), code === 'ATTACHMENT_REFUSED',
+        ))
+      }
     }
-  }, [pushToast, token, update])
+  }, [token, update])
 
-  const add = async (files: FileList | null) => {
+  const add = async (files: FileList | File[] | null) => {
     if (!files || !conversationId) return
     const reject = (message: string) => pushToast({ level: 'error', title: t('Upload blocked'), message })
     const incoming = Array.from(files)
@@ -65,14 +67,14 @@ export function useAttachmentDrafts(userId: string | null | undefined, conversat
     if (allowed.length === 0) return
     const pending = createUploadingDraftAttachments(allowed)
     update(conversationId, (items) => [...items, ...pending].slice(0, MAX_ATTACHMENTS))
-    await upload(conversationId, pending.map((attachment) => attachment.localId), allowed)
+    await upload(conversationId, pending)
   }
 
   const retry = async (localId: string) => {
-    const file = attachments.find((attachment) => attachment.localId === localId)?.file
-    if (!file || !conversationId) return
+    const attachment = attachments.find((item) => item.localId === localId)
+    if (!attachment?.file || !conversationId) return
     update(conversationId, (items) => setDraftAttachmentUploading(items, localId))
-    await upload(conversationId, [localId], [file])
+    await upload(conversationId, [attachment])
   }
 
   const remove = (index: number) => {

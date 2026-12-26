@@ -7,9 +7,13 @@
 
 mod attachments;
 mod auth;
+mod blocks;
 mod direct_messages;
+mod invites;
 mod messages;
 mod moderation;
+mod notifications;
+mod ownership;
 mod platform;
 mod realtime;
 mod registration;
@@ -416,11 +420,16 @@ async fn build_test_app_with_registration_mode(
         voice_sessions: DashMap::new(),
         voice_session_connections: DashMap::new(),
         voice_detached_sessions: DashMap::new(),
+        // Long enough ago that joining voice counts as an arrival.
+        started_at: std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_secs(120))
+            .unwrap_or_else(std::time::Instant::now),
         voice_participant_sids: DashMap::new(),
         pending_voice_moves: DashMap::new(),
         voice_channel_active_since_ms: DashMap::new(),
         voice_controls: DashMap::new(),
         screen_share_viewers: DashMap::new(),
+        camera_viewers: DashMap::new(),
         auth_rate_limit_max: 100,
         auth_rate_limit_window_secs: 60,
         login_failure_max_attempts: 8,
@@ -1008,10 +1017,20 @@ async fn befriend(state: &AppState, one: Uuid, other: Uuid) {
 }
 
 async fn upload_text_file(app: &mut axum::Router, auth: &str, name: &str, bytes: &[u8]) -> Uuid {
+    upload_file(app, auth, name, "text/plain", bytes).await
+}
+
+async fn upload_file(
+    app: &mut axum::Router,
+    auth: &str,
+    name: &str,
+    content_type: &str,
+    bytes: &[u8],
+) -> Uuid {
     let boundary = format!("----voxperyrelease{}", Uuid::new_v4());
     let body = [
         format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{name}\"\r\nContent-Type: text/plain\r\n\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{name}\"\r\nContent-Type: {content_type}\r\n\r\n"
         )
         .into_bytes(),
         bytes.to_vec(),

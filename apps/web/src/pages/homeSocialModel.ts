@@ -8,15 +8,5 @@ export function presenceLabel(status?: string | null): string {
   return t('Online')
 }
 
-export type SocialContextMenu = {
-  kind: 'friend' | 'dm' | 'group'
-  userId: string
-  username: string
-  avatarUrl: string | null
-  status: string | null
-  channelId?: string
-  x: number
-  y: number
-  trigger?: HTMLElement
-  horizontalBoundary?: HTMLElement | null
-}
+/** Sent as `peer_id` when the other person deleted their account. */
+export const DELETED_PEER_ID = '00000000-0000-0000-0000-000000000000'

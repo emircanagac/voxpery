@@ -1,19 +1,22 @@
 import { t } from '../i18n'
-import { PhoneOff, Mic, MicOff, Monitor, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff } from 'lucide-react'
+import { PhoneOff, Mic, MicOff, Monitor, Headphones, HeadphoneOff, SwitchCamera as Video, VideoOff, Info, ScreenShare, type LucideIcon } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isBrowserSupported } from 'livekit-client'
-import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
+import { COMPACT_LAYOUT_MEDIA_QUERY, NARROW_LAYOUT_MEDIA_QUERY } from '../layout'
 import FloatingScreenShare from './FloatingScreenShare'
+import StreamWindow from './StreamWindow'
+import { useStreamWindow } from '../hooks/useStreamWindow'
 import { useNavigate } from 'react-router'
 import { useLiveKitVoice } from '../webrtc/useLiveKitVoice'
 import { MicrophoneBlockedError } from '../webrtc/microphoneBlocked'
 import { SCREEN_SHARE_CAPTURE_READY_EVENT } from '../webrtc/hooks/useLocalMedia'
-import { shouldUseLightweightMobileVoicePipeline } from '../webrtc/hooks/useAudioEngine'
+import { useDesktopTrayVoice } from '../hooks/useDesktopTrayVoice'
 import { useWindowsShareBar } from '../hooks/useWindowsShareBar'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
+import { usePeopleStore } from '../stores/people'
 import { useToastStore } from '../stores/toast'
 import {
   applyPreferredAudioOutputDevice,
@@ -50,30 +53,36 @@ import {
 } from '../webrtc/livekitVideoAttachment'
 import { isTauri } from '../secureStorage'
 import { syncDesktopWindowFullscreen } from '../desktopFullscreen'
+import { SettingsCards } from './settings/SettingsParts'
+import FormDialog, { DialogNote } from './FormDialog'
 import ModalSurface from './ModalSurface'
 import {
   readScreenShareQuality,
   SCREEN_SHARE_QUALITIES,
+  screenShareQualityDetail,
   screenShareQualityLabel,
   storeScreenShareQuality,
   type ScreenShareQuality,
 } from '../webrtc/screenShareQuality'
-import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitStageGrid, stageGridStyle, stageLastRowStart, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
+import { THEATER_STRIP_TILE, THEATER_STRIP_TILE_MOBILE, fitPeopleColumns, fitStageGrid, stageGridStyle, stageLastRowStart, stagePersonTile, stripVisibleCount, useStageBox, voiceStageTileSizes } from './voiceStageLayout'
 import {
-  getStoredGlobalMuteShortcut,
-  GLOBAL_MUTE_SHORTCUT_EVENT,
+  getStoredVoiceShortcut,
   isEditableShortcutTarget,
   keyboardEventMatchesShortcut,
-  muteShortcutConflictsWithPushToTalk,
-} from '../globalMuteShortcut'
+  shortcutConflictsWithPushToTalk,
+  VOICE_SHORTCUT_EVENTS,
+  VOICE_TOGGLES,
+  type VoiceToggle,
+} from '../voiceShortcuts'
 import { desktopBindingsNeedFocusedHandling } from '../desktopInputListener'
 import {
   getRemotePlaybackVolume,
   readRemotePlaybackVolumes,
   REMOTE_PLAYBACK_VOLUME_CHANGED_EVENT,
+  reportVoiceBoostFailed,
 } from '../webrtc/remotePlaybackVolume'
 import { isBrowserReloadKey } from '../desktopReloadKey'
-import VoiceStage, { remoteTheaterKey, RemoteVideoTrack, type RemoteMediaPlaceholder, type RemoteVideoTrackEntry } from './VoiceStage'
+import VoiceStage, { remoteTheaterKey, remoteTileKey, RemoteVideoTrack, type RemoteMediaPlaceholder, type RemoteVideoTrackEntry } from './VoiceStage'
 
 type VoxperyTrack = VoxperyMediaStreamTrack
 
@@ -86,6 +95,9 @@ interface RemoteAudioPlaybackGraph {
   source: MediaStreamAudioSourceNode
   gain: GainNode
   limiter: DynamicsCompressorNode | null
+  /** Desktop app: hears what arrives, to notice a webview that gives Web Audio only silence. */
+  analyser: AnalyserNode | null
+  silentChecks: number
   destination: MediaStreamAudioDestinationNode
 }
 
@@ -157,9 +169,18 @@ const RemoteAudioPlaybackLayer = memo(function RemoteAudioPlaybackLayer({
   )
 })
 
+/** A control's picture and its name, which is written under it on phones (`active-call-bar--large`). */
+function CallControlFace({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+  return (
+    <>
+      <span className="callbar-control-icon"><Icon size={16} aria-hidden="true" /></span>
+      <span className="callbar-control-label" aria-hidden="true">{label}</span>
+    </>
+  )
+}
+
 export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId, idle }: ActiveCallBarProps) {
   const navigate = useNavigate()
-  const lightweightMobileVoice = useMemo(() => shouldUseLightweightMobileVoicePipeline(), [])
   const desktopRuntime = useMemo(() => isTauri(), [])
   const {
     state,
@@ -176,12 +197,15 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     enableMicrophone,
     setRemoteMicrophonePlaybackMuted,
     setRemoteMediaSubscribed,
+    setEnlargedCamera,
     retryRemoteScreenShare,
+    setStreamWindowPeerId,
+    isRemoteParticipantSpeaking,
     playVoiceCue,
     networkProbe,
   } = useLiveKitVoice()
   const { user } = useAuthStore()
-  const { members, voiceStates, channels, channelsByServerId, servers, setActiveServer, setActiveChannel, voiceControls, screenShareViewerIdsByPublisherId, joiningVoiceChannelId } = useAppStore(
+  const { members, voiceStates, channels, channelsByServerId, servers, setActiveServer, setActiveChannel, voiceControls, screenShareViewerIdsByPublisherId, cameraViewerIdsByPublisherId, joiningVoiceChannelId } = useAppStore(
     useShallow((s) => ({
       members: s.members,
       voiceStates: s.voiceStates,
@@ -192,6 +216,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       setActiveChannel: s.setActiveChannel,
       voiceControls: s.voiceControls,
       screenShareViewerIdsByPublisherId: s.screenShareViewerIdsByPublisherId,
+      cameraViewerIdsByPublisherId: s.cameraViewerIdsByPublisherId,
       joiningVoiceChannelId: s.joiningVoiceChannelId,
     }))
   )
@@ -213,6 +238,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     if (!callChannel) return
     setActiveServer(callChannel.server_id)
     setActiveChannel(callChannel.id)
+    // On compact layouts the open chat would cover the call.
+    if (window.matchMedia(NARROW_LAYOUT_MEDIA_QUERY).matches) useAppStore.getState().setOpenVoiceChat(null)
     navigate(ROUTES.servers)
   }
   const pushToast = useToastStore((s) => s.pushToast)
@@ -436,6 +463,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     graph.source.disconnect()
     graph.gain.disconnect()
     graph.limiter?.disconnect()
+    graph.analyser?.disconnect()
     graph.destination.disconnect()
     graph.destination.stream.getTracks().forEach((track) => track.stop())
     remotePlaybackGraphsRef.current.delete(playbackKey)
@@ -471,8 +499,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     const playbackVolumeFactor = getPlaybackVolumeFactor(peerId, kind)
     if (shouldUseDirectRemoteAudioPlayback(
       kind,
-      lightweightMobileVoice,
-      desktopRuntime,
       playbackStream.getAudioTracks().length,
       playbackVolumeFactor,
     )) {
@@ -507,6 +533,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       const gain = context.createGain()
       const destination = context.createMediaStreamDestination()
       const limiter = kind === 'mic' ? context.createDynamicsCompressor() : null
+      let analyser: AnalyserNode | null = null
       gain.gain.value = shouldMuteRemoteAudioPlayback(kind, deafenedRef.current)
         ? 0
         : playbackVolumeFactor
@@ -519,10 +546,15 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
         limiter.release.value = 0.1
         gain.connect(limiter)
         limiter.connect(destination)
+        if (desktopRuntime) {
+          analyser = context.createAnalyser()
+          analyser.fftSize = 2048
+          source.connect(analyser)
+        }
       } else {
         gain.connect(destination)
       }
-      const graph = { trackIds, source, gain, limiter, destination }
+      const graph = { trackIds, source, gain, limiter, analyser, silentChecks: 0, destination }
       remotePlaybackGraphsRef.current.set(playbackKey, graph)
       remotePlaybackHoldRef.current ??= holdSharedAudioContext().release
       element.srcObject = destination.stream
@@ -534,7 +566,28 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       element.muted = shouldMuteRemoteAudioPlayback(kind, deafenedRef.current)
       element.__voxpery_trackIds = trackIds
     }
-  }, [desktopRuntime, disposeRemotePlaybackGraph, getPlaybackVolumeFactor, getRemoteAudioContext, lightweightMobileVoice, parseRemoteAudioPlaybackKey])
+  }, [desktopRuntime, disposeRemotePlaybackGraph, getPlaybackVolumeFactor, getRemoteAudioContext, parseRemoteAudioPlaybackKey])
+
+  // Some desktop webviews gave Web Audio only silence for received voice. While the media server
+  // hears a person whose amplified voice is silent here, amplification is given up: every voice
+  // plays directly again, at most at 100 %.
+  useEffect(() => {
+    if (!desktopRuntime || !state.joinedChannelId) return
+    const samples = new Float32Array(2048)
+    const timer = window.setInterval(() => {
+      for (const [playbackKey, graph] of remotePlaybackGraphsRef.current) {
+        if (!graph.analyser) continue
+        graph.analyser.getFloatTimeDomainData(samples)
+        const silent = graph.source.context.state !== 'running' || samples.every((sample) => sample === 0)
+        const { peerId } = parseRemoteAudioPlaybackKey(playbackKey)
+        graph.silentChecks = silent && isRemoteParticipantSpeaking(peerId) ? graph.silentChecks + 1 : 0
+        if (graph.silentChecks < 3) continue
+        reportVoiceBoostFailed()
+        return
+      }
+    }, 500)
+    return () => window.clearInterval(timer)
+  }, [desktopRuntime, isRemoteParticipantSpeaking, parseRemoteAudioPlaybackKey, state.joinedChannelId])
 
   const ensureRemoteAudioPlayback = useCallback((
     playbackKey: string,
@@ -849,6 +902,13 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     return keys
   }, [isRemoteMediaHidden, remoteVideoTrackEntries, state.cameraStream, state.isScreenSharing, state.screenStream, state.watchedRemoteScreenPeerIds])
   const hasTheaterFocus = theaterStreamKey !== null && activeTheaterStreamKeys.includes(theaterStreamKey)
+  const enlargedCameraPeerId = isViewingVoiceChannel
+    ? remoteVideoTrackEntries.find(({ peerId, track, kind }) => kind === 'camera' && !isRemoteMediaHidden(peerId, 'camera') && (
+      fullscreenTileKey ? fullscreenTileKey === remoteTileKey(kind, peerId, track) : theaterStreamKey === remoteTheaterKey(kind, peerId, track)
+    ))?.peerId ?? null
+    : null
+  const enlargedCameraReported = enlargedCameraPeerId && voiceControls[enlargedCameraPeerId]?.cameraOn ? enlargedCameraPeerId : null
+  useEffect(() => { setEnlargedCamera(enlargedCameraReported) }, [enlargedCameraReported, setEnlargedCamera])
 
   // Esc leaves the focus view, unless it belongs to fullscreen, a dialog or a text field.
   useEffect(() => {
@@ -874,18 +934,23 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       entry.kind === 'screen' && state.watchedRemoteScreenPeerIds.has(entry.peerId)
     ))
   ), [remoteVideoTrackEntries, state.watchedRemoteScreenPeerIds])
+  const streamWindow = useStreamWindow(state.watchedRemoteScreenPeerIds, setStreamWindowPeerId)
+  const streamWindowPeerId = streamWindow.shown?.peerId ?? null
+  const streamWindowEntry = remoteVideoTrackEntries.find((entry) => entry.kind === 'screen' && entry.peerId === streamWindowPeerId)
+  const streamWindowTitle = (peerId: string) => [remoteShareOwner(peerId), callChannel?.name].filter(Boolean).join(' · ')
   const miniPlayerEntry = useMemo(() => {
     if (isViewingVoiceChannel || fullscreenTileKey) return null
-    const focused = watchedRemoteScreenEntries.find((entry) => (
+    const entries = watchedRemoteScreenEntries.filter((entry) => entry.peerId !== streamWindowPeerId)
+    const focused = entries.find((entry) => (
       theaterStreamKey === remoteTheaterKey('screen', entry.peerId, entry.track)
     ))
     const candidate = focused
-      ?? watchedRemoteScreenEntries.find((entry) => !entry.pending)
-      ?? watchedRemoteScreenEntries[0]
+      ?? entries.find((entry) => !entry.pending)
+      ?? entries[0]
     if (!candidate) return null
     const key = remoteTheaterKey('screen', candidate.peerId, candidate.track)
     return dismissedMiniPlayerKeys.has(key) ? null : { ...candidate, key }
-  }, [dismissedMiniPlayerKeys, fullscreenTileKey, isViewingVoiceChannel, theaterStreamKey, watchedRemoteScreenEntries])
+  }, [dismissedMiniPlayerKeys, fullscreenTileKey, isViewingVoiceChannel, streamWindowPeerId, theaterStreamKey, watchedRemoteScreenEntries])
 
   useEffect(() => {
     const activeKeys = new Set(watchedRemoteScreenEntries.map((entry) => remoteTheaterKey('screen', entry.peerId, entry.track)))
@@ -928,8 +993,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
         const prevTrackIds = el.__voxpery_trackIds
         const directPlaybackExpected = shouldUseDirectRemoteAudioPlayback(
           kind,
-          lightweightMobileVoice,
-          desktopRuntime,
           playbackStream.getAudioTracks().length,
           getPlaybackVolumeFactor(peerId, kind),
         )
@@ -954,7 +1017,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       if (!state.remoteStreams.has(peerId)) disposeRemotePlaybackGraph(playbackKey)
     }
     applyOutputVolumeToElements(outputVolumeRef.current / 100)
-  }, [applyOutputVolumeToElements, attachRemoteAudioPlaybackStream, desktopRuntime, disposeRemotePlaybackGraph, getPlaybackVolumeFactor, lightweightMobileVoice, parseRemoteAudioPlaybackKey, watchedRemoteScreenPeerIds, remoteAudioPlaybackKey, stablePeerIds, remoteAudioTrackCount, ensureRemoteAudioPlayback, state.remoteStreams])
+  }, [applyOutputVolumeToElements, attachRemoteAudioPlaybackStream, disposeRemotePlaybackGraph, getPlaybackVolumeFactor, parseRemoteAudioPlaybackKey, watchedRemoteScreenPeerIds, remoteAudioPlaybackKey, stablePeerIds, remoteAudioTrackCount, ensureRemoteAudioPlayback, state.remoteStreams])
 
   useEffect(() => {
     const retryTimers = remoteAudioRetryTimerRef.current
@@ -997,8 +1060,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             const currentTrackIds = playbackStream.getTracks().map(t => t.id).sort().join(',')
             const directPlaybackExpected = shouldUseDirectRemoteAudioPlayback(
               kind,
-              lightweightMobileVoice,
-              desktopRuntime,
               playbackStream.getAudioTracks().length,
               getPlaybackVolumeFactor(peerId, kind),
             )
@@ -1038,7 +1099,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
         }}
       />
     )
-  }, [attachRemoteAudioPlaybackStream, desktopRuntime, ensureRemoteAudioPlayback, getPlaybackVolumeFactor, lightweightMobileVoice, remoteAudioPlaybackKey])
+  }, [attachRemoteAudioPlaybackStream, ensureRemoteAudioPlayback, getPlaybackVolumeFactor, remoteAudioPlaybackKey])
 
   const showActiveCallBar = !!(state.joinedChannelId || state.localStream || state.isJoining)
   const channelParticipants = useMemo(() => {
@@ -1060,11 +1121,11 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       !watchedRemoteScreenPeerIds.has(peerId) || !activeRemoteScreenPeerIds.has(peerId)
     ))
   ), [activeRemoteScreenPeerIds, availableRemoteScreenPeerIds, watchedRemoteScreenPeerIds])
-  const getScreenShareViewerIds = useCallback((publisherId: string) => (
-    (screenShareViewerIdsByPublisherId[publisherId] ?? []).filter((viewerId) => (
+  const getViewerIds = useCallback((kind: RemoteMediaKind, publisherId: string) => (
+    ((kind === 'screen' ? screenShareViewerIdsByPublisherId : cameraViewerIdsByPublisherId)[publisherId] ?? []).filter((viewerId) => (
       viewerId !== publisherId && voiceStates[viewerId] === currentVoiceChannelId
     ))
-  ), [currentVoiceChannelId, screenShareViewerIdsByPublisherId, voiceStates])
+  ), [cameraViewerIdsByPublisherId, currentVoiceChannelId, screenShareViewerIdsByPublisherId, voiceStates])
   useEffect(() => {
     if (remoteMediaPlaceholders.size === 0) return
     const participantIds = new Set(channelParticipants.map((participant) => participant.user_id))
@@ -1101,6 +1162,11 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     isViewingVoiceChannel &&
     isInThisChannel &&
     (channelParticipants.length > 0 || state.isScreenSharing || !!state.cameraStream || remoteVideoTrackEntries.length > 0 || availableRemoteScreenPeerIds.length > 0)
+
+  // On phones the open channel of the call has the screen to itself, and room for large controls.
+  const listOpen = useAppStore((s) => s.mobileSidebarPanel !== 'none')
+  const largeControls = isMobileViewport && !listOpen && isViewingVoiceChannel && !!activeChannelId
+    && (isInThisChannel || state.isJoining)
 
   const getStageColumns = (tileCount: number) => {
     if (isMobileViewport) {
@@ -1321,29 +1387,6 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     state.localStream,
   ])
 
-  useEffect(() => {
-    const onGlobalMuteShortcut = () => {
-      if (!muteShortcutConflictsWithPushToTalk(getStoredGlobalMuteShortcut())) toggleMute()
-    }
-    window.addEventListener(GLOBAL_MUTE_SHORTCUT_EVENT, onGlobalMuteShortcut)
-    return () => window.removeEventListener(GLOBAL_MUTE_SHORTCUT_EVENT, onGlobalMuteShortcut)
-  }, [toggleMute])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      // The desktop shell reports the shortcut itself, unless it cannot see keys outside Voxpery.
-      if (isTauri() && !desktopBindingsNeedFocusedHandling()) return
-      // F5 is always taken from the webview on desktop (desktopReloadKey.ts); it can be the shortcut.
-      if ((event.defaultPrevented && !isBrowserReloadKey(event)) || isEditableShortcutTarget(event.target)) return
-      const shortcut = getStoredGlobalMuteShortcut()
-      if (muteShortcutConflictsWithPushToTalk(shortcut) || !keyboardEventMatchesShortcut(event, shortcut)) return
-      event.preventDefault()
-      toggleMute()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [toggleMute])
-
   const leaveCall = () => {
     if (state.isJoining) {
       cancelPendingJoin()
@@ -1442,6 +1485,15 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     playVoiceCue('screen-stop')
   }
   useWindowsShareBar(state.screenStream?.getVideoTracks()[0], stopSharing)
+  const ownVoiceMuted = muted || serverMuted || deafened || serverDeafened
+  const ownVoiceMuteLocked = serverMuted || serverDeafened || deafened || (!state.localStream && !state.microphoneUnavailable)
+  useDesktopTrayVoice(state.joinedChannelId ? {
+    channelName: callChannel?.name ?? t('Voice'),
+    muted: ownVoiceMuted,
+    deafened: deafened || serverDeafened,
+    muteLocked: ownVoiceMuteLocked,
+    deafenLocked: serverDeafened,
+  } : null, { mute: toggleMute, deafen: toggleDeafen, leave: leaveCall })
 
   const handleScreenShare = async () => {
     if (!state.joinedChannelId) return
@@ -1486,6 +1538,58 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     }
     setShowCameraConfirm(true)
   }
+
+  const ownVoiceActions = { toggleMute, toggleDeafen, toggleCamera: handleCamera, leave: leaveCall }
+  const ownVoiceActionsRef = useRef(ownVoiceActions)
+  const canDeafenByKeyRef = useRef(false)
+  useEffect(() => {
+    ownVoiceActionsRef.current = ownVoiceActions
+    canDeafenByKeyRef.current = !!state.joinedChannelId && !serverDeafened
+  })
+  useEffect(() => {
+    const pressed = (toggle: VoiceToggle) => {
+      if (shortcutConflictsWithPushToTalk(getStoredVoiceShortcut(toggle))) return
+      if (toggle === 'mute') ownVoiceActionsRef.current.toggleMute()
+      // Outside voice, or with the sound turned off by the server, nothing would show what the key did.
+      else if (canDeafenByKeyRef.current) ownVoiceActionsRef.current.toggleDeafen()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      // The desktop shell reports the shortcuts itself, unless it cannot see keys outside Voxpery.
+      if (isTauri() && !desktopBindingsNeedFocusedHandling()) return
+      // F5 is always taken from the webview on desktop (desktopReloadKey.ts); it can be a shortcut.
+      if ((event.defaultPrevented && !isBrowserReloadKey(event)) || isEditableShortcutTarget(event.target)) return
+      const toggle = VOICE_TOGGLES.find((entry) => keyboardEventMatchesShortcut(event, getStoredVoiceShortcut(entry)))
+      if (!toggle || shortcutConflictsWithPushToTalk(getStoredVoiceShortcut(toggle))) return
+      event.preventDefault()
+      pressed(toggle)
+    }
+    const listeners = VOICE_TOGGLES.map((toggle) => [VOICE_SHORTCUT_EVENTS[toggle], () => pressed(toggle)] as const)
+    for (const [event, listener] of listeners) window.addEventListener(event, listener)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      for (const [event, listener] of listeners) window.removeEventListener(event, listener)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [])
+  const ownCameraOn = !!state.cameraStream
+  // The viewer's own menu in the channel list shows and changes the same state as this bar.
+  useEffect(() => {
+    usePeopleStore.setState({
+      ownVoice: state.joinedChannelId ? {
+        channelId: state.joinedChannelId,
+        muted: ownVoiceMuted,
+        deafened: deafened || serverDeafened,
+        muteLocked: ownVoiceMuteLocked,
+        deafenLocked: serverDeafened,
+        cameraOn: ownCameraOn,
+        toggleMute: () => ownVoiceActionsRef.current.toggleMute(),
+        toggleDeafen: () => ownVoiceActionsRef.current.toggleDeafen(),
+        toggleCamera: () => ownVoiceActionsRef.current.toggleCamera(),
+        leave: () => ownVoiceActionsRef.current.leave(),
+      } : null,
+    })
+  }, [deafened, ownCameraOn, ownVoiceMuteLocked, ownVoiceMuted, serverDeafened, state.joinedChannelId])
+  useEffect(() => () => usePeopleStore.setState({ ownVoice: null }), [])
 
   const handleSwitchCamera = async () => {
     if (isSwitchingCamera || !state.cameraStream || !state.canSwitchCamera) return
@@ -1570,9 +1674,11 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       : !isRemoteMediaHidden(entry.peerId, entry.kind)
   ))
   // A media tile represents its owner; a camera plus a share are two media, not two people.
+  // Streams on offer stand large over the people, their owners among them.
+  const showStreamOffers = !hasTheaterFocus && remoteScreenSharePlaceholders.length > 0
   const representedParticipantIds = new Set([
     ...visibleRemoteMediaEntries.map((entry) => resolvePeerVolumeKey(entry.peerId)),
-    ...remoteScreenSharePlaceholders.map(resolvePeerVolumeKey),
+    ...(showStreamOffers ? [] : remoteScreenSharePlaceholders.map(resolvePeerVolumeKey)),
     ...remoteMediaPlaceholdersToRender.map((entry) => resolvePeerVolumeKey(entry.peerId)),
   ])
   if (user?.id && (state.cameraStream || (state.isScreenSharing && state.screenStream))) representedParticipantIds.add(user.id)
@@ -1587,6 +1693,10 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     + visibleRemoteMediaEntries.length
     + remoteMediaPlaceholdersToRender.length
     + remoteScreenSharePlaceholders.length
+  const aloneInChannelId = totalStageTiles === 1
+    && (showLocalFallbackTile || avatarParticipants[0]?.user_id === user?.id)
+    ? currentVoiceChannelId
+    : null
   const showTheaterStrip = hasTheaterFocus && theaterStripVisible
   const stripTile = isMobileViewport ? THEATER_STRIP_TILE_MOBILE : THEATER_STRIP_TILE
   // The strip is a single line; tiles that do not fit are summed up in a "+N" tile.
@@ -1598,17 +1708,27 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
   // Focus view keeps a strip of the other participants under the focused stream, like Discord.
   // Every tile, a stream included, is 16:9 in the grid and in focus; a stream of another shape
   // (a 16:10 screen, a narrow window) fits inside its tile with dark bars and is never cropped.
+  const shownStreamCount = remoteScreenSharePlaceholders.length
+    + visibleRemoteMediaEntries.filter((entry) => entry.kind === 'screen').length
+    + (state.isScreenSharing && state.screenStream ? 1 : 0)
+  const personTile = stageBox && showStreamOffers ? stagePersonTile(stageBox, isMobileViewport, totalStageTiles - shownStreamCount) : null
   const stageFit = stageBox
-    ? fitStageGrid(
-      hasTheaterFocus ? 1 : totalStageTiles,
-      showTheaterStrip
-        ? { ...stageBox, height: Math.max(0, stageBox.height - stripTile.height - stageBox.gap) }
-        : stageBox,
+    ? (isMobileViewport && !hasTheaterFocus && avatarParticipants.length + localFallbackTileCount === totalStageTiles
+      && fitPeopleColumns(totalStageTiles, stageBox)) || fitStageGrid(
+      hasTheaterFocus ? 1 : showStreamOffers ? shownStreamCount : totalStageTiles,
+      personTile
+        // Every tile keeps a gap above it there; more lines of people are scrolled to.
+        ? { ...stageBox, height: Math.max(0, stageBox.height - personTile.height - 2 * stageBox.gap) }
+        : showTheaterStrip
+          ? { ...stageBox, height: Math.max(0, stageBox.height - stripTile.height - stageBox.gap) }
+          : stageBox,
       isMobileViewport ? 140 : 180,
     )
     : null
   // Avatar, name and status line of participant tiles follow the tile's size.
-  const stageTileSizes = stageFit && !hasTheaterFocus ? voiceStageTileSizes(stageFit.tileWidth, stageFit.tileHeight) : null
+  const stageTileSizes = personTile
+    ? voiceStageTileSizes(personTile.width, personTile.height)
+    : stageFit && !hasTheaterFocus ? voiceStageTileSizes(stageFit.tileWidth, stageFit.tileHeight) : null
   const stageColumns = stageFit && !hasTheaterFocus ? stageFit.columns : getStageColumns(totalStageTiles)
   // Media tiles keep a 16:9 frame; before the stage is measured the grid falls back to equal cells.
   const stageStyle: CSSProperties | undefined = hasTheaterFocus
@@ -1621,7 +1741,12 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       : undefined
     : stageFit && stageTileSizes
       ? {
-        ...stageGridStyle(stageFit, isMobileViewport),
+        ...(personTile ? {
+          '--stage-tile-width': `${stageFit.tileWidth}px`,
+          '--stage-tile-height': `${stageFit.tileHeight}px`,
+          '--stage-person-width': `${personTile.width}px`,
+          '--stage-person-height': `${personTile.height}px`,
+        } as CSSProperties : stageGridStyle(stageFit, isMobileViewport)),
         '--voice-stage-avatar-size': `${stageTileSizes.avatar}px`,
         '--voice-stage-name-size': `${stageTileSizes.name}px`,
       } as CSSProperties
@@ -1642,7 +1767,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     // Streams and cameras are shown first (`order: -1` in voice.css).
     const isMedia = (tile: HTMLElement) => Number(tile.classList.contains('voice-stage-share-tile'))
     const shownOrder = [...tiles].sort((a, b) => isMedia(b) - isMedia(a))
-    const lastRow = stageFit && !hasTheaterFocus ? stageLastRowStart(tiles.length, stageFit.columns) : null
+    const lastRow = stageFit && !hasTheaterFocus && !showStreamOffers ? stageLastRowStart(tiles.length, stageFit.columns) : null
     shownOrder.forEach((tile, index) => {
       tile.style.gridColumnStart = lastRow?.index === index ? String(lastRow.track) : ''
     })
@@ -1707,33 +1832,28 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
   )
 
   const screenShareModal = screenShareSetupQuality && (
-    <div className="modal-overlay modal-overlay--compact" onClick={() => setScreenShareSetupQuality(null)}>
-      <ModalSurface name={t('Share screen')} className="modal screen-share-confirm-modal" onClick={(e) => e.stopPropagation()} onEscape={() => setScreenShareSetupQuality(null)}>
-        <h3>{t('Share screen')}</h3>
-        <div className="screen-share-start-quality">
-          <strong id="screen-share-start-quality-title">{t('Stream quality')}</strong>
-          <div className="theme-mode-control" role="radiogroup" aria-labelledby="screen-share-start-quality-title">
-            {SCREEN_SHARE_QUALITIES.map((quality) => (
-              <button
-                key={quality}
-                type="button"
-                role="radio"
-                aria-checked={quality === screenShareSetupQuality}
-                aria-pressed={quality === screenShareSetupQuality}
-                onClick={() => setScreenShareSetupQuality(quality)}
-              >
-                {screenShareQualityLabel(quality)}
-              </button>
-            ))}
-          </div>
-          <span>{t('You can change it while sharing from your stream tile.')}</span>
-        </div>
-        <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setScreenShareSetupQuality(null)}>{t('Cancel')}</button>
-          <button type="button" className="btn btn-primary" onClick={() => void beginScreenShare(screenShareSetupQuality)}>{t('Start sharing')}</button>
-        </div>
-      </ModalSurface>
-    </div>
+    <FormDialog
+      title={t('Share screen')}
+      subtitle={t('Choose what looks best for what you are showing.')}
+      submitLabel={t('Choose what to share')}
+      submitIcon={<ScreenShare size={16} aria-hidden="true" />}
+      onSubmit={() => void beginScreenShare(screenShareSetupQuality)}
+      onClose={() => setScreenShareSetupQuality(null)}
+    >
+      <SettingsCards
+        layout="list"
+        label={t('Stream quality')}
+        value={screenShareSetupQuality}
+        options={SCREEN_SHARE_QUALITIES.map((quality) => ({
+          value: quality,
+          label: screenShareQualityLabel(quality),
+          description: screenShareQualityDetail(quality),
+          badge: quality === 'auto' ? t('Recommended') : undefined,
+        }))}
+        onChange={setScreenShareSetupQuality}
+      />
+      <DialogNote icon={<Info size={15} aria-hidden="true" />}>{t('You can change this while you are sharing.')}</DialogNote>
+    </FormDialog>
   )
 
   return (
@@ -1773,7 +1893,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
         />
       )}
       {typeof document !== 'undefined' && createPortal(cameraModal, document.body)}
-      {typeof document !== 'undefined' && createPortal(screenShareModal, document.body)}
+      {typeof document !== 'undefined' && screenShareModal}
       {networkProbe && <VoiceNetworkProbe {...networkProbe} />}
       {showActiveCallBar && (
         <>
@@ -1782,6 +1902,9 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             visible={!!miniPlayerEntry}
             owner={miniPlayerEntry ? remoteShareOwner(miniPlayerEntry.peerId) : ''}
             layoutKey={activeChannelId}
+            onOpenWindow={streamWindow.supported ? () => {
+              if (miniPlayerEntry) void streamWindow.open(miniPlayerEntry.peerId, streamWindowTitle(miniPlayerEntry.peerId))
+            } : undefined}
             onReturn={() => {
               if (!miniPlayerEntry) return
               setDismissedMiniPlayerKeys((current) => {
@@ -1806,7 +1929,23 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
               </span>
             )}
           </FloatingScreenShare>
+          {streamWindow.shown && (
+            <StreamWindow
+              opened={streamWindow.shown.opened}
+              title={streamWindowTitle(streamWindow.shown.peerId)}
+              track={streamWindowEntry?.track ?? null}
+              notice={streamWindowEntry && !streamWindowEntry.pending
+                ? null
+                : state.stalledRemoteScreenPeerIds.has(streamWindow.shown.peerId) ? t('The picture is not arriving') : t('Connecting to stream')}
+              onReturn={() => {
+                streamWindow.close(true)
+                goToVoiceChannel()
+              }}
+              onStop={() => setRemoteMediaSubscribed(streamWindow.shown!.peerId, 'screen', false)}
+            />
+          )}
           <VoiceStage
+            aloneInChannelId={aloneInChannelId}
             attachCameraPreviewElement={attachCameraPreviewElement}
             attachScreenPreviewElement={attachScreenPreviewElement}
             avatarParticipants={avatarParticipants}
@@ -1814,7 +1953,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             deafened={deafened}
             effectiveDeafened={effectiveDeafened}
             fullscreenTileKey={fullscreenTileKey}
-            getScreenShareViewerIds={getScreenShareViewerIds}
+            getViewerIds={getViewerIds}
             handleSwitchCamera={handleSwitchCamera}
             handleTileMouseLeave={handleTileMouseLeave}
             handleTileMouseMove={handleTileMouseMove}
@@ -1846,10 +1985,15 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             setRemoteMediaHidden={setRemoteMediaHidden}
             setRemoteMediaSubscribed={setRemoteMediaSubscribed}
             retryRemoteScreenShare={retryRemoteScreenShare}
+            streamWindowPeerId={streamWindowPeerId}
+            onOpenStreamWindow={streamWindow.supported ? (peerId) => void streamWindow.open(peerId, streamWindowTitle(peerId)) : undefined}
+            onCloseStreamWindow={() => streamWindow.close()}
             setStageElement={setStageElement}
             setTheaterStreamKey={setTheaterStreamKey}
             setTheaterStripVisible={setTheaterStripVisible}
             showLocalFallbackTile={showLocalFallbackTile}
+            showStreamOffers={showStreamOffers}
+            streamOffersLow={!!stageFit && stageFit.tileHeight < 260}
             showTheaterStrip={showTheaterStrip}
             showVoiceStage={showVoiceStage}
             stageColumns={stageColumns}
@@ -1867,19 +2011,26 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             voiceControls={voiceControls}
             watchedRemoteScreenPeerIds={watchedRemoteScreenPeerIds}
           />
-            <div className="callbar-frame active-call-bar" role="group" aria-label={t('Voice call')}>
+            <div className={`callbar-frame active-call-bar${largeControls ? ' active-call-bar--large' : ''}`} role="group" aria-label={t('Voice call')}>
               <RemoteAudioPlaybackLayer
                 remoteStreams={state.remoteStreams}
                 watchedScreenPeerIds={watchedRemoteScreenPeerIds}
                 renderAudioElement={renderRemoteAudioElement}
               />
-              <VoicePlaceButton
-                server={callServer}
-                channelName={callChannel?.name ?? t('Voice')}
-                active={hasActiveVoiceSession}
-                joinTimeText={joinTimeText}
-                onOpen={goToVoiceChannel}
-              />
+              <div className="active-call-place">
+                <VoicePlaceButton
+                  server={callServer}
+                  channelName={callChannel?.name ?? t('Voice')}
+                  active={hasActiveVoiceSession}
+                  joinTimeText={joinTimeText}
+                  onOpen={goToVoiceChannel}
+                />
+                {largeControls && (
+                  <span className="active-call-people">
+                    {channelParticipants.length === 1 ? t('{{count}} person', { count: 1 }) : t('{{count}} people', { count: channelParticipants.length })}
+                  </span>
+                )}
+              </div>
               <div className="callbar-controls">
                 <button
                   type="button"
@@ -1890,7 +2041,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
                   aria-pressed={muted}
                   title={micControlTitle}
                 >
-                  {(muted || serverMuted || serverDeafened) ? <MicOff size={16} /> : <Mic size={16} />}
+                  <CallControlFace icon={(muted || serverMuted || serverDeafened) ? MicOff : Mic} label={t('Mute')} />
                 </button>
                 <button
                   type="button"
@@ -1901,19 +2052,19 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
                   aria-pressed={deafened}
                   title={deafenControlLabel}
                 >
-                  {(deafened || serverDeafened) ? <HeadphoneOff size={16} /> : <Headphones size={16} />}
+                  <CallControlFace icon={(deafened || serverDeafened) ? HeadphoneOff : Headphones} label={t('Deafen')} />
                 </button>
                 <button type="button" onClick={handleCamera} disabled={!state.joinedChannelId} className={`callbar-control-btn media-control ${state.cameraStream ? 'is-live' : ''}`} aria-label={cameraControlLabel} title={cameraControlLabel}>
-                  {state.cameraStream ? <Video size={16} /> : <VideoOff size={16} />}
+                  <CallControlFace icon={state.cameraStream ? Video : VideoOff} label={t('Camera')} />
                 </button>
                 {screenShareSupported() && (
                   <button type="button" onClick={handleScreenShare} disabled={!state.joinedChannelId} className={`callbar-control-btn media-control ${state.isScreenSharing ? 'is-live' : ''}`} aria-label={screenShareControlLabel} title={screenShareControlLabel}>
-                    <Monitor size={16} />
+                    <CallControlFace icon={Monitor} label={t('Share')} />
                   </button>
                 )}
               </div>
               <button type="button" onClick={leaveCall} className={`callbar-control-btn callbar-control-btn-disconnect${roomConnected ? '' : ' is-disconnect-pending'}`} aria-label={t('Leave voice channel')} title={t('Leave voice channel')}>
-                <PhoneOff size={16} />
+                <CallControlFace icon={PhoneOff} label={t('Leave')} />
               </button>
             </div>
         </>

@@ -1,0 +1,94 @@
+/* The page of the stream window (components/StreamWindow.tsx). It is put into that window's own
+   document, so nothing of the app's styles or theme is available here. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  font: 13px/1.3 Inter, system-ui, 'Segoe UI', sans-serif;
+}
+
+video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.stream-window-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 18px 12px;
+  background: linear-gradient(rgb(0 0 0 / 72%), rgb(0 0 0 / 0%));
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+body:hover .stream-window-bar,
+.stream-window-bar:focus-within {
+  opacity: 1;
+}
+
+.stream-window-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
+  white-space: nowrap;
+}
+
+.stream-window-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.stream-window-bar button:hover {
+  background: rgb(255 255 255 / 18%);
+}
+
+.stream-window-bar button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+.stream-window-bar button[aria-pressed='true'] {
+  color: #34d399;
+}
+
+.stream-window-notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  background: #000;
+  color: #cbd5e1;
+  text-align: center;
+}
+
+@media (hover: none) {
+  .stream-window-bar { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stream-window-bar { transition: none; }
+}

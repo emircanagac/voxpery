@@ -16,8 +16,8 @@ Open source, for the browser, Windows, macOS and Linux. A Discord alternative yo
 [Try it in your browser](https://voxpery.com/register) · [Run your own server](#run-your-own-server) · [Download the desktop app](https://github.com/emircanagac/voxpery/releases/latest)
 
 <img
-  src="apps/web/src/assets/voxpery.png"
-  alt="Voxpery voice channel interface"
+  src="docs/assets/voxpery-demo.gif"
+  alt="Voxpery demo: chatting, joining a voice channel and watching a shared screen"
   width="900"
 />
 
@@ -29,7 +29,7 @@ Open source, for the browser, Windows, macOS and Linux. A Discord alternative yo
 - **Screen sharing up to 1080p at 60 fps:** encoded on your graphics card where possible, which leaves the processor to your game.
 - **Chat that feels familiar:** channels, direct messages, files, GIFs, reactions, search and notifications, in English or Turkish.
 - **Your rules:** roles and channel permissions, invite-only sign-up, reports, timeouts, AutoMod and an audit log.
-- **Room to spare on a small server:** 1 GB of RAM is enough. The whole stack uses [about 350 MB](docs/RESOURCE_USAGE.md) with five people in voice.
+- **Room to spare on a small server:** 1 GB of RAM is enough. The whole stack used [180 to 350 MB](docs/RESOURCE_USAGE.md) with four or five people in voice.
 - **Private by default:** no telemetry, and notifications never contain the message. Export your data or delete your account at any time.
 
 Deciding between platforms? See how Voxpery [compares with Discord, Element and Zulip](https://voxpery.com/compare).

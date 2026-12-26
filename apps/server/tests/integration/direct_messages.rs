@@ -100,6 +100,28 @@ async fn dm_history_paginates_timestamp_ties_without_changing_read_state() {
         last_read, ids[2],
         "Older history must not move the read marker backward"
     );
+    // Every message has the same time here, so the order comes from the ids.
+    let mut ordered = ids;
+    ordered.sort();
+    for (query, expected) in [
+        (format!("around={}&limit=2", ordered[1]), &ordered[..2]),
+        (format!("after={}&limit=2", ordered[0]), &ordered[1..3]),
+    ] {
+        let (status, body) = oneshot(
+            &mut app,
+            Request::builder()
+                .uri(format!("/api/dm/messages/{channel_id}?{query}"))
+                .header("Authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let page: Vec<serde_json::Value> = serde_json::from_slice(&body).unwrap();
+        let page: Vec<_> = page.iter().map(|m| m["id"].as_str().unwrap()).collect();
+        let expected: Vec<_> = expected.iter().map(Uuid::to_string).collect();
+        assert_eq!(page, expected, "{query}");
+    }
 }
 
 /// BOLA/auth: protected friends endpoints must return 401 when no token and no cookie.
@@ -674,6 +696,79 @@ async fn dm_message_search_rate_limit_matches_server_search() {
     );
 }
 
+/// A request shows the sender's photo and a server both people are in, and never names a server the
+/// receiver is not in.
+#[tokio::test]
+async fn friend_requests_show_photos_and_only_a_mutual_server() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (sender_auth, sender_id, _) = register_named_user(&mut app, "sender").await;
+    let (receiver_auth, receiver_id, _) = register_named_user(&mut app, "receiver").await;
+    let receiver: String = sqlx::query_scalar("SELECT username FROM users WHERE id = $1")
+        .bind(receiver_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET avatar_url = 'https://example.com/fox.png' WHERE id = $1")
+        .bind(sender_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/friends/requests")
+        .header("Authorization", &sender_auth)
+        .header("content-type", "application/json")
+        .body(Body::from(json!({ "username": receiver }).to_string()))
+        .unwrap();
+    assert_eq!(oneshot(&mut app, request).await.0, StatusCode::OK);
+
+    let list = |auth: &str| {
+        Request::builder()
+            .uri("/api/friends/requests")
+            .header("Authorization", auth)
+            .body(Body::empty())
+            .unwrap()
+    };
+    // The sender's own server is none of the receiver's business.
+    let server_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO servers (id, name, owner_id, invite_code) VALUES ($1, 'Night Crew', $2, $3)",
+    )
+    .bind(server_id)
+    .bind(sender_id)
+    .bind(&server_id.simple().to_string()[..12])
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let join = "INSERT INTO server_members (server_id, user_id) VALUES ($1, $2)";
+    for (member, expected) in [
+        (sender_id, serde_json::Value::Null),
+        (receiver_id, json!("Night Crew")),
+    ] {
+        sqlx::query(join)
+            .bind(server_id)
+            .bind(member)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        let (status, body) = oneshot(&mut app, list(&receiver_auth)).await;
+        assert_eq!(status, StatusCode::OK);
+        let requests: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let request = &requests["incoming"][0];
+        assert_eq!(request["mutual_server_name"], expected);
+        assert!(request["requester_avatar_url"].is_string());
+        assert!(request["receiver_avatar_url"].is_null());
+    }
+
+    let (_, body) = oneshot(&mut app, list(&sender_auth)).await;
+    let requests: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(requests["outgoing"][0]["mutual_server_name"].is_null());
+}
+
 #[tokio::test]
 async fn concurrent_friend_requests_create_one_pending_pair() {
     let Some(_) = test_db_url() else {
@@ -941,6 +1036,60 @@ async fn dm_edits_and_deletions_reach_every_member_session() {
         assert_eq!(event["data"]["channel_id"], channel_id.as_str());
         assert_eq!(event["data"]["message_id"], message_id.as_str());
     }
+}
+
+#[tokio::test]
+async fn group_members_see_each_other_come_online() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (owner_auth, owner_id, _) = register_named_user(&mut app, "gpowner").await;
+    let (amy_auth, amy_id, _) = register_named_user(&mut app, "gpamy").await;
+    let (ben_auth, ben_id, _) = register_named_user(&mut app, "gpben").await;
+    let (cara_auth, cara_id, _) = register_named_user(&mut app, "gpcara").await;
+    for friend in [amy_id, ben_id, cara_id] {
+        befriend(&state, owner_id, friend).await;
+    }
+    let (status, group) = api_json(
+        &mut app,
+        "POST",
+        "/api/dm/groups",
+        &owner_auth,
+        Some(json!({ "member_ids": [amy_id, ben_id] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "create group failed: {group}");
+
+    // Amy and Ben share nothing but the group, not even the server new accounts join; Cara is
+    // not in it.
+    sqlx::query("DELETE FROM server_members WHERE user_id = ANY($1)")
+        .bind(vec![amy_id, ben_id, cara_id])
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let addr = spawn_ws_app(&state).await;
+    let mut ben_ws = connect_ws(addr, &ben_auth).await;
+    ws_barrier(&mut ben_ws).await;
+    let mut cara_ws = connect_ws(addr, &cara_auth).await;
+    ws_barrier(&mut cara_ws).await;
+    let mut amy_ws = connect_ws(addr, &amy_auth).await;
+    ws_barrier(&mut amy_ws).await;
+    loop {
+        let event = receive_ws_event(&mut ben_ws, "PresenceUpdate").await;
+        if event["data"]["user_id"] == json!(amy_id) {
+            assert_eq!(event["data"]["status"], "online");
+            break;
+        }
+    }
+    assert_no_ws_event_mentioning(
+        &mut cara_ws,
+        "PresenceUpdate",
+        &amy_id.to_string(),
+        std::time::Duration::from_millis(500),
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -1395,4 +1544,98 @@ async fn deleting_an_account_keeps_the_dm_as_deleted_user_and_notifies_contacts(
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+}
+
+#[tokio::test]
+async fn the_conversation_list_shows_the_newest_message() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (auth, user_id, _) = register_named_user(&mut app, "lineowner").await;
+    let (friend_auth, friend_id, _) = register_named_user(&mut app, "linefriend").await;
+    let (third_auth, third_id, _) = register_named_user(&mut app, "linethird").await;
+    for other in [friend_id, third_id] {
+        befriend(&state, user_id, other).await;
+    }
+    let (_, dm) = api_json(
+        &mut app,
+        "POST",
+        &format!("/api/dm/channels/{friend_id}"),
+        &auth,
+        None,
+    )
+    .await;
+    assert_eq!(dm["last_message"], json!(null), "{dm}");
+    let (_, group) = api_json(
+        &mut app,
+        "POST",
+        "/api/dm/groups",
+        &auth,
+        Some(json!({ "member_ids": [friend_id, third_id] })),
+    )
+    .await;
+    let dm_path = format!("/api/dm/messages/{}", dm["id"].as_str().unwrap());
+    let group_path = format!("/api/dm/messages/{}", group["id"].as_str().unwrap());
+
+    let (_, first) = api_json(
+        &mut app,
+        "POST",
+        &dm_path,
+        &auth,
+        Some(json!({ "content": "see you on Friday" })),
+    )
+    .await;
+    let file_id = upload_text_file(&mut app, &friend_auth, "plan.txt", b"plan").await;
+    let (status, sent) = api_json(
+        &mut app,
+        "POST",
+        &dm_path,
+        &friend_auth,
+        Some(json!({ "content": "", "attachments": [{ "id": file_id }] })),
+    )
+    .await;
+    assert!(status.is_success(), "{sent}");
+    let (_, long) = api_json(
+        &mut app,
+        "POST",
+        &group_path,
+        &third_auth,
+        Some(json!({ "content": "x".repeat(400) })),
+    )
+    .await;
+
+    let last_messages = async |app: &mut axum::Router| {
+        let (_, list) = api_json(app, "GET", "/api/dm/channels", &auth, None).await;
+        let of = |id: &serde_json::Value| {
+            let channel = list.as_array().unwrap().iter().find(|c| c["id"] == *id);
+            channel.unwrap()["last_message"].clone()
+        };
+        (of(&dm["id"]), of(&group["id"]))
+    };
+    let (in_dm, in_group) = last_messages(&mut app).await;
+    assert_eq!(in_dm["id"], sent["id"]);
+    assert_eq!(in_dm["author_id"], json!(friend_id));
+    assert_eq!(in_dm["preview"], "");
+    assert_eq!(in_dm["attachment_type"], "text/plain");
+    assert_eq!(in_dm["attachment_count"], 1);
+    assert_eq!(in_group["id"], long["id"]);
+    assert_eq!(in_group["author"], long["author"]["username"]);
+    assert_eq!(in_group["preview"].as_str().unwrap().chars().count(), 120);
+
+    // A deleted message leaves nothing behind: the one before it is shown again.
+    let (status, _) = api_json(
+        &mut app,
+        "DELETE",
+        &format!("/api/dm/messages/item/{}", sent["id"].as_str().unwrap()),
+        &friend_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (in_dm, _) = last_messages(&mut app).await;
+    assert_eq!(in_dm["id"], first["id"]);
+    assert_eq!(in_dm["preview"], "see you on Friday");
+    assert_eq!(in_dm["attachment_count"], 0);
 }

@@ -18,6 +18,7 @@ use redis::AsyncCommands;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::viewers::WatchedMedia;
 use super::{BroadcastEvent, WsEvent};
 use crate::{AppState, PendingVoiceMove};
 
@@ -71,6 +72,9 @@ struct InstanceSnapshot {
     /// `None` in snapshots from instances that predate it; their viewers are left as they are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     screen_share_viewers: Option<Vec<(Uuid, Uuid)>>,
+    /// The same for enlarged cameras.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    camera_viewers: Option<Vec<(Uuid, Uuid)>>,
 }
 
 struct Peer {
@@ -79,9 +83,9 @@ struct Peer {
     /// Voice sessions missing from the last snapshot. A session is dropped only when two
     /// snapshots in a row miss it, because one may have been written just before its join.
     absent_voice: HashSet<Uuid>,
-    /// Screen-share viewers missing from the last snapshot, dropped on the second miss for the
-    /// same reason.
-    absent_viewers: HashSet<(Uuid, Uuid)>,
+    /// Screen-share and camera viewers missing from the last snapshot, dropped on the second miss
+    /// for the same reason.
+    absent_viewers: HashMap<WatchedMedia, HashSet<(Uuid, Uuid)>>,
     /// An instance's events can arrive before its first snapshot; only an instance that has
     /// reported, or never did for too long, counts as gone when no snapshot is there.
     reported: bool,
@@ -94,7 +98,7 @@ impl Default for Peer {
             online: HashSet::new(),
             voice: HashSet::new(),
             absent_voice: HashSet::new(),
-            absent_viewers: HashSet::new(),
+            absent_viewers: HashMap::new(),
             reported: false,
             first_seen: Instant::now(),
         }
@@ -143,9 +147,7 @@ fn forget_voice_session(state: &AppState, user_id: Uuid) -> Option<Uuid> {
     state.voice_session_connections.remove(&user_id);
     state.voice_participant_sids.remove(&user_id);
     state.voice_controls.remove(&user_id);
-    state
-        .screen_share_viewers
-        .retain(|(viewer_id, publisher_id), _| *viewer_id != user_id && *publisher_id != user_id);
+    super::viewers::forget_user(state, user_id);
     let channel_in_use = state
         .voice_sessions
         .iter()
@@ -234,18 +236,32 @@ pub fn apply_peer_event(state: &AppState, origin: Uuid, event: &WsEvent) {
             publisher_id,
             watching,
             ..
-        } => {
-            if *watching {
-                state
-                    .screen_share_viewers
-                    .insert((*viewer_id, *publisher_id), ());
-            } else {
-                state
-                    .screen_share_viewers
-                    .remove(&(*viewer_id, *publisher_id));
-            }
-        }
+        } => apply_viewer(
+            WatchedMedia::Screen,
+            state,
+            (*viewer_id, *publisher_id),
+            *watching,
+        ),
+        WsEvent::CameraViewerUpdate {
+            viewer_id,
+            publisher_id,
+            watching,
+            ..
+        } => apply_viewer(
+            WatchedMedia::Camera,
+            state,
+            (*viewer_id, *publisher_id),
+            *watching,
+        ),
         _ => {}
+    }
+}
+
+fn apply_viewer(media: WatchedMedia, state: &AppState, pair: (Uuid, Uuid), watching: bool) {
+    if watching {
+        media.viewers(state).insert(pair, ());
+    } else {
+        media.viewers(state).remove(&pair);
     }
 }
 
@@ -337,16 +353,19 @@ fn local_snapshot(state: &AppState) -> InstanceSnapshot {
             })
         })
         .collect();
-    let screen_share_viewers: Vec<(Uuid, Uuid)> = state
-        .screen_share_viewers
-        .iter()
-        .map(|entry| *entry.key())
-        .filter(|(viewer_id, _)| state.voice_session_connections.contains_key(viewer_id))
-        .collect();
+    let viewers = |media: WatchedMedia| {
+        media
+            .viewers(state)
+            .iter()
+            .map(|entry| *entry.key())
+            .filter(|(viewer_id, _)| state.voice_session_connections.contains_key(viewer_id))
+            .collect::<Vec<_>>()
+    };
     InstanceSnapshot {
         online: state.sessions.iter().map(|entry| *entry.key()).collect(),
         voice,
-        screen_share_viewers: Some(screen_share_viewers),
+        screen_share_viewers: Some(viewers(WatchedMedia::Screen)),
+        camera_viewers: Some(viewers(WatchedMedia::Camera)),
     }
 }
 
@@ -440,65 +459,69 @@ async fn reconcile_peer(state: &AppState, peer_id: Uuid, snapshot: InstanceSnaps
         peer.voice.extend(held);
     }
 
-    // Who watches whose screen share follows the instance holding the viewer's session, so an
+    // Who watches whose share or camera follows the instance holding the viewer's session, so an
     // instance that started or reconnected after a viewer began watching still counts them.
-    let Some(snapshot_viewers) = snapshot.screen_share_viewers else {
-        return;
-    };
     let remote_viewers: HashSet<Uuid> = reported
         .into_iter()
         .filter(|user_id| !state.voice_session_connections.contains_key(user_id))
         .collect();
+    for (media, viewers) in [
+        (WatchedMedia::Screen, snapshot.screen_share_viewers),
+        (WatchedMedia::Camera, snapshot.camera_viewers),
+    ] {
+        if let Some(viewers) = viewers {
+            merge_viewers(state, peer_id, media, &remote_viewers, viewers).await;
+        }
+    }
+}
+
+async fn merge_viewers(
+    state: &AppState,
+    peer_id: Uuid,
+    media: WatchedMedia,
+    remote_viewers: &HashSet<Uuid>,
+    snapshot_viewers: Vec<(Uuid, Uuid)>,
+) {
     let wanted: HashSet<(Uuid, Uuid)> = snapshot_viewers
         .into_iter()
         .filter(|(viewer_id, _)| remote_viewers.contains(viewer_id))
         .collect();
-    let missing: HashSet<(Uuid, Uuid)> = state
-        .screen_share_viewers
+    let missing: HashSet<(Uuid, Uuid)> = media
+        .viewers(state)
         .iter()
         .map(|entry| *entry.key())
         .filter(|pair| remote_viewers.contains(&pair.0) && !wanted.contains(pair))
         .collect();
     let stale: Vec<(Uuid, Uuid)> = {
         let mut peer = state.peers.0.entry(peer_id).or_default();
-        let stale = missing
-            .intersection(&peer.absent_viewers)
-            .copied()
-            .collect();
-        peer.absent_viewers = missing;
+        let absent = peer.absent_viewers.entry(media).or_default();
+        let stale = missing.intersection(absent).copied().collect();
+        *absent = missing;
         stale
     };
     for pair in stale {
-        if state.screen_share_viewers.remove(&pair).is_some() {
-            announce_viewer(state, pair, false).await;
+        if media.viewers(state).remove(&pair).is_some() {
+            announce_viewer(state, media, pair, false).await;
         }
     }
     for pair in wanted {
-        if state.screen_share_viewers.insert(pair, ()).is_none() {
-            announce_viewer(state, pair, true).await;
+        if media.viewers(state).insert(pair, ()).is_none() {
+            announce_viewer(state, media, pair, true).await;
         }
     }
 }
 
 async fn announce_viewer(
     state: &AppState,
-    (viewer_id, publisher_id): (Uuid, Uuid),
+    media: WatchedMedia,
+    pair: (Uuid, Uuid),
     watching: bool,
 ) {
-    let Some(channel_id) = state.voice_sessions.get(&viewer_id).map(|entry| *entry) else {
+    let Some(channel_id) = state.voice_sessions.get(&pair.0).map(|entry| *entry) else {
         return;
     };
     let server_id = server_of_channel(state, channel_id).await;
-    notify_local_clients(
-        state,
-        super::voice_commands::screen_share_viewer_event(
-            viewer_id,
-            publisher_id,
-            channel_id,
-            server_id,
-            watching,
-        ),
-    );
+    notify_local_clients(state, media.event(pair, channel_id, server_id, watching));
 }
 
 async fn forget_peer(state: &AppState, peer_id: Uuid) {
@@ -617,6 +640,7 @@ mod tests {
                 participant_sid: Some("PA_1".into()),
             }],
             screen_share_viewers: Some(vec![(Uuid::new_v4(), Uuid::new_v4())]),
+            camera_viewers: Some(vec![(Uuid::new_v4(), Uuid::new_v4())]),
         };
         let text = serde_json::to_string(&snapshot).unwrap();
         assert_eq!(
@@ -630,6 +654,7 @@ mod tests {
         let text = r#"{"online":[],"voice":[]}"#;
         let snapshot = serde_json::from_str::<InstanceSnapshot>(text).unwrap();
         assert_eq!(snapshot.screen_share_viewers, None);
+        assert_eq!(snapshot.camera_viewers, None);
     }
 
     #[test]

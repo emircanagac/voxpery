@@ -22,7 +22,12 @@ workarounds, investigation notes and generated artifacts outside tracked files.
 - Message editing uses a multiline field. Enter saves, Shift+Enter inserts a line break, Escape cancels, and IME composition does not submit. Save and Cancel remain available as explicit actions.
 - Member rows and message authors open profiles on normal activation. Friends avatars open profiles while the adjacent name/row action still opens a DM. Context menus remain available through right click and the context-menu key.
 - The bottom-left avatar/name opens the current profile. Status has a separate control; Edit profile opens settings, including on mobile.
-- The layout has two tiers. At 960px and above the desktop layout applies; the channel and member sidebars keep 240px from 1024px and shrink to 200px at 960px with `clamp()`, without manual resizing. At 959px and below, windows use the same drawers, member sheet, and chat-focused layout as mobile. Remaining smaller breakpoints (920, 820, 760, 700, 640, 560 and 360px) only fine-tune individual components inside the mobile tier. Old saved panel widths are ignored. Keep the CSS boundary and `src/layout.ts` aligned. The desktop app's minimum window width is 520px so a window snapped to half of a small screen (for example 1280px wide at 150% scaling) keeps its window buttons on screen; narrower desktop windows use the compact layout.
+- The layout has three tiers, by the space a window has:
+  - From 900px: four columns. The channel and member sidebars are 240px from 1024px and 200px below, with `clamp()` and without manual resizing. Half of a 1920px screen (about 958px) is in here.
+  - 620px to 899px, at least 500px high: three columns, for half a screen at 125% and 150% scaling. The member list opens over the chat (`hooks/useMemberDrawer.ts`) and does not touch the choice for wide windows; Friend Activity and the Support corner are hidden, and search results and the chat of a voice channel cover the middle.
+  - Below 620px, and phones on their side (up to 959px wide and less than 500px high): the compact layout: a list or a conversation, never both, and the member sheet.
+  - `src/layout.ts` holds the two media queries for JavaScript, `styles/responsive.css` and a few others the same conditions for CSS; keep them aligned. The public pages (`about.css`, `compare.css`) have a boundary of their own at 960px. Smaller breakpoints (560, 430 and 360px) only fine-tune components.
+  - The desktop app's minimum window width is 520px so a window snapped to half of a small screen (for example 1280px wide at 150% scaling) keeps its window buttons on screen.
 - Custom themes preserve their Light/Dark mode. Custom Light tints the main surfaces instead of nearly white backgrounds; normal Light remains neutral. Text and automatic accents are contrast-adjusted across the generated palette. Independent accent overrides do not recolor surfaces.
 - Run unit tests and both desktop/mobile Playwright smoke scripts after changing these shared surfaces. Coverage includes breakpoint transitions, inline photo frames, the shared expression picker, latest-message viewport stability, Settings focus/account dialogs, auth labels, and custom Light persistence.
 
@@ -193,13 +198,21 @@ The specs in `e2e/` use a mock API. Tests marked `@core` run on every change (`t
 
 ### Product picture
 
-`apps/web/src/assets/voxpery.png` (README, landing page, Flatpak store entry) and `apps/web/public/social-preview.png` (link previews) are the same picture of the real app. After a visible change to the voice screen, take it again:
+`apps/web/src/assets/voxpery.png` (sign-in page, Flatpak store entry, and the landing page where the demo does not play) and `apps/web/public/social-preview.png` (link previews) are the same picture of the real app. After a visible change to the voice screen, take it again:
 
 ```bash
 npm run product-shot
 ```
 
-The command starts the server and the web app, creates test accounts with drawn cameras and a drawn game, joins them to a voice channel and replaces both files; `npm run product-shot -- <file>` saves the picture there instead. It needs a running LiveKit on port 7880 with its key in `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`, an empty PostgreSQL database in `PRODUCT_SHOT_DATABASE_URL` (the account names are fixed, so create a new one for each run) and a throwaway Redis database in `PRODUCT_SHOT_REDIS_URL`. If a button or its name changed, adjust the steps at the end of `scripts/product-shots/shoot.mjs`; the drawings are in `art.mjs`.
+The command starts the server and the web app, creates test accounts with drawn cameras and a drawn game, joins them to a voice channel and replaces both files; `npm run product-shot -- <file>` saves the picture there instead. It needs a running LiveKit on port 7880 with its key in `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`, an empty PostgreSQL database in `PRODUCT_SHOT_DATABASE_URL` (the account names are fixed, so create a new one for each run) and a throwaway Redis database in `PRODUCT_SHOT_REDIS_URL`. `VITE_APP_VERSION` sets the version shown next to the logo, `PRODUCT_SHOT_BROWSER` another Chromium. If a button or its name changed, adjust the steps in `scripts/product-shots/shoot.mjs`; the accounts and the server are in `stage.mjs`, the drawings in `art.mjs`.
+
+The silent, looping demo film shows the same people chatting, joining a voice channel and watching a shared screen. With the same requirements, plus `ffmpeg` and the Inter font on the computer:
+
+```bash
+npm run product-demo -- <output folder>
+```
+
+It writes `voxpery-demo.mp4` and its first picture `voxpery-demo.jpg` (landing page, `apps/web/src/assets`) and `voxpery-demo.gif` (README, `docs/assets`); copy them there. The desktop release leaves the video out of the installers. The app in it is real; the shared game and the cameras are drawn over the videos picture by picture, so the film says nothing about stream quality. Its steps are in `demo-steps.mjs`; captions, zoom and timing in `demo-render.mjs`. To change only those, keep the pictures of one run with `PRODUCT_DEMO_FRAMES=<folder>` and run `node scripts/product-shots/demo-render.mjs <folder> <output folder>`.
 
 Appearance changes must follow the semantic token and startup rules in [THEMING.md](THEMING.md).
 

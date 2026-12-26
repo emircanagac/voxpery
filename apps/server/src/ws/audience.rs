@@ -35,7 +35,7 @@ struct SharedEvent {
 #[derive(Clone)]
 pub struct BroadcastEvent(Arc<SharedEvent>);
 
-/// Users who share a server with `user_id` or are friends with them.
+/// Users who share a server or a group conversation with `user_id`, or are friends with them.
 async fn related_users(db: &PgPool, user_id: Uuid) -> Result<HashSet<Uuid>, AppError> {
     let mut users: HashSet<Uuid> = sqlx::query_scalar::<_, Uuid>(
         r#"WITH shared AS (
@@ -49,7 +49,13 @@ async fn related_users(db: &PgPool, user_id: Uuid) -> Result<HashSet<Uuid>, AppE
            UNION
            SELECT CASE WHEN user_a = $1 THEN user_b ELSE user_a END
            FROM friendships
-           WHERE user_a = $1 OR user_b = $1"#,
+           WHERE user_a = $1 OR user_b = $1
+           UNION
+           SELECT other.user_id
+           FROM dm_channel_members own
+           INNER JOIN dm_channels c ON c.id = own.channel_id AND c.is_group
+           INNER JOIN dm_channel_members other ON other.channel_id = own.channel_id
+           WHERE own.user_id = $1"#,
     )
     .bind(user_id)
     .fetch_all(db)
@@ -133,6 +139,10 @@ impl BroadcastEvent {
                 ..
             }
             | WsEvent::ScreenShareViewerUpdate {
+                server_id: Some(server_id),
+                ..
+            }
+            | WsEvent::CameraViewerUpdate {
                 server_id: Some(server_id),
                 ..
             } => Audience::Server(Arc::new(

@@ -5,6 +5,110 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-26
+
+### Added
+- Files of up to 50 MB can be sent in chats (it was 10 MB).
+- Office documents (Word, Excel, PowerPoint, OpenDocument) and text files such as JSON, CSS and source code can be sent, to download.
+- Desktop app: a small local log file records crashes and freezes, to find their cause. It holds no messages or personal data and is never sent anywhere.
+- Settings > Voice & Microphone: Echo cancellation can be turned off, for headphone users whose voice is cut while others talk.
+- Desktop app: the tray icon shows whether you are in voice, speaking, muted or deafened, and its menu can mute, deafen and leave the call.
+- Right-click a message for its menu, with quick reactions on top; selected text, links and pictures keep the browser's menu.
+- Right-click a name or picture anywhere, such as in messages, mentions, the voice stage, Friend Activity or friend requests, for the menu of that person.
+- Mute one person in voice only for yourself, and control your own microphone, sound and camera from your name in the channel list.
+- Mark a channel as read and copy its link from its menu; voice channels now have a menu for every member.
+- The volume of message sounds and of voice join and leave sounds can be set under Settings > Communication.
+- Server settings: the overview shows the invite page as you edit it, the welcome guide shows what a new member sees, and AutoMod has a box to try which filter stops a message.
+- Server ownership can be handed to another member: the owner picks them in Danger Zone and confirms with their password, and the server changes hands once that member accepts.
+- Invite links can expire (30 minutes, 1 day, 7 days) and admit a limited number of people. The list shows the time left and how many joined, and each link can be removed on its own; the server's existing link keeps working.
+- Send a server invite to a friend: Invite people lists friends who are not in the server, and a friend's menu has Invite to server. The invite arrives as a direct message.
+- A shortcut for turning your sound off and on (Settings > Voice & Microphone), beside the mute shortcut. In the desktop app it also works in other programs and games.
+- Type a colon and a name (:smile, :heart, also in Turkish) to pick an emoji without opening the picker, in channels, direct messages and while editing a message.
+- Videos and sounds in messages play in the chat, with seeking. Nothing is downloaded until you press play, and the download button stays.
+- Each server can have its own notification choice (all messages, mentions only or nothing), and servers, channels and conversations can be muted for 1, 8 or 24 hours. Both are the same on all your devices.
+- Direct messages and groups can be muted and marked as read from their menu; a muted conversation keeps its count but makes no sound.
+- Mark all channels of a server as read at once from its right-click menu.
+- Watch a stream in its own window that stays above other windows, for example over a game: use "Open in its own window" on the stream. Available in Chrome, Edge and new Firefox on a computer, and in the Windows and macOS apps, where staying on top can be turned off.
+- Every voice channel has its own chat, to the right of the pictures (full screen on phones). It can be read and written without joining voice; unread messages show on the channel and on the chat button. "Send messages", "Manage messages" and "Manage pins" can be set for voice channels too.
+- Search a whole server, not only the open channel, and only messages of the last day, week, month or year. Results name their channel and open there; channels you cannot see are never searched.
+- Voice channels: "Tell me when someone joins" in the menu of a voice channel shows a card with a "Join" button, plays the notification sound and, with Voxpery in the background or closed, sends a notification. Off by default, and quiet while you are in voice, in Do Not Disturb or have muted the server or the channel.
+- Alone in a voice channel, you can now invite online friends to it with one click, or copy the server's invite link.
+- An open group shows its members on the right: who is online, who owns it, and buttons to add people and open its settings.
+- A new server can get its picture and description while it is created, with a preview of what invited friends see.
+- Ready status messages and a preview in the status message window.
+- The start page explains why to choose Voxpery and how to begin in three steps.
+- Files in messages are cards with their kind, size and a Download button, in place of a small name.
+- The picture viewer shows who sent a picture and when, copies and downloads it, and goes on to the other pictures of the conversation.
+- Files can be dragged onto a channel, direct message or group to add them to the message you are writing.
+- Block someone from their menu or profile. You can no longer send each other direct messages or friend requests, a friendship ends, and in voice they are muted for you. In servers and groups their messages are folded into one line that opens with a click, and they no longer notify you. The other person is not told. Blocked people are listed in Settings > Privacy & Data, where you can unblock them.
+- Cameras show who is watching: people who enlarged a camera or opened it in fullscreen appear in its corner, like the viewers of a screen share.
+- The landing page and the README show a short, silent demo of chatting, joining voice and watching a stream. It can be paused, and a still picture stands in where the system asks for less motion.
+
+### Changed
+- Self-hosting: `ATTACHMENTS_MAX_FILE_BYTES` defaults to 50 MB. An `.env` that sets it to `10485760` keeps the 10 MB limit.
+- Self-hosting: the optional ClamAV scanner no longer doubles its memory to about 2 GB while it updates its signatures once a day. Files uploaded meanwhile wait. The server now gives the scanner up to 90 seconds per file (`ATTACHMENTS_CLAMAV_TIMEOUT_MS`), which large archives need.
+- Screen sharing: viewers on a slower connection now get 720p instead of 360p; a share never gets smaller than that.
+- Profile card: the photo, name, status and buttons share the top, roles, dates and your note follow without extra headings, and the whole card fits a small laptop without scrolling.
+- All menus share one new look and work the same way with the mouse, the keyboard and on phones.
+- Settings are one large window with the sections on the left and the settings in boxes; on phones they fill the screen, start with the list of sections, and the back button of the phone goes one step back.
+- Settings > Profile shows the profile card as others see it while you edit it, and Settings > Voice & Microphone tests the microphone and the speaker in one place.
+- Server settings use the same large window: roles show their color and member count, the audit log is grouped by day in full sentences, and reports put the person and the message first.
+- Channel and category permissions say Deny, Role default and Allow instead of ×, / and ✓, explain each permission, show how many a role has changed, and save at once.
+- The Pending tab on the Friends page is called Requests.
+- The Friends page groups friends into In voice, Online and Offline and shows the voice channel each one is in. Requests show the sender's photo, a server you share and the day, with Accept and Decline written on the buttons.
+- Someone without friends yet sees a welcome with three ways to start and their own username to copy.
+- The sign-in and sign-up pages show what Voxpery looks like beside the form on wide windows; phones load no picture.
+- The invite page fits the screen: the server is on the left in its own colors, and the rules scroll while the agreement and buttons stay in view.
+- Search results show photos and name colors and mark the searched word, and the whole result can be clicked. People and files are chosen with buttons; typing `from:` and `has:attachment` still works.
+- A window snapped to half of the screen keeps the desktop layout: from 900 pixels with the member list, from 620 pixels with the member list opening over the chat. The phone layout now starts below 620 pixels.
+- Touch tablets show the button with the actions of a message at every size.
+- Links to a channel or message of the same Voxpery now show the channel's name and open inside the app, without the external link warning.
+- A shared screen now stands large above the people in the voice channel, says who is sharing, and opens large when you start watching.
+- The share window explains each quality: Auto, Games and video, Text and work, Slow connection. The menu on your stream uses the same names.
+- The list of direct messages shows the newest message of each conversation and when it was written. Unread ones stand out.
+- The window for a new channel offers the existing categories as buttons, so a mistyped name no longer opens a second category.
+- Time out, kick, ban and report show who the action is about, offer ready reasons and say what will happen.
+- The email verification page says what is wrong with a link and what to do next, and can send a new email.
+- On phones an open conversation has the whole screen: servers, top bar and account are one step back, and the back button counts what is unread there.
+- On phones the open voice channel has large buttons with names, and people stand in two columns.
+- The window that asks before a message is deleted now shows the message itself: who wrote it, when, its text and its pictures or files, the same in channels and direct messages.
+- Verification and password emails have a new look with the fox and one clear button, come in the language you use Voxpery in (English or Turkish), and also contain a plain text version.
+- The browser pages for signing up and signing in from the desktop app now look like Voxpery, fit wide screens and phones, follow the dark or light setting of the system and come in English or Turkish.
+- The app now opens in its own layout. Grey places in the size of the real rows stand where channels, messages, members, friends and direct messages will appear, instead of a loading card and moving bars.
+- Voice uses less than half the internet: a speaker's microphone goes out at 48 kbit/s instead of 96 (about 90 instead of 200 kbit/s with its protection against lost packets). Everything the microphone sends fits in it; the sound of screen shares keeps its higher quality.
+- While you are deafened, the voices of others are no longer downloaded, so their speaking lights stay off until you undeafen.
+- Noise suppression needs about a third of the processor time it did, with the same sound, so a voice call uses noticeably less. Its files are downloaded only by people who join voice with noise suppression on, and not again with every update.
+- Self-hosted servers: health checks run once a minute instead of every few seconds once the services are up, which was most of the load of an idle server. Needs Docker Engine 25 or newer.
+- Self-hosted servers send the app's files and API answers compressed, so the first visit downloads about a quarter as much.
+- The Compare page no longer compares memory use with Discord, because Discord is moving to a new desktop app; installer sizes are current, and every number has its date. The website says setup takes a few commands instead of one.
+- While nobody watches a stream yet, the people under it shrink a little so that all of them stay in view, instead of moving some to a line that has to be scrolled to.
+- The product picture shows the new interface, and the game in it no longer has panels that looked like part of Voxpery.
+
+### Fixed
+- Changing the password also signs out a device that is in a voice channel, instead of leaving it on "Connection lost. Reconnecting…".
+- After a jump to an old message, scrolling down loads the messages after it until the latest one; before, the conversation stopped at the end of that part.
+- Search results and pins in direct messages open however old the message is; before, a jump gave up after about 1,000 messages.
+- A message that could not be sent stays in the conversation, to be sent again, after a jump to an old message.
+- The Owner label on a profile and the Failed label under a message can be read in light themes.
+- Enter confirms the change password and change username dialogs.
+- Editing a message puts the caret at the end of its text.
+- A message deleted before you read it takes its unread and mention badge along.
+- Names and messages made only of characters that draw nothing are refused.
+- Several files picked together no longer fail because of their total size, and a file that is refused says why on its own card without holding back the others.
+- Self-hosting: `db_restore.sh` restores a backup from before an upgrade; it used to stop halfway and leave a damaged database. A backup that does not load no longer touches the live database.
+- Windows app: the share bar's window is kept and reused instead of being destroyed after each share, which could freeze or close the app.
+- Voice: with noise suppression on, words are no longer cut or muffled, most of all on headsets while someone else talks, and quiet voices are as loud as others.
+- Screen shares and cameras return to full quality within seconds after a short connection problem, on either side, instead of staying blurry for up to a minute; the tile says whose connection is weak meanwhile.
+- Screen sharing on a slow upload switches to a smooth 720p instead of a blocky, stuttering 1080p.
+- Windows app: the taskbar button shows a dot while there are unread messages.
+- Desktop app: a person's volume above 100% is now really louder. On phones, which cannot amplify a voice, the slider ends at 100%.
+- Text boxes such as the private note, kick reasons and channel descriptions can no longer be dragged over the page; they grow with the text up to a limit.
+- Copied message links in the desktop app now open on the web.
+- Downloading a file, or seeing a picture for the first time, more than 15 minutes after its message was loaded failed until the page was reloaded.
+- Group members who share nothing but the group see each other come online and change their profile right away.
+- An enlarged phone camera held upright is shown whole, with bars at the sides, instead of losing two thirds of the picture.
+- The browser's back button leaves a direct message for the friends page instead of opening the same conversation again.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

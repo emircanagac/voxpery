@@ -17,6 +17,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use super::cluster::ClusterUpdate;
+use super::viewers::{self, WatchedMedia};
 use super::voice_commands::*;
 use super::{BroadcastEvent, SessionQueue, WsClientMessage, WsEvent};
 use crate::middleware::auth::token_from_request;
@@ -191,7 +192,8 @@ async fn voice_event_for_recipient<'a>(
                 None => Some(Cow::Borrowed(event)),
             }
         }
-        WsEvent::ScreenShareViewerUpdate { channel_id, .. } => shared
+        WsEvent::ScreenShareViewerUpdate { channel_id, .. }
+        | WsEvent::CameraViewerUpdate { channel_id, .. } => shared
             .can_view_channel(&state.db, recipient_id, *channel_id)
             .await
             .then_some(Cow::Borrowed(event)),
@@ -467,6 +469,7 @@ async fn handle_socket(
     let send_claims = claims.clone();
     let send_token = token.clone();
     let send_session = session.clone();
+    let recv_session = session.clone();
 
     // Do not overwrite persisted status on connect (online/dnd/offline).
     let visible_status = visible_presence_from_preference(&account.status);
@@ -606,12 +609,15 @@ async fn handle_socket(
                         }
                         // Sent to each member directly, never broadcast.
                         WsEvent::DmChannelsUpdated { .. } => false,
+                        WsEvent::OwnershipTransferUpdated { .. } => false,
                         WsEvent::DmRead {
                             user_id: target_user_id,
                             ..
                         } => *target_user_id == user_id,
-                        // Sent to the reader's own sessions directly, never broadcast.
-                        WsEvent::ChannelRead { .. } => false,
+                        // Sent to the user's own sessions directly, never broadcast.
+                        WsEvent::ChannelRead { .. }
+                        | WsEvent::NotificationChoicesUpdated { .. }
+                        | WsEvent::VoiceChannelJoined { .. } => false,
                         WsEvent::PresenceUpdate { .. }
                         | WsEvent::UserUpdated { .. }
                         | WsEvent::MemberJoined { .. }
@@ -625,7 +631,8 @@ async fn handle_socket(
                         }
                         WsEvent::VoiceStateUpdate { server_id, .. }
                         | WsEvent::VoiceControlUpdate { server_id, .. }
-                        | WsEvent::ScreenShareViewerUpdate { server_id, .. } => {
+                        | WsEvent::ScreenShareViewerUpdate { server_id, .. }
+                        | WsEvent::CameraViewerUpdate { server_id, .. } => {
                             match server_id {
                                 Some(sid) => {
                                     let subscribed_to_server = sub_server_counts
@@ -748,12 +755,18 @@ async fn handle_socket(
                     break;
                 }
             };
-            // A frame is only handled for a session known to be valid. Ending the receive side
-            // closes the connection without 4001, so after an outage the client reconnects.
-            if check_ws_session(&recv_state, &recv_token, &recv_claims).await
-                != WsSessionCheck::Valid
-            {
-                break;
+            // A frame is only handled for a session known to be valid.
+            match check_ws_session(&recv_state, &recv_token, &recv_claims).await {
+                WsSessionCheck::Valid => {}
+                // The send side repeats the check and closes with 4001, so the client learns
+                // that its session ended. Ending the receive side here would drop the
+                // connection without a code, which looks like an outage.
+                WsSessionCheck::Invalid => {
+                    recv_session.request_session_check();
+                    continue;
+                }
+                // After an outage the client reconnects.
+                WsSessionCheck::Unknown => break,
             }
             match msg {
                 Message::Text(text) => {
@@ -872,28 +885,21 @@ async fn handle_socket(
                                                 ));
                                         }
                                     }
-                                    for entry in recv_state.screen_share_viewers.iter() {
-                                        let ((viewer_id, publisher_id), _) = entry.pair();
-                                        let viewer_channel = recv_state
-                                            .voice_sessions
-                                            .get(viewer_id)
-                                            .map(|entry| *entry);
-                                        let publisher_channel = recv_state
-                                            .voice_sessions
-                                            .get(publisher_id)
-                                            .map(|entry| *entry);
-                                        if viewer_channel != Some(cid)
-                                            || publisher_channel != Some(cid)
-                                        {
-                                            continue;
+                                    for media in WatchedMedia::ALL {
+                                        for entry in media.viewers(&recv_state).iter() {
+                                            let pair = *entry.key();
+                                            let in_channel = |user_id| {
+                                                recv_state
+                                                    .voice_sessions
+                                                    .get(&user_id)
+                                                    .is_some_and(|entry| *entry == cid)
+                                            };
+                                            if in_channel(pair.0) && in_channel(pair.1) {
+                                                let _ = client_tx.try_send(
+                                                    media.event(pair, cid, server_id, true),
+                                                );
+                                            }
                                         }
-                                        let _ = client_tx.try_send(screen_share_viewer_event(
-                                            *viewer_id,
-                                            *publisher_id,
-                                            cid,
-                                            server_id,
-                                            true,
-                                        ));
                                     }
                                 }
                             }
@@ -1031,8 +1037,25 @@ async fn handle_socket(
                                 publisher_user_id,
                                 watching,
                             } => {
-                                set_screen_share_watching(&voice, publisher_user_id, watching)
-                                    .await;
+                                set_watching(
+                                    &voice,
+                                    WatchedMedia::Screen,
+                                    publisher_user_id,
+                                    watching,
+                                )
+                                .await;
+                            }
+                            WsClientMessage::SetCameraWatching {
+                                publisher_user_id,
+                                watching,
+                            } => {
+                                set_watching(
+                                    &voice,
+                                    WatchedMedia::Camera,
+                                    publisher_user_id,
+                                    watching,
+                                )
+                                .await;
                             }
                             WsClientMessage::Ping { sent_at_ms } => {
                                 let _ = client_tx.try_send(WsEvent::Pong { sent_at_ms });
@@ -1181,7 +1204,7 @@ fn schedule_dropped_voice_departure(
             return;
         }
         voice_revoke::clear_voice_claim(&state, user_id, channel_id).await;
-        clear_screen_share_viewer_entries_for_user(&state, user_id);
+        viewers::forget_user(&state, user_id);
         let departed_sid = state
             .voice_participant_sids
             .remove(&user_id)

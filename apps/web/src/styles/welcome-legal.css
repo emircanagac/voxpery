@@ -14,13 +14,6 @@
   text-align: center;
 }
 
-.chat-loading-state {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 20px 16px 4px;
-}
-
 .auth-legal-confirmations {
   display: grid;
   gap: 9px;
@@ -216,20 +209,6 @@
   .legal-document a {
     color: #000;
   }
-}
-
-.chat-loading-state--centered {
-  flex: 1;
-  justify-content: center;
-  padding: 24px;
-}
-
-.chat-loading-bubble {
-  height: 56px;
-}
-
-.chat-loading-bubble.short {
-  width: 72%;
 }
 
 .welcome-screen .welcome-icon {

@@ -5,11 +5,15 @@ export type ToastLevel = 'info' | 'error'
 
 export interface ToastItem {
   id: string
+  /** A later notification with the same key takes the place of this one; it is then also the id. */
+  key?: string
   title: string
   message: string
   level: ToastLevel
   /** A button in the notification (for example Reload). */
   action?: { label: string; onSelect: () => void }
+  /** Who the notification is about; the photo is shown and the texts, which name people and places, are not translated. */
+  person?: { username: string; avatarUrl: string | null }
 }
 
 interface ToastState {
@@ -38,6 +42,16 @@ function scheduleDismiss(id: string, ttlMs: number, dismiss: (toastId: string) =
 export const useToastStore = create<ToastState>()((set, get) => ({
   toasts: [],
   pushToast: (toast, ttlMs = 5000) => {
+    if (toast.key) {
+      const next = { ...toast, id: toast.key }
+      set((s) => ({
+        toasts: s.toasts.some((current) => current.id === next.id)
+          ? s.toasts.map((current) => (current.id === next.id ? next : current))
+          : [...s.toasts, next],
+      }))
+      scheduleDismiss(next.id, ttlMs, get().dismissToast)
+      return
+    }
     const duplicate = get().toasts.find((current) => toastMatches(toast, current))
     if (duplicate) {
       scheduleDismiss(duplicate.id, ttlMs, get().dismissToast)

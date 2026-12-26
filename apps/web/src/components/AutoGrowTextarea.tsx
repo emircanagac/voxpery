@@ -8,7 +8,7 @@ function fitToText(field: HTMLTextAreaElement) {
         field.style.overflowY = ''
         return
     }
-    // The field is one line high while it is measured. Its row keeps the height meanwhile, or the
+    // The field is as high as its `rows` while it is measured. Its row keeps the height meanwhile, or the
     // message list beside it would grow for a moment and lose its place.
     const rowMinHeight = row.style.minHeight
     row.style.minHeight = `${row.getBoundingClientRect().height}px`
@@ -22,16 +22,23 @@ function fitToText(field: HTMLTextAreaElement) {
     row.style.minHeight = rowMinHeight
 }
 
-type Props = Omit<ComponentProps<'textarea'>, 'value' | 'rows'> & { value: string }
+type Props = Omit<ComponentProps<'textarea'>, 'value'> & { value: string }
 
-/** A one-line text field that grows with its text, however the text or the width changes. */
-export default function AutoGrowTextarea({ ref, value, ...props }: Props) {
+/** A text field, one line high unless `rows` says more, that grows with its text, however the text or the width changes. */
+export default function AutoGrowTextarea({ ref, value, rows = 1, ...props }: Props) {
     const fieldRef = useRef<HTMLTextAreaElement>(null)
     useImperativeHandle(ref, () => fieldRef.current!, [])
 
     useLayoutEffect(() => {
         if (fieldRef.current) fitToText(fieldRef.current)
     }, [value])
+
+    // Focus on opening puts the caret at the start; writing goes on at the end of the text.
+    const { autoFocus } = props
+    useLayoutEffect(() => {
+        const field = fieldRef.current
+        if (autoFocus && field) field.setSelectionRange(field.value.length, field.value.length)
+    }, [autoFocus])
 
     useEffect(() => {
         const field = fieldRef.current
@@ -46,5 +53,5 @@ export default function AutoGrowTextarea({ ref, value, ...props }: Props) {
         return () => observer.disconnect()
     }, [])
 
-    return <textarea ref={fieldRef} value={value} rows={1} {...props} />
+    return <textarea ref={fieldRef} value={value} rows={rows} {...props} />
 }

@@ -5,6 +5,8 @@ import type { Channel } from '../api'
 import { useAppStore } from '../stores/app'
 import { MemoryRouter } from 'react-router'
 import ChatArea from './ChatArea'
+import PeopleHost from './PeopleHost'
+import { COMPACT_LAYOUT_MEDIA_QUERY } from '../layout'
 
 const scrollToIndex = vi.fn()
 const measureVirtualElement = vi.fn()
@@ -74,7 +76,7 @@ function setScrollableMetrics(el: HTMLDivElement | null) {
 
 function renderChatArea(overrides?: Partial<React.ComponentProps<typeof ChatArea>>) {
   return render(
-    <ChatArea
+    <><ChatArea
       activeChannel={channel('general', 'general')}
       messages={[message('message-1', 'hello', 0), message('message-2', 'latest', 1)]}
       draftAttachments={[]}
@@ -86,7 +88,7 @@ function renderChatArea(overrides?: Partial<React.ComponentProps<typeof ChatArea
       onRetryMessage={vi.fn()}
       onScrollRefReady={setScrollableMetrics}
       {...overrides}
-    />,
+    /><PeopleHost /></>,
     { wrapper: MemoryRouter },
   )
 }
@@ -189,65 +191,19 @@ describe('ChatArea regressions', () => {
     expect(screen.getByRole('textbox', { name: 'Message general' })).toHaveAttribute('placeholder', 'Message general')
   })
 
-  it('offers to join an empty voice channel instead of leaving the stage blank', () => {
-    renderChatArea({ activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel })
-    expect(screen.getByRole('heading', { name: 'No one is here yet' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Join voice' })).toBeInTheDocument()
+  it('names the chat of a voice channel after it and closes from its header', () => {
+    const onCloseVoiceChat = vi.fn()
+    renderChatArea({ activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel, onCloseVoiceChat })
+    expect(screen.getAllByRole('heading', { level: 2, name: 'Lounge chat' }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('textbox', { name: 'Message Lounge' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close chat' }))
+    expect(onCloseVoiceChat).toHaveBeenCalledOnce()
   })
 
-  it('shows what a connecting join waits for and lets it be cancelled instead of offering Join voice again', () => {
-    const cancel = vi.fn()
-    const voiceWindow = window as Window & { __voxperyCancelVoiceJoin?: () => void }
-    voiceWindow.__voxperyCancelVoiceJoin = cancel
-    useAppStore.setState({ joiningVoiceChannelId: 'voice-1', voiceJoinStage: 'connectionMs' })
-    try {
-      const { unmount } = renderChatArea({ activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel })
-      expect(screen.getByRole('status')).toHaveTextContent('Connecting to Lounge… Connecting to the voice server.')
-      expect(screen.queryByRole('button', { name: 'Join voice' })).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel joining Lounge' }))
-      expect(cancel).toHaveBeenCalledOnce()
-      unmount()
-
-      // While another channel is connecting, this one cannot start a second join.
-      renderChatArea({ activeChannel: { ...channel('voice-2', 'Studio'), channel_type: 'voice' } as Channel })
-      expect(screen.getByRole('button', { name: 'Join voice' })).toBeDisabled()
-    } finally {
-      useAppStore.setState({ joiningVoiceChannelId: null, voiceJoinStage: null })
-      delete voiceWindow.__voxperyCancelVoiceJoin
-    }
-  })
-
-  it('offers to try again after a voice join failed', () => {
-    useAppStore.setState({ voiceJoinFailedChannelId: 'voice-1' })
-    try {
-      renderChatArea({ activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel })
-      expect(screen.getByRole('alert')).toHaveTextContent('Could not connect to Lounge.')
-      expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
-    } finally {
-      useAppStore.setState({ voiceJoinFailedChannelId: null })
-    }
-  })
-
-  it('offers to move a call from another device instead of hiding the join button', () => {
-    useAppStore.setState({ voiceStates: { 'me': 'voice-1' }, joinedVoiceChannelId: null })
-    try {
-      const { unmount } = renderChatArea({
-        activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel,
-        currentUserId: 'me',
-      })
-      expect(screen.getByRole('status')).toHaveTextContent('You are in this channel on another device.')
-      expect(screen.getByRole('button', { name: 'Join here' })).toBeInTheDocument()
-      unmount()
-
-      renderChatArea({
-        activeChannel: { ...channel('voice-2', 'Studio'), channel_type: 'voice' } as Channel,
-        currentUserId: 'me',
-      })
-      expect(screen.getByRole('status')).toHaveTextContent('You are in voice on another device.')
-      expect(screen.getByRole('button', { name: 'Join here' })).toBeInTheDocument()
-    } finally {
-      useAppStore.setState({ voiceStates: {}, joinedVoiceChannelId: null })
-    }
+  it('says who may not write in the chat of a voice channel', () => {
+    renderChatArea({ activeChannel: { ...channel('voice-1', 'Lounge'), channel_type: 'voice' } as Channel, canSendMessages: false })
+    expect(screen.getByRole('textbox', { name: 'Message Lounge' })).toBeDisabled()
+    expect(screen.getByPlaceholderText("You don't have permission to send messages in Lounge")).toBeInTheDocument()
   })
 
   it('tells the user when long text is shortened to the message limit', () => {
@@ -275,19 +231,35 @@ describe('ChatArea regressions', () => {
   })
 
   it('opens invite links of this instance in the app and keeps the warning for other links', () => {
-    const onOpenInviteLink = vi.fn()
+    const onOpenAppLink = vi.fn()
     const inviteUrl = `${window.location.origin}/invite/core-guild`
     renderChatArea({
       messages: [message('message-1', `join us ${inviteUrl} or read https://example.com/docs`, 0)],
-      onOpenInviteLink,
+      onOpenAppLink,
     })
     fireEvent.click(screen.getByText(inviteUrl))
-    expect(onOpenInviteLink).toHaveBeenCalledWith('core-guild')
+    expect(onOpenAppLink).toHaveBeenCalledWith('/invite/core-guild')
     expect(screen.queryByRole('dialog', { name: 'External Link Warning' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByText('https://example.com/docs'))
     expect(screen.getByRole('dialog', { name: 'External Link Warning' })).toBeInTheDocument()
-    expect(onOpenInviteLink).toHaveBeenCalledTimes(1)
+    expect(onOpenAppLink).toHaveBeenCalledTimes(1)
+  })
+
+  it('names a linked channel the reader knows and opens it in the app', () => {
+    const onOpenAppLink = vi.fn()
+    useAppStore.setState({
+      servers: [{ id: 's1', name: 'Campfire' }] as never,
+      channelsByServerId: { s1: [{ id: 'c1', server_id: 's1', name: 'Lounge', channel_type: 'voice' }] as never },
+    })
+    renderChatArea({
+      messages: [message('message-1', `join me ${window.location.origin}/servers/s1/c1 or ${window.location.origin}/servers/s1/hidden`, 0)],
+      onOpenAppLink,
+    })
+    fireEvent.click(screen.getByRole('link', { name: 'Campfire › Lounge' }))
+    fireEvent.click(screen.getByRole('link', { name: `${window.location.origin}/servers/s1/hidden` }))
+    expect(onOpenAppLink.mock.calls).toEqual([['/servers/s1/c1'], ['/servers/s1/hidden']])
+    expect(screen.queryByRole('dialog', { name: 'External Link Warning' })).not.toBeInTheDocument()
   })
 
   it('separates loading and empty search results from an empty conversation', () => {
@@ -451,12 +423,14 @@ describe('ChatArea regressions', () => {
         author: { user_id: 'user-2', username: 'friend' },
       },
     ]
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })
+    const noMatch = window.matchMedia('')
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ ...noMatch, matches: query === COMPACT_LAYOUT_MEDIA_QUERY }))
 
     renderChatArea({ messages: rows })
 
     expect(estimateVirtualRow?.(1)).toBe(46)
     expect(estimateVirtualRow?.(2)).toBe(23)
+    matchMedia.mockImplementation(() => noMatch)
   })
 
   it('re-anchors switched channels to their latest rendered message', async () => {
@@ -1033,13 +1007,14 @@ describe('ChatArea regressions', () => {
           url: 'https://cdn.example.test/archive.zip',
           type: 'application/zip',
           name: 'archive.zip',
+          size: 2048,
         }],
       }],
     })
 
-    const link = await screen.findByRole('link', { name: 'archive.zip' })
-    expect(link).toHaveAttribute('download', 'archive.zip')
-    expect(link).not.toHaveAttribute('target')
+    expect(await screen.findByRole('group', { name: 'archive.zip' })).toHaveTextContent('ZIP · 2.0 KB')
+    expect(screen.getByRole('button', { name: 'Download archive.zip' })).toBeEnabled()
+    expect(screen.queryByRole('link', { name: /archive/ })).not.toBeInTheDocument()
   })
 
   it('never displays the raw signed URL before an attachment resolves', async () => {
@@ -1119,14 +1094,13 @@ describe('ChatArea regressions', () => {
       }],
     })
 
-    const link = await screen.findByRole('link', { name: 'desktop.zip' })
+    const link = await screen.findByRole('button', { name: 'Download desktop.zip' })
     expect(resolve).not.toHaveBeenCalled()
     fireEvent.click(link)
     fireEvent.click(link)
     await screen.findByText('Download started')
     expect(resolve).toHaveBeenCalledTimes(1)
     expect(download).toHaveBeenCalledTimes(1)
-    expect(link).toHaveAttribute('download', 'desktop.zip')
   })
 
   it('shows failed downloads and allows retrying', async () => {
@@ -1138,7 +1112,7 @@ describe('ChatArea regressions', () => {
       ...message('archive-retry', 'archive', 0),
       attachments: [{ url: 'https://api.example.test/retry.zip', type: 'application/zip', name: 'retry.zip' }],
     }] })
-    const link = await screen.findByRole('link', { name: 'retry.zip' })
+    const link = await screen.findByRole('button', { name: 'Download retry.zip' })
     fireEvent.click(link)
     await screen.findByText('Download failed. Click to retry.')
     fireEvent.click(link)
@@ -1296,18 +1270,18 @@ describe('ChatArea regressions', () => {
       }],
       friends: [],
     })
-    renderChatArea()
+    renderChatArea({ activeChannel: { ...channel('general', 'general'), server_id: 'server-1' } })
     fireEvent.click(screen.getByRole('button', { name: `View profile for ${author.username}` }))
     const dialog = screen.getByRole('dialog', { name: author.username })
-    expect(dialog).toHaveTextContent('DND')
+    expect(dialog).toHaveTextContent('Do Not Disturb')
     expect(dialog).toHaveTextContent('Plays on Fridays')
-    expect(dialog).toHaveTextContent('Member since')
+    expect(dialog).toHaveTextContent('On Voxpery since')
     expect(dialog).toHaveTextContent('Joined server')
-    expect(screen.getByRole('button', { name: /Send DM/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Message' })).toBeVisible()
     act(() => {
       useAppStore.setState({ members: useAppStore.getState().members.map((member) => ({ ...member, status: 'online' })) })
     })
-    expect(dialog).toHaveTextContent('ONLINE')
+    expect(dialog).toHaveTextContent('Online')
     await waitFor(() => expect(api.serverApi.get).toHaveBeenCalled())
     expect(vi.mocked(api.serverApi.get).mock.calls[0]?.[0]).toBe('server-1')
   })

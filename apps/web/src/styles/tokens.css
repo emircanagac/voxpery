@@ -85,6 +85,9 @@
   --text-secondary: #a0a0b8;
   --text-muted: #9f9fae;
   --text-link: #8b9ddf;
+  /* The searched word in a result; the tint works on light and dark surfaces. */
+  --search-mark-bg: rgba(235, 160, 50, 0.34);
+  --search-mark-text: var(--text-primary);
   --text-positive: #43b581;
   /* White text on them is readable (4.5:1) in every theme. */
   --voice-join-bg: #1d8350;
@@ -93,6 +96,9 @@
   --voice-leave-bg-hover: #b43240;
   --text-warning: #faa61a;
   --text-danger: #f36868;
+  --text-success: #4ade80;
+  --text-owner: #ffd58a;
+  --text-send-failed: #ff7d8b;
 
   /* Online Status (vivid for avatar dot and badges) */
   --status-online: #22c55e;
@@ -112,6 +118,7 @@
   --server-bar-width: 72px;
   --channel-sidebar-width: clamp(200px, calc(62.5vw - 400px), 240px); /* 200px at 960px, 240px from 1024px */
   --member-sidebar-width: clamp(200px, calc(62.5vw - 400px), 240px);
+  --voice-chat-width: clamp(300px, 28vw, 400px);
   --header-height: 48px;
   --mobile-bottom-dock-height: 80px;
   --composer-side-gap: 0px;
@@ -259,6 +266,9 @@
   --text-positive: #177245;
   --text-warning: #8a5300;
   --text-danger: #b4233a;
+  --text-success: #15803d;
+  --text-owner: var(--text-warning);
+  --text-send-failed: var(--text-danger);
   --status-offline: #77808f;
   --border-subtle: 1px solid rgba(31, 35, 43, 0.12);
   --shadow-low: 0 1px 3px rgba(25, 32, 45, 0.12);
@@ -345,6 +355,8 @@
   --text-positive: var(--user-theme-text-positive);
   --text-warning: var(--user-theme-text-warning);
   --text-danger: var(--user-theme-text-danger);
+  --text-owner: var(--text-warning);
+  --text-send-failed: var(--text-danger);
   --status-offline: #77808f;
   --border-subtle: 1px solid rgba(31, 35, 43, 0.12);
   --shadow-low: 0 1px 3px rgba(25, 32, 45, 0.12);

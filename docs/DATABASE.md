@@ -14,6 +14,8 @@ users
  |                       +--< server_roles --< server_member_roles
  |                       +--< server_channel_categories --< channel_category_role_overrides
 |                       +--< server_bans
+|                       +--< server_invites
+|                       +--- server_ownership_transfers
 |                       +--< server_reports
 |                       +--< server_automod_rules
 |                       +--< server_member_timeouts
@@ -25,7 +27,7 @@ users
  +--< password_reset_tokens
  +--< uploaded_attachments
  |
- +--< channel_reads, message_mentions, notification_mutes (per user, see Notifications)
+ +--< channel_reads, message_mentions, notification_mutes, voice_join_watches (per user, see Notifications)
  |
  +--< dm_channel_members >-- dm_channels --< dm_messages --< dm_message_reactions
                              +--< dm_channel_reads
@@ -184,8 +186,19 @@ Uniqueness (case-insensitive):
 
 ### `notification_mutes`
 
-- `user_id`, `server_id`, `channel_id`, `created_at`; exactly one of `server_id`/`channel_id` is set (`CHECK num_nonnulls(...) = 1`)
-- Partial unique indexes on `(user_id, server_id)` and `(user_id, channel_id)`. All references cascade. Rows of a server the user left stay and apply again on rejoin. Added in migration `066`.
+- `user_id`, `server_id`, `channel_id`, `dm_channel_id`, `created_at`, `muted_until`; exactly one of the three targets is set (`CHECK num_nonnulls(...) = 1`)
+- `muted_until` is `NULL` for a mute without an end. An ended mute counts as no mute everywhere (`muted_until > NOW()`); its row is removed with the account's next mute change.
+- Partial unique indexes on `(user_id, server_id)`, `(user_id, channel_id)` and `(user_id, dm_channel_id)`. All references cascade. Rows of a server the user left stay and apply again on rejoin. Added in migration `066`; `dm_channel_id` and `muted_until` in `075`.
+
+### `server_notification_levels`
+
+- `user_id`, `server_id` (primary key together), `level` (`all`, `mentions` or `none`), `updated_at`
+- A server without a row follows the notification setting of the device. Both references cascade. Added in migration `075`.
+
+### `voice_join_watches`
+
+- `user_id`, `channel_id` (primary key together), `created_at`; index on `channel_id`
+- The voice channels a user wants to hear about when someone joins them. Both references cascade; rows of a server the user left stay without effect and apply again on rejoin. Added in migration `076`.
 
 ### `user_notes`
 
@@ -194,7 +207,12 @@ Uniqueness (case-insensitive):
 
 ### Message search
 
-- `idx_messages_search_trgm` and `idx_dm_messages_search_trgm` (migration `070`) are `pg_trgm` GIN indexes for substring search on `translate(content, 'İIı', 'iii')`, so the Turkish I/ı and İ/i match each other; a query must compare that same expression to use them. Terms shorter than three characters cannot use them and fall back to the channel index.
+- `idx_messages_search_trgm` and `idx_dm_messages_search_trgm` (migration `070`) are `pg_trgm` GIN indexes for substring search on `translate(content, 'İIı', 'iii')`, so the Turkish I/ı and İ/i match each other; a query must compare that same expression to use them. Terms shorter than three characters cannot use them and fall back to the channel index. A server-wide search on 1.2 million messages (1 million in the 40 channels searched) took under 1 ms for a rare word, 0.45 s for a word in every third message, and 0.6 s for one or two letters.
+
+### `user_blocks`
+
+- `blocker_id`, `blocked_id` (primary key together), `created_at`; index on `blocked_id`
+- Whom a user blocked. A block works in both directions for direct messages and friend requests, but only the blocker can see it. Both references cascade. Added in migration `077`.
 
 ### `dm_friendship_ends`
 
@@ -240,6 +258,16 @@ Uniqueness (case-insensitive):
 - Voice moderation rows use `resource_id` for the target member and `channel_id` for the affected or destination voice channel. Move details preserve both source and destination channel names/IDs.
 - Retention: rows older than 180 days are deleted by a job that runs every 10 minutes, in batches of 5000 (`services::audit::purge_stale`, index `idx_audit_log_at`).
 - Quoted message text: `message_edit` rows hold `before_preview`/`after_preview` and `automod_message_block` rows hold `content_preview`/`matched_value` (up to 160 characters). The quote follows the message: deleting a message clears its edit rows in the same transaction, deleting an account clears the rows of its messages and its AutoMod rows before they move to the placeholder account, and the periodic job clears edit rows whose message went away with its channel or server. Migration `065` added the partial index `idx_audit_log_message_edit_resource` and cleared what was left from before.
+
+### `server_invites`
+
+- Links beside `servers.invite_code`: `code` (primary key), `server_id`, `created_by` (nullable), `created_at`, `expires_at` (nullable), `max_uses` (nullable), `uses`. Added in migration `074`, with `servers.invite_uses`, which counts joins with the server's own code since its last reset.
+- Expired links are deleted 30 days later by the periodic cleanup, so they can say that they expired until then.
+
+### `server_ownership_transfers`
+
+- The open offer to hand a server to a member, at most one per server: `server_id` (primary key), `from_user_id`, `to_user_id`, `created_at`, `expires_at`. Added in migration `073`.
+- Both people reference `server_members`, so the offer goes when either leaves the server.
 
 ### `server_bans`
 

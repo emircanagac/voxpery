@@ -212,6 +212,8 @@ pub struct LoginRequest {
 #[derive(Debug, Deserialize)]
 pub struct ForgotPasswordRequest {
     pub email: String,
+    /// Language of the app, for the email.
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

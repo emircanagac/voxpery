@@ -265,6 +265,39 @@ async fn server_message_jump_loads_old_target_and_rejects_unavailable_or_private
     assert_eq!(older[0]["id"], tied_ids[0].to_string());
     assert_eq!(older[1]["id"], tied_ids[1].to_string());
 
+    for (path, body) in [
+        (
+            format!("/api/messages/{channel_id}"),
+            json!({ "content": "\u{200b} \u{2060}" }),
+        ),
+        ("/api/servers".to_string(), json!({ "name": "\u{200b}" })),
+    ] {
+        let (status, answer) = api_json(&mut app, "POST", &path, &owner_auth, Some(body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {answer}");
+    }
+
+    // Reading on from there: the rest of that moment, then the messages after it.
+    let (status, newer) = api_json(
+        &mut app,
+        "GET",
+        &format!("/api/messages/{channel_id}?after={}&limit=5", tied_ids[0]),
+        &owner_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{newer}");
+    assert_eq!(newer.as_array().unwrap().len(), 5);
+    assert_eq!(newer[0]["id"], tied_ids[1].to_string());
+    let (status, _) = api_json(
+        &mut app,
+        "GET",
+        &format!("/api/messages/{channel_id}?after={target_id}&around={target_id}"),
+        &owner_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
     let (outsider_token, _) = register_user(
         &mut app,
         &format!("jump-outsider-{suffix}@example.com"),
@@ -1117,6 +1150,105 @@ async fn message_search_combines_only_the_filters_a_request_uses() {
         .await
         .is_empty());
     assert!(search("q=".into()).await.is_empty());
+    sqlx::query(
+        "UPDATE messages SET created_at = NOW() - INTERVAL '3 days' WHERE content = 'alpha plan'",
+    )
+    .execute(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(search("q=plan&days=2".into()).await, ["beta plan"]);
+    assert_eq!(
+        search("q=plan&days=7".into()).await,
+        ["alpha plan", "beta plan"]
+    );
+    assert!(
+        search("days=7".into()).await.is_empty(),
+        "a time span alone lists nothing"
+    );
+}
+
+#[tokio::test]
+async fn server_search_covers_only_the_channels_the_member_sees() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (owner_auth, _, _) = register_named_user(&mut app, "wideowner").await;
+    let (member_auth, member_id, _) = register_named_user(&mut app, "widemember").await;
+    let (stranger_auth, _, _) = register_named_user(&mut app, "widestranger").await;
+    let (server_id, first, _) =
+        create_server_with_default_text_channel(&mut app, &state, &owner_auth, "Wide").await;
+    let (_, elsewhere, _) =
+        create_server_with_default_text_channel(&mut app, &state, &owner_auth, "Other").await;
+    sqlx::query("INSERT INTO server_members (server_id, user_id) VALUES ($1, $2)")
+        .bind(server_id)
+        .bind(member_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let mut channels = vec![("first", first), ("elsewhere", elsewhere)];
+    for (name, channel_type) in [("lounge", "voice"), ("hidden", "text")] {
+        let (_, channel) = api_json(
+            &mut app,
+            "POST",
+            "/api/channels",
+            &owner_auth,
+            Some(json!({ "server_id": server_id, "name": name, "channel_type": channel_type })),
+        )
+        .await;
+        channels.push((
+            name,
+            Uuid::parse_str(channel["id"].as_str().unwrap()).unwrap(),
+        ));
+    }
+    let hidden = channels[3].1;
+    let everyone = everyone_role_id(&state, server_id).await;
+    put_channel_override_row(&state, hidden, everyone, 0, 1).await;
+    for (name, channel) in &channels {
+        let (status, body) = api_json(
+            &mut app,
+            "POST",
+            &format!("/api/messages/{channel}"),
+            &owner_auth,
+            Some(json!({ "content": format!("friday in {name}") })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    let uri = format!("/api/messages/servers/{server_id}/search?q=friday");
+    let found = |body: &serde_json::Value| -> Vec<(String, String)> {
+        body.as_array()
+            .unwrap()
+            .iter()
+            .map(|message| {
+                (
+                    message["content"].as_str().unwrap().to_string(),
+                    message["channel_id"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect()
+    };
+    let (status, body) = api_json(&mut app, "GET", &uri, &member_auth, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        found(&body),
+        [
+            ("friday in first".to_string(), first.to_string()),
+            ("friday in lounge".to_string(), channels[2].1.to_string()),
+        ]
+    );
+    let (_, body) = api_json(&mut app, "GET", &uri, &owner_auth, None).await;
+    assert_eq!(found(&body).len(), 3, "the owner sees the hidden channel");
+    let (status, _) = api_json(&mut app, "GET", &uri, &stranger_auth, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let mut last = StatusCode::OK;
+    for _ in 0..30 {
+        last = api_json(&mut app, "GET", &uri, &member_auth, None).await.0;
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
 }
 
 #[tokio::test]

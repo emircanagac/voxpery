@@ -36,6 +36,7 @@
                 "allow-desktop-prepare-for-update-install",
                 "allow-desktop-take-pending-deep-links",
                 "allow-desktop-update-unread-feedback",
+                "allow-desktop-update-tray-voice",
                 "allow-desktop-open-media-permission-settings",
                 "allow-desktop-refocus-webview-keyboard",
                 "allow-desktop-update-channel",
@@ -48,6 +49,9 @@
                 "allow-desktop-install-update-on-quit",
                 "allow-desktop-show-share-bar",
                 "allow-desktop-close-share-bar",
+                "allow-desktop-show-stream-window",
+                "allow-desktop-pin-stream-window",
+                "allow-desktop-hide-stream-window",
                 {
                     "identifier": "http:default",
                     "allow": [

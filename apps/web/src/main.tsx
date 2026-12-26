@@ -3,8 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import './index.css'
 import App from './App'
-import { DesktopWindowChrome } from './components/WindowControls'
-import { isTauri } from './secureStorage'
+import DesktopWindowFrame from './components/DesktopWindowFrame'
 import { installDesktopReloadKeyGuard } from './desktopReloadKey'
 import { registerPwaServiceWorker } from './pwa'
 import { installGlobalObservabilityHandlers } from './observability'
@@ -12,6 +11,7 @@ import { initializeTheme } from './theme'
 import { initializeMessageTextSize } from './messageTextSize'
 import { preloadPublicPage } from './pages/publicPageModules'
 import { installStaleBuildRecovery } from './staleBuild'
+import { ignoreStrayFileDrops } from './strayFileDrops'
 
 initializeTheme()
 initializeMessageTextSize()
@@ -19,13 +19,14 @@ registerPwaServiceWorker()
 installGlobalObservabilityHandlers()
 installStaleBuildRecovery()
 installDesktopReloadKeyGuard()
+ignoreStrayFileDrops()
 
 function renderApp() {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <BrowserRouter>
         <App />
-        {isTauri() && <DesktopWindowChrome />}
+        <DesktopWindowFrame />
       </BrowserRouter>
     </StrictMode>,
   )

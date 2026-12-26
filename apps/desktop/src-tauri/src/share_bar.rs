@@ -9,11 +9,16 @@
 //! The page of the main window opens and closes the bar (`useWindowsShareBar.ts`); the bar's page
 //! (`share-bar.html`) measures itself, asks to be shown and reports the buttons. The bar is left
 //! out of screen captures, so viewers do not see it, and never takes the keyboard from a game.
+//!
+//! The first share creates the window; later ones load its page again. Between shares it is only
+//! hidden: destroying a window while the app runs can crash or freeze it (tauri issue 16811).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows_sys::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
@@ -25,9 +30,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SWP_SHOWWINDOW, SW_HIDE, WS_EX_TOPMOST,
 };
 
-/// Each share gets a new window (`share-bar-1`, `share-bar-2`, …), so a new bar never waits for
-/// the previous one to finish closing. `capabilities/share-bar.json` names the same prefix.
-const LABEL_PREFIX: &str = "share-bar-";
+/// `capabilities/share-bar.json` names the same window.
+const LABEL: &str = "share-bar";
 const STOP_REQUESTED_EVENT: &str = "voxpery://stop-screen-share";
 
 /// Space between the bar and the taskbar, in unscaled pixels.
@@ -58,21 +62,26 @@ impl ShareBarState {
     }
 }
 
-fn bar_id(label: &str) -> Option<u64> {
-    label.strip_prefix(LABEL_PREFIX)?.parse().ok()
-}
-
-/// Closes every bar and stops waiting for the browser's.
-pub fn close(app: &AppHandle) {
+/// Hides the bar and stops waiting for the browser's.
+fn hide(app: &AppHandle) {
     app.state::<ShareBarState>().next();
-    destroy_bars(app);
+    if let Some(bar) = app.get_webview_window(LABEL) {
+        hide_window(&bar);
+    }
 }
 
-fn destroy_bars(app: &AppHandle) {
-    for (label, window) in app.webview_windows() {
-        if bar_id(&label).is_some() {
-            let _ = window.destroy();
-        }
+fn hide_window(bar: &WebviewWindow) {
+    // The bar was shown with `SetWindowPos`, so Tauri takes it for hidden and `hide()` does nothing.
+    if let Ok(hwnd) = bar.hwnd() {
+        unsafe { ShowWindowAsync(hwnd.0, SW_HIDE) };
+    }
+}
+
+/// The main window is gone. The app ends with its last window, so the bar goes too.
+pub fn destroy(app: &AppHandle) {
+    app.state::<ShareBarState>().next();
+    if let Some(bar) = app.get_webview_window(LABEL) {
+        let _ = bar.destroy();
     }
 }
 
@@ -84,18 +93,26 @@ pub async fn desktop_show_share_bar(
     entire_screen: bool,
     audio: bool,
 ) -> Result<(), String> {
-    destroy_bars(&app);
     let id = app.state::<ShareBarState>().next();
-    let page = format!(
-        "share-bar.html?source={}&audio={}",
+    crate::app_log::write("screen share started");
+    let query = format!(
+        "share={id}&source={}&audio={}",
         if entire_screen { "screen" } else { "window" },
         u8::from(audio)
     );
-    // Created on the main display, where it is shown, so that it is drawn at that display's scale.
-    let (x, y) = app
-        .primary_monitor()
-        .ok()
-        .flatten()
+    // Drawn on the main display, where it is shown, so that it gets that display's scale.
+    let monitor = app.primary_monitor().ok().flatten();
+    if let Some(bar) = app.get_webview_window(LABEL) {
+        hide_window(&bar);
+        if let Some(monitor) = &monitor {
+            let area = monitor.work_area();
+            let _ = bar.set_position(PhysicalPosition::new(area.position.x, area.position.y));
+        }
+        let mut page = bar.url().map_err(|error| error.to_string())?;
+        page.set_query(Some(&query));
+        return bar.navigate(page).map_err(|error| error.to_string());
+    }
+    let (x, y) = monitor
         .map(|monitor| {
             let area = monitor.work_area();
             let scale = monitor.scale_factor();
@@ -107,8 +124,8 @@ pub async fn desktop_show_share_bar(
         .unwrap_or_default();
     let window = WebviewWindowBuilder::new(
         &app,
-        format!("{LABEL_PREFIX}{id}"),
-        WebviewUrl::App(page.into()),
+        LABEL,
+        WebviewUrl::App(format!("share-bar.html?{query}").into()),
     )
     // Must match the main window: WebView2 windows with one data folder share their settings.
     .additional_browser_args(crate::WEBVIEW2_ARGS)
@@ -133,16 +150,14 @@ pub async fn desktop_show_share_bar(
             api.prevent_close();
         }
     });
-    if !app.state::<ShareBarState>().is_current(id) {
-        let _ = window.destroy();
-    }
     Ok(())
 }
 
 /// The share ended, or the user pressed Hide.
 #[tauri::command]
-pub fn desktop_close_share_bar(app: AppHandle) {
-    close(&app);
+pub async fn desktop_close_share_bar(app: AppHandle) {
+    crate::app_log::write("screen share bar closed");
+    hide(&app);
 }
 
 /// The bar's Stop button. The main page ends the share and then closes the bar.
@@ -152,17 +167,18 @@ pub fn desktop_share_bar_stop(app: AppHandle) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-/// The bar's page is drawn and needs `width` × `height` physical pixels: shows the bar in the
+/// The bar's page for `share` is drawn and needs `width` × `height` physical pixels: shows the bar in the
 /// middle above the taskbar, then hides the browser's.
 #[tauri::command]
 pub async fn desktop_share_bar_ready(
     window: WebviewWindow,
+    share: u64,
     width: u32,
     height: u32,
 ) -> Result<(), String> {
     let app = window.app_handle().clone();
-    let id = bar_id(window.label()).ok_or("not a share bar")?;
-    if !app.state::<ShareBarState>().is_current(id) {
+    // The share ended, or another one started, before the page was drawn.
+    if !app.state::<ShareBarState>().is_current(share) {
         return Ok(());
     }
     let monitor = app
@@ -192,10 +208,15 @@ pub async fn desktop_share_bar_ready(
     if shown == 0 {
         return Err("the share bar could not be shown".into());
     }
+    // The share can end while the window is being shown.
+    if !app.state::<ShareBarState>().is_current(share) {
+        hide_window(&window);
+        return Ok(());
+    }
     let main = app.get_webview_window("main").ok_or("no main window")?;
     std::thread::Builder::new()
         .name("voxpery-share-bar".into())
-        .spawn(move || hide_browser_bar(&main, id))
+        .spawn(move || hide_browser_bar(&main, share))
         .map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -318,7 +339,7 @@ fn is_browser_bar(title: &str, height: i32, on_top: bool, host: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{bar_id, is_browser_bar};
+    use super::is_browser_bar;
 
     #[test]
     fn finds_only_the_browsers_own_bar() {
@@ -351,12 +372,5 @@ mod tests {
         // Voxpery's own bar.
         assert!(!is_browser_bar("Voxpery", 48, true, host));
         assert!(!is_browser_bar("", 48, true, host));
-    }
-
-    #[test]
-    fn reads_the_number_of_a_bar() {
-        assert_eq!(bar_id("share-bar-12"), Some(12));
-        assert_eq!(bar_id("main"), None);
-        assert_eq!(bar_id("share-bar-x"), None);
     }
 }

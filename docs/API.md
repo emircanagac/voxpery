@@ -130,6 +130,8 @@ Notes:
 - Unknown emails and disabled accounts do not receive reset messages. Google-connected accounts use the same email recovery flow and can establish or replace a local password without disconnecting Google Sign-In.
 - Connecting Google Sign-In to an existing email/password account preserves the existing local password when that account's email was already verified. If the email was never verified, Google proves ownership of the address but not of the earlier password, so the local password is removed and the user can set a new one through password recovery. Linking ends existing sessions either way.
 - `email/request-verification` issues a fresh verification token, optionally for a new address (`{ "email", "current_password" }`). A different address needs the current password, or for a Google-only account a sign-in within the last 10 minutes (`REAUTH_REQUIRED` otherwise). The account email does not change until the link is confirmed; the pending address is kept with the token.
+- `GET /api/auth/google` and `GET /api/auth/desktop-registration` take the same optional `language`. A short-lived HttpOnly cookie (`voxpery_page_language`) keeps it for the pages the server shows on the way (registration, Google sign-up, back to the app); without it they follow `Accept-Language`.
+- `forgot-password` and `email/request-verification` take an optional `language` (`en` or `tr`), the language the email is written in; without it, or with another value, the email is in English.
 - `email/confirm` returns 409 when another account took the pending address after the link was sent.
 - Pending verification and password reset links end when the account changes hands: a Google link, a password change, set or reset, and a confirmed move to another address. That move also ends every session of the account; verifying the current address ends none.
 - New passwords are limited to 1024 bytes (`400`), and login treats anything longer as wrong credentials. These account routes take request bodies of at most 64 KiB (`413`).
@@ -169,13 +171,23 @@ Notes:
   - Replaces the invite code and returns the server with the new one. The old code stops working at once for joining and for the invite preview; current members stay. The audit log records `invite_rotate` without either code, and members receive `ServerUpdated` and reload their server list for the new code.
   - Returns `403` for the official Voxpery community, whose `voxpery` code is fixed. Limited to 5 resets per user per hour (`429`).
   - Includes `icon_grant` when the server has an `icon_url`: an image proxy grant valid for that icon only, so visitors who are not signed in can see it.
+- `GET /api/servers/:server_id/invites` (requires `MANAGE_SERVER`): `{ invite_uses, invites: [{ code, created_at, expires_at, max_uses, uses }] }`. `invite_uses` counts the people who joined with the server's own code since it was last reset; `invites` are the links below that have not expired, newest first.
+- `POST /api/servers/:server_id/invites` (requires `MANAGE_SERVER`; body `{ "expires_in_minutes": 10080, "max_uses": 10 }`)
+  - Creates a link beside the server's own code. Either limit can be absent or `null`: up to 30 days and 1000 people otherwise. At most 25 open links per server and 30 creations per user per hour. `403` for the official Voxpery community.
+- `DELETE /api/servers/:server_id/invites/:code` (requires `MANAGE_SERVER`): the link stops working at once.
+  - Every endpoint that takes an invite code (join, preview, rules, registration in invite mode) accepts these links. An expired or used-up link gets `404` (`400` in registration) with that reason. A person counts once when they join; simultaneous joins never pass the limit. The audit log records `invite_create` and `invite_delete` without the code.
 - `GET /api/servers/invite/:invite_code/rules` (public; the invite code grants access to the rules shown before joining)
 - `GET /api/servers/:server_id/rules` (members only)
 - `POST /api/servers/:server_id/rules` (requires `MANAGE_SERVER`)
 - `PATCH /api/servers/:server_id/rules/:rule_id` (requires `MANAGE_SERVER`)
 - `DELETE /api/servers/:server_id/rules/:rule_id` (requires `MANAGE_SERVER`)
   - `rule_text` is 1 to 1000 characters; without `position` a new rule goes to the end.
-- `POST /api/servers/:server_id/leave`
+- `POST /api/servers/:server_id/leave` (`403` for the owner, who transfers or deletes the server first)
+- `GET /api/servers/:server_id/ownership-transfer` (owner): the open offer `{ to_user_id, to_username, created_at, expires_at }`, or `null`.
+- `POST /api/servers/:server_id/ownership-transfer` (owner; body `{ "user_id": "...", "password": "..." }`): offers the server to a member for 7 days. An account without a password sends none and needs a sign-in at most 10 minutes old (`403 REAUTH_REQUIRED`). `409` while another offer is open; 5 attempts per hour.
+- `DELETE /api/servers/:server_id/ownership-transfer`: the owner withdraws the offer, or the member it was made to declines it.
+- `POST /api/servers/:server_id/ownership-transfer/accept` (that member): the server changes hands and the former owner stays as a regular member. `404` once the offer was closed, expired, or either side left the server.
+- `GET /api/servers/ownership-offers`: servers offered to the caller.
   - Returns `403` for the official Voxpery community (identified by its reserved `voxpery` invite code); members can leave other servers as before. Existing unbanned accounts are backfilled by migration `049`; new and returning accounts join on registration or login, including Google OAuth.
 - `GET /api/servers/:server_id/channels`
   - Returns only channels visible to caller (`VIEW_SERVER` at effective channel scope).
@@ -232,7 +244,7 @@ Notes:
 - `DELETE /api/servers/:server_id/bans/:user_id` (requires `BAN_MEMBERS`)
 - `POST /api/servers/:server_id/reports/user` (requires `VIEW_SERVER`)
 - `POST /api/servers/:server_id/reports/message` (requires `VIEW_SERVER` and access to the message's channel)
-- `GET /api/servers/:server_id/reports` (requires `VIEW_AUDIT_LOG`)
+- `GET /api/servers/:server_id/reports` (requires `VIEW_AUDIT_LOG` or `BAN_MEMBERS`; open reports first, at most 200. Report, timeout, ban and audit entries carry the avatar URL of the person they are about, for audit entries of the actor)
   - See the report rules under Message Endpoints.
 - `POST /api/servers/:server_id/reports/:report_id/resolve` (requires `VIEW_AUDIT_LOG` or `BAN_MEMBERS`)
 - `GET /api/servers/:server_id/audit-log` (requires `VIEW_AUDIT_LOG`)
@@ -269,6 +281,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
   - Moving the channel to a category whose role overrides differ from its current category changes its permissions, so that move is owner only (`403` otherwise). Moves between categories with identical overrides, including two categories without any, stay open to channel managers.
 - `DELETE /api/channels/:channel_id` (requires `MANAGE_CHANNELS` at channel scope)
 - `PATCH /api/channels/reorder`
+- `GET /api/channels/:channel_id/friends`: the ids of the caller's friends who are in the server and could come to the channel (they see it and, for a voice channel, may join it). `404` when the caller cannot see the channel.
 - `GET /api/channels/:channel_id/overrides` (requires `MANAGE_CHANNELS` at channel scope)
 - `PUT /api/channels/:channel_id/overrides/:role_id` (owner only; body `{ "allow": 0, "deny": 0 }` with channel-scoped bits)
 - `DELETE /api/channels/:channel_id/overrides/:role_id` (owner only)
@@ -294,8 +307,9 @@ are unchanged. Category names in URL path segments must be percent-encoded
 
 - `POST /api/attachments/upload` (auth required)
   - `multipart/form-data` with one or more `files` fields.
-  - Default per-file limit is 10 MB (`ATTACHMENTS_MAX_FILE_BYTES=10485760`).
-  - The client MIME value must be allowlisted, but it is not trusted as proof of content. The server checks magic bytes, rejects MIME mismatches, active markup, executable formats, and unidentified binary data, then stores the canonical detected MIME. Markdown (`text/markdown`, `text/x-markdown`) follows the `text/plain` allowlist entry and is stored and served as `text/plain`.
+  - Default per-file limit is 50 MB (`ATTACHMENTS_MAX_FILE_BYTES=52428800`). A request may be that large plus 1 MB for the form, so the apps send one file per request; every other route takes at most 10 MB. At most 60 upload requests per user per minute.
+  - A file the server does not take (type, content, size, malware scan) returns `400` with the code `ATTACHMENT_REFUSED`; sending it again changes nothing.
+  - The client MIME value must be allowlisted, but it is not trusted as proof of content. The server checks magic bytes, rejects MIME mismatches, active markup, executable formats, and unidentified binary data, then stores the canonical detected MIME. Text files under any `text/*` type or a known text type such as `application/json` (HTML, XML and scripts excepted) follow the `text/plain` allowlist entry and are stored and served as `text/plain`. Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`, `.doc`, `.xls`, `.ppt`) follow the `application/zip` entry.
   - Generic `application/octet-stream` declarations remain compatible with files whose actual type is safely detected, including ZIP uploads from browsers that do not report a specific ZIP MIME.
   - Returns uploaded attachment objects with `id`, signed `url`, `type`, `name`, `size`, `sha256`.
   - Upload pipeline: size/allowlist validation -> magic-byte content validation -> bounded JPEG/PNG decode and metadata cleanup -> optional ClamAV scan (a refused file returns `400` "This file did not pass the security scan"; the signature is logged for operators only) -> atomic local storage write -> quota and metadata transaction -> short-lived signed URL.
@@ -304,8 +318,13 @@ are unchanged. Category names in URL path segments must be percent-encoded
   - Each user has 1 GB of upload storage by default (`ATTACHMENTS_USER_QUOTA_BYTES`); an operator can also cap all uploads together (`ATTACHMENTS_TOTAL_QUOTA_BYTES`). Either limit refuses the upload with `400` and a message naming it. Files that no message uses any more (after message, channel or server deletion) are deleted and their size is returned to the quota; files that were never sent are deleted 24 hours after their last upload. See `docs/DATABASE.md`.
 - `GET /api/attachments/content/:attachment_id?exp=...&sig=...`
   - Auth-required endpoint guarded by signature + expiry + attachment ACL checks.
-  - Streams attachment media in chat without exposing permanent public file URLs.
-  - ZIP responses include `Content-Disposition: attachment` with a sanitized filename so browsers download the archive instead of opening a new tab.
+  - Streams attachment media in chat without exposing permanent public file URLs. Follows a `Range` header with one part (`206`, or `416` past the end).
+  - ZIP archives, Office documents and text files other than notes (`.txt`, `.md`, `.log`) come with `Content-Disposition: attachment` and a sanitized filename, so browsers download them instead of opening a new tab.
+
+- `GET /api/attachments/link/:attachment_id` (auth required)
+  - Returns `{ url, media_url }` with `Cache-Control: no-store`, for a file the user can see: a new signed content URL (the one in a message works for `ATTACHMENTS_URL_TTL_SECS`, 15 minutes by default) and, for a video or sound, the address a player reads it from (`null` for other files). At most 120 requests per user per minute.
+- `GET /api/attachments/media/:attachment_id?grant=...`
+  - For `<video>` and `<audio>`, which cannot send the desktop Bearer token. The grant from `link` covers this file for the sign-in that asked, for at most 4 hours; signing out, a password change or losing access to the message ends it (`403`). Supports `Range` like the content route. At most 600 requests per user per minute.
 
 ## Image Proxy Endpoint
 
@@ -329,12 +348,17 @@ are unchanged. Category names in URL path segments must be percent-encoded
 ## Message Endpoints (Server Channels)
 
 - `GET /api/messages/:channel_id?before=<uuid>&limit=<n>`
-- `GET /api/messages/:channel_id?around=<uuid>&limit=<n>` returns a bounded page, oldest first, with the target message in the middle: up to half of the page before it, the rest from the target on. The target must exist in the requested channel; missing targets return `404`. `before` and `around` cannot be combined. Both forms require channel view access.
-- `GET /api/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&limit=<n>`
+- `GET /api/messages/:channel_id?around=<uuid>&limit=<n>` returns a bounded page, oldest first, with the target message in the middle: up to half of the page before it, the rest from the target on. The target must exist in the requested channel; missing targets return `404`. All forms require channel view access.
+- `GET /api/messages/:channel_id?after=<uuid>&limit=<n>` returns the messages right after one, oldest first; a page shorter than `limit` reaches the latest message. An unknown message returns `404`. Only one of `before`, `after` and `around` may be given.
+- `GET /api/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&days=<n>&limit=<n>`
+- `GET /api/messages/servers/:server_id/search` (same query)
+  - Searches every channel of the server that the caller can see, voice channel chats included; `404` for a server the caller is not in. 30 searches a minute per user and server.
+  - `days` (1 to 3650) keeps only messages of the last so many days, in all three searches; on its own it finds nothing.
   - Returns the newest `limit` matches (1 to 200, 100 by default), oldest first. Matching ignores case, and the Turkish I/ı and İ/i count as one letter.
   - `from` filters by message author username.
   - `has_attachment=true` returns only messages with one or more attachments.
 - `POST /api/messages/:channel_id` (requires `SEND_MESSAGES`)
+  - Works for text channels and for voice channels, whose chat uses the same endpoints; being in voice is not needed.
   - Optional `client_request_id` makes network retries return the original message without a second database row or WebSocket broadcast. Reusing the ID with different content returns `409`.
 - `PATCH /api/messages/item/:message_id` (author only; requires `SEND_MESSAGES`, and shares the message rate limit and raid protection)
 - Server-channel and direct messages are limited to 4000 Unicode code points. Send and edit requests exceeding this limit are rejected by the API.
@@ -373,7 +397,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
 Unread counts, mention counts and mutes of server channels are kept per account, so badges survive a closed app and agree between devices. Direct messages keep their own read state (`/api/dm`).
 
 - `GET /api/notifications/state`
-  - Returns `{ channels, muted_server_ids, muted_channel_ids }`. `channels` lists only text channels the caller can see that have messages from other people after the caller's read mark: `{ channel_id, server_id, unread_count, mention_count }`, both counts capped at 99. A channel without a read mark counts as read up to the moment the caller joined the server.
+  - Returns `{ channels, muted_server_ids, muted_channel_ids, muted_dm_channel_ids, mute_seconds_left, server_levels, voice_join_channel_ids }`; all but `channels` are the caller's *choices*, described below. `channels` lists only channels the caller can see (voice channels too, for their chat) that have messages from other people after the caller's read mark: `{ channel_id, server_id, unread_count, mention_count }`, both counts capped at 99. A channel without a read mark counts as read up to the moment the caller joined the server.
   - `mention_count` adds mentions by name and `@everyone`/`@here` messages. Mutes are returned, not applied; clients decide what a muted server or channel shows.
 - `POST /api/notifications/channels/:channel_id/read`
   - Body `{ "message_id": "..." }` (optional): moves the caller's read mark to that message, or to the newest message of the channel when it is absent or no longer exists. The mark is the creation time of the message, never the time of the request, and it only moves forward; a late request for an older message changes nothing.
@@ -381,22 +405,30 @@ Unread counts, mention counts and mutes of server channels are kept per account,
 - `POST /api/notifications/channels/:channel_id/unread` ("Mark unread")
   - Body `{ "message_id": "..." }`: moves the caller's read mark back to just before that message, so the channel is unread from it on. Returns `{ channel_id, last_read_at, unread_count }`; `unread_count` leaves out the caller's own messages, like the badge.
   - Requires that the caller can see the channel (`403`); an unknown message or one of another channel returns `404`. Other sessions of the caller see the change with their next `GET /api/notifications/state`. Shares the read-mark rate limit.
+- `POST /api/notifications/servers/:server_id/read` ("Mark all as read")
+  - Moves the caller's read marks of all channels they can see in that server to the newest message. Returns `{ channel_ids }`, the channels whose mark moved; the caller's other sessions receive one `ChannelRead` for each. Shares the read-mark rate limit. `404` for a server the caller is not in.
 - `PUT /api/notifications/mutes`
-  - Body `{ "server_ids": [...], "channel_ids": [...], "muted": true|false }`, at most 200 ids of each kind. Servers and channels the caller is not a member of are ignored. Returns the caller's full mute lists. Limited to 60 requests per minute.
-  - Other open sessions pick up mute changes the next time they load the notification state (sign-in or reconnect); no event is sent.
+  - Body `{ "server_ids": [...], "channel_ids": [...], "dm_channel_ids": [...], "muted": true|false, "minutes": 60 }`, at most 200 ids of each kind. `minutes` (1 to 1440) ends the mute by itself; without it, or with `null`, the mute lasts until it is turned off. Muting again replaces the time that is left. Servers, channels and conversations the caller is not a member of are ignored.
+  - Returns the caller's choices: the three lists of muted ids (`muted_dm_channel_ids` holds direct messages and groups), `mute_seconds_left` (id to seconds, only for mutes with an end), `server_levels` and `voice_join_channel_ids`. A mute whose time is over is not listed and holds nothing back; no job has to run for that.
+- `PUT /api/notifications/servers/:server_id/level`
+  - Body `{ "level": "all" | "mentions" | "none" | null }`: what this server may notify the caller about; `null` follows the setting of each device again. Returns the caller's choices. `404` for a server the caller is not in.
+- `PUT /api/notifications/channels/:channel_id/joins` ("Tell me when someone joins")
+  - Body `{ "notify": true|false }`, for a voice channel the caller can see (`403` otherwise, `400` for a text channel). Returns the caller's choices; `voice_join_channel_ids` lists the chosen channels. Nobody else can see the choice.
+  - When someone joins such a channel, the caller's open sessions receive `VoiceChannelJoined`, or a Web Push without one. Nothing is sent while the caller is in voice or in Do Not Disturb, has muted the server or the channel, or cannot see the channel; an invisible newcomer is not told of, and neither is someone who was in the channel less than 5 minutes ago (a dropped connection).
+  - These three changes share a limit of 60 requests per minute and reach the caller's open sessions as `NotificationChoicesUpdated`.
 - Mentions by name: when a server message is sent or edited, `@username` words (whole words, at most 20 per message) are matched to members who can see the channel; the author is never mentioned. An edit replaces the mentions of the message but keeps its original time, so it never turns an old message into a new mention. `@everyone`/`@here` set `messages.mention_everyone` only for authors allowed to use them.
-- The data export lists mutes, read marks and received mentions under `notifications`, with server and channel names instead of ids.
+- The data export lists mutes, the levels chosen per server, the voice channels to hear about, read marks and received mentions under `notifications`, with names instead of ids.
 
 ## Push Notifications
 
-Web Push for direct messages and mentions while the recipient has no open connection on any instance. Off unless the server has VAPID keys; `GET /api/system/features` then returns `web_push_public_key` (the key browsers subscribe with), otherwise `null`.
+Web Push for direct messages, mentions and joins of chosen voice channels while the recipient has no open connection on any instance. Off unless the server has VAPID keys; `GET /api/system/features` then returns `web_push_public_key` (the key browsers subscribe with), otherwise `null`.
 
 - `POST /api/push/subscriptions`
   - Body: the browser's `PushSubscription.toJSON()` (`endpoint`, `keys.p256dh`, `keys.auth`). Only `https` endpoints of the known push services are accepted (`fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com`, `*.notify.windows.com`); others and malformed keys return `400`. Returns `204`; `503 FEATURE_DISABLED` without VAPID keys.
   - One row per browser: an endpoint subscribed by another account moves to the caller. An account keeps its newest 10 browsers. Limited to 30 changes per hour together with `DELETE`.
 - `DELETE /api/push/subscriptions`
   - Body `{ "endpoint": "..." }`: forgets the caller's subscription for that browser (turning the setting off, signing out). Returns `204`, also when there was none.
-- Sending: after a direct message, to the other members; after a message with mentions, to the mentioned members (all members who can see the channel for `@everyone`/`@here`). Skipped for recipients who are connected anywhere, in Do Not Disturb, or who muted that server. The encrypted payload is `{ "type": "dm", "sender", "channel_id" }` or `{ "type": "mention", "sender", "server_id", "channel_id" }`, never message text; `TTL` 3600, `Urgency: high`, one `Topic` per channel. Requests go out without redirects or retries, 5 s timeout, at most 16 at once, only to public addresses of the push service; a `404`/`410` answer deletes the subscription.
+- Sending: after a direct message, to the other members; after a message with mentions, to the mentioned members (all members who can see the channel for `@everyone`/`@here`). Skipped for recipients who are connected anywhere, in Do Not Disturb, who muted that server or conversation, or who chose `none` for that server (a chosen voice channel counts regardless of that level). The encrypted payload is `{ "type": "dm", "sender", "channel_id" }` or `{ "type": "mention", "sender", "server_id", "channel_id" }` or `{ "type": "voice_join", "sender", "others", "channel", "server", "server_id", "channel_id" }`, never message text; `TTL` 3600 (600 for a voice join), `Urgency: high`, one `Topic` per channel. Requests go out without redirects or retries, 5 s timeout, at most 16 at once, only to public addresses of the push service; a `404`/`410` answer deletes the subscription.
 - The data export lists each subscription's push service and dates under `notifications.push_subscriptions`, without endpoint or keys.
 
 ## Personal Notes
@@ -412,15 +444,30 @@ Web Push for direct messages and mentions while the recipient has no open connec
 - `GET /api/friends`
 - `DELETE /api/friends/:friend_id`
 - `GET /api/friends/requests`
+  - Returns `incoming` and `outgoing`. Each request has both usernames and avatar URLs. `mutual_server_name` names one server that both people are in, for incoming requests only; it is `null` when there is none, and never names the official community.
 - `POST /api/friends/requests`
   - Concurrent requests for the same unordered user pair create at most one pending request.
 - `POST /api/friends/requests/:request_id/accept`
 - `POST /api/friends/requests/:request_id/reject`
 
+## Blocking Endpoints
+
+- `GET /api/blocks`
+  - The people the caller blocked, newest first: `id`, `username`, `avatar_url`, `blocked_at`. No endpoint tells anyone that they are blocked.
+- `PUT /api/blocks/:user_id`
+  - Blocks someone (at most 1,000 people) and ends their friendship and pending friend requests with the caller. `400` for the caller's own id, `404` for an unknown user; a repeated call changes nothing.
+- `DELETE /api/blocks/:user_id`
+  - Lifts the block. The friendship does not come back by itself.
+- Both changes share a limit of 30 per minute. The caller's sessions receive `FriendUpdate`; the other person receives it only when a friendship or pending request ended.
+- While either person blocks the other, opening their one-to-one DM and sending, editing, pinning, reacting and typing in it are refused in both directions, and so are friend requests (`403`). The person who was blocked gets a general answer that does not mention a block.
+- Only friends can be added to a group, so the two cannot add each other; a third person can still put both into one. In servers and groups a block changes nothing for others: the blocker's unread and mention counts, Web Push notifications and voice join notices leave out the blocked person.
+- The data export lists the caller's own blocks as `relationships.blocked_users`. Rows disappear with either account.
+
 ## Direct Message Endpoints
 
 - `GET /api/dm/channels`
   - Returns visible DM channel metadata including `unread_count`, `last_message_at`, and the per-user `is_pinned` / `pinned_at` preference.
+  - `last_message` is the newest message as the list shows it, or `null`: `{ id, author_id, author, preview, attachment_type, attachment_count }`. `preview` is the start of its text (at most 120 characters, without quotes that earlier clients wrote; a GIF reads "GIF"), empty for a message of files only; `attachment_type` is the type of the first file. An edit (`MessageUpdated`) or a deletion (`MessageDeleted`) of that message changes it; after a deletion the client asks for the list again.
   - `peer_about_me` and `peer_account_created_at` describe the other person of a one-to-one DM. They are `null` unless that person is the caller's friend or shares a server with them.
   - Pinned conversations are returned first; pinned and unpinned groups are each ordered by latest message activity.
   - Channels hidden by the current user are excluded until explicitly reopened or a message newer than the hide action arrives.
@@ -444,8 +491,9 @@ Web Push for direct messages and mentions while the recipient has no open connec
   - Accepts `{ "pinned": true|false }`, persists the preference for the current user, and restores a hidden DM when pinning it.
 - `GET /api/dm/messages/:channel_id?before=<uuid>&limit=<n>`
   - Returns chronological pages (default 50), with a stable timestamp/ID cursor so messages sharing a timestamp are not skipped.
+  - `?around=<uuid>` and `?after=<uuid>` work as they do for server channels.
   - Fetching or prefetching history does not mark a conversation read. Visible clients explicitly call the read endpoint after loading the active conversation and when returning to it.
-- `GET /api/dm/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&limit=<n>`
+- `GET /api/dm/messages/:channel_id/search?q=<term>&from=<username>&has_attachment=<bool>&days=<n>&limit=<n>`
   - `from` filters by message author username.
   - `has_attachment=true` returns only messages with one or more attachments.
 - `POST /api/dm/messages/:channel_id`
@@ -497,8 +545,9 @@ Current key limits (Redis-backed):
 - Profile update: 12/min per user
 - Change password: 5/hour per user
 - Friend request: 5/min per user
+- Block and unblock: 30/min per user, together
 - DM channel create: 5/min per user
-- Server and DM message search: 30/min per user/channel
+- Server and DM message search: 30/min per user/channel, and 30/min per user and server for a whole server
 - Message send: `MESSAGE_RATE_LIMIT_MAX` / `MESSAGE_RATE_LIMIT_WINDOW_SECS`
 - TURN credentials: 30/min per user
 - LiveKit tokens: 30/min per user and 20/min per user/voice channel

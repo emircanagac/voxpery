@@ -182,6 +182,13 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - Missed `ChannelRead` events need no replay: clients reload `GET /api/notifications/state` after reconnecting, and when a page hidden for at least 15 seconds is shown again (a background tab or phone can miss events without its connection dropping). DM unread counts come back with the DM list, which reloads on the same occasions.
   - A client sends the read mark for an open channel only while its window has focus; a channel opened without focus (a clicked system notification, a return from the tray) is marked read as soon as the window gets focus.
   - After "Mark unread" the open channel sends no read mark until the user leaves it or marks it read (Shift+Esc): a mark scheduled just before (a channel opened less than a second earlier) is dropped, and a return to the window or a new message does not mark it read.
+- `NotificationChoicesUpdated`
+  - Targeted to the user who muted something, turned a mute off or chose a server's notification level, for all their open sessions.
+  - Payload: `choices`, the same object that `PUT /api/notifications/mutes` returns. Nothing is sent when a timed mute ends: clients lift it themselves when `mute_seconds_left` has passed and then reload `GET /api/notifications/state` for the unread counts they left out.
+- `VoiceChannelJoined`
+  - Targeted to the sessions of a user who chose "Tell me when someone joins" for that voice channel; `PUT /api/notifications/channels/:channel_id/joins` in [API.md](API.md) lists when it is left out. Not sent during the first minute after the server started, when everybody in voice joins again.
+  - Payload: `server_id`, `server_name`, `channel_id`, `channel_name` and `people` (`user_id`, `username`, `avatar_url`): who is in the channel now, the newcomer first, without invisible people.
+  - Clients treat joins of the same channel within 60 seconds as one notice: the text of the card changes, but nothing sounds again.
 - `MessageUpdated`
 - `MessageDeleted`
   - For server channels, delivered to sessions subscribed to the channel. For DMs and group DMs, delivered to every member's sessions, including the author's other sessions.
@@ -195,6 +202,7 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
 ### Presence/User
 
 - `PresenceUpdate` (`online`, `dnd`, `offline`)
+  - Reaches the user's friends, the members of their servers and the members of their group conversations, like `UserUpdated`.
   - Sent when a user connects or disconnects, and when a connected user changes status. A status change made while the user has no open connection is only saved; it is announced when they connect.
   - Carries the user's current `status_message` (`{ text, expires_at }`), or `null` without one and whenever `status` is `offline`. No event is sent when a message ends; clients hide it at `expires_at`.
 - `UserUpdated`
@@ -203,8 +211,8 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
 ### Friends
 
 - `FriendUpdate`
-  - Targeted to each affected user after request, accept, reject, cancel, or remove operations.
-  - Clients refresh friend/request snapshots from this event, with reconnect, foreground, and a five-minute visible-session fallback for recovery; do not add short-interval polling.
+  - Targeted to each affected user after request, accept, reject, cancel, or remove operations, and to the caller after blocking or unblocking someone. A blocked person receives it only when a friendship or pending request ended.
+  - Clients refresh friend, request and block snapshots from this event, with reconnect, foreground, and a five-minute visible-session fallback for recovery; do not add short-interval polling.
 
 ### Direct Messages
 
@@ -224,6 +232,8 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - `{ server_id, user_id, timed_out_until }`, broadcast to server members when a timeout is set or cleared (`timed_out_until: null`). Clients mark the member and close the composer for their own account until it ends. The reason is never broadcast.
 - `ServerRolesUpdated`
 - `ServerChannelsUpdated`
+- `OwnershipTransferUpdated` (`server_id`)
+  - An ownership offer was made, answered or withdrawn. Sent only to the owner who made it and the member it was made to, who reload it. A completed transfer also sends `ServerRolesUpdated` to every member.
 - `ServerUpdated` (`server_id`, `name`, `icon_url`, `description`)
   - Sent to every member, the owner's other sessions included, when `PATCH /api/servers/:server_id` changes the server. It carries only what members can see; the invite code is not included.
   - Also sent when the invite link is reset. The event never carries the invite code; clients reload `GET /api/servers` to read it.
@@ -265,6 +275,8 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
   - Reports an opt-in viewer's current watch state for one active screen-share publisher.
   - Includes `viewer_id`, `publisher_id`, `channel_id`, `server_id`, and `watching`.
   - Delivery is limited to members of the relevant server; the backend accepts updates only when both users are in the same voice channel and the publisher has an active share.
+- `CameraViewerUpdate`
+  - The same for a camera: `watching` is true while the viewer shows it enlarged (focus view or fullscreen), which their client reports with `SetCameraWatching` (`publisher_user_id`, `watching`). Merely receiving a camera does not count.
 
 ### Low-level
 
@@ -287,7 +299,7 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
 - `JoinVoice` uses permission-aware voice checks.
 - LiveKit webhook payloads require a matching API-key issuer, HS256 signature, expiration, and raw-body SHA-256 claim before they can clear voice state.
 - Voice state/control events are filtered by current server membership.
-- Screen-share viewer updates are accepted only for users in the same voice channel and are cleared when either participant leaves or the publisher stops sharing.
+- Screen-share and camera viewer updates are accepted only for users in the same voice channel and are cleared when either participant leaves or the publisher stops that share or camera. The two are kept apart.
 
 ---
 

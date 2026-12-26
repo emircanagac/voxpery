@@ -13,7 +13,7 @@ import { evaluateVoiceGateFrame } from './voiceGate'
 import {
   buildSuppressionConfig,
   buildSuppressionFilterConfig,
-} from './hooks/useAudioEngine'
+} from './micProcessingGraph'
 import { evaluateSuppressionFrame } from './micSuppression'
 
 const SAMPLE_RATE = 48_000
@@ -161,8 +161,8 @@ describe('voice quality benchmark configuration', () => {
     localStorage.setItem('voxpery-settings-speaking-preset', 'noisy')
     const highConfig = buildSuppressionConfig(true)
 
-    expect(dbFromLinear(balancedConfig.lowFloorThr)).toBe(-54)
-    expect(dbFromLinear(balancedConfig.openFloorThr)).toBe(-42)
+    expect(dbFromLinear(balancedConfig.lowFloorThr)).toBe(-62)
+    expect(dbFromLinear(balancedConfig.openFloorThr)).toBe(-52)
     expect(balancedConfig.minFloorGain).toBe(0.22)
     expect(balancedConfig.floorReleaseAlpha).toBe(0.045)
     expect(balancedConfig.floorReleaseTime).toBe(0.11)

@@ -16,6 +16,7 @@ fn main() {
                 "desktop_prepare_for_update_install",
                 "desktop_take_pending_deep_links",
                 "desktop_update_unread_feedback",
+                "desktop_update_tray_voice",
                 "desktop_open_media_permission_settings",
                 "desktop_refocus_webview_keyboard",
                 "desktop_update_channel",
@@ -30,6 +31,9 @@ fn main() {
                 "desktop_close_share_bar",
                 "desktop_share_bar_ready",
                 "desktop_share_bar_stop",
+                "desktop_show_stream_window",
+                "desktop_pin_stream_window",
+                "desktop_hide_stream_window",
             ])),
     )
     .expect("failed to run tauri-build");

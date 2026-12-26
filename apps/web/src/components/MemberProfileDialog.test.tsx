@@ -25,8 +25,8 @@ describe('MemberProfileDialog', () => {
       onClose={vi.fn()}
       actions={{ canSendDm: true, canAddFriend: false, onSendDm: vi.fn() }}
     />)
-    const parts = [screen.getByRole('button', { name: 'Send DM' }), screen.getByText('Night player'),
-      screen.getByText('Member since'), screen.getByText('VIP'), screen.getByRole('textbox', { name: 'Note' })]
+    const parts = [screen.getByRole('button', { name: 'Message' }), screen.getByText('VIP'), screen.getByText('Night player'),
+      screen.getByText('On Voxpery since'), screen.getByRole('textbox', { name: 'Your note' })]
     parts.reduce((before, after) => {
       expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       return after
@@ -44,7 +44,7 @@ describe('MemberProfileDialog', () => {
     expect(within(panel).getByText('Do Not Disturb')).toBeVisible()
     expect(within(panel).getByText('Night player')).toBeVisible()
     expect(within(panel).getByText('Jan 3, 2025')).toBeVisible()
-    const inCard = within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Note' })
+    const inCard = within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Your note' })
     await waitFor(() => expect(inCard).toHaveValue('old'))
     fireEvent.change(inCard, { target: { value: 'new' } })
     fireEvent.blur(inCard)
@@ -61,13 +61,13 @@ describe('MemberProfileDialog', () => {
       actions={{ canSendDm: true, canAddFriend: true, onSendDm: vi.fn(), onAddFriend: vi.fn() }}
     />)
     const close = screen.getByRole('button', { name: 'Close profile' })
-    const addFriend = screen.getByRole('button', { name: 'Add friend' })
+    const message = screen.getByRole('button', { name: 'Message' })
     expect(close).toHaveFocus()
-    addFriend.focus()
+    message.focus()
     fireEvent.keyDown(document, { key: 'Tab' })
     expect(close).toHaveFocus()
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
-    expect(addFriend).toHaveFocus()
+    expect(message).toHaveFocus()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledOnce()
   })

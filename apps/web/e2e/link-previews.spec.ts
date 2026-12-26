@@ -64,10 +64,10 @@ test.describe('link previews', () => {
     const general = await openChannel(page)
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.getByRole('button', { name: 'Appearance' }).click()
-    const toggle = page.getByRole('button', { name: 'Link previews', exact: true })
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    const toggle = page.getByRole('switch', { name: 'Link previews', exact: true })
+    await expect(toggle).toBeChecked()
     await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(toggle).not.toBeChecked()
     await page.keyboard.press('Escape')
     await expect(page.locator('.link-preview-card')).toHaveCount(0)
 

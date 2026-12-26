@@ -83,7 +83,8 @@ describe('AboutPage', () => {
       'href',
       'https://github.com/emircanagac/voxpery/blob/main/docs/DEPLOYMENT.md',
     )
-    expect(screen.getByRole('img', { name: 'Voxpery voice channel interface' })).toHaveAttribute('width', '1920')
+    expect(screen.getByLabelText(/^Voxpery demo/)).toHaveAttribute('width', '1600')
+    expect(screen.getByRole('button', { name: 'Pause the demo' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Privacy Notice' })).toHaveAttribute('href', '/privacy')
     expect(screen.getByRole('link', { name: 'KVKK Notice' })).toHaveAttribute('href', '/kvkk')
     expect(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms')

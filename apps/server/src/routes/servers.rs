@@ -29,10 +29,11 @@ use crate::{
         avatar_images::validate_server_icon_image_url,
         client_ip::resolve_client_ip,
         idempotency::{acquire_transaction_lock, normalize_client_request_id},
+        message_content::has_visible_text,
         moderation::{self, RaidEventEntry, ServerTimeoutEntry},
         permissions::{self, Permissions},
         rate_limit::enforce_rate_limit,
-        server_membership, voice_moderation, voice_revoke,
+        server_invites, server_membership, voice_moderation, voice_revoke,
     },
     ws::WsEvent,
     AppState,
@@ -53,6 +54,12 @@ use reports::*;
 #[path = "servers_onboarding.rs"]
 mod onboarding;
 use onboarding::*;
+#[path = "servers_invites.rs"]
+mod invites;
+use invites::*;
+#[path = "servers_ownership.rs"]
+mod ownership;
+use ownership::*;
 
 // Permission bits (kept here for documentation; must stay in sync with services::permissions::Permissions).
 const PERM_VIEW_SERVER: i64 = 1 << 0;
@@ -88,6 +95,11 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
                     get(get_server).delete(delete_server).patch(update_server),
                 )
                 .route("/{server_id}/invite/rotate", post(rotate_invite))
+                .route(
+                    "/{server_id}/invites",
+                    get(list_invites).post(create_invite),
+                )
+                .route("/{server_id}/invites/{code}", delete(delete_invite))
                 .route("/{server_id}/roles", get(list_roles).post(create_role))
                 .route("/{server_id}/roles/reorder", patch(reorder_roles))
                 .route(
@@ -151,6 +163,17 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
                 .route("/{server_id}/audit-log", get(get_audit_log))
                 .route("/join", post(join_server))
                 .route("/{server_id}/leave", post(leave_server))
+                .route("/ownership-offers", get(list_ownership_offers))
+                .route(
+                    "/{server_id}/ownership-transfer",
+                    get(get_ownership_transfer)
+                        .post(offer_ownership)
+                        .delete(cancel_ownership_transfer),
+                )
+                .route(
+                    "/{server_id}/ownership-transfer/accept",
+                    post(accept_ownership_transfer),
+                )
                 .route_layer(middleware::from_fn_with_state(
                     state,
                     require_auth_and_current_legal_consent,
@@ -194,12 +217,13 @@ async fn get_invite_preview(
     }
 
     let mut preview = sqlx::query_as::<_, ServerInvitePreview>(
-        r#"SELECT s.id, s.name, s.icon_url, s.description, s.invite_code, COUNT(sm.user_id) AS member_count
+        r#"SELECT s.id, s.name, s.icon_url, s.description, $2::text AS invite_code, COUNT(sm.user_id) AS member_count
            FROM servers s
            LEFT JOIN server_members sm ON sm.server_id = s.id
-           WHERE s.invite_code = $1
-           GROUP BY s.id, s.name, s.icon_url, s.description, s.invite_code"#,
+           WHERE s.id = $1
+           GROUP BY s.id, s.name, s.icon_url, s.description"#,
     )
+    .bind(server_invites::resolve(&state.db, code).await?)
     .bind(code)
     .fetch_optional(&state.db)
     .await?
@@ -257,7 +281,7 @@ async fn create_server(
     Extension(claims): Extension<Claims>,
     Json(body): Json<CreateServerRequest>,
 ) -> Result<Json<Server>, AppError> {
-    if body.name.is_empty() || body.name.chars().count() > 100 {
+    if !has_visible_text(&body.name) || body.name.chars().count() > 100 {
         return Err(AppError::Validation(
             "Server name must be 1-100 characters".into(),
         ));
@@ -567,8 +591,8 @@ async fn join_server(
             "Invite code must be 1-32 characters".into(),
         ));
     }
-    let server = sqlx::query_as::<_, Server>("SELECT * FROM servers WHERE invite_code = $1")
-        .bind(invite_code)
+    let server = sqlx::query_as::<_, Server>("SELECT * FROM servers WHERE id = $1")
+        .bind(server_invites::resolve(&state.db, invite_code).await?)
         .fetch_optional(&state.db)
         .await?
         .ok_or(AppError::NotFound("Invalid invite code".into()))?;
@@ -581,6 +605,9 @@ async fn join_server(
         ));
     }
     let joined = server_membership::add_member(&mut tx, server.id, claims.sub).await?;
+    if joined {
+        server_invites::use_once(&mut tx, server.id, invite_code).await?;
+    }
     tx.commit().await?;
 
     if !joined {
@@ -804,7 +831,7 @@ async fn update_server(
     let mut next_name = current.name.clone();
     if let Some(name) = body.name {
         let trimmed = name.trim();
-        if trimmed.is_empty() || trimmed.chars().count() > 100 {
+        if !has_visible_text(trimmed) || trimmed.chars().count() > 100 {
             return Err(AppError::Validation(
                 "Server name must be 1-100 characters".into(),
             ));
@@ -927,7 +954,7 @@ async fn rotate_invite(
         let mut tx = state.db.begin().await?;
         let rotated = sqlx::query_as::<_, Server>(
             r#"UPDATE servers
-               SET invite_code = $1
+               SET invite_code = $1, invite_uses = 0
                WHERE id = $2 AND invite_code <> $3
                RETURNING *"#,
         )

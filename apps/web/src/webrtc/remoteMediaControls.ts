@@ -86,16 +86,18 @@ export function shouldMuteRemoteAudioPlayback(kind: RemoteAudioKind, voiceDeafen
   return kind === 'mic' && voiceDeafened
 }
 
+/** Only a voice above 100 % needs Web Audio; an `<audio>` element cannot play louder than its stream. */
 export function shouldUseDirectRemoteAudioPlayback(
   kind: RemoteAudioKind,
-  lightweightMobileVoice: boolean,
-  desktopRuntime: boolean,
   audioTrackCount: number,
   playbackVolumeFactor = 1,
 ): boolean {
   return kind === 'screen'
-    || desktopRuntime
-    || lightweightMobileVoice
     || audioTrackCount === 0
     || playbackVolumeFactor <= 1
+}
+
+/** Names the share or camera of a peer, such as in `loweredRemoteVideos`. */
+export function remoteVideoKey(peerId: string, kind: RemoteMediaKind): string {
+  return `${peerId}:${kind}`
 }

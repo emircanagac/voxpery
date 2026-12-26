@@ -5,7 +5,7 @@
 
 use super::bindings::{
     on_key, on_mouse, Bindings, Key, ListenerStatus, Modifiers, MouseButton, NamedKey,
-    NativeBindings, PushToTalk,
+    NativeBindings, PushToTalk, ToggleShortcut,
 };
 use std::ffi::c_void;
 use std::ptr;
@@ -194,12 +194,13 @@ fn native_bindings(bindings: &Bindings) -> NativeBindings {
         Some(PushToTalk::Mouse(button)) => (None, Some(button)),
         None => (None, None),
     };
+    let toggle =
+        |shortcut: ToggleShortcut| key_code(shortcut.key).map(|code| (code, shortcut.modifiers));
     NativeBindings {
         push_to_talk_key,
         push_to_talk_mouse,
-        mute: bindings
-            .mute
-            .and_then(|mute| key_code(mute.key).map(|code| (code, mute.modifiers))),
+        mute: bindings.mute.and_then(toggle),
+        deafen: bindings.deafen.and_then(toggle),
     }
 }
 
@@ -303,7 +304,7 @@ pub fn start(
     }
     let native = native_bindings(bindings);
     let mut mask = 0u64;
-    if native.push_to_talk_key.is_some() || native.mute.is_some() {
+    if native.watches_keys() {
         mask |= (1 << KEY_DOWN) | (1 << KEY_UP);
     }
     if native.push_to_talk_mouse.is_some() {

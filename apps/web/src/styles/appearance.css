@@ -59,7 +59,6 @@
 
 .user-status-cue,
 .user-panel-icon-btn,
-.sensitivity-bar-subtitle,
 .message-send-state,
 .message-input::placeholder,
 .screen-share-label,
@@ -70,21 +69,12 @@
 .user-info-btn:focus-visible,
 .pw-input-wrap:focus-within,
 .delete-account-modal .delete-account-input-wrap:focus-within,
-.sensitivity-bar-track:focus-visible,
-.device-select-trigger.is-open,
-.user-select:focus,
-.home-member-main:focus-visible,
-.home-member-action:focus-visible,
-.home-add-row .home-search:focus {
+.home-member-action:focus-visible {
   border-color: var(--accent-border-strong);
   outline-color: var(--accent-primary);
   box-shadow: var(--focus-ring);
 }
 
-.voice-settings-inline-value,
-.sensitivity-bar-db-chip,
-.profile-status-btn.is-active,
-.device-select-menu__item.is-active,
 .quick-switcher-item:hover,
 .quick-switcher-item.active {
   border-color: var(--accent-border);
@@ -95,30 +85,6 @@
 .quick-switcher {
   background: radial-gradient(circle at top left, var(--accent-soft-hover), transparent 52%), var(--bg-popover);
   border-color: rgba(var(--ui-contrast-rgb), 0.1);
-}
-
-.user-slider {
-  accent-color: var(--accent-primary);
-}
-
-.sensitivity-bar-preview-avatar.is-listening {
-  border-color: var(--accent-border);
-  box-shadow: none;
-}
-
-.device-select-menu__check {
-  color: var(--accent-foreground);
-}
-
-.sensitivity-bar-level,
-.sensitivity-bar-live-marker,
-.sensitivity-bar-threshold-handle,
-.sensitivity-bar-threshold-handle:hover {
-  box-shadow: none;
-}
-
-.sensitivity-bar-live-marker {
-  background: var(--text-primary);
 }
 
 .chat-header-search-help-panel button:hover,
@@ -195,9 +161,6 @@
   box-shadow: 0 8px 20px var(--accent-soft-strong);
 }
 
-.invite-preview-icon,
-.invite-rule-number,
-.invite-rules-accept,
 .home-onboarding-card,
 .home-onboarding-btn,
 .voice-stage-hidden-media-show {
@@ -209,14 +172,6 @@
 .voice-stage-hidden-media-show:hover {
   border-color: var(--accent-border-strong);
   background: var(--accent-soft-hover);
-}
-
-.home-member-row.is-clickable:hover {
-  background: color-mix(in srgb, var(--accent-primary) 6%, transparent);
-}
-
-.home-presence-pill-offline {
-  color: var(--status-offline);
 }
 
 .server-welcome-guide {
@@ -265,35 +220,9 @@
   color: var(--text-secondary);
 }
 
-/* Image preview chrome follows the selected palette; only the media remains neutral. */
-.chat-image-preview-backdrop {
-  background: var(--overlay-backdrop);
-}
-
+/* The picture viewer follows the selected palette, a little transparent over the conversation. */
 .chat-image-preview-modal {
-  border-color: rgba(var(--ui-contrast-rgb), 0.12);
-  background: var(--bg-popover);
-  box-shadow: var(--shadow-high);
-}
-
-.chat-image-preview-toolbar {
-  border-color: rgba(var(--ui-contrast-rgb), 0.1);
-}
-
-.chat-image-preview-stage,
-.chat-image-preview-image {
-  background: var(--bg-chat);
-}
-
-.chat-image-preview-close {
-  border-color: rgba(var(--ui-contrast-rgb), 0.12);
-  background: rgba(var(--ui-contrast-rgb), 0.06);
-  color: var(--text-secondary);
-}
-
-.chat-image-preview-close:hover {
-  background: rgba(var(--ui-contrast-rgb), 0.1);
-  color: var(--text-primary);
+  background: color-mix(in srgb, var(--bg-chat) 94%, transparent);
 }
 
 .server-welcome-guide__copy h2,
@@ -303,10 +232,6 @@
 
 .modal,
 .quick-switcher,
-.server-context-menu,
-.member-context-menu,
-.user-status-popover,
-.device-select-menu,
 .chat-header-search-help-panel,
 .chat-header-pinned-dropdown,
 .chat-emoji-picker {
@@ -324,10 +249,7 @@
   background: rgba(var(--ui-contrast-rgb), 0.08);
 }
 
-.server-context-menu-item:hover,
-.pw-modal-footer .btn:disabled,
-.user-settings-modal .btn.btn-primary:disabled,
-.server-delete-confirm-modal .btn:disabled {
+.pw-modal-footer .btn:disabled {
   border-color: rgba(var(--ui-contrast-rgb), 0.14);
   background: rgba(var(--ui-contrast-rgb), 0.08);
 }

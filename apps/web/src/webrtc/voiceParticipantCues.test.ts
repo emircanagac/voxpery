@@ -430,3 +430,45 @@ describe('watched screen shares', () => {
     expect(remoteScreenPicture(undefined, true)).toBe('paused')
   })
 })
+
+describe('microphones while deafened', () => {
+  function microphone(trackSid: string) {
+    const publication = {
+      trackSid,
+      kind: 'audio',
+      source: Track.Source.Microphone,
+      isDesired: true,
+      isSubscribed: false,
+      isEnabled: true,
+      isMuted: false,
+      track: undefined as unknown,
+      setSubscribed: vi.fn(),
+      setEnabled: vi.fn((value: boolean) => { publication.isEnabled = value }),
+    }
+    return publication
+  }
+
+  it('are not downloaded, also from people who join later, and come back with the sound', async () => {
+    const { result } = await join()
+    const publish = async (publication: ReturnType<typeof microphone>) => {
+      const publisher = room.remoteParticipants.get('existing-peer')!
+      await act(async () => {
+        publisher.trackPublications.set(publication.trackSid, publication as never)
+        room.emit(RoomEvent.TrackPublished, publication as never, publisher)
+      })
+    }
+    const early = microphone('TR_early')
+    await publish(early)
+    expect(early.setEnabled).not.toHaveBeenCalled()
+
+    act(() => result.current.setRemoteMicrophonePlaybackMuted(true))
+    expect(early.setEnabled.mock.calls).toEqual([[false]])
+    const late = microphone('TR_late')
+    await publish(late)
+    expect(late.setEnabled.mock.calls).toEqual([[false]])
+
+    act(() => result.current.setRemoteMicrophonePlaybackMuted(false))
+    expect(early.isEnabled && late.isEnabled).toBe(true)
+    expect(late.setSubscribed).not.toHaveBeenCalled()
+  })
+})

@@ -10,14 +10,14 @@ export const SERVER_NOTIFICATION_PREFERENCE_OPTIONS: Array<{
   description: string
 }> = [
   {
-    value: 'mentions',
-    label: t('Mentions only'),
-    description: t('Notify for @mentions and @everyone in server channels.'),
-  },
-  {
     value: 'all',
     label: t('All messages'),
     description: t('Notify for every unread server message unless the server or channel is muted.'),
+  },
+  {
+    value: 'mentions',
+    label: t('Mentions only'),
+    description: t('Notify for @mentions and @everyone in server channels.'),
   },
   {
     value: 'none',

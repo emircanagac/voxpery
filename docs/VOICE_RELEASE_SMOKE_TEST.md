@@ -24,6 +24,7 @@ The goal is to verify the real user path, not every implementation detail. Run t
 - [ ] Mute/unmute changes local mic state and does not disconnect the room.
 - [ ] The configured mute shortcut toggles the microphone while the web tab is focused.
 - [ ] Assign different supported microphone shortcuts (for example F9, a single letter and a modifier combination). Each toggles the microphone during a call without being hardcoded, and does nothing outside one. Text-input typing, key repeat, push-to-talk conflicts, joining and deafen do not unmute unexpectedly. Desktop global events follow the same preference path; native registration still needs a real desktop check.
+- [ ] A deafen shortcut turns the sound and the microphone off; pressing it again restores both as they were (a microphone muted before stays muted). It works in other programs in the desktop app and does nothing outside voice. A key of mute or push-to-talk is refused.
 - [ ] At 320px and 390px the call controls are at least 36x40px with unchanged icon sizes and a stable outer footer. All of them fit without overlapping the account avatar or one another; the channel name shortens first, and holding it shows the ping.
 - [ ] Outside voice there are no microphone, headphone, camera or leave buttons. With people in voice in several servers, Servers, Friends and DMs show join cards (friends' channels first, muted servers missing) that follow people joining and leaving; "+N" lists the rest. With nobody in voice the last used channel is offered. No microphone prompt appears before Join.
 - [ ] The crossed microphone beside Join: a second participant hears nothing from the first moment and sees the user muted; after leaving, a plain Join has the microphone as it was before. Leaving while deafened and joining again stays deafened.
@@ -34,6 +35,9 @@ The goal is to verify the real user path, not every implementation detail. Run t
 - [ ] After a selected custom microphone or speaker is disconnected, the next capture/playback attempt silently uses the system default and Voice Settings shows `Windows Default`.
 - [ ] While already joined, unplugging the active microphone or changing the operating-system default input recovers capture without leaving/rejoining and without removing the existing LiveKit microphone publication first.
 - [ ] In desktop builds, the configured mute shortcut also works while Voxpery is unfocused, minimized, or running in the tray.
+- [ ] On Windows, on a dark and a light taskbar and with the window in the tray, the tray icon shows a teal ring in voice, a filled teal circle while speaking, a red ring with a line with the microphone off and a filled red circle when deafened; it goes back to the plain fox after leaving and after the connection is lost, and the unread dot stays on top. The tooltip names the channel.
+- [ ] While in voice the tray menu shows the channel, Mute microphone, Deafen and Leave voice; each works with the window in the tray and its check mark matches the window. The rows are gone after leaving, and a mute by a moderator cannot be switched off there.
+- [ ] On Windows, an unread message puts a dot on the taskbar button, and reading it removes the dot.
 - [ ] On a clean macOS install, the first voice join prompts for microphone access and Voxpery appears in Privacy & Security -> Microphone after the decision.
 - [ ] Rebinding or clearing the mute shortcut takes effect immediately; a conflicting desktop shortcut shows an error without losing the previous working binding.
 - [ ] Deafen stops remote microphone playback and restores it when disabled; watched screen-share audio continues at its independent stream volume.
@@ -82,12 +86,14 @@ The renderer also validates the shared catalog in `apps/web/src/notificationSoun
 
 - [ ] The share button opens the system's screen and window picker at once, with no Voxpery dialog; cancelling the picker leaves no share and no error.
 - [ ] A share starts in `Auto`: 1080p 60 fps within 8 Mbit/s on a Windows or macOS publisher with a graphics card (H.264), 1080p 30 fps with a software encoder, for an entire screen, a window and a game alike.
-- [ ] The sharer's tile menu switches between `Auto`, `1080p 60`, `1080p 30` and `720p 60` without restarting the share (viewers keep watching), diagnostics show the new requested size and frame rate, and the choice is still selected on the next share.
+- [ ] The sharer's tile menu switches between `Auto`, `Games and video` (1080p 60), `Text and work` (1080p 30) and `Slow connection` (720p 60) without restarting the share (viewers keep watching), diagnostics show the new requested size and frame rate, and the choice is still selected on the next share.
 - [ ] Shares stay motion-first under load: frame pacing remains smooth while the resolution drops.
-- [ ] A Windows or macOS publisher with a graphics card reports `codec: h264`, `encoder: hardware` and `powerEfficientEncoder: true` with two layers (full picture and 360p); Linux desktop and Firefox report `codec: vp9` (or `vp8`); a machine without hardware H.264 switches once to `codec: vp9` (`codecFallbackFrom: h264`). A viewer that cannot decode H.264 still sees the share (VP8 backup).
+- [ ] While sharing a game at 1080p 60 fps on a Windows computer with a graphics card, the 720p layer costs no more than a few frames in the game and the share stays near 60 fps (compare with v1.0.0).
+- [ ] User B's connection is limited to 3 Mbit/s for 15 seconds: the share goes to 720p, never lower, the tile says the connection is weak, and full quality is back within 10 seconds after the limit ends.
+- [ ] A Windows or macOS publisher with a graphics card reports `codec: h264`, `encoder: hardware` and `powerEfficientEncoder: true` with two layers (full picture and 720p); Linux desktop and Firefox report `codec: vp9` (or `vp8`); a machine without hardware H.264 switches once to `codec: vp9` (`codecFallbackFrom: h264`). A viewer that cannot decode H.264 still sees the share (VP8 backup).
 - [ ] On the same Windows or macOS machine the camera's `outbound-rtp` reports H.264 with `powerEfficientEncoder: true` in three layers (720p, 360p, 180p), and viewers on every platform see the camera.
 - [ ] Resizing and fullscreening User B's remote share tile upgrades the received adaptive layer without restarting the share.
-- [ ] User A starts screen share; User B sees `Stream available` but receives no screen video or shared-audio traffic before choosing `Watch stream`.
+- [ ] User A starts screen share; User B sees `<name> is sharing their screen` but receives no screen video or shared-audio traffic before choosing `Watch stream`.
 - [ ] User B chooses `Watch stream`; both `ScreenShare` and `ScreenShareAudio` subscribe, while User A's microphone remains continuously audible.
 - [ ] While User B watches a stream, hiding/minimizing Voxpery pauses screen video but keeps screen-share audio continuous; restoring the app resumes video without an audio gap or replayed media cue.
 - [ ] Shared system, game, and music audio remains stereo and continuous without speech-style gating; diagnostics report `musicHighQualityStereo`, 128 kbps, `forceStereo: true`, `dtx: false`, and `red: true`.
@@ -99,7 +105,7 @@ The renderer also validates the shared catalog in `apps/web/src/notificationSoun
 - [ ] On macOS, opening and closing the native share picker does not lower remote microphone audio; the same level continues without clicking Voxpery again.
 - [ ] User B hears the screen-start cue only once for the screen video track.
 - [ ] Sharing screen audio does not play a duplicate start cue.
-- [ ] User B chooses `Stop watching`; the screen tile returns to `Stream available` and its screen video/audio publications unsubscribe for that viewer.
+- [ ] User B chooses `Stop watching`; the screen tile returns to `<name> is sharing their screen` and its screen video/audio publications unsubscribe for that viewer.
 - [ ] User A's normal microphone audio continues while User B is not watching the stream.
 - [ ] User B mutes or lowers the screen-share volume; only screen-share audio changes and User A's normal microphone audio remains audible.
 - [ ] A share without sound (for example from Linux or macOS, or with the picker's audio option off) shows User B no volume button or slider on the stream tile; a share with sound shows them.

@@ -1,8 +1,9 @@
 // Shared by ComparePage and the static fallback in compare.html (see compareStaticHtml.test.ts).
-// Every row is either checked against the linked sources or measured (see MEASURED_ON and the note).
-export const MEASURED_ON = 'October 23, 2026'
-/** Stoat (formerly Revolt) was added later, from its official site and release page. */
-export const STOAT_CHECKED_ON = 'November 15, 2026'
+// Every row is checked against the linked sources, on the dates in CHECKED_NOTE.
+export const INTRO = 'Voice, chat and screen sharing for your friend group, on a server you own.'
+export const CHECKED_NOTE = 'Installer sizes and desktop engines were last checked on December 26, 2026, the other rows on October 23, 2026 (Stoat: November 15, 2026).'
+/** Which downloads the installer sizes are from. */
+export const INSTALLER_NOTE = 'Installer sizes are the 64-bit Windows downloads from each official site or release page: Voxpery 1.0.0, Stoat 1.7.0 and Zulip 5.14.3 (.msi) on December 26, 2026; Discord and Element on October 23, 2026.'
 
 export const comparison = [
   {
@@ -39,16 +40,16 @@ export const comparison = [
   },
   {
     feature: 'Windows installer',
-    voxpery: '8.2 MB',
+    voxpery: '9.3 MB',
     discord: '146 MB',
-    stoat: '147 MB',
+    stoat: '154 MB',
     element: '220 MB',
-    zulip: '128 MB',
+    zulip: '129 MB',
   },
   {
     feature: 'Desktop engine',
     voxpery: 'System webview (Tauri)',
-    discord: 'Bundled Chromium (Electron)',
+    discord: 'Bundled Chromium (Electron); new Rust app in early access for Nitro',
     stoat: 'Bundled Chromium (Electron)',
     element: 'Bundled Chromium (Electron)',
     zulip: 'Bundled Chromium (Electron)',
@@ -90,7 +91,7 @@ export const comparison = [
 export const advantages = [
   {
     title: 'Light on your computer',
-    text: 'An 8.2 MB Windows installer and about 420 MB of memory while idle, against 146 MB and about 1.2 GB for Discord on the same PC.',
+    text: 'The Windows installer is 9.3 MB. The app uses the web view your computer already has instead of bringing a whole browser along.',
   },
   {
     title: 'One account everywhere',

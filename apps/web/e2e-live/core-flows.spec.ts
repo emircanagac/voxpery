@@ -67,9 +67,9 @@ const serverHeader = (page: Page) => page.locator('.channel-header-server:visibl
 async function createServer(owner: Page, name: string) {
   await owner.getByRole('button', { name: 'Add a server', exact: true }).click()
   await owner.getByRole('menuitem', { name: 'Create a server' }).click()
-  const dialog = owner.getByRole('dialog', { name: 'Create a Server', exact: true })
+  const dialog = owner.getByRole('dialog', { name: 'Create your server', exact: true })
   await dialog.getByPlaceholder('My Awesome Server').fill(name)
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Create server', exact: true }).click()
   await owner.getByRole('button', { name, exact: true }).click()
   await expect(serverHeader(owner)).toHaveText(name)
   const servers = (await api(owner, 'GET', '/api/servers')).json as Array<{ id: string; name: string; invite_code: string }>
@@ -115,12 +115,12 @@ test('two people become friends and talk in a direct message', async ({ browser 
   const alice = await signUp(browser, 'alice')
   const bob = await signUp(browser, 'bob')
 
-  await alice.page.getByRole('button', { name: /^Add Friend/ }).click()
+  await alice.page.getByRole('button', { name: 'Add friend', exact: true }).click()
   await alice.page.getByPlaceholder('Enter username').fill(bob.username)
   await alice.page.getByRole('button', { name: 'Send Request' }).click()
   await expect(alice.page.getByText('Friend request sent.')).toBeVisible()
 
-  await bob.page.getByRole('button', { name: /^Pending/ }).click()
+  await bob.page.getByRole('button', { name: /^Requests/ }).click()
   await bob.page.getByRole('button', { name: `Accept friend request from ${alice.username}` }).click()
   await bob.page.getByRole('button', { name: 'All', exact: true }).click()
   await bob.page.getByRole('button', { name: `Message ${alice.username}`, exact: true }).click()
@@ -175,7 +175,7 @@ test('channel messages, edits and deletions reach the other member', async ({ br
   await edited.hover()
   await edited.getByRole('button', { name: 'More message actions' }).click()
   await member.page.getByRole('menuitem', { name: 'Delete message' }).click()
-  await member.page.getByRole('dialog', { name: 'Delete message' }).getByRole('button', { name: 'Delete', exact: true }).click()
+  await member.page.getByRole('dialog', { name: 'Delete this message?' }).getByRole('button', { name: 'Delete message', exact: true }).click()
   await expect(message(owner.page, 'final version')).toHaveCount(0)
 
   await say(owner.page, 'still here after a reload')

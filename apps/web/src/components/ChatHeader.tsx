@@ -2,9 +2,11 @@ import { t } from '../i18n'
 import type { Message } from '../api'
 import type { ReactNode } from 'react'
 import type { Channel } from '../types'
+import ListBackButton from './ListBackButton'
+import type { OpenImage } from './ImageGallery'
 import PinnedMessage from './PinnedMessage'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { AtSign, Hash, X, Search, ChevronLeft, Pin, Users } from 'lucide-react'
+import { AtSign, Hash, X, Search, Pin, Users } from 'lucide-react'
 
 interface ChatHeaderProps {
   activeChannel: Channel
@@ -18,6 +20,9 @@ interface ChatHeaderProps {
   memberPanelOpen: boolean | undefined
   onGoToPinnedMessage: ((messageId: string) => void) | undefined
   onOpenChannelList: (() => void) | undefined
+  onOpenImage: (image: OpenImage) => void
+  /** Set for the chat of a voice channel, which is a panel beside it. */
+  onCloseVoiceChat?: () => void
   /** Name of the phone back button that opens the channel or direct message list. */
   channelListLabel?: string
   onOpenMemberSheet: (() => void) | undefined
@@ -27,6 +32,8 @@ interface ChatHeaderProps {
   pinnedDropdownRef: RefObject<HTMLDivElement | null>
   pinnedJumpLoadingId: string | null
   pinnedMessages: Message[]
+  /** People whose messages stand folded. */
+  foldedAuthorIds: ReadonlySet<string>
   pinnedOpen: boolean
   scrollToMessageId: (messageId: string) => void
   searchDropdownRef: RefObject<HTMLDivElement | null>
@@ -52,6 +59,8 @@ export default function ChatHeader({
   memberPanelOpen,
   onGoToPinnedMessage,
   onOpenChannelList,
+  onOpenImage,
+  onCloseVoiceChat,
   channelListLabel = t('Open channel list'),
   onOpenMemberSheet,
   onPinMessage,
@@ -60,6 +69,7 @@ export default function ChatHeader({
   pinnedDropdownRef,
   pinnedJumpLoadingId,
   pinnedMessages,
+  foldedAuthorIds,
   pinnedOpen,
   scrollToMessageId,
   searchDropdownRef,
@@ -72,26 +82,19 @@ export default function ChatHeader({
   setSearchOpen,
   showMemberSheetButton,
 }: ChatHeaderProps) {
+  const isVoiceChat = activeChannel.channel_type === 'voice'
   return (
     <>
       <div className={`chat-header${searchOpen ? ' chat-header--searching' : ''}`}>
-          {onOpenChannelList && (
-              <button
-                  type="button"
-                  className="chat-header-member-btn chat-header-channels-btn"
-                  onClick={onOpenChannelList}
-                  title={channelListLabel}
-                  aria-label={channelListLabel}
-              >
-                  <ChevronLeft size={20} />
-              </button>
-          )}
-          <span className="channel-hash">
+          {onOpenChannelList && <ListBackButton label={channelListLabel} onClick={onOpenChannelList} />}
+          {!isVoiceChat && <span className="channel-hash">
               {isDm ? (isGroupDm ? <Users size={20} aria-hidden="true" /> : <AtSign size={20} aria-hidden="true" />) : <Hash size={20} />}
-          </span>
+          </span>}
           <div className="channel-header-copy">
-              <h1 className="channel-title">{activeChannel.name}</h1>
-              {activeChannel.description?.trim() && (
+              {isVoiceChat
+                  ? <h2 className="channel-title">{t('{{name}} chat', { name: activeChannel.name })}</h2>
+                  : <h1 className="channel-title">{activeChannel.name}</h1>}
+              {!isVoiceChat && activeChannel.description?.trim() && (
                   <>
                       <span className="channel-description-separator" aria-hidden="true" />
                       <span className="channel-description">{activeChannel.description.trim()}</span>
@@ -143,7 +146,7 @@ export default function ChatHeader({
                                           title={t('Add author filter')}
                                           aria-label={t('Filter messages by author')}
                                       >
-                                          from:
+                                          {t('From a person')}
                                       </button>
                                       <button
                                           type="button"
@@ -151,7 +154,7 @@ export default function ChatHeader({
                                           title={t('Only show messages with attachments')}
                                           aria-label={t('Filter messages with attachments')}
                                       >
-                                          has:attachment
+                                          {t('With a file')}
                                       </button>
                                   </div>
                               </details>
@@ -208,8 +211,10 @@ export default function ChatHeader({
                                       <PinnedMessage
                                           key={m.id}
                                           message={m}
+                                          folded={foldedAuthorIds.has(m.author?.user_id ?? '')}
                                           date={formatPinnedDate(m.created_at)}
                                           isLoading={pinnedJumpLoadingId === m.id}
+                                          onOpenImage={onOpenImage}
                                           disabled={pinnedJumpLoadingId !== null}
                                           onGoToMessage={() => {
                                               setPinnedOpen(false)
@@ -238,6 +243,11 @@ export default function ChatHeader({
                   </button>
               )}
               {headerActions}
+              {onCloseVoiceChat && (
+                  <button type="button" className="chat-header-member-btn" onClick={onCloseVoiceChat} title={t('Close chat')} aria-label={t('Close chat')}>
+                      <X size={18} aria-hidden="true" />
+                  </button>
+              )}
           </div>
       </div>
     </>

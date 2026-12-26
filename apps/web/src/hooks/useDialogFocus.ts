@@ -1,13 +1,14 @@
 import { useEffect, type RefObject } from 'react'
 
 type ElementRef = RefObject<HTMLElement | null>
-type DialogScope = { root: HTMLElement; owned?: ElementRef; last?: HTMLElement }
+type DialogScope = { root: HTMLElement; last?: HTMLElement }
 const scopes: DialogScope[] = []
 const backgroundInert = new Map<HTMLElement, string | null>()
 const focusableSelector = 'button, a[href], input, select, textarea, [tabindex]'
 
 function roots(scope: DialogScope) {
-  return [scope.root, scope.owned?.current].filter((root): root is HTMLElement => !!root?.isConnected)
+  // A menu opened from the dialog is a layer of its own beside it.
+  return [scope.root, ...document.querySelectorAll<HTMLElement>('[data-menu-layer]')].filter((root) => root.isConnected)
 }
 
 function contains(scope: DialogScope, target: Node | null) {
@@ -20,8 +21,10 @@ function focusable(scope: DialogScope) {
       && !element.closest('[inert]') && element.getClientRects().length > 0)
 }
 
+/** A dialog may name the control, or the part, that is used first; its close button comes before that in the page. */
 function focusFirst(scope: DialogScope) {
-  ;(focusable(scope)[0] ?? scope.root).focus({ preventScroll: true })
+  const elements = focusable(scope)
+  ;(elements.find((element) => element.matches('[data-first-focus]')) ?? elements.find((element) => element.closest('[data-first-focus]')) ?? elements[0] ?? scope.root).focus({ preventScroll: true })
 }
 
 function restoreInert() {
@@ -98,13 +101,13 @@ function recoverFocus(records: MutationRecord[]) {
   if (record) (nearestTo(record, scope) ?? scope.root).focus({ preventScroll: true })
 }
 
-export function useDialogFocus(ref: ElementRef, enabled: boolean, owned?: ElementRef, fallback?: ElementRef) {
+export function useDialogFocus(ref: ElementRef, enabled: boolean, fallback?: ElementRef) {
   useEffect(() => {
     const root = ref.current
     if (!enabled || !root) return
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const fallbackTarget = fallback?.current
-    const scope: DialogScope = { root, owned }
+    const scope: DialogScope = { root }
     scopes.push(scope)
     updateBackground()
     focusFirst(scope)
@@ -143,5 +146,5 @@ export function useDialogFocus(ref: ElementRef, enabled: boolean, owned?: Elemen
         fallbackTarget.focus({ preventScroll: true })
       }
     }
-  }, [enabled, fallback, owned, ref])
+  }, [enabled, fallback, ref])
 }

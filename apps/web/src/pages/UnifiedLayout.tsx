@@ -3,12 +3,13 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
-import type { ServerSettingsTab } from '../stores/app'
+import type { ServerSettingsPlace } from '../components/settings/server/serverSections'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
 import UnifiedSidebar from '../components/UnifiedSidebar'
 import HomePage from './HomePage'
 import AppLayout from './AppLayout'
+import PeopleHost from '../components/PeopleHost'
 import { friendApi } from '../api'
 import { getImageProxyGrant } from '../api/imageProxyGrant'
 import { refreshImageProxyGrant } from '../api/imageProxyGrantRefresh'
@@ -17,6 +18,7 @@ import { shouldShowPushNotification, showPushNotification } from '../pushNotific
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
 import { ROUTES } from '../routes'
 import { useToastStore } from '../stores/toast'
+import { useOwnershipOffers } from '../hooks/useOwnershipOffers'
 
 
 function tryGetStoredServerId(): string | null {
@@ -44,6 +46,7 @@ export default function UnifiedLayout() {
     setOpenServerSettingsForServerId,
     setOpenServerSettingsForServerTab,
     dmUnread,
+    mutedDmChannelIds,
     servers,
     incomingRequestCount,
     setIncomingRequestCount,
@@ -57,12 +60,16 @@ export default function UnifiedLayout() {
       setOpenServerSettingsForServerId: s.setOpenServerSettingsForServerId,
       setOpenServerSettingsForServerTab: s.setOpenServerSettingsForServerTab,
       dmUnread: s.dmUnread,
+      mutedDmChannelIds: s.mutedDmChannelIds,
       servers: s.servers,
       incomingRequestCount: s.incomingRequestCount,
       setIncomingRequestCount: s.setIncomingRequestCount,
       resetIncomingRequestCount: s.resetIncomingRequestCount,
     }))
   )
+
+  const ownershipOfferCount = useAppStore((s) => s.ownershipOffers.length)
+  useOwnershipOffers()
 
   const isFriendsOrDm = location.pathname === ROUTES.home || location.pathname === ROUTES.dm
   const isServerView = location.pathname === ROUTES.servers || location.pathname.startsWith(`${ROUTES.servers}/`)
@@ -97,8 +104,8 @@ export default function UnifiedLayout() {
   }, [isServerView, activeServerId, servers, setActiveServer, navigate])
 
   const totalDmUnread = useMemo(
-    () => Object.values(dmUnread).reduce((acc, n) => acc + n, 0),
-    [dmUnread]
+    () => Object.entries(dmUnread).reduce((sum, [id, count]) => (mutedDmChannelIds.includes(id) ? sum : sum + count), 0),
+    [dmUnread, mutedDmChannelIds]
   )
   const previousIncomingCountRef = useRef(incomingRequestCount)
   const pathnameRef = useRef(location.pathname)
@@ -187,8 +194,8 @@ export default function UnifiedLayout() {
     }
   }, [onReconnect, resetIncomingRequestCount, setIncomingRequestCount, subscribe, token, userId, userStatus])
 
-  const handleOpenServerSettings = (id: string, initialTab: ServerSettingsTab = 'overview') => {
-    setOpenServerSettingsForServerTab(initialTab)
+  const handleOpenServerSettings = (id: string, place: ServerSettingsPlace | null = null) => {
+    setOpenServerSettingsForServerTab(place)
     setOpenServerSettingsForServerId(id)
     setActiveServer(id)
     navigate(ROUTES.servers)
@@ -207,7 +214,7 @@ export default function UnifiedLayout() {
         }}
         onOpenServerSettings={handleOpenServerSettings}
         totalDmUnread={totalDmUnread}
-        incomingRequestCount={incomingRequestCount}
+        incomingRequestCount={incomingRequestCount + ownershipOfferCount}
       />
       <div
         className="unified-content unified-content-friends"
@@ -223,6 +230,7 @@ export default function UnifiedLayout() {
       >
         <AppLayout skipServerSidebar isViewActive={isServerView} serverDialogTriggerRef={serverDialogTriggerRef} />
       </div>
+      <PeopleHost />
     </div>
   )
 }

@@ -10,7 +10,9 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../stores/app'
 import ActiveCallBar from '../components/ActiveCallBar'
 import VoiceJoinCards from '../components/VoiceJoinCards'
-import { useCompactLayout } from '../hooks/useCompactLayout'
+import { usePhoneConversation } from '../hooks/usePhoneConversation'
+import { unreadTotal } from '../unreadTotal'
+import { useCompactLayout, useNarrowLayout } from '../hooks/useCompactLayout'
 import QuickSwitcher, { type QuickSwitcherItem } from '../components/QuickSwitcher'
 import { channelSwitcherItem, peopleSwitcherItems, serverSwitcherItem } from '../components/quickSwitcherItems'
 import KeyboardShortcutsDialog from '../components/KeyboardShortcutsDialog'
@@ -20,8 +22,9 @@ import WindowControls from '../components/WindowControls'
 import { useToastStore } from '../stores/toast'
 import { useBackgroundDesktopUpdate } from '../hooks/useBackgroundDesktopUpdate'
 import { useChannelSubscriptions } from '../hooks/useChannelSubscriptions'
-import { authApi, dmApi, friendApi, serverApi, type User } from '../api'
-import { touchDmChannelActivity, upsertDmChannel } from '../friendsList'
+import { authApi, dmApi, friendApi, serverApi, type MessageWithAuthor, type User } from '../api'
+import { upsertDmChannel } from '../friendsList'
+import { withEditedDmMessage, withNewDmMessage, withoutDmMessage } from '../dmLastMessage'
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
 import {
   isAppBackgrounded,
@@ -32,7 +35,12 @@ import {
 } from '../pushNotifications'
 import type { DmNotificationLocationState } from '../dmNotificationNavigation'
 import { listenForDesktopQuit } from '../voiceExit'
+import { openChannelChat, shownChatChannelId } from '../voiceChat'
+import { showVoiceJoinNotice } from '../voiceJoinNotices'
+import type { WsEventDataMap } from '../types'
 import { isSocialDmViewVisible } from '../socialView'
+import { isChannelKeptUnread, loadNotificationState } from '../notificationSync'
+import { isBlocked, syncBlocks } from '../stores/blocks'
 import { isTauri } from '../secureStorage'
 import { getDesktopAppVersion, installUpdateOnQuit } from '../updater'
 import { ROUTES } from '../routes'
@@ -42,6 +50,7 @@ import { applyProfileFields } from '../knownProfiles'
 import { formatAppVersionBadge } from '../appVersion'
 import { shellDocumentTitle, shellPlaceName } from './shellTitle'
 
+const DELETED_UNREAD_SYNC_DELAY_MS = 500
 const SOCIAL_FALLBACK_SYNC_INTERVAL_MS = 5 * 60 * 1000
 const SOCIAL_FOREGROUND_STALE_MS = 30 * 1000
 const BUILD_APP_VERSION = formatAppVersionBadge(import.meta.env.VITE_APP_VERSION)
@@ -62,9 +71,9 @@ export default function AppShell() {
   const {
     setVoiceState,
     setVoiceControl,
-    setScreenShareViewer,
-    clearScreenShareViewerMembership,
-    clearScreenShareViewersForPublisher,
+    setMediaViewer,
+    clearMediaViewerMembership,
+    clearMediaViewersForPublisher,
     setJoinedVoiceChannelId,
     dmChannelIds,
     dmChannels,
@@ -85,9 +94,9 @@ export default function AppShell() {
     useShallow((s) => ({
       setVoiceState: s.setVoiceState,
       setVoiceControl: s.setVoiceControl,
-      setScreenShareViewer: s.setScreenShareViewer,
-      clearScreenShareViewerMembership: s.clearScreenShareViewerMembership,
-      clearScreenShareViewersForPublisher: s.clearScreenShareViewersForPublisher,
+      setMediaViewer: s.setMediaViewer,
+      clearMediaViewerMembership: s.clearMediaViewerMembership,
+      clearMediaViewersForPublisher: s.clearMediaViewersForPublisher,
       setJoinedVoiceChannelId: s.setJoinedVoiceChannelId,
       dmChannelIds: s.dmChannelIds,
       dmChannels: s.dmChannels,
@@ -116,10 +125,11 @@ export default function AppShell() {
   useEffect(() => {
     const removeHandler = setNotificationTargetHandler((target) => {
       window.focus()
-      if (target.kind === 'server_channel') {
+      if (target.kind === 'server_channel' || target.kind === 'voice_channel') {
         const store = useAppStore.getState()
         store.setActiveServer(target.serverId)
-        store.setActiveChannel(target.channelId)
+        if (target.kind === 'voice_channel') store.setActiveChannel(target.channelId)
+        else openChannelChat(target.channelId)
         navigate(ROUTES.servers)
         return
       }
@@ -154,7 +164,6 @@ export default function AppShell() {
   const desktopUnreadInitializedRef = useRef(false)
   const [showQuickSwitcher, setShowQuickSwitcher] = useState(false)
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false)
-  const [unreadTotal, setUnreadTotal] = useState(0)
   const [compactSettingsTarget, setCompactSettingsTarget] = useState<HTMLDivElement | null>(null)
   const [desktopAppVersion, setDesktopAppVersion] = useState<string | null>(null)
   const appVersionBadge = BUILD_APP_VERSION ?? desktopAppVersion
@@ -210,27 +219,7 @@ export default function AppShell() {
 
   useEffect(() => {
     const syncUnreadFeedback = (state: ReturnType<typeof useAppStore.getState>) => {
-      const dmTotal = state.dmChannels.reduce(
-        (sum, channel) => sum + (state.dmUnread[channel.id] ?? 0),
-        0,
-      )
-      const serverTotal = state.servers.reduce((sum, server) => {
-        if (state.mutedServerIds.includes(server.id)) return sum
-        const serverChannels = state.channelsByServerId[server.id] ?? []
-        const serverUnread = serverChannels.reduce(
-          (serverSum, channel) => {
-            if (state.mutedChannelIds.includes(channel.id)) {
-              return serverSum + (state.serverMentionsByChannel[channel.id] ?? 0)
-            }
-            return serverSum + (state.serverUnreadByChannel[channel.id] ?? 0)
-          },
-          0,
-        )
-        return sum + serverUnread
-      }, 0)
-      const totalUnreadCount = dmTotal + serverTotal + state.incomingRequestCount
-      setUnreadTotal(totalUnreadCount)
-
+      const totalUnreadCount = unreadTotal(state)
       if (!isTauri()) {
         previousUnreadCountRef.current = totalUnreadCount
         return
@@ -263,10 +252,12 @@ export default function AppShell() {
         || state.serverUnreadByChannel !== prev.serverUnreadByChannel
         || state.serverMentionsByChannel !== prev.serverMentionsByChannel
         || state.incomingRequestCount !== prev.incomingRequestCount
+        || state.ownershipOffers !== prev.ownershipOffers
         || state.channelsByServerId !== prev.channelsByServerId
         || state.servers !== prev.servers
         || state.mutedServerIds !== prev.mutedServerIds
         || state.mutedChannelIds !== prev.mutedChannelIds
+        || state.mutedDmChannelIds !== prev.mutedDmChannelIds
       ) {
         syncUnreadFeedback(state)
       }
@@ -274,6 +265,12 @@ export default function AppShell() {
 
     return () => unsubscribe()
   }, [])
+
+  const syncServerUnread = useCallback(() => loadNotificationState(token, () => {
+    const openId = shownChatChannelId(useAppStore.getState())
+    const beingRead = currentPathnameRef.current.startsWith(ROUTES.servers) && !isAppBackgrounded()
+    return openId && beingRead && !isChannelKeptUnread(openId) ? openId : null
+  }), [token])
 
   const syncSocial = useCallback(async function runSocialSync(force = false) {
     if (!userId) return
@@ -283,6 +280,10 @@ export default function AppShell() {
       return socialSyncInFlightRef.current
     }
 
+    // Messages of blocked people do not count as unread.
+    syncBlocks(token).then((changed) => changed ? syncServerUnread() : undefined).catch(() => {
+      // Keep the latest list; a server from before 1.1.0 has none.
+    })
     const request = Promise.all([
       dmApi.listChannels(token),
       friendApi.list(token),
@@ -304,7 +305,7 @@ export default function AppShell() {
     })
     socialSyncInFlightRef.current = request
     return request
-  }, [setDmChannelIds, setDmChannels, setDmUnreadFromChannels, setFriends, setSocialDataReady, token, userId])
+  }, [setDmChannelIds, setDmChannels, setDmUnreadFromChannels, setFriends, setSocialDataReady, syncServerUnread, token, userId])
 
   useEffect(() => {
     if (!userId) return
@@ -326,6 +327,34 @@ export default function AppShell() {
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [onReconnect, syncSocial, userId])
+
+  // A message deleted before it was read takes its badge along, and the row of its conversation
+  // shows the one before it. Both are only known on the server, so they are asked for again, once
+  // for a burst of deletions.
+  useEffect(() => {
+    if (!userId) return
+    const timers: { channel?: number; dm?: number } = {}
+    const unsubscribe = subscribe((event) => {
+      if (event?.type !== 'MessageDeleted') return
+      const { dmUnread, serverUnreadByChannel, dmChannels: listed } = useAppStore.getState()
+      const remaining = withoutDmMessage(listed, event.data.message_id)
+      if (remaining !== listed) setDmChannels(remaining)
+      const channelId = event.data.channel_id
+      const reload = (kind: 'channel' | 'dm', load: () => Promise<unknown>) => {
+        window.clearTimeout(timers[kind])
+        timers[kind] = window.setTimeout(() => { load().catch(() => {}) }, DELETED_UNREAD_SYNC_DELAY_MS)
+      }
+      if (dmUnread[channelId] || remaining !== listed) reload('dm', () => syncSocial(true) ?? Promise.resolve())
+      if (serverUnreadByChannel[channelId]) {
+        reload('channel', syncServerUnread)
+      }
+    })
+    return () => {
+      unsubscribe()
+      window.clearTimeout(timers.channel)
+      window.clearTimeout(timers.dm)
+    }
+  }, [setDmChannels, subscribe, syncServerUnread, syncSocial, userId])
 
   useChannelSubscriptions(dmChannelIds, isConnected, send)
 
@@ -370,13 +399,16 @@ export default function AppShell() {
             useAppStore.setState(state => ({ voiceActivityConnectionIds: {
               ...state.voiceActivityConnectionIds, [user_id]: useSocketStore.getState().connectionId,
             } }))
-            if (!channel_id) clearScreenShareViewerMembership(user_id)
+            if (!channel_id) clearMediaViewerMembership(user_id)
             // Only a departure is mirrored: joining is recorded by the device that joined, so a
             // session on another tab or device does not mark this one as connected.
             if (user_id === userId && !channel_id) {
               setJoinedVoiceChannelId(null)
             }
           }
+        }
+        if (e?.type === 'VoiceChannelJoined') {
+          showVoiceJoinNotice(e.data as WsEventDataMap['VoiceChannelJoined'], myStatus)
         }
         if (e?.type === 'PresenceUpdate') {
           const { user_id, status, status_message } = e.data ?? {}
@@ -388,13 +420,14 @@ export default function AppShell() {
           if (user_id) {
             setVoiceControl(user_id, !!muted, !!deafened, !!screen_sharing, !!server_muted, !!server_deafened)
             useAppStore.getState().setVoiceCamera(user_id, !!camera_on)
-            if (!screen_sharing) clearScreenShareViewersForPublisher(user_id)
+            if (!screen_sharing) clearMediaViewersForPublisher('screen', user_id)
+            if (!camera_on) clearMediaViewersForPublisher('camera', user_id)
           }
         }
-        if (e?.type === 'ScreenShareViewerUpdate') {
+        if (e?.type === 'ScreenShareViewerUpdate' || e?.type === 'CameraViewerUpdate') {
           const { viewer_id, publisher_id, watching } = e.data ?? {}
           if (viewer_id && publisher_id) {
-            setScreenShareViewer(publisher_id, viewer_id, !!watching)
+            setMediaViewer(e.type === 'CameraViewerUpdate' ? 'camera' : 'screen', publisher_id, viewer_id, !!watching)
           }
         }
         if (e?.type === 'UserUpdated') {
@@ -437,14 +470,24 @@ export default function AppShell() {
           // Group DM created, renamed or its membership changed.
           void syncSocial(true)
         }
+        if (e?.type === 'MessageUpdated') {
+          const edited = (e.data as WsEventDataMap['MessageUpdated']).message
+          const listed = useAppStore.getState().dmChannels
+          const next = withEditedDmMessage(listed, edited)
+          if (next !== listed) setDmChannels(next)
+        }
         if (e?.type === 'NewMessage') {
-          const payload = e?.data as { channel_id?: string; channel_type?: string; message?: { id?: string; created_at?: string; author?: { user_id?: string; username?: string } } }
+          const payload = e?.data as { channel_id?: string; channel_type?: string; message?: MessageWithAuthor }
           const channelId = payload?.channel_id
           const channelType = payload?.channel_type
           const incomingMessage = payload?.message
           const authorId = incomingMessage?.author?.user_id
           if (!channelId || channelType !== 'dm') return
-          if (authorId && authorId === userId) return
+          if (authorId && authorId === userId) {
+            // Written here or on another device of the user: the row follows, nothing is unread.
+            if (incomingMessage) setDmChannels(withNewDmMessage(useAppStore.getState().dmChannels, channelId, incomingMessage))
+            return
+          }
 
           void (async () => {
             let currentChannels = useAppStore.getState().dmChannels
@@ -488,13 +531,13 @@ export default function AppShell() {
               unreadHandled = true
             }
 
-            const nextChannels = touchDmChannelActivity(
-              currentChannels,
-              channel.id,
-              incomingMessage?.created_at ?? new Date().toISOString(),
-            )
-            setDmChannels(nextChannels)
-            setDmChannelIds(nextChannels.map((c) => c.id))
+            if (incomingMessage) {
+              const nextChannels = withNewDmMessage(currentChannels, channel.id, incomingMessage)
+              setDmChannels(nextChannels)
+              setDmChannelIds(nextChannels.map((c) => c.id))
+            }
+            // In a group, a blocked person's message stands folded and calls for no attention.
+            if (isBlocked(authorId)) return
 
             const canAutoReadActiveDm =
               isSocialDmViewVisible(currentPathnameRef.current)
@@ -510,7 +553,7 @@ export default function AppShell() {
               incrementDmUnread(channel.id)
             }
 
-            if (!canAutoReadActiveDm) {
+            if (!useAppStore.getState().mutedDmChannelIds.includes(channel.id)) {
               if (shouldPlayNotificationSound(myStatus)) {
                 playMessageNotificationSound()
               }
@@ -530,7 +573,7 @@ export default function AppShell() {
       }
     })
     return () => unsub()
-  }, [activeDmChannelId, clearDmUnread, clearScreenShareViewerMembership, clearScreenShareViewersForPublisher, dmChannelIds, dmChannels, incrementDmUnread, location.pathname, myStatus, navigate, pushToast, setActiveDmChannelId, setDmChannelIds, setDmChannels, setDmUnreadFromChannels, setFriends, setJoinedVoiceChannelId, setScreenShareViewer, setVoiceControl, setVoiceState, subscribe, syncSocial, token, userId])
+  }, [activeDmChannelId, clearDmUnread, clearMediaViewerMembership, clearMediaViewersForPublisher, dmChannelIds, dmChannels, incrementDmUnread, location.pathname, myStatus, navigate, pushToast, setActiveDmChannelId, setDmChannelIds, setDmChannels, setDmUnreadFromChannels, setFriends, setJoinedVoiceChannelId, setMediaViewer, setVoiceControl, setVoiceState, subscribe, syncSocial, token, userId])
   const activeChannel = useMemo(() => channels.find((c) => c.id === activeChannelId), [channels, activeChannelId])
   // Prefer the voice channel the user is viewing so switching channels leaves current and joins the new one.
   const selectedVoiceChannelId =
@@ -540,19 +583,33 @@ export default function AppShell() {
   const isFriendsOrDm =
     location.pathname === ROUTES.home || location.pathname === ROUTES.dm
   const isCompactLayout = useCompactLayout()
+  const isNarrowLayout = useNarrowLayout()
   const activeServerId = useAppStore((s) => s.activeServerId)
   const isServerView =
     location.pathname === ROUTES.servers || location.pathname.startsWith(`${ROUTES.servers}/`)
-  const showVoiceStage = isServerView ? !!activeChannelId : false
+  const openVoiceChatId = useAppStore((s) => s.openVoiceChatId)
+  // On narrow layouts the chat of a voice channel covers it; a watched stream then floats, as
+  // it does over text channels.
+  const voiceChatCoversStage = isNarrowLayout && !!activeChannelId && openVoiceChatId === activeChannelId
+  const showVoiceStage = isServerView && !!activeChannelId && !voiceChatCoversStage
   const activeDm = useMemo(
     () => dmChannels.find((channel) => channel.id === activeDmChannelId) ?? null,
     [activeDmChannelId, dmChannels],
   )
+  const unreadCount = useAppStore(unreadTotal)
+  const listOpen = useAppStore((s) => s.mobileSidebarPanel !== 'none')
+  const conversationOpen = isServerView ? !!activeChannel : location.pathname === ROUTES.dm && !!activeDm
+  const voiceChatOpen = isServerView && activeChannel?.channel_type === 'voice' && voiceChatCoversStage
+  usePhoneConversation(!isCompactLayout || listOpen || !conversationOpen ? 0 : voiceChatOpen ? 2 : 1, () => {
+    const store = useAppStore.getState()
+    if (voiceChatOpen) store.setOpenVoiceChat(null)
+    else store.setMobileSidebarPanel(isServerView ? 'channels' : 'social')
+  })
   const titleView = isServerView ? 'server' : location.pathname === ROUTES.dm ? 'dm' : location.pathname === ROUTES.home ? 'friends' : 'other'
   const titlePlace = shellPlaceName({ view: titleView, channel: activeChannel, dm: activeDm })
   useEffect(() => {
-    document.title = shellDocumentTitle(unreadTotal, titlePlace)
-  }, [titlePlace, unreadTotal])
+    document.title = shellDocumentTitle(unreadCount, titlePlace)
+  }, [titlePlace, unreadCount])
   useEffect(() => () => { document.title = 'Voxpery' }, [])
   const quickSwitcherItems = useMemo<QuickSwitcherItem[]>(() => {
 
@@ -599,7 +656,9 @@ export default function AppShell() {
       .find((entry) => entry.id === channelId)
     if (!channel) return
     setActiveServer(channel.server_id)
-    setActiveChannel(channel.id)
+    // A voice channel with unread messages opens with its chat.
+    if ((useAppStore.getState().serverUnreadByChannel[channel.id] ?? 0) > 0) openChannelChat(channel.id)
+    else setActiveChannel(channel.id)
     navigate(ROUTES.servers)
   }
 
@@ -672,7 +731,7 @@ export default function AppShell() {
           idle={(
             <VoiceJoinCards
               viewedServerId={isServerView ? activeServerId : null}
-              friendsShownElsewhere={location.pathname === ROUTES.home && !isCompactLayout}
+              friendsShownElsewhere={location.pathname === ROUTES.home && !isNarrowLayout}
               isCompact={isCompactLayout}
             />
           )}

@@ -8,9 +8,11 @@ import { Send, Paperclip, X, Smile, ArrowDown, LoaderCircle } from 'lucide-react
 import { hasPendingDraftAttachments } from '../draftAttachments'
 import AutoGrowTextarea from './AutoGrowTextarea'
 import EmojiPicker from './EmojiPicker'
+import EmojiSuggestMenu from './EmojiSuggestMenu'
+import { useEmojiSuggest } from '../hooks/useEmojiSuggest'
 import DraftAttachmentCard from './DraftAttachmentCard'
 import { setLastExpressionMode } from '../expressionPreferences'
-import { MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS } from '../messageLength'
+import { hasVisibleText, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { replySummary, type ReplyTarget } from '../messageReplies'
 import PersonAvatar from './PersonAvatar'
 
@@ -52,7 +54,7 @@ interface ChatComposerProps {
   newWhileReadingCount: number
   olderMessagesAnchorRef: RefObject<{ scrollTop: number; scrollHeight: number; messageId?: string; messageIndex?: number; offsetTop?: number; } | null>
   onCancelReply: (() => void) | undefined
-  onPickAttachments: (files: FileList | null) => void
+  onPickAttachments: (files: FileList | File[] | null) => void
   onRemoveAttachment: (index: number) => void
   onRetryAttachment: ((localId: string) => void) | undefined
   onReturnToLatest: (() => void) | undefined
@@ -125,6 +127,14 @@ export default function ChatComposer({
 }: ChatComposerProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mentionMenuRef = useRef<HTMLDivElement>(null)
+  const emojiSuggest = useEmojiSuggest(messageInput, textareaRef, handleInputChange)
+  const mentionListOpen = mentionOpen && mentionSuggestions.length > 0
+  const isVoiceChat = activeChannel.channel_type === 'voice'
+  const composerLabel = isDm && !isGroupDm
+      ? t('Message @{{name}}', { name: activeChannel.name })
+      : isDm || isVoiceChat
+          ? t('Message {{name}}', { name: activeChannel.name })
+          : t('Message #{{name}}', { name: activeChannel.name })
 
   // Choosing with the arrow keys can leave the part of the list in view.
   useEffect(() => {
@@ -197,7 +207,7 @@ export default function ChatComposer({
                   </button>
               </div>
           )}
-          {mentionOpen && mentionSuggestions.length > 0 && (
+          {mentionListOpen && (
               <div ref={mentionMenuRef} id="mention-suggestions" className="mention-suggest-menu" role="listbox" aria-label={t('Mention suggestions')}>
                   {mentionSuggestions.map((member, index) => (
                       <button
@@ -224,6 +234,7 @@ export default function ChatComposer({
                   ))}
               </div>
           )}
+          {emojiSuggest.open && <EmojiSuggestMenu suggest={emojiSuggest} />}
           {draftAttachments.length > 0 && (
               <div className="dm-draft-attachments">
                   {draftAttachments.map((att, i) => <DraftAttachmentCard
@@ -295,30 +306,39 @@ export default function ChatComposer({
               <AutoGrowTextarea
                   ref={textareaRef}
                   className="message-input"
-                  aria-label={isDm ? (isGroupDm ? t('Message {{name}}', { name: activeChannel.name }) : t('Message @{{name}}', { name: activeChannel.name })) : t('Message #{{name}}', { name: activeChannel.name })}
+                  aria-label={composerLabel}
                   aria-autocomplete="list"
-                  aria-controls={mentionOpen && mentionSuggestions.length > 0 ? 'mention-suggestions' : undefined}
-                  aria-activedescendant={mentionOpen && mentionSuggestions.length > 0 ? `mention-option-${mentionActiveIndex}` : undefined}
+                  aria-controls={mentionListOpen ? 'mention-suggestions' : emojiSuggest.controls}
+                  aria-activedescendant={mentionListOpen ? `mention-option-${mentionActiveIndex}` : emojiSuggest.activeDescendant}
                   value={messageInput}
                   maxLength={MESSAGE_MAX_CHARACTERS * 2}
                   disabled={!canSendMessages}
-                  onChange={(e) => handleInputChange(e.target.value, e.target.selectionStart)}
-                  onKeyDown={handleKeyDown}
+                  onChange={(e) => {
+                      handleInputChange(e.target.value, e.target.selectionStart)
+                      emojiSuggest.track(e.target.value, e.target.selectionStart)
+                  }}
+                  onKeyDown={(e) => { if (!emojiSuggest.handleKeyDown(e)) handleKeyDown(e) }}
                   data-message-composer=""
-                  onClick={(e) => syncMentionMenu(messageInput, e.currentTarget.selectionStart)}
-                  onKeyUp={(e) => {
-                      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') return
+                  onClick={(e) => {
                       syncMentionMenu(messageInput, e.currentTarget.selectionStart)
+                      emojiSuggest.track(messageInput, e.currentTarget.selectionStart)
+                  }}
+                  onKeyUp={(e) => {
+                      // These keys move in or close an open list.
+                      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Escape') return
+                      syncMentionMenu(messageInput, e.currentTarget.selectionStart)
+                      emojiSuggest.track(messageInput, e.currentTarget.selectionStart)
                   }}
                   onBlur={() => {
                       window.setTimeout(() => {
                           closeMentionMenu()
+                          emojiSuggest.close()
                       }, 120)
                   }}
                   onPaste={handlePaste}
                   placeholder={canSendMessages
-                      ? (useCompactMobileTimestamp ? t('Message') : (isDm ? (isGroupDm ? t('Message {{name}}', { name: activeChannel.name }) : t('Message @{{name}}', { name: activeChannel.name })) : t('Message #{{name}}', { name: activeChannel.name })))
-                      : (composerBlockedMessage ?? (useCompactMobileTimestamp ? t('Read only') : t('You don\'t have permission to send messages in #{{name}}', { name: activeChannel.name })))}
+                      ? (useCompactMobileTimestamp ? t('Message') : composerLabel)
+                      : (composerBlockedMessage ?? (useCompactMobileTimestamp ? t('Read only') : (isVoiceChat ? t('You don\'t have permission to send messages in {{name}}', { name: activeChannel.name }) : t('You don\'t have permission to send messages in #{{name}}', { name: activeChannel.name }))))}
               />
               {/* The counter appears for the last 200 characters only; at 0 it turns red. */}
               {canSendMessages && remainingCharacters <= MESSAGE_COUNTER_THRESHOLD && (
@@ -334,8 +354,8 @@ export default function ChatComposer({
               <div className="message-input-actions" aria-label={t('Message actions')}>
                   <button
                       type="button"
-                      className={`message-send-btn ${(messageInput.trim() || draftAttachments.length > 0) ? 'is-ready' : ''}`}
-                      disabled={!canSendMessages || hasPendingDraftAttachments(draftAttachments) || (!messageInput.trim() && draftAttachments.length === 0)}
+                      className={`message-send-btn ${(hasVisibleText(messageInput) || draftAttachments.length > 0) ? 'is-ready' : ''}`}
+                      disabled={!canSendMessages || hasPendingDraftAttachments(draftAttachments) || (!hasVisibleText(messageInput) && draftAttachments.length === 0)}
                       title={t('Send message')}
                       aria-label={t('Send message')}
                       onClick={() => {

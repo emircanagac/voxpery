@@ -1,13 +1,17 @@
+import type { HistoryView } from '../hooks/useHistoryWindow'
+import { SkeletonConversation } from './Skeleton'
 import { t } from '../i18n'
 import type { Dispatch, FormEvent, SetStateAction } from 'react'
 import type { NavigateFunction } from 'react-router'
 import { ArrowRight, Settings, Users } from 'lucide-react'
 import type { DmChannel, Friend, Message, Server, UserPublic } from '../api'
 import ChatArea from './ChatArea'
+import BlockedPersonNotice from './BlockedPersonNotice'
+import type { MessageSearchOptions } from './MessageSearchPanel'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useAppStore } from '../stores/app'
+import { useBlocksStore } from '../stores/blocks'
 import OnboardingCard from './OnboardingCard'
-import { ROUTES } from '../routes'
 import { replyTo, type ReplyTarget } from '../messageReplies'
 import { setPersistedSocialView, type SocialView } from '../socialView'
 import type { FriendsFilter } from '../friendsList'
@@ -28,7 +32,9 @@ export type DmConversationProps = {
   displayedDmMessages: CachedDmMessage[]
   dmHasMoreOlder: boolean
   dmLoadingOlder: boolean
+  dmHistory: HistoryView
   loadOlderDmMessages: () => Promise<void>
+  showLatestDmMessages: () => Promise<void>
   dmConversationReady: boolean
   isNotificationHistoryPending: boolean
   dmUnreadDividerCount: number
@@ -37,7 +43,7 @@ export type DmConversationProps = {
   handleDmInputChange: (value: string) => void
   handleSendDm: (_e?: FormEvent<Element> | undefined, forceContent?: string | undefined) => Promise<void>
   handleRetryDmMessage: (clientId: string) => Promise<void>
-  onDeleteDmMessage: (messageId: string) => void
+  onDeleteDmMessage: (message: CachedDmMessage) => void
   editingDmMessageId: string | null
   editingDmContent: string
   setEditingDmMessageId: Dispatch<SetStateAction<string | null>>
@@ -60,6 +66,7 @@ export type DmConversationProps = {
   setDmSearchJump: Dispatch<SetStateAction<{ channelId: string; messageId: string; } | null>>
   dmSearchResults: Message[] | null
   dmSearchError: string | null
+  dmSearchOptions: MessageSearchOptions
   retryDmSearch: () => void
   goToDmSearchResult: (messageId: string) => Promise<void>
   dmSearchJumpLoadingId: string | null
@@ -81,7 +88,9 @@ export default function DmConversation(props: DmConversationProps) {
     displayedDmMessages,
     dmHasMoreOlder,
     dmLoadingOlder,
+    dmHistory,
     loadOlderDmMessages,
+    showLatestDmMessages,
     dmConversationReady,
     isNotificationHistoryPending,
     dmUnreadDividerCount,
@@ -113,6 +122,7 @@ export default function DmConversation(props: DmConversationProps) {
     setDmSearchJump,
     dmSearchResults,
     dmSearchError,
+    dmSearchOptions,
     retryDmSearch,
     goToDmSearchResult,
     dmSearchJumpLoadingId,
@@ -120,16 +130,11 @@ export default function DmConversation(props: DmConversationProps) {
   } = props
   const compactLayout = useCompactLayout()
   const setMobileSidebarPanel = useAppStore((state) => state.setMobileSidebarPanel)
+  const blockedIds = useBlocksStore((state) => state.ids)
   const dmChannel = activeDmChannelId ? storeDmChannels.find((c) => c.id === activeDmChannelId) : null
   if (showSocialBootstrapLoading) {
     return (
-      <div className="home-dm-chat">
-        <div className="home-list-skeleton" aria-hidden="true" style={{ padding: 24 }}>
-          <div className="home-list-skeleton-row" />
-          <div className="home-list-skeleton-row" />
-          <div className="home-list-skeleton-row" />
-        </div>
-      </div>
+      <SkeletonConversation />
     )
   }
   if (!dmChannel) {
@@ -168,6 +173,7 @@ export default function DmConversation(props: DmConversationProps) {
     )
   }
   const isGroupDm = !!dmChannel.is_group
+  const blockedPeer = !isGroupDm && blockedIds.has(dmChannel.peer_id)
   const groupMembers = dmChannel.members ?? []
   const syntheticChannel = {
     id: dmChannel.id,
@@ -192,6 +198,11 @@ export default function DmConversation(props: DmConversationProps) {
       hasMoreOlder={dmHasMoreOlder}
       loadingOlder={dmLoadingOlder}
       onLoadOlder={loadOlderDmMessages}
+      loadingNewer={dmHistory.loadingNewer}
+      onLoadNewer={dmHistory.loadNewer}
+      onReturnToLatest={dmHistory.historical ? () => { void showLatestDmMessages() } : undefined}
+      newSinceHistoricalCount={dmHistory.newCount}
+      returningToLatest={dmHistory.returning}
       loading={(!dmConversationReady || isNotificationHistoryPending)
         && (displayedDmMessages.length === 0 || isNotificationHistoryPending)}
       unreadDividerCount={dmUnreadDividerCount}
@@ -222,14 +233,18 @@ export default function DmConversation(props: DmConversationProps) {
       mentionUsers={dmMentionUsers}
       replyingTo={replyingToDm}
       onCancelReply={() => setReplyingToDm(null)}
-      onReplyToMessage={(msg) => setReplyingToDm(replyTo(msg))}
+      onReplyToMessage={blockedPeer ? undefined : (msg) => setReplyingToDm(replyTo(msg))}
+      canSendMessages={!blockedPeer}
+      composerNotice={blockedPeer ? <BlockedPersonNotice userId={dmChannel.peer_id} username={dmChannel.peer_username} /> : undefined}
       isViewActive={isMessagesView}
       searchQuery={dmSearch}
       onSearchChange={setDmSearch}
       pinnedMessages={dmPins}
-      onPinMessage={handlePinDmMessage}
+      onGoToPinnedMessage={(messageId) => { void goToDmSearchResult(messageId) }}
+      pinnedJumpLoadingId={dmSearchJumpLoadingId}
+      onPinMessage={blockedPeer ? undefined : handlePinDmMessage}
       onUnpinMessage={handleUnpinDmMessage}
-      onToggleReaction={handleToggleDmReaction}
+      onToggleReaction={blockedPeer ? undefined : handleToggleDmReaction}
       onRemoveLinkPreviews={handleRemoveDmLinkPreviews}
       emptyStateTitle={isGroupDm ? t('Welcome to {{name}}', { name: dmChannel.peer_username }) : t('Start your conversation with {{name}}', { name: dmChannel.peer_username })}
       emptyStateDescription={isGroupDm ? t('This is the beginning of this group conversation.') : t('This is the beginning of your direct message history.')}
@@ -249,11 +264,12 @@ export default function DmConversation(props: DmConversationProps) {
       onJumpToMessageHandled={notificationJumpMessageId ? handleDmNotificationAnchorVisible : () => setDmSearchJump(null)}
       searchResults={dmSearchResults}
       searchError={dmSearchError}
+      searchOptions={dmSearchOptions}
       onRetrySearch={retryDmSearch}
       searchScopeLabel={t('this conversation')}
       onGoToSearchResult={(messageId) => { void goToDmSearchResult(messageId) }}
       searchJumpingMessageId={dmSearchJumpLoadingId}
-      onOpenInviteLink={(code) => navigate(ROUTES.invite(code))}
+      onOpenAppLink={(path) => navigate(path)}
     />
   )
 }

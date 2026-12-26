@@ -127,4 +127,17 @@ describe('ServerWelcomeGuide', () => {
     fireEvent.click(voiceAction)
     expect(onJoinVoice).not.toHaveBeenCalled()
   })
+
+  it('is one line on phones until it is opened', () => {
+    render(<ServerWelcomeGuide guide={guide} channels={channels} serverName="Voxpery" onSelectChannel={vi.fn()} onJoinVoice={vi.fn()} onDismiss={vi.fn()} folded />)
+    expect(screen.getByRole('heading', { name: guide.title })).toBeInTheDocument()
+    expect(screen.queryByText(guide.body)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open channel general' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'See guide', expanded: false }))
+    expect(screen.getByText(guide.body)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open channel general' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide guide', expanded: true }))
+    expect(screen.queryByText(guide.body)).not.toBeInTheDocument()
+  })
 })

@@ -57,24 +57,6 @@ function sharedHtmlPlugin(): Plugin {
   }
 }
 
-// In production, remove worklet path so main bundle has no dependency on it (no extra 5 kB chunk).
-function rnnoiseProdStripPlugin() {
-  return {
-    name: 'rnnoise-prod-strip',
-    transform(code: string, id: string) {
-      const normId = id.replace(/\\/g, '/')
-      if (!normId.includes('webrtc/rnnoise.ts') || normId.includes('worklet')) return null
-      if (!code.includes('rnnoise-worklet-processor')) return null
-      const newCode = code.replace(
-        /new URL\s*\(\s*['"]\.\/rnnoise-worklet-processor\.ts['"]\s*,\s*import\.meta\.url\s*\)\.href/g,
-        '__RNNOISE_PROCESSOR_URL__'
-      )
-      if (newCode === code) return null
-      return { code: newCode, map: null }
-    },
-  }
-}
-
 // The service worker's cache is named after the build (public/sw.js), so a new build's worker
 // deletes the files of the previous one instead of keeping every build's files.
 function serviceWorkerBuildPlugin(): Plugin {
@@ -93,8 +75,6 @@ function serviceWorkerBuildPlugin(): Plugin {
 }
 
 // https://vite.dev/config/
-const RNNOISE_WORKLET_URL = `/assets/rnnoise-worklet.js?v=${Date.now().toString(36)}`
-
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '../../', 'VITE_')
   const appVersion = process.env.VITE_APP_VERSION?.trim() || env.VITE_APP_VERSION?.trim() || packageVersion
@@ -107,12 +87,12 @@ export default defineConfig(({ mode }) => {
       releaseMetadataPlugin(appVersion),
       serverDiscoveryPlugin(env.VITE_API_URL),
       serviceWorkerBuildPlugin(),
-      mode === 'production' ? rnnoiseProdStripPlugin() : null,
-    ].filter(Boolean),
+    ],
     define: {
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
-      ...(mode === 'production' ? { __RNNOISE_PROCESSOR_URL__: JSON.stringify(RNNOISE_WORKLET_URL) } : {}),
     },
+    // Audio worklets are loaded as modules; the classic format has them look for `self`, which they lack.
+    worker: { format: 'es' },
     build: {
       // Strip console in production to avoid leaking room/user IDs (e.g. from LiveKit SDK) and other debug output
       minify: 'esbuild',
@@ -120,17 +100,14 @@ export default defineConfig(({ mode }) => {
         drop: mode === 'production' ? ['console', 'debugger'] : [],
       },
       rollupOptions: {
-        // Worklet as separate entry -> one self-contained file. Main app uses fixed URL (no ?url = no extra chunk).
         input: {
           main: 'index.html',
           landing: 'landing.html',
           compare: 'compare.html',
           'share-bar': 'share-bar.html',
-          worklet: 'src/webrtc/rnnoise-worklet-processor.ts',
         },
         output: {
-          entryFileNames: (entryInfo) =>
-            entryInfo.name === 'worklet' ? 'assets/rnnoise-worklet.js' : 'assets/[name]-[hash].js',
+          entryFileNames: 'assets/[name]-[hash].js',
           chunkFileNames: 'assets/[name]-[hash].js',
           assetFileNames: (assetInfo) => {
             const name = assetInfo.name ?? ''
@@ -139,8 +116,6 @@ export default defineConfig(({ mode }) => {
           },
           manualChunks: (id) => {
             if (id.includes('node_modules')) {
-              // Keep in worklet entry chunk (do not split into vendor)
-              if (id.includes('rnnoise-wasm')) return undefined
               // Icons go with the chunks that use them, so the first screen loads only its own.
               if (id.includes('lucide-react')) return undefined
               // The emoji list loads when a picker first opens, as its own chunk.
@@ -163,7 +138,7 @@ export default defineConfig(({ mode }) => {
           },
         },
       },
-      // Worklet chunk embeds rnnoise-wasm (~4.8 MB); warn above 5 MB
+      // The worklet for browsers without SIMD embeds rnnoise-wasm (~4.8 MB); warn above 5 MB
       chunkSizeWarningLimit: 5120,
     },
   }

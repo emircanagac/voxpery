@@ -14,6 +14,7 @@ export interface AuditLogEntry {
     reason: string | null
     details: unknown | null
     actor_username: string | null
+    actor_avatar_url?: string | null
     resource_username: string | null
     channel_name: string | null
 }
@@ -171,6 +172,42 @@ export interface MemberInfo {
     voice_server_deafened?: boolean
 }
 
+/** An invite link beside the server's own one. */
+export interface ServerInvite {
+    code: string
+    created_at: string
+    /** `null`: it does not expire. */
+    expires_at: string | null
+    /** `null`: any number of people can join with it. */
+    max_uses: number | null
+    uses: number
+}
+
+export interface ServerInvites {
+    /** People who joined with the server's own link since it was last reset. */
+    invite_uses: number
+    invites: ServerInvite[]
+}
+
+/** The owner's open offer to hand the server over. */
+export interface OwnershipTransfer {
+    to_user_id: string
+    to_username: string
+    created_at: string
+    expires_at: string
+}
+
+/** A server whose owner offers it to the signed-in person. */
+export interface OwnershipOffer {
+    server_id: string
+    server_name: string
+    server_icon_url: string | null
+    from_user_id: string
+    from_username: string
+    created_at: string
+    expires_at: string
+}
+
 /** A member with a stored server mute or deafen (Safety tab). */
 export interface ServerVoiceRestrictionEntry {
     user_id: string
@@ -188,12 +225,23 @@ export interface Friend {
     status_message?: StatusMessage | null
 }
 
+export interface BlockedUser {
+    id: string
+    username: string
+    avatar_url: string | null
+    blocked_at: string
+}
+
 export interface FriendRequest {
     id: string
     requester_id: string
     receiver_id: string
     requester_username: string
     receiver_username: string
+    requester_avatar_url: string | null
+    receiver_avatar_url: string | null
+    /** A server both people are in, when the request is an incoming one. */
+    mutual_server_name: string | null
     status: string
     created_at: string
 }
@@ -215,6 +263,8 @@ export interface DmChannel {
     peer_about_me?: string | null
     peer_account_created_at?: string | null
     last_message_at: string | null
+    /** Servers older than v1.1.0 do not send it. */
+    last_message?: DmLastMessage | null
     unread_count: number
     pinned_at: string | null
     is_pinned: boolean
@@ -233,6 +283,18 @@ export interface DmMember {
     banner_url?: string | null
     status: string
     status_message?: StatusMessage | null
+}
+
+/** The newest message of a conversation, as its row in the list shows it. */
+export interface DmLastMessage {
+    id: string
+    author_id: string
+    author: string
+    /** The start of its text; empty for a message of files only. */
+    preview: string
+    /** The type of the first file, such as `image/png`. */
+    attachment_type: string | null
+    attachment_count: number
 }
 
 export interface DmReadState {
@@ -285,6 +347,7 @@ export interface ServerBanEntry {
     reason: string | null
     created_at: string
     username: string
+    avatar_url?: string | null
     banned_by_username: string
 }
 
@@ -292,6 +355,7 @@ export interface ServerTimeoutEntry {
     server_id: string
     user_id: string
     username: string
+    avatar_url?: string | null
     timed_out_until: string
     timeout_by: string | null
     timeout_by_username: string | null
@@ -319,6 +383,7 @@ export interface ServerReportEntry {
     reporter_username: string
     reported_user_id: string
     reported_username: string
+    reported_avatar_url?: string | null
     channel_id: string | null
     channel_name: string | null
     message_id: string | null

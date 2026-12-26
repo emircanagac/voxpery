@@ -1,9 +1,40 @@
+import type { ServerSettingsPlace } from '../components/settings/server/serverSections'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Server, Channel, MemberInfo, Friend, DmChannel } from '../api/contracts'
+import type { Server, Channel, MemberInfo, Friend, DmChannel, OwnershipOffer } from '../api/contracts'
+import type { ServerNotificationPreference } from '../notificationPreferences'
 import type { VoiceJoinStage } from '../webrtc/voiceJoinTiming'
 
-export type ServerSettingsTab = 'overview' | 'roles' | 'audit' | 'reports' | 'automod' | 'bans' | 'safety' | 'danger'
+
+interface NotificationChoicesState {
+    mutedServerIds: string[]
+    mutedChannelIds: string[]
+    mutedDmChannelIds: string[]
+    muteEndsAt: Record<string, number>
+    serverNotificationLevels: Record<string, ServerNotificationPreference>
+    voiceJoinChannelIds: string[]
+}
+
+type WatchedMediaKind = 'screen' | 'camera'
+type ViewerIdsByPublisherId = Record<string, string[]>
+
+const VIEWER_IDS = { screen: 'screenShareViewerIdsByPublisherId', camera: 'cameraViewerIdsByPublisherId' } as const
+
+function withViewers(state: AppState, kind: WatchedMediaKind, publisherId: string, viewerIds: string[]): Partial<AppState> {
+    const next = { ...state[VIEWER_IDS[kind]] }
+    if (viewerIds.length > 0) next[publisherId] = viewerIds
+    else delete next[publisherId]
+    return { [VIEWER_IDS[kind]]: next }
+}
+
+/** The same object when the person neither watched nor was watched. */
+function withoutViewer(viewers: ViewerIdsByPublisherId, userId: string): ViewerIdsByPublisherId {
+    if (!viewers[userId] && !Object.values(viewers).some((ids) => ids.includes(userId))) return viewers
+    return Object.fromEntries(Object.entries(viewers)
+        .filter(([publisherId]) => publisherId !== userId)
+        .map(([publisherId, ids]) => [publisherId, ids.filter((id) => id !== userId)] as const)
+        .filter(([, ids]) => ids.length > 0))
+}
 
 interface AppState {
     // Servers
@@ -16,17 +47,25 @@ interface AppState {
     addServer: (server: Server) => void
     removeServer: (id: string) => void
     mutedServerIds: string[]
-    toggleMutedServer: (serverId: string) => void
-    setMutedServer: (serverId: string, muted: boolean) => void
     mutedChannelIds: string[]
-    toggleMutedChannel: (channelId: string) => void
-    setMutedChannel: (channelId: string, muted: boolean) => void
+    mutedDmChannelIds: string[]
+    /** When a mute ends (this device's clock, ms) by server, channel or conversation id; the others last until turned back on. */
+    muteEndsAt: Record<string, number>
+    /** Servers with their own choice; the others follow the setting of the device. */
+    serverNotificationLevels: Record<string, ServerNotificationPreference>
+    /** Voice channels whose joins the user wants to hear of. */
+    voiceJoinChannelIds: string[]
+    /** Unread badges of what becomes muted go away with it. Use the actions in notificationChoices.ts. */
+    setNotificationChoices: (choices: Partial<NotificationChoicesState>) => void
 
     // Channels (current + cache per server for instant switch-back)
     channels: Channel[]
     activeChannelId: string | null
     setChannels: (channels: Channel[]) => void
     setActiveChannel: (id: string | null) => void
+    /** The voice channel whose chat is open. It shows while that channel is the active one. */
+    openVoiceChatId: string | null
+    setOpenVoiceChat: (channelId: string | null) => void
     channelsByServerId: Record<string, Channel[]>
     membersByServerId: Record<string, MemberInfo[]>
     setChannelsForServer: (serverId: string, channels: Channel[]) => void
@@ -62,12 +101,13 @@ interface AppState {
     applyServerNotificationState: (state: {
         unread: Record<string, number>
         mentions: Record<string, number>
-        mutedServerIds: string[]
-        mutedChannelIds: string[]
-    }) => void
+    } & NotificationChoicesState) => void
     incomingRequestCount: number
     setIncomingRequestCount: (count: number) => void
     resetIncomingRequestCount: () => void
+    /** Servers whose owner offers them to this person; counted with the friend requests. */
+    ownershipOffers: OwnershipOffer[]
+    setOwnershipOffers: (offers: OwnershipOffer[]) => void
     // Voice presence (user_id -> channel_id | null)
     voiceStates: Record<string, string | null>
     setVoiceState: (userId: string, channelId: string | null, channelActiveSinceMs?: number | null) => void
@@ -82,11 +122,12 @@ interface AppState {
     voiceControls: Record<string, { muted: boolean; deafened: boolean; serverMuted: boolean; serverDeafened: boolean; screenSharing: boolean; cameraOn: boolean }>
     setVoiceControl: (userId: string, muted: boolean, deafened: boolean, screenSharing: boolean, serverMuted?: boolean, serverDeafened?: boolean) => void
     setVoiceCamera: (userId: string, cameraOn: boolean) => void
-    // Active screen-share viewer presence, keyed by publisher user id.
-    screenShareViewerIdsByPublisherId: Record<string, string[]>
-    setScreenShareViewer: (publisherId: string, viewerId: string, watching: boolean) => void
-    clearScreenShareViewerMembership: (userId: string) => void
-    clearScreenShareViewersForPublisher: (publisherId: string) => void
+    // Who watches a screen share, and who enlarged a camera, keyed by publisher user id.
+    screenShareViewerIdsByPublisherId: ViewerIdsByPublisherId
+    cameraViewerIdsByPublisherId: ViewerIdsByPublisherId
+    setMediaViewer: (kind: WatchedMediaKind, publisherId: string, viewerId: string, watching: boolean) => void
+    clearMediaViewerMembership: (userId: string) => void
+    clearMediaViewersForPublisher: (kind: WatchedMediaKind, publisherId: string) => void
 
     // Voice speaking (for is-speaking halo)
     voiceSpeakingUserIds: string[]
@@ -114,8 +155,8 @@ interface AppState {
     openServerSettingsForServerId: string | null
     setOpenServerSettingsForServerId: (id: string | null) => void
     /** Optional preferred initial tab for unified server settings open request. */
-    openServerSettingsForServerTab: ServerSettingsTab | null
-    setOpenServerSettingsForServerTab: (tab: ServerSettingsTab | null) => void
+    openServerSettingsForServerTab: ServerSettingsPlace | null
+    setOpenServerSettingsForServerTab: (tab: ServerSettingsPlace | null) => void
     mobileSidebarPanel: 'none' | 'social' | 'channels'
     setMobileSidebarPanel: (panel: 'none' | 'social' | 'channels') => void
     closeMobileSidebar: () => void
@@ -167,56 +208,28 @@ export const useAppStore = create<AppState>()(
             addServer: (server) => set((s) => ({ servers: [...s.servers, server] })),
             removeServer: (id) => set((s) => ({ servers: s.servers.filter((srv) => srv.id !== id) })),
             mutedServerIds: [],
-            toggleMutedServer: (serverId) =>
-                set((s) => {
-                    const isMuted = s.mutedServerIds.includes(serverId)
-                    return {
-                        mutedServerIds: isMuted
-                            ? s.mutedServerIds.filter((id) => id !== serverId)
-                            : [...s.mutedServerIds, serverId],
-                    }
-                }),
-            setMutedServer: (serverId, muted) =>
-                set((s) => ({
-                    mutedServerIds: muted
-                        ? (s.mutedServerIds.includes(serverId) ? s.mutedServerIds : [...s.mutedServerIds, serverId])
-                        : s.mutedServerIds.filter((id) => id !== serverId),
-                })),
             mutedChannelIds: [],
-            toggleMutedChannel: (channelId) =>
+            mutedDmChannelIds: [],
+            muteEndsAt: {},
+            serverNotificationLevels: {},
+            voiceJoinChannelIds: [],
+            setNotificationChoices: (choices) =>
                 set((s) => {
-                    const isMuted = s.mutedChannelIds.includes(channelId)
                     const serverUnreadByChannel = { ...s.serverUnreadByChannel }
                     const serverMentionsByChannel = { ...s.serverMentionsByChannel }
-                    if (!isMuted) {
+                    const newlyMutedChannels = [
+                        ...(choices.mutedChannelIds ?? []).filter((id) => !s.mutedChannelIds.includes(id)),
+                        ...(choices.mutedServerIds ?? [])
+                            .filter((id) => !s.mutedServerIds.includes(id))
+                            .flatMap((id) => (s.channelsByServerId[id] ?? []).map((channel) => channel.id)),
+                    ]
+                    const cleared = newlyMutedChannels.filter((id) => id in serverUnreadByChannel || id in serverMentionsByChannel)
+                    if (cleared.length === 0) return choices
+                    for (const channelId of cleared) {
                         delete serverUnreadByChannel[channelId]
                         delete serverMentionsByChannel[channelId]
                     }
-                    return {
-                        mutedChannelIds: isMuted
-                            ? s.mutedChannelIds.filter((id) => id !== channelId)
-                            : [...s.mutedChannelIds, channelId],
-                        serverUnreadByChannel,
-                        serverMentionsByChannel,
-                    }
-                }),
-            setMutedChannel: (channelId, muted) =>
-                set((s) => {
-                    const isMuted = s.mutedChannelIds.includes(channelId)
-                    if (isMuted === muted) return s
-                    const serverUnreadByChannel = { ...s.serverUnreadByChannel }
-                    const serverMentionsByChannel = { ...s.serverMentionsByChannel }
-                    if (muted) {
-                        delete serverUnreadByChannel[channelId]
-                        delete serverMentionsByChannel[channelId]
-                    }
-                    return {
-                        mutedChannelIds: muted
-                            ? [...s.mutedChannelIds, channelId]
-                            : s.mutedChannelIds.filter((id) => id !== channelId),
-                        serverUnreadByChannel,
-                        serverMentionsByChannel,
-                    }
+                    return { ...choices, serverUnreadByChannel, serverMentionsByChannel }
                 }),
 
             // Channels
@@ -224,6 +237,8 @@ export const useAppStore = create<AppState>()(
             activeChannelId: null,
             setChannels: (channels) => set((s) => JSON.stringify(s.channels) === JSON.stringify(channels) ? s : { channels }),
             setActiveChannel: (id) => set({ activeChannelId: id }),
+            openVoiceChatId: null,
+            setOpenVoiceChat: (channelId) => set({ openVoiceChatId: channelId }),
             channelsByServerId: {},
             membersByServerId: {},
             setChannelsForServer: (serverId, channels) =>
@@ -308,16 +323,17 @@ export const useAppStore = create<AppState>()(
                     delete next[channelId]
                     return { serverMentionsByChannel: next }
                 }),
-            applyServerNotificationState: ({ unread, mentions, mutedServerIds, mutedChannelIds }) =>
+            applyServerNotificationState: ({ unread, mentions, ...choices }) =>
                 set({
                     serverUnreadByChannel: unread,
                     serverMentionsByChannel: mentions,
-                    mutedServerIds,
-                    mutedChannelIds,
+                    ...choices,
                 }),
             incomingRequestCount: 0,
             setIncomingRequestCount: (count) => set({ incomingRequestCount: Math.max(0, count) }),
             resetIncomingRequestCount: () => set({ incomingRequestCount: 0 }),
+            ownershipOffers: [],
+            setOwnershipOffers: (offers) => set({ ownershipOffers: offers }),
             // Voice presence
             voiceStates: {},
             voiceChannelActiveSince: {},
@@ -378,42 +394,25 @@ export const useAppStore = create<AppState>()(
                     },
                 })),
             screenShareViewerIdsByPublisherId: {},
-            setScreenShareViewer: (publisherId, viewerId, watching) =>
+            cameraViewerIdsByPublisherId: {},
+            setMediaViewer: (kind, publisherId, viewerId, watching) =>
                 set((s) => {
                     if (!publisherId || !viewerId || publisherId === viewerId) return s
-                    const current = s.screenShareViewerIdsByPublisherId[publisherId] ?? []
-                    const nextViewerIds = watching
-                        ? (current.includes(viewerId) ? current : [...current, viewerId])
-                        : current.filter((id) => id !== viewerId)
-                    if (watching && nextViewerIds === current) return s
-                    if (!watching && nextViewerIds.length === current.length) return s
-                    const next = { ...s.screenShareViewerIdsByPublisherId }
-                    if (nextViewerIds.length > 0) next[publisherId] = nextViewerIds
-                    else delete next[publisherId]
-                    return { screenShareViewerIdsByPublisherId: next }
+                    const current = s[VIEWER_IDS[kind]][publisherId] ?? []
+                    if (current.includes(viewerId) === watching) return s
+                    return withViewers(s, kind, publisherId, watching
+                        ? [...current, viewerId]
+                        : current.filter((id) => id !== viewerId))
                 }),
-            clearScreenShareViewerMembership: (userId) =>
+            clearMediaViewerMembership: (userId) =>
                 set((s) => {
-                    const next: Record<string, string[]> = {}
-                    let changed = false
-                    for (const [publisherId, viewerIds] of Object.entries(s.screenShareViewerIdsByPublisherId)) {
-                        if (publisherId === userId) {
-                            changed = true
-                            continue
-                        }
-                        const filtered = viewerIds.filter((viewerId) => viewerId !== userId)
-                        if (filtered.length !== viewerIds.length) changed = true
-                        if (filtered.length > 0) next[publisherId] = filtered
-                    }
-                    return changed ? { screenShareViewerIdsByPublisherId: next } : s
+                    const screen = withoutViewer(s.screenShareViewerIdsByPublisherId, userId)
+                    const camera = withoutViewer(s.cameraViewerIdsByPublisherId, userId)
+                    if (screen === s.screenShareViewerIdsByPublisherId && camera === s.cameraViewerIdsByPublisherId) return s
+                    return { screenShareViewerIdsByPublisherId: screen, cameraViewerIdsByPublisherId: camera }
                 }),
-            clearScreenShareViewersForPublisher: (publisherId) =>
-                set((s) => {
-                    if (!s.screenShareViewerIdsByPublisherId[publisherId]) return s
-                    const next = { ...s.screenShareViewerIdsByPublisherId }
-                    delete next[publisherId]
-                    return { screenShareViewerIdsByPublisherId: next }
-                }),
+            clearMediaViewersForPublisher: (kind, publisherId) =>
+                set((s) => s[VIEWER_IDS[kind]][publisherId] ? withViewers(s, kind, publisherId, []) : s),
 
             // Voice speaking
             voiceSpeakingUserIds: [],
@@ -450,6 +449,7 @@ export const useAppStore = create<AppState>()(
                     serversLoading: false,
                     channels: [],
                     activeChannelId: null,
+                    openVoiceChatId: null,
                     channelsByServerId: {},
                     membersByServerId: {},
                     members: [],
@@ -462,12 +462,18 @@ export const useAppStore = create<AppState>()(
                     serverUnreadByChannel: {},
                     serverMentionsByChannel: {},
                     incomingRequestCount: 0,
+                    ownershipOffers: [],
+                    mutedDmChannelIds: [],
+                    muteEndsAt: {},
+                    serverNotificationLevels: {},
+            voiceJoinChannelIds: [],
                     voiceStates: {},
                     voiceChannelActiveSince: {},
                     voiceStateServerIds: {},
                     voiceActivityConnectionIds: {},
                     voiceControls: {},
                     screenShareViewerIdsByPublisherId: {},
+                    cameraViewerIdsByPublisherId: {},
                     voiceSpeakingUserIds: [],
                     voiceLocalSpeaking: false,
                     joinedVoiceChannelId: null,
@@ -491,6 +497,10 @@ export const useAppStore = create<AppState>()(
                 serverMentionsByChannel: s.serverMentionsByChannel,
                 mutedServerIds: s.mutedServerIds,
                 mutedChannelIds: s.mutedChannelIds,
+                mutedDmChannelIds: s.mutedDmChannelIds,
+                muteEndsAt: s.muteEndsAt,
+                serverNotificationLevels: s.serverNotificationLevels,
+                voiceJoinChannelIds: s.voiceJoinChannelIds,
             }),
         },
     ),

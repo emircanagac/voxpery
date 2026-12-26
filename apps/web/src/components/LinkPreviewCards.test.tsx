@@ -49,7 +49,7 @@ describe('LinkPreviewSetting', () => {
   it('hides the cards and asks for none with sent messages when turned off', () => {
     render(<><LinkPreviewSetting /><LinkPreviewCards previews={[hike]} onOpen={vi.fn()} /></>)
     expect(linkPreviewsForSending()).toBeUndefined()
-    fireEvent.click(screen.getByRole('button', { name: 'Link previews' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Link previews' }))
     expect(screen.queryByRole('link')).toBeNull()
     expect(linkPreviewsForSending()).toBe(false)
     expect(localStorage.getItem(LINK_PREVIEWS_STORAGE_KEY)).toBe('0')

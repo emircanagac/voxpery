@@ -5,7 +5,7 @@ import landingHtml from '../../landing.html?raw'
 import appSchema from '../seo/app-schema.json?raw'
 import commonHead from '../seo/common-head.html?raw'
 import { applySharedHtml, COMMON_HEAD_MARKER } from '../seo/sharedHtml'
-import { advantages, comparison, MEASURED_ON, STOAT_CHECKED_ON } from './compareContent'
+import { advantages, comparison, CHECKED_NOTE, INSTALLER_NOTE, INTRO } from './compareContent'
 
 const RAW_ENTRIES: Record<string, string> = { 'index.html': indexHtml, 'landing.html': landingHtml, 'compare.html': compareHtml }
 
@@ -30,8 +30,9 @@ describe('static public page HTML', () => {
       expect(text).toContain(title)
       expect(text).toContain(body)
     }
-    expect(text).toContain(MEASURED_ON)
-    expect(text).toContain(STOAT_CHECKED_ON)
+    expect(text).toContain(INTRO)
+    expect(text).toContain(CHECKED_NOTE)
+    expect(text).toContain(INSTALLER_NOTE)
   })
 
   it.each([

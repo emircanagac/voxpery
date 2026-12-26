@@ -118,7 +118,7 @@ test.describe('mocked invite and desktop runtime regressions', () => {
     await expect(aboutTab).toHaveURL(/\/about$/)
     await expect(aboutTab.getByRole('heading', { name: 'Voxpery', level: 1 })).toBeVisible()
     await expect(page).toHaveURL(/\/social$/)
-    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
     await aboutTab.close()
   })
 
@@ -131,8 +131,8 @@ test.describe('mocked invite and desktop runtime regressions', () => {
 
       await page.goto('/invite/core-invite')
       await expect(page).toHaveURL(/\/invite\/core-invite$/)
-      await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible()
-      await expect(page.getByText('Invite Guild')).toBeVisible()
+      await expect(page.getByText('You\'re invited to')).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Invite Guild' })).toBeVisible()
       await expect(page.getByText(/\d+ members?/)).toBeVisible()
       const createAccount = page.getByRole('button', { name: 'Create account' })
       const signIn = page.getByRole('button', { name: 'Sign in' })
@@ -149,7 +149,7 @@ test.describe('mocked invite and desktop runtime regressions', () => {
         probe.remove()
         return {
           opacity: style.opacity,
-          sameWidth: Math.abs(button.getBoundingClientRect().width - document.querySelector('.invite-preview-actions .auth-btn')!.getBoundingClientRect().width) <= 1,
+          sameWidth: Math.abs(button.getBoundingClientRect().width - document.querySelector('.invite-actions .auth-btn')!.getBoundingClientRect().width) <= 1,
           primaryText: style.color === textColor,
         }
       })).toEqual({ opacity: '1', sameWidth: true, primaryText: true })
@@ -171,7 +171,7 @@ test.describe('mocked invite and desktop runtime regressions', () => {
       await page.getByLabel('Password', { exact: true }).fill('correct horse battery')
       await page.getByRole('button', { name: 'Sign In', exact: true }).click()
       await expect(page).toHaveURL(/\/invite\/core-invite$/)
-      await expect(page.getByRole('heading', { name: 'Join server' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Join server' })).toBeVisible()
     })
   }
 
@@ -182,9 +182,9 @@ test.describe('mocked invite and desktop runtime regressions', () => {
     await installMockCoreApi(page, state)
 
     await page.goto('/invite/core-invite')
-    await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Sign in to join' })).toBeVisible()
     await expect(page).toHaveTitle('Join Invite Guild | Voxpery')
-    await expect(page.getByText('Sign in to join this server.')).toBeVisible()
+    await expect(page.getByText('This server is not accepting new accounts.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Create account' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
 
@@ -225,8 +225,7 @@ test.describe('mocked invite and desktop runtime regressions', () => {
 
     await page.goto('/invite/core-invite')
 
-    await expect(page.getByRole('heading', { name: 'Join server' })).toBeVisible()
-    await expect(page.getByText('Invite Guild')).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Invite Guild' })).toBeVisible()
     await expect(page.getByText('A joinable community for release smoke coverage.')).toBeVisible()
     await expect(page.getByText('Server Rules', { exact: true })).toBeVisible()
     await expect(page.getByText('Be respectful to other members.')).toBeVisible()
@@ -243,6 +242,26 @@ test.describe('mocked invite and desktop runtime regressions', () => {
     expect(state.serverJoinCount).toBe(1)
     expect(state.joinedInviteCodes).toEqual(['core-invite'])
     expect(state.servers.some((server) => server.id === inviteServer.id)).toBe(true)
+  })
+
+  test('keeps the agreement and the buttons in view beside ten long rules', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 })
+    const inviteServer = buildCoreServer({ id: 'server-invite-core', name: 'Invite Guild', description: 'Line\n'.repeat(30), invite_code: 'core-invite' })
+    const [rule] = buildCoreRules(inviteServer.id)
+    const rules = Array.from({ length: 10 }, (_, index) => ({ ...rule, id: `rule-${index}`, rule_text: `Rule ${index + 1}. ${'Keep it friendly for everyone here. '.repeat(6)}` }))
+    await installMockCoreApi(page, createMockCoreState({
+      servers: [], inviteServersByCode: { 'core-invite': inviteServer }, serverRulesByServerId: { [inviteServer.id]: rules },
+    }))
+    await page.goto('/invite/core-invite')
+    const accept = page.getByLabel('I have read and agree to the server rules')
+    await expect(accept).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('button', { name: 'Not now' })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('button', { name: 'Join server' })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('button', { name: 'Join server' })).toBeDisabled()
+    await page.getByText(/^Rule 10\./).scrollIntoViewIfNeeded()
+    await expect(page.getByText(/^Rule 10\./)).toBeInViewport()
+    await expect(accept).toBeInViewport({ ratio: 1 })
+    expect(await page.locator('.auth-page').evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true)
   })
 
   test('asks for the rules in the join dialog too', { tag: '@core' }, async ({ page }) => {
@@ -287,8 +306,8 @@ test.describe('mocked invite and desktop runtime regressions', () => {
 
     await page.goto('/social')
     await chooseAddServer(page, 'Create a server')
-    await page.getByRole('textbox', { name: 'Server Name' }).fill('Fresh Guild')
-    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Server name' }).fill('Fresh Guild')
+    await page.getByRole('button', { name: 'Create server', exact: true }).click()
     await expect(page).toHaveURL(/\/servers/)
     await expect(page.locator('.channel-sidebar').getByText('Fresh Guild')).toBeVisible()
 
@@ -367,10 +386,7 @@ test.describe('mocked invite and desktop runtime regressions', () => {
 
     await page.goto('/social')
     await page.getByRole('button', { name: 'Settings' }).click()
-    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
-
     const settingsModal = page.locator('.user-settings-modal')
-    await expect(settingsModal.locator('.user-settings-subtitle')).toContainText('voice, desktop, and privacy')
     await page.getByRole('button', { name: 'Communication' }).click()
     await expect(settingsModal.getByText('Desktop notifications', { exact: true })).toBeVisible()
 
@@ -408,9 +424,9 @@ test.describe('mocked invite and desktop runtime regressions', () => {
           labelTransform: getComputedStyle(label).textTransform,
         }
       })
-      expect(looks.inputHeight, theme).toBeCloseTo(30, 0)
+      expect(looks.inputHeight, theme).toBeGreaterThanOrEqual(looks.checkHeight)
       expect(looks.inputBackground, theme).toBe(looks.expectedBackground)
-      expect(looks.checkClass, theme).toContain('account-action-btn')
+      expect(looks.checkClass, theme).toContain('settings-button')
       expect(looks.checkHeight, theme).toBeCloseTo(looks.checkNowHeight, 0)
       expect(looks.labelTransform, theme).toBe('none')
     }

@@ -13,7 +13,7 @@ export const NOISE_SUPPRESSION_KEY = 'voxpery-settings-noise-suppression'
 export const SPEAKING_THRESHOLD_KEY = SENSITIVITY_THRESHOLD_KEY
 
 export type SettingsSection = 'profile' | 'appearance' | 'communication' | 'voice' | 'desktop' | 'privacy'
-export type PhotoLeavePrompt = { action: 'close' } | { action: 'section'; section: SettingsSection }
+export type PhotoLeavePrompt = { action: 'close' } | { action: 'section'; section: SettingsSection | null }
 export type VoiceDeviceMenu = 'input' | 'output'
 
 export function getInitial(name: string) {

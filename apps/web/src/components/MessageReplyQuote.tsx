@@ -1,10 +1,13 @@
 import { t } from '../i18n'
 import type { MessageReply } from '../types'
 import { replySummary } from '../messageReplies'
+import { blockedMessageText } from '../blockedMessages'
 
 /** The answered message above a reply. A click goes to it; a deleted message only says so. */
-export default function MessageReplyQuote({ reply, isLoading, onGoToMessage }: {
+export default function MessageReplyQuote({ reply, fromBlocked, isLoading, onGoToMessage }: {
     reply: MessageReply
+    /** The answered message stands folded, so its text does not show here either. */
+    fromBlocked?: boolean
     /** The answered message is being loaded. */
     isLoading?: boolean
     onGoToMessage: (messageId: string) => void
@@ -25,8 +28,8 @@ export default function MessageReplyQuote({ reply, isLoading, onGoToMessage }: {
             aria-busy={isLoading || undefined}
             onClick={() => onGoToMessage(id)}
         >
-            <span className="message-reply-quote-label">{t('Reply to @')}{reply.author?.username ?? t('Unknown')}</span>
-            <span className="message-reply-quote-text">{replySummary(reply)}</span>
+            {!fromBlocked && <span className="message-reply-quote-label">{t('Reply to @')}{reply.author?.username ?? t('Unknown')}</span>}
+            <span className="message-reply-quote-text">{fromBlocked ? blockedMessageText() : replySummary(reply)}</span>
         </button>
     )
 }

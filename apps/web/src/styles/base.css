@@ -51,6 +51,11 @@ textarea {
   font-family: inherit;
 }
 
+/* Text fields grow with their text up to a limit; nobody drags them over the page. */
+textarea {
+  resize: none;
+}
+
 html,
 body,
 #root {

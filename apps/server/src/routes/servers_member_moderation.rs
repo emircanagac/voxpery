@@ -15,6 +15,7 @@ pub(super) struct AuditLogEntry {
     pub(super) details: Option<serde_json::Value>,
     /// Who performed the action (from users.username).
     pub(super) actor_username: Option<String>,
+    pub(super) actor_avatar_url: Option<String>,
     /// Target user display name when resource is a user (e.g. kicked member, role change target).
     pub(super) resource_username: Option<String>,
     /// Channel display name captured through the current channel relationship.
@@ -60,6 +61,7 @@ pub(super) struct ServerBanEntry {
     pub(super) reason: Option<String>,
     pub(super) created_at: crate::timestamp::Timestamp,
     pub(super) username: String,
+    pub(super) avatar_url: Option<String>,
     pub(super) banned_by_username: String,
 }
 
@@ -201,6 +203,7 @@ pub(super) async fn get_audit_log(
         r#"SELECT a.id, a.at, a.actor_id, a.server_id, a.action, a.resource_type,
                   a.resource_id, a.channel_id, a.reason, a.details,
                   u_actor.username AS actor_username,
+                  public_avatar_url(u_actor.id, u_actor.avatar_version, u_actor.avatar_url) AS actor_avatar_url,
                   u_resource.username AS resource_username,
                   c.name AS channel_name
            FROM audit_log a
@@ -450,6 +453,7 @@ pub(super) async fn timeout_member(
            SELECT upserted.server_id,
                   upserted.user_id,
                   target.username,
+                  public_avatar_url(target.id, target.avatar_version, target.avatar_url) AS avatar_url,
                   upserted.timed_out_until,
                   upserted.timeout_by,
                   moderator.username AS timeout_by_username,
@@ -683,6 +687,7 @@ pub(super) async fn list_bans(
     let rows = sqlx::query_as::<_, ServerBanEntry>(
         r#"SELECT sb.user_id, sb.banned_by, sb.reason, sb.created_at,
                   u.username AS username,
+                  public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
                   ub.username AS banned_by_username
            FROM server_bans sb
            INNER JOIN users u ON u.id = sb.user_id

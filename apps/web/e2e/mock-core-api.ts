@@ -1,5 +1,6 @@
-import type { Page, Request, Route } from '@playwright/test'
+import { expect, type Page, type Request, type Route } from '@playwright/test'
 import type {
+  BlockedUser,
   Channel,
   DmChannel,
   Friend,
@@ -8,10 +9,13 @@ import type {
   AutoModRule,
   MemberInfo,
   MessageWithAuthor,
+  OwnershipOffer,
+  OwnershipTransfer,
   RaidEventEntry,
   Server,
   ServerBanEntry,
   ServerInvitePreview,
+  ServerInvites,
   ServerOnboardingGuide,
   ServerReportEntry,
   ServerRole,
@@ -32,12 +36,17 @@ export interface MockCoreState {
   user: UserPublic
   features: SystemFeatures
   friends: Friend[]
+  blockedUsers: BlockedUser[]
   incomingRequests: FriendRequest[]
   outgoingRequests: FriendRequest[]
   dmChannels: DmChannel[]
   dmMessagesByChannelId: Record<string, MessageWithAuthor[]>
   servers: Server[]
   inviteServersByCode: Record<string, Server>
+  invitesByServerId: Record<string, ServerInvites>
+  /** Servers offered to the signed-in user, and the open offer of a server they own. */
+  ownershipOffers: OwnershipOffer[]
+  ownershipTransferByServerId: Record<string, OwnershipTransfer | null>
   serverPermissionsByServerId: Record<string, number>
   channelsByServerId: Record<string, Channel[]>
   membersByServerId: Record<string, MemberInfo[]>
@@ -59,6 +68,10 @@ export interface MockCoreState {
     channels: Array<{ channel_id: string; server_id: string; unread_count: number; mention_count: number }>
     muted_server_ids: string[]
     muted_channel_ids: string[]
+    muted_dm_channel_ids?: string[]
+    mute_seconds_left?: Record<string, number>
+    server_levels?: Record<string, 'all' | 'mentions' | 'none'>
+    voice_join_channel_ids?: string[]
   }
   /** Channel ids in the order `POST /api/notifications/channels/:id/read` was called. */
   channelReadMarks: string[]
@@ -113,6 +126,9 @@ export function buildRequests(count: number, direction: 'incoming' | 'outgoing')
       receiver_id: direction === 'incoming' ? 'user-local' : `receiver-${n}`,
       requester_username: direction === 'incoming' ? label : 'You',
       receiver_username: direction === 'incoming' ? 'You' : label,
+      requester_avatar_url: null,
+      receiver_avatar_url: null,
+      mutual_server_name: null,
       status: 'pending',
       created_at: new Date(Date.UTC(2026, 0, n)).toISOString(),
     }
@@ -345,12 +361,16 @@ export function createMockCoreState(overrides: Partial<MockCoreState> = {}): Moc
     user,
     features: DEFAULT_FEATURES,
     friends: buildFriends(24),
+    blockedUsers: [],
     incomingRequests: buildRequests(10, 'incoming'),
     outgoingRequests: buildRequests(8, 'outgoing'),
     dmChannels: [],
     dmMessagesByChannelId: {},
     servers: [],
     inviteServersByCode: {},
+    invitesByServerId: {},
+    ownershipOffers: [],
+    ownershipTransferByServerId: {},
     serverPermissionsByServerId: {},
     channelsByServerId: {},
     membersByServerId: {},
@@ -720,19 +740,52 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
   }
 
   if (pathname === '/api/notifications/mutes' && method === 'PUT') {
-    const body = parseJsonBody<{ server_ids?: string[]; channel_ids?: string[]; muted?: boolean }>(request)
-    const update = (current: string[], ids: string[] | undefined) => body.muted
-      ? [...current, ...(ids ?? []).filter((id) => !current.includes(id))]
-      : current.filter((id) => !(ids ?? []).includes(id))
-    state.notificationState = {
-      ...state.notificationState,
-      muted_server_ids: update(state.notificationState.muted_server_ids, body.server_ids),
-      muted_channel_ids: update(state.notificationState.muted_channel_ids, body.channel_ids),
+    const body = parseJsonBody<{ server_ids?: string[]; channel_ids?: string[]; dm_channel_ids?: string[]; muted?: boolean; minutes?: number | null }>(request)
+    const update = (current: string[], ids: string[] = []) => [...current.filter((id) => !ids.includes(id)), ...(body.muted ? ids : [])]
+    const { channels, ...choices } = { muted_dm_channel_ids: [], mute_seconds_left: {}, server_levels: {}, ...state.notificationState }
+    const changed = [...body.server_ids ?? [], ...body.channel_ids ?? [], ...body.dm_channel_ids ?? []]
+    const secondsLeft = Object.fromEntries(Object.entries(choices.mute_seconds_left).filter(([id]) => !changed.includes(id)))
+    if (body.muted && body.minutes) for (const id of changed) secondsLeft[id] = body.minutes * 60
+    const next = {
+      ...choices,
+      muted_server_ids: update(choices.muted_server_ids, body.server_ids),
+      muted_channel_ids: update(choices.muted_channel_ids, body.channel_ids),
+      muted_dm_channel_ids: update(choices.muted_dm_channel_ids, body.dm_channel_ids),
+      mute_seconds_left: secondsLeft,
     }
-    await json(route, {
-      muted_server_ids: state.notificationState.muted_server_ids,
-      muted_channel_ids: state.notificationState.muted_channel_ids,
-    })
+    state.notificationState = { channels, ...next }
+    await json(route, next)
+    return
+  }
+
+  const serverNotificationMatch = pathname.match(/^\/api\/notifications\/servers\/([^/]+)\/(level|read)$/)
+  if (serverNotificationMatch) {
+    const serverId = decodeURIComponent(serverNotificationMatch[1] ?? '')
+    const { channels, ...choices } = { muted_dm_channel_ids: [], mute_seconds_left: {}, server_levels: {}, ...state.notificationState }
+    if (serverNotificationMatch[2] === 'read') {
+      const read = channels.filter((entry) => entry.server_id === serverId).map((entry) => entry.channel_id)
+      state.notificationState = { ...choices, channels: channels.filter((entry) => entry.server_id !== serverId) }
+      await json(route, { channel_ids: read })
+      return
+    }
+    const { level } = parseJsonBody<{ level: 'all' | 'mentions' | 'none' | null }>(request)
+    const levels = Object.fromEntries(Object.entries(choices.server_levels).filter(([id]) => id !== serverId))
+    if (level) levels[serverId] = level
+    const next = { ...choices, server_levels: levels }
+    state.notificationState = { channels, ...next }
+    await json(route, next)
+    return
+  }
+
+  const voiceJoinsMatch = pathname.match(/^\/api\/notifications\/channels\/([^/]+)\/joins$/)
+  if (voiceJoinsMatch && method === 'PUT') {
+    const channelId = decodeURIComponent(voiceJoinsMatch[1] ?? '')
+    const { notify } = parseJsonBody<{ notify?: boolean }>(request)
+    const { channels, ...choices } = { muted_dm_channel_ids: [], mute_seconds_left: {}, server_levels: {}, voice_join_channel_ids: [], ...state.notificationState }
+    const others = choices.voice_join_channel_ids.filter((id) => id !== channelId)
+    const next = { ...choices, voice_join_channel_ids: notify ? [...others, channelId] : others }
+    state.notificationState = { channels, ...next }
+    await json(route, next)
     return
   }
 
@@ -785,6 +838,56 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
     const rotated = { ...target, invite_code: `${target.invite_code}-rotated` }
     state.servers = state.servers.map((item) => (item.id === rotated.id ? rotated : item))
     await json(route, rotated)
+    return
+  }
+
+  const invitesMatch = pathname.match(/^\/api\/servers\/([^/]+)\/invites(?:\/([^/]+))?$/)
+  if (invitesMatch) {
+    const list = state.invitesByServerId[invitesMatch[1]] ??= { invite_uses: 0, invites: [] }
+    if (method === 'POST') {
+      const body = parseJsonBody<{ expires_in_minutes?: number | null; max_uses?: number | null }>(request)
+      const invite = {
+        code: `limited-${list.invites.length + 1}`,
+        created_at: new Date().toISOString(),
+        expires_at: body.expires_in_minutes ? new Date(Date.now() + body.expires_in_minutes * 60_000).toISOString() : null,
+        max_uses: body.max_uses ?? null,
+        uses: 0,
+      }
+      list.invites = [invite, ...list.invites]
+      await json(route, invite)
+      return
+    }
+    if (method === 'DELETE') list.invites = list.invites.filter((invite) => invite.code !== invitesMatch[2])
+    await json(route, list)
+    return
+  }
+
+  if (pathname === '/api/servers/ownership-offers') {
+    await json(route, state.ownershipOffers)
+    return
+  }
+
+  const ownershipMatch = pathname.match(/^\/api\/servers\/([^/]+)\/ownership-transfer(\/accept)?$/)
+  if (ownershipMatch) {
+    const serverId = ownershipMatch[1]
+    if (method === 'POST' && !ownershipMatch[2]) {
+      const body = parseJsonBody<{ user_id?: string; password?: string }>(request)
+      if (body.password !== 'correct-password') {
+        await json(route, { error: 'Current password is incorrect' }, 403)
+        return
+      }
+      const target = state.membersByServerId[serverId]?.find((member) => member.user_id === body.user_id)
+      state.ownershipTransferByServerId[serverId] = {
+        to_user_id: target?.user_id ?? '',
+        to_username: target?.username ?? '',
+        created_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      }
+    } else if (method !== 'GET') {
+      state.ownershipTransferByServerId[serverId] = null
+      state.ownershipOffers = state.ownershipOffers.filter((offer) => offer.server_id !== serverId)
+    }
+    await json(route, state.ownershipTransferByServerId[serverId] ?? null)
     return
   }
 
@@ -1127,6 +1230,24 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
     return
   }
 
+  if (pathname === '/api/blocks' && method === 'GET') {
+    await json(route, state.blockedUsers)
+    return
+  }
+
+  const blockMatch = pathname.match(/^\/api\/blocks\/([^/]+)$/)
+  if (blockMatch) {
+    const [, userId] = blockMatch
+    const username = Object.values(state.membersByServerId).flat().find((member) => member.user_id === userId)?.username ?? userId
+    state.blockedUsers = state.blockedUsers.filter((person) => person.id !== userId)
+    if (method === 'PUT') {
+      state.friends = state.friends.filter((friend) => friend.id !== userId)
+      state.blockedUsers.unshift({ id: userId, username, avatar_url: null, blocked_at: new Date().toISOString() })
+    }
+    await json(route, {})
+    return
+  }
+
   if (pathname === '/api/friends/requests' && method === 'GET') {
     await json(route, {
       incoming: state.incomingRequests,
@@ -1289,7 +1410,7 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
 
   const dmMessagesMatch = pathname.match(/^\/api\/dm\/messages\/([^/]+)$/)
   if (dmMessagesMatch && method === 'GET') {
-    await json(route, state.dmMessagesByChannelId[dmMessagesMatch[1]] ?? [])
+    await answerMessagePage(route, url, state.dmMessagesByChannelId[dmMessagesMatch[1]] ?? [])
     return
   }
 
@@ -1312,6 +1433,14 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
       message,
     ]
     await json(route, message)
+    return
+  }
+
+  const wholeServerSearchMatch = pathname.match(/^\/api\/messages\/servers\/([^/]+)\/search$/)
+  if (wholeServerSearchMatch && method === 'GET') {
+    const query = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+    const ids = (state.channelsByServerId[wholeServerSearchMatch[1]] ?? []).map((channel) => channel.id)
+    await json(route, ids.flatMap((id) => state.messagesByChannelId[id] ?? []).filter((message) => message.content.toLowerCase().includes(query)))
     return
   }
 
@@ -1420,25 +1549,7 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
 
   const serverMessagesMatch = pathname.match(/^\/api\/messages\/([^/]+)$/)
   if (serverMessagesMatch && method === 'GET') {
-    const messages = state.messagesByChannelId[serverMessagesMatch[1]] ?? []
-    const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') ?? 50)))
-    const around = url.searchParams.get('around')
-    const before = url.searchParams.get('before')
-    if (around && before) {
-      await json(route, { error: 'Choose either before or around, not both' }, 400)
-      return
-    }
-    if (around) {
-      const targetIndex = messages.findIndex((message) => message.id === around)
-      if (targetIndex < 0) {
-        await json(route, { error: 'Message not found in this channel' }, 404)
-        return
-      }
-      await json(route, messages.slice(targetIndex, targetIndex + limit))
-      return
-    }
-    const beforeIndex = before ? messages.findIndex((message) => message.id === before) : messages.length
-    await json(route, messages.slice(0, Math.max(0, beforeIndex)).slice(-limit))
+    await answerMessagePage(route, url, state.messagesByChannelId[serverMessagesMatch[1]] ?? [])
     return
   }
 
@@ -1590,6 +1701,31 @@ function parseJsonBody<T extends Record<string, unknown>>(request: Request): Par
   }
 }
 
+/** One page of a conversation, as the server answers it. */
+async function answerMessagePage(route: Route, url: URL, messages: MessageWithAuthor[]) {
+  const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') ?? 50)))
+  const around = url.searchParams.get('around')
+  const after = url.searchParams.get('after')
+  const before = url.searchParams.get('before')
+  if ([around, after, before].filter(Boolean).length > 1) {
+    await json(route, { error: 'Choose only one of before, after and around' }, 400)
+    return
+  }
+  if (around || after) {
+    const targetIndex = messages.findIndex((message) => message.id === (around ?? after))
+    if (targetIndex < 0) {
+      await json(route, { error: 'Message not found in this channel' }, 404)
+      return
+    }
+    const start = after ? targetIndex + 1 : Math.max(0, targetIndex - Math.floor(limit / 2))
+    const end = after ? start + limit : targetIndex + limit - Math.floor(limit / 2)
+    await json(route, messages.slice(start, end))
+    return
+  }
+  const beforeIndex = before ? messages.findIndex((message) => message.id === before) : messages.length
+  await json(route, messages.slice(0, Math.max(0, beforeIndex)).slice(-limit))
+}
+
 async function json(route: Route, body: unknown, status = 200) {
   await route.fulfill({
     status,
@@ -1600,6 +1736,12 @@ async function json(route: Route, body: unknown, status = 200) {
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/** Waits for the app itself. Until it is ready, its layout with empty places shows the same class names. */
+export async function waitForApp(page: Page): Promise<void> {
+  await expect(page.locator('main#app-content')).toBeVisible()
+  await expect(page.locator('.app-skeleton')).toHaveCount(0)
 }
 
 /**

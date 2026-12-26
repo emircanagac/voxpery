@@ -29,9 +29,11 @@ describe('context-menu keyboard navigation', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
     expect(screen.getByRole('button', { name: 'Last' })).toHaveFocus()
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(screen.getByLabelText('Volume')).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
     expect(first).toHaveFocus()
     fireEvent.keyDown(first, { key: 'ArrowUp' })
-    expect(screen.getByRole('button', { name: 'Last' })).toHaveFocus()
+    expect(screen.getByLabelText('Volume')).toHaveFocus()
   })
 
   it('supports Home and End and starts from the container', () => {
@@ -39,17 +41,28 @@ describe('context-menu keyboard navigation', () => {
     const menu = screen.getByRole('menu')
     menu.focus()
     fireEvent.keyDown(menu, { key: 'ArrowUp' })
-    expect(screen.getByRole('button', { name: 'Last' })).toHaveFocus()
+    expect(screen.getByLabelText('Volume')).toHaveFocus()
+    screen.getByRole('button', { name: 'Last' }).focus()
     fireEvent.keyDown(document.activeElement!, { key: 'Home' })
     expect(screen.getByRole('button', { name: 'Profile' })).toHaveFocus()
     fireEvent.keyDown(document.activeElement!, { key: 'End' })
-    expect(screen.getByRole('button', { name: 'Last' })).toHaveFocus()
+    expect(screen.getByLabelText('Volume')).toHaveFocus()
     menu.focus()
     fireEvent.keyDown(menu, { key: 'ArrowDown' })
     expect(screen.getByRole('button', { name: 'Profile' })).toHaveFocus()
   })
 
-  it.each(['Volume', 'Channel', 'Query', 'Editable'])('does not intercept %s control keys', label => {
+  it('leaves the value keys of a slider to it', () => {
+    render(<Menu />)
+    const slider = screen.getByLabelText('Volume')
+    slider.focus()
+    for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+      expect(fireEvent.keyDown(slider, { key })).toBe(true)
+      expect(slider).toHaveFocus()
+    }
+  })
+
+  it.each(['Channel', 'Query', 'Editable'])('does not intercept %s control keys', label => {
     render(<Menu />)
     const control = screen.getByLabelText(label)
     control.focus()

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolveAttachmentUrl } from '../api'
-import { applyUploadedDraftAttachments, getUploadedDraftAttachments, type DraftAttachmentItem } from '../draftAttachments'
+import { applyUploadedDraftAttachment, getUploadedDraftAttachments, type DraftAttachmentItem } from '../draftAttachments'
 import DraftAttachmentCard from './DraftAttachmentCard'
 
 vi.mock('../api', () => ({ resolveAttachmentUrl: vi.fn() }))
@@ -25,9 +25,9 @@ describe('draft attachment cards', () => {
 
   it('retains the local preview after upload without serializing the File into a message', () => {
     const { rerender, unmount } = render(<DraftAttachmentCard attachment={item} onRemove={vi.fn()} />)
-    const [uploaded] = applyUploadedDraftAttachments([item], [item.localId], [{
+    const [uploaded] = applyUploadedDraftAttachment([item], item.localId, {
       id: 'uploaded-photo', name: item.name, url: '/unlinked-upload', size: item.size, type: item.type,
-    }])
+    })
     expect(uploaded.file).toBe(item.file)
     rerender(<DraftAttachmentCard attachment={uploaded} onRemove={vi.fn()} />)
     expect(screen.getByAltText('Preview of photo.png')).toHaveAttribute('src', 'blob:local-preview')

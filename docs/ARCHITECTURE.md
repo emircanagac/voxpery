@@ -41,7 +41,7 @@ Versions of the bundled services are pinned in `docker-compose.yml`.
 
 - `routes/` REST endpoints, one module per area: authentication and accounts (`auth*`,
   `google_registration`, `desktop_registration`, `registration_pages`, `captcha_frame`), servers and
-  moderation (`servers*`), `channels`, `messages`, `dm`, `friends`, `user_notes`, `attachments`,
+  moderation (`servers*`), `channels`, `messages`, `dm`, `friends`, `blocks`, `user_notes`, `attachments`,
   `images` (avatar and image proxy), `webrtc` (LiveKit tokens), `releases` and `system` (public
   feature flags, observability intake).
 - `ws/` the WebSocket protocol: `handler` (connections, subscriptions), `voice_commands`, `access`
@@ -94,7 +94,7 @@ Every account is created by `services/registration.rs`, whichever path the sign-
 - A broadcast event carries its audience (`ws/audience.rs`): the first connection that needs it looks it up, and every other connection of the instance reads the same answer. The lookup runs once per event, so permissions are still checked at delivery while status, member and voice events cost a fixed number of queries however many clients are connected. Message and typing events keep the per-connection channel access cache.
 - Per-user active WS sessions are stored in-memory (`DashMap`) on the instance that owns each socket. Each instance also knows what the others hold (`ws/cluster.rs`): voice and presence changes are applied from the Redis bus, and a short-lived snapshot in Redis brings a new instance up to date, repairs lost events and shows when an instance has died, so `/ws` needs no sticky routing.
 - Unread counts, mentions and mutes of server channels are stored per account (`routes/notifications.rs`, `services/mentions.rs`): read marks only move forward, mentions by name are recorded when a message is sent or edited, and a `ChannelRead` event clears the badge in the reader's other sessions. Clients load the state at sign-in and after reconnecting, so nothing depends on having been connected when a message arrived. See [API.md](API.md#notifications).
-- Web Push (`services/web_push.rs`, optional with VAPID keys) reaches recipients of a direct message or mention who have no open connection on any instance; the payload names the sender and conversation, never the message. See [API.md](API.md#push-notifications).
+- Web Push (`services/web_push.rs`, optional with VAPID keys) reaches recipients of a direct message or mention, and users who asked to hear of joins in a voice channel, who have no open connection on any instance; the payload names the sender and conversation, never the message. See [API.md](API.md#push-notifications).
 
 ## Security Model (Implemented)
 

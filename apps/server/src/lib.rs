@@ -42,6 +42,7 @@ pub struct PendingVoiceMove {
 
 /// Shared application state passed to all handlers.
 pub struct AppState {
+    pub started_at: Instant,
     pub instance_id: uuid::Uuid,
     pub db: sqlx::PgPool,
     pub redis: services::shared_redis::SharedRedis,
@@ -75,6 +76,8 @@ pub struct AppState {
     /// Active screen-share viewers keyed by (viewer_id, publisher_id).
     /// Entries are in-memory voice presence and are removed when either user leaves voice.
     pub screen_share_viewers: DashMap<(uuid::Uuid, uuid::Uuid), ()>,
+    /// People who enlarged someone's camera, keyed and removed like `screen_share_viewers`.
+    pub camera_viewers: DashMap<(uuid::Uuid, uuid::Uuid), ()>,
     pub auth_rate_limit_max: usize,
     pub auth_rate_limit_window_secs: u64,
     pub login_failure_max_attempts: usize,
@@ -434,6 +437,7 @@ pub fn build_app(state: Arc<AppState>, cors_origins: Vec<String>) -> Router {
         .nest("/api/system", routes::system::router(state.clone()))
         .nest("/api/auth", routes::auth::router(state.clone()))
         .nest("/api/friends", routes::friends::router(state.clone()))
+        .nest("/api/blocks", routes::blocks::router(state.clone()))
         .nest("/api/users", routes::user_notes::router(state.clone()))
         .nest("/api/dm", routes::dm::router(state.clone()))
         .nest("/api/images", routes::images::router(state.clone()))

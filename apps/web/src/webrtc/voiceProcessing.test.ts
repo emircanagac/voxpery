@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { buildSuppressionConfig } from './hooks/useAudioEngine'
+import { buildSuppressionConfig } from './micProcessingGraph'
 import { offThresholdFromOn, onThresholdFromSlider, thresholdByPreset } from './sensitivityThreshold'
 import {
   ANALYSIS_FRAMES_PER_SECOND,

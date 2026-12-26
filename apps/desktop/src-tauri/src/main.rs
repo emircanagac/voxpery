@@ -1,6 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use image::ImageReader;
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,6 +7,7 @@ use std::sync::Mutex;
 use tauri::Manager;
 
 mod app_exit;
+mod app_log;
 mod custom_server;
 mod input_hook;
 #[cfg(target_os = "linux")]
@@ -16,6 +16,9 @@ mod notifications;
 mod secure_storage;
 #[cfg(target_os = "windows")]
 mod share_bar;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+mod stream_window;
+mod tray;
 #[cfg(target_os = "windows")]
 mod webview_visibility;
 
@@ -34,7 +37,6 @@ const WEBVIEW2_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScree
 struct DesktopRuntimeState {
     minimize_to_tray_on_close: AtomicBool,
     allow_close_for_update: AtomicBool,
-    tray_icon_variant: AtomicBool,
     // Whether the system tray icon was created. On Linux this decides how the
     // window leaves the screen on close: hide it when the tray can bring it back,
     // otherwise only minimize so it is not lost on desktops without a tray host.
@@ -48,7 +50,6 @@ impl Default for DesktopRuntimeState {
         Self {
             minimize_to_tray_on_close: AtomicBool::new(true),
             allow_close_for_update: AtomicBool::new(false),
-            tray_icon_variant: AtomicBool::new(false),
             #[cfg(target_os = "linux")]
             tray_available: AtomicBool::new(false),
             pending_deep_links: Mutex::new(Vec::new()),
@@ -146,118 +147,6 @@ fn redraw_linux_webview_after_show(window: &tauri::WebviewWindow) {
     });
 }
 
-fn apply_icon_variant(
-    mut rgba: Vec<u8>,
-    width: u32,
-    height: u32,
-    variant: bool,
-) -> tauri::image::Image<'static> {
-    let mut variant_applied = false;
-    for idx in (0..rgba.len()).step_by(4) {
-        if rgba[idx + 3] == 0 {
-            rgba[idx] = if variant { 1 } else { 0 };
-            variant_applied = true;
-            break;
-        }
-    }
-
-    if !variant_applied && width > 0 && height > 0 {
-        let idx = ((height - 1) * width * 4) as usize;
-        rgba[idx] = rgba[idx].saturating_sub(variant as u8);
-    }
-
-    tauri::image::Image::new_owned(rgba, width, height)
-}
-
-fn blend_pixel(rgba: &mut [u8], idx: usize, r: u8, g: u8, b: u8, a: u8) {
-    let alpha = a as f32 / 255.0;
-    let inv_alpha = 1.0 - alpha;
-
-    rgba[idx] = ((r as f32 * alpha) + (rgba[idx] as f32 * inv_alpha)).round() as u8;
-    rgba[idx + 1] = ((g as f32 * alpha) + (rgba[idx + 1] as f32 * inv_alpha)).round() as u8;
-    rgba[idx + 2] = ((b as f32 * alpha) + (rgba[idx + 2] as f32 * inv_alpha)).round() as u8;
-    rgba[idx + 3] = ((255.0 * alpha) + (rgba[idx + 3] as f32 * inv_alpha)).round() as u8;
-}
-
-fn make_base_tray_icon(variant: bool) -> Option<tauri::image::Image<'static>> {
-    let bytes = include_bytes!("../icons/tray.png");
-    let img = ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?
-        .decode()
-        .ok()?
-        .to_rgba8();
-
-    let (width, height) = img.dimensions();
-    Some(apply_icon_variant(img.into_raw(), width, height, variant))
-}
-
-fn make_unread_tray_icon(variant: bool) -> Option<tauri::image::Image<'static>> {
-    let base = make_base_tray_icon(variant)?;
-    let width = base.width();
-    let height = base.height();
-    let mut rgba = base.rgba().to_vec();
-
-    let icon_size = width.min(height) as i32;
-    let core_radius = (icon_size as f32 * 0.17).round() as i32;
-    let border_radius = core_radius + 2;
-    let glow_radius = core_radius + 5;
-    let shadow_radius = core_radius + 7;
-    let center_x = width as i32 - (core_radius + 7);
-    let center_y = height as i32 - (core_radius + 7);
-    let highlight_x = center_x - (core_radius / 3).max(1);
-    let highlight_y = center_y - (core_radius / 2).max(1);
-    let highlight_radius = (core_radius / 2).max(2);
-
-    for y in 0..height as i32 {
-        for x in 0..width as i32 {
-            let dx = x - center_x;
-            let dy = y - center_y;
-            let distance_sq = dx * dx + dy * dy;
-            let idx = ((y as u32 * width + x as u32) * 4) as usize;
-            let hx = x - highlight_x;
-            let hy = y - highlight_y;
-            let highlight_distance_sq = hx * hx + hy * hy;
-
-            if distance_sq <= shadow_radius * shadow_radius {
-                blend_pixel(&mut rgba, idx, 4, 8, 18, 44);
-            }
-
-            if distance_sq <= glow_radius * glow_radius {
-                blend_pixel(&mut rgba, idx, 86, 201, 255, 96);
-            }
-
-            if distance_sq <= border_radius * border_radius {
-                blend_pixel(&mut rgba, idx, 10, 17, 28, 242);
-            }
-
-            if distance_sq <= core_radius * core_radius {
-                blend_pixel(&mut rgba, idx, 116, 220, 255, 255);
-            }
-
-            if highlight_distance_sq <= highlight_radius * highlight_radius {
-                blend_pixel(&mut rgba, idx, 226, 247, 255, 160);
-            }
-        }
-    }
-
-    Some(tauri::image::Image::new_owned(rgba, width, height))
-}
-
-fn refresh_tray_icon(tray: &tauri::tray::TrayIcon, unread: bool, variant: bool) {
-    let _ = if unread {
-        tray.set_icon(make_unread_tray_icon(!variant))
-    } else {
-        tray.set_icon(make_base_tray_icon(!variant))
-    };
-
-    let _ = if unread {
-        tray.set_icon(make_unread_tray_icon(variant))
-    } else {
-        tray.set_icon(make_base_tray_icon(variant))
-    };
-}
-
 #[tauri::command]
 fn desktop_set_minimize_to_tray_on_close(
     enabled: bool,
@@ -340,9 +229,11 @@ async fn desktop_update_unread_feedback(
     unread_count: u32,
     unread_increased: bool,
     app: tauri::AppHandle,
-    state: tauri::State<'_, DesktopRuntimeState>,
 ) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(target_os = "windows")]
+        let _ = window.set_overlay_icon((unread_count > 0).then(tray::make_unread_overlay_icon));
+        #[cfg(not(target_os = "windows"))]
         let _ = window.set_badge_count(if unread_count > 0 { Some(1) } else { None });
         let window_focused = window.is_focused().unwrap_or(false);
         let _ = window.request_user_attention(if unread_increased && !window_focused {
@@ -352,11 +243,7 @@ async fn desktop_update_unread_feedback(
         });
     }
 
-    if let Some(tray) = app.tray_by_id("main-tray") {
-        let next_variant = !state.tray_icon_variant.fetch_xor(true, Ordering::Relaxed);
-        refresh_tray_icon(&tray, unread_count > 0, next_variant);
-        let _ = tray.set_tooltip(Some("Voxpery"));
-    }
+    tray::set_unread(&app, unread_count > 0);
     Ok(())
 }
 
@@ -474,11 +361,13 @@ fn main() {
         .manage(notifications::NotificationTargets::default())
         .manage(input_hook::InputHookState::default())
         .manage(app_exit::ExitState::default())
+        .manage(tray::TrayState::default())
         .invoke_handler(tauri::generate_handler![
             desktop_set_minimize_to_tray_on_close,
             desktop_prepare_for_update_install,
             desktop_take_pending_deep_links,
             desktop_update_unread_feedback,
+            tray::desktop_update_tray_voice,
             desktop_open_media_permission_settings,
             desktop_refocus_webview_keyboard,
             desktop_update_channel,
@@ -496,7 +385,13 @@ fn main() {
             #[cfg(target_os = "windows")]
             share_bar::desktop_share_bar_ready,
             #[cfg(target_os = "windows")]
-            share_bar::desktop_share_bar_stop
+            share_bar::desktop_share_bar_stop,
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            stream_window::desktop_show_stream_window,
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            stream_window::desktop_pin_stream_window,
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            stream_window::desktop_hide_stream_window
         ]);
     #[cfg(target_os = "windows")]
     {
@@ -505,7 +400,6 @@ fn main() {
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
-        use tauri::menu::{Menu, MenuItem};
         use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
         use tauri::WindowEvent;
         use tauri::{Emitter, Manager};
@@ -548,10 +442,15 @@ fn main() {
                 tauri_plugin_window_state::Builder::default()
                     .with_state_flags(window_state_flags())
                     // Not the screen share bar, which places itself.
-                    .with_filter(|label| label == "main")
+                    .with_filter(|label| label == "main" || label == "stream")
                     .build(),
             )
             .setup(|app| {
+                if let Ok(dir) = app.path().app_log_dir() {
+                    app_log::start(dir);
+                    #[cfg(target_os = "windows")]
+                    app_log::watch_main_thread(app.handle().clone());
+                }
                 notifications::register_click_handler(app.handle());
                 // The main window is created here (config `create: false`) so a custom server
                 // can extend its CSP and API base before the app's scripts run.
@@ -581,6 +480,12 @@ fn main() {
                 {
                     main_builder = main_builder.additional_browser_args(WEBVIEW2_ARGS);
                 }
+                #[cfg(any(target_os = "windows", target_os = "macos"))]
+                {
+                    let app_handle = app.handle().clone();
+                    main_builder = main_builder
+                        .on_new_window(move |url, features| stream_window::open(&app_handle, url, features));
+                }
                 if let Some(server) = custom {
                     main_builder = main_builder
                         .initialization_script(custom_server::initialization_script(&server))
@@ -602,13 +507,11 @@ fn main() {
                     Some(vec!["--autostart"]),
                 ))?;
 
-                // System tray: icon + menu (Show, Quit)
-                let show_i = MenuItem::with_id(app, "show", "Show Voxpery", true, None::<&str>)?;
-                let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-                let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
-                let tray = TrayIconBuilder::with_id("main-tray")
+                // System tray: icon + menu (the call while in voice, Show, Quit)
+                let menu = tray::build_menu(app.handle())?;
+                let tray = TrayIconBuilder::with_id(tray::TRAY_ID)
                     .icon(
-                        make_base_tray_icon(false)
+                        tray::make_base_tray_icon(None, false)
                             .unwrap_or_else(|| app.default_window_icon().unwrap().clone()),
                     )
                     .menu(&menu)
@@ -621,7 +524,9 @@ fn main() {
                         "quit" => {
                             app_exit::leave_voice_then(app, app_exit::ExitAction::Quit);
                         }
-                        _ => {}
+                        id => {
+                            tray::handle_menu_event(app, id);
+                        }
                     })
                     .on_tray_icon_event(|tray, event| {
                         if let TrayIconEvent::Click {
@@ -712,8 +617,12 @@ fn main() {
                         // WebView2 does not notice a minimized window on its own (see
                         // webview_visibility.rs); minimizing and restoring arrive as resizes.
                         // The app ends with its last window.
-                        #[cfg(target_os = "windows")]
-                        WindowEvent::Destroyed => share_bar::close(&app_handle),
+                        #[cfg(any(target_os = "windows", target_os = "macos"))]
+                        WindowEvent::Destroyed => {
+                            #[cfg(target_os = "windows")]
+                            share_bar::destroy(&app_handle);
+                            stream_window::destroy(&app_handle);
+                        }
                         #[cfg(target_os = "windows")]
                         WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
                             webview_visibility::sync_with_window(&main_win_clone);
@@ -773,48 +682,6 @@ mod update_relaunch_tests {
 
 #[cfg(test)]
 mod icon_tests {
-    use super::{make_base_tray_icon, make_unread_tray_icon};
-
-    #[test]
-    fn tray_artwork_has_visible_color_and_transparent_margins() {
-        let icon = make_base_tray_icon(false).expect("embedded tray PNG must decode");
-        assert_eq!((icon.width(), icon.height()), (64, 64));
-        let pixels: Vec<_> = icon.rgba().as_chunks::<4>().0.iter().collect();
-        // The original logo has a narrower silhouette than the former small-icon redraw.
-        assert!(pixels.iter().filter(|p| p[3] > 200).count() > pixels.len() / 3);
-        assert!(pixels
-            .iter()
-            .any(|p| p[0] > 240 && p[1] > 240 && p[2] > 240 && p[3] > 200));
-        assert!(pixels
-            .iter()
-            .any(|p| p[0] > 200 && p[1] > 80 && p[1] < 180 && p[3] > 200));
-        assert_eq!(pixels[0][3], 0);
-    }
-
-    #[test]
-    fn tray_refresh_variants_do_not_change_visible_artwork() {
-        let base = make_base_tray_icon(false).unwrap();
-        let alternate = make_base_tray_icon(true).unwrap();
-        for (a, b) in base
-            .rgba()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(alternate.rgba().as_chunks::<4>().0)
-        {
-            assert_eq!(a[3], b[3]);
-            if a[3] > 0 {
-                assert_eq!(a, b);
-            }
-        }
-        let unread = make_unread_tray_icon(false).unwrap();
-        assert_eq!(
-            (unread.width(), unread.height()),
-            (base.width(), base.height())
-        );
-        assert_ne!(unread.rgba(), base.rgba());
-    }
-
     #[test]
     fn windows_ico_includes_small_dpi_frames_and_original_large_artwork() {
         let ico = include_bytes!("../icons/icon.ico");
@@ -904,7 +771,7 @@ mod ipc_access_tests {
         }
 
         // The screen share bar has a window of its own and may not use the main window's commands.
-        let share_bar = tauri::WebviewWindowBuilder::new(&app, "share-bar-1", Default::default())
+        let share_bar = tauri::WebviewWindowBuilder::new(&app, "share-bar", Default::default())
             .build()
             .unwrap();
         for cmd in ["desktop_custom_server", "desktop_set_custom_server"] {

@@ -16,6 +16,19 @@ export function stripVisibleCount(count: number, lineWidth: number, tileWidth: n
   return count <= capacity ? count : capacity - 1
 }
 
+/**
+ * The size of the `people` under the streams nobody here watches yet: a fifth of the stage, but no
+ * smaller than in the strip, and above that small enough for all of them on one line, since the
+ * next line has to be scrolled to.
+ */
+export function stagePersonTile(box: StageBox, mobile: boolean, people: number): { width: number; height: number } {
+  const smallest = mobile ? THEATER_STRIP_TILE_MOBILE : THEATER_STRIP_TILE
+  const fitsLine = people * (smallest.width + box.gap) - box.gap <= box.width
+  const beside = Math.max(3, fitsLine ? people : 0)
+  const height = Math.floor(Math.min(144, box.height / 5, (box.width - (beside - 1) * box.gap) / beside / STAGE_TILE_ASPECT))
+  return height <= smallest.height ? smallest : { width: Math.floor(height * STAGE_TILE_ASPECT), height }
+}
+
 export interface StageBox {
   width: number
   height: number
@@ -60,6 +73,27 @@ export function fitStageGrid(
     columns: best.columns,
     tileWidth: Math.floor(best.tileWidth),
     tileHeight: Math.floor(best.tileHeight),
+  }
+}
+
+/** A person's tile on an upright phone is at most this much taller than wide. */
+const PERSON_TILE_MAX_RATIO = 1.7
+const PERSON_TILE_MIN_HEIGHT_PX = 96
+
+/**
+ * People on an upright phone: two columns that share the height, since a wide tile would waste
+ * most of it. Null for one person and for a stage that is not upright.
+ */
+export function fitPeopleColumns(count: number, box: StageBox): StageGridFit | null {
+  const { width, height, gap } = box
+  if (count < 2 || width <= 0 || height <= width) return null
+  const rows = Math.ceil(count / 2)
+  const tileWidth = Math.floor((width - gap) / 2)
+  const tileHeight = Math.floor((height - gap * (rows - 1)) / rows)
+  return {
+    columns: 2,
+    tileWidth,
+    tileHeight: Math.floor(Math.max(PERSON_TILE_MIN_HEIGHT_PX, Math.min(tileHeight, tileWidth * PERSON_TILE_MAX_RATIO))),
   }
 }
 

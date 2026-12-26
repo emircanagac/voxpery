@@ -1,15 +1,19 @@
 import { t } from '../i18n'
 import type { DmChannel } from '../api/contracts'
 import DmPeerPanel from './DmPeerPanel'
+import GroupPanel from './GroupPanel'
 import SocialActivityPanel from './SocialActivityPanel'
 
-export default function SocialInfoPanel({ peerChannel }: {
-  /** The open one-to-one DM: its other person takes the place of Friend Activity. */
-  peerChannel?: DmChannel
+export default function SocialInfoPanel({ channel, onGroupDialog }: {
+  /** The open DM or group: its people take the place of Friend Activity. */
+  channel?: DmChannel
+  onGroupDialog?: (kind: 'settings' | 'add') => void
 }) {
   return (
     <aside className="home-side home-side--resources" aria-label={t('Voxpery information')}>
-      {peerChannel ? <DmPeerPanel channel={peerChannel} /> : <SocialActivityPanel />}
+      {!channel ? <SocialActivityPanel />
+        : channel.is_group ? <GroupPanel channel={channel} onDialog={(kind) => onGroupDialog?.(kind)} />
+          : <DmPeerPanel channel={channel} />}
     </aside>
   )
 }

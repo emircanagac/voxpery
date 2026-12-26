@@ -15,6 +15,8 @@ const RECONNECT_BASE_DELAY_MS = 1000
 const RECONNECT_MAX_DELAY_MS = 30000
 /** Reconnecting never stops while signed in; this attempt only marks a long outage in telemetry. */
 const RECONNECT_LONG_OUTAGE_ATTEMPT = 8
+/** When the first retry fails, the session is checked once. */
+const SESSION_CHECK_ATTEMPT = 2
 /** The first retry is spread over this window, so a server restart is not followed by every client at once. */
 const RECONNECT_FIRST_DELAY_MAX_MS = 3000
 const RECONNECT_JITTER_RATIO = 0.25
@@ -121,6 +123,7 @@ export const useSocketStore = create<SocketState>((set, get) => ({
         ws.onopen = () => {
             if (get().connectionId !== connectionId) return
 
+            opened = true
             const wasConnected = get().wasConnectedBefore
             const reconnectAttempt = get().reconnectAttempt
             set({
@@ -143,6 +146,7 @@ export const useSocketStore = create<SocketState>((set, get) => ({
             }
         }
 
+        let opened = false
         ws.onclose = (event) => {
             if (get().connectionId !== connectionId) return
 
@@ -175,6 +179,11 @@ export const useSocketStore = create<SocketState>((set, get) => ({
             const { shouldReconnect, reconnectAttempt } = get()
             if (shouldReconnect) {
                 const nextAttempt = reconnectAttempt + 1
+                // A refused sign-in looks like an outage here. One request per outage finds out:
+                // its 401 leads to sign-in, and without a network nothing changes.
+                if (!opened && nextAttempt === SESSION_CHECK_ATTEMPT) {
+                    void authApi.getMe(get().token).catch(() => {})
+                }
                 if (nextAttempt === 1) {
                     reportObservabilityEvent('websocket_reconnect_started')
                 }

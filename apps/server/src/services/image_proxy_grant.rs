@@ -17,6 +17,9 @@ use crate::services::shared_redis::SharedRedis;
 
 type HmacSha256 = Hmac<Sha256>;
 
+/// A session's end is remembered this long, so no grant may live longer.
+pub(crate) const MAX_GRANT_SECS: i64 = 2 * GRANT_WINDOW_SECS;
+
 /// Grants are issued per window and stay valid through the next one, so a client that refreshes
 /// within each window always holds a grant with at least a window left, and proxy URLs (and the
 /// browser cache keyed by them) stay stable within a window.
@@ -26,7 +29,7 @@ fn expiry_for(now: i64) -> i64 {
     (now.div_euclid(GRANT_WINDOW_SECS) + 2) * GRANT_WINDOW_SECS
 }
 
-fn mac_for(secret: &str, message: &str) -> HmacSha256 {
+pub(crate) fn mac_for(secret: &str, message: &str) -> HmacSha256 {
     let mut mac =
         HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts keys of any size");
     mac.update(message.as_bytes());
@@ -78,7 +81,7 @@ fn image_message(image_url: &str, exp: i64) -> String {
     format!("image-proxy:image:{exp}:{image_url}")
 }
 
-fn sign(secret: &str, message: &str) -> String {
+pub(crate) fn sign(secret: &str, message: &str) -> String {
     URL_SAFE_NO_PAD.encode(mac_for(secret, message).finalize().into_bytes())
 }
 
@@ -189,7 +192,7 @@ pub async fn revoke_session(redis: &SharedRedis, claims: &Claims) -> Result<(), 
     conn.set_ex(
         revoked_key(claims.sub, &sign_in_id(claims)),
         1u8,
-        (2 * GRANT_WINDOW_SECS) as u64,
+        MAX_GRANT_SECS as u64,
     )
     .await
 }

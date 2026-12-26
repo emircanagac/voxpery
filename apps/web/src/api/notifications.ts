@@ -1,4 +1,5 @@
 import { apiFetch } from './client'
+import type { ServerNotificationPreference } from '../notificationPreferences'
 import type { AuthToken } from './contracts'
 
 export interface ChannelNotificationState {
@@ -10,12 +11,25 @@ export interface ChannelNotificationState {
     mention_count: number
 }
 
-export interface NotificationMutes {
+export interface NotificationChoices {
     muted_server_ids: string[]
     muted_channel_ids: string[]
+    /** Direct messages and groups. */
+    muted_dm_channel_ids?: string[]
+    /** Seconds until a mute ends, by server, channel or conversation id; the others last until turned back on. */
+    mute_seconds_left?: Record<string, number>
+    server_levels?: Record<string, ServerNotificationPreference>
+    /** Voice channels whose joins the user wants to hear of. */
+    voice_join_channel_ids?: string[]
 }
 
-export interface NotificationState extends NotificationMutes {
+export interface MuteTargets {
+    server_ids?: string[]
+    channel_ids?: string[]
+    dm_channel_ids?: string[]
+}
+
+export interface NotificationState extends NotificationChoices {
     /** Only channels with something unread; a channel that is missing is read. */
     channels: ChannelNotificationState[]
 }
@@ -38,14 +52,34 @@ export const notificationApi = {
             { method: 'POST', body: { message_id: messageId }, token },
         ),
 
-    setMutes: (
-        targets: { server_ids?: string[]; channel_ids?: string[] },
-        muted: boolean,
-        token: AuthToken,
-    ) =>
-        apiFetch<NotificationMutes>('/api/notifications/mutes', {
+    /** "Mark all as read": the read marks of all text channels of the server that the user can see. */
+    markServerRead: (serverId: string, token: AuthToken) =>
+        apiFetch<{ channel_ids: string[] }>(
+            `/api/notifications/servers/${encodeURIComponent(serverId)}/read`,
+            { method: 'POST', token },
+        ),
+
+    /** `minutes` is how long to mute; null: until turned back on. */
+    setMutes: (targets: MuteTargets, muted: boolean, token: AuthToken, minutes: number | null = null) =>
+        apiFetch<NotificationChoices>('/api/notifications/mutes', {
             method: 'PUT',
-            body: { server_ids: targets.server_ids ?? [], channel_ids: targets.channel_ids ?? [], muted },
+            body: { ...targets, muted, minutes },
+            token,
+        }),
+
+    /** "Tell me when someone joins" for a voice channel. */
+    setVoiceJoins: (channelId: string, notify: boolean, token: AuthToken) =>
+        apiFetch<NotificationChoices>(`/api/notifications/channels/${encodeURIComponent(channelId)}/joins`, {
+            method: 'PUT',
+            body: { notify },
+            token,
+        }),
+
+    /** null: the same as the user's own setting. */
+    setServerLevel: (serverId: string, level: ServerNotificationPreference | null, token: AuthToken) =>
+        apiFetch<NotificationChoices>(`/api/notifications/servers/${encodeURIComponent(serverId)}/level`, {
+            method: 'PUT',
+            body: { level },
             token,
         }),
 }

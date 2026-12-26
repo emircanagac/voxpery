@@ -300,8 +300,8 @@ async function apiDownloadWithin(path: string, options: FetchOptions, signal: Ab
     return { blob: await response.blob(), filename }
 }
 
-export async function apiMultipartFetch<T>(path: string, formData: FormData, token?: string | null): Promise<T> {
-    const deadline = requestDeadline(API_TRANSFER_TIMEOUT_MS)
+export async function apiMultipartFetch<T>(path: string, formData: FormData, token?: string | null, timeoutMs = API_TRANSFER_TIMEOUT_MS): Promise<T> {
+    const deadline = requestDeadline(timeoutMs)
     try {
         return await apiMultipartFetchWithin<T>(path, formData, token, deadline.signal)
     } catch (err) {
@@ -356,6 +356,13 @@ async function apiMultipartFetchWithin<T>(path: string, formData: FormData, toke
     }
 
     return res.json()
+}
+
+/** The parts of an error an API request threw: the text for people and the server's code for it. */
+export function apiErrorParts(error: unknown): { message: string; code?: string } {
+    const text = error instanceof Error ? error.message : ''
+    const match = text.match(/^([A-Z_]+):(.+)$/s)
+    return match ? { code: match[1], message: match[2].trim() } : { message: text }
 }
 
 interface ApiErrorPayload {

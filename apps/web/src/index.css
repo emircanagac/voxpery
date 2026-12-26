@@ -9,13 +9,17 @@
 @import './styles/user-settings.css';
 @import './styles/chat.css';
 @import './styles/member-sidebar.css';
+@import './styles/member-profile.css';
 @import './styles/auth.css';
 @import './styles/modals.css';
+@import './styles/form-dialog.css';
 @import './styles/welcome-legal.css';
 @import './styles/social.css';
 @import './styles/voice.css';
 @import './styles/animations.css';
 @import './styles/server-settings.css';
 @import './styles/appearance.css';
+@import './styles/menu.css';
+@import './styles/settings.css';
 @import './styles/responsive.css';
 @import './styles/gates.css';
