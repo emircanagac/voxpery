@@ -219,11 +219,11 @@ export default function PersonMenu({ target, onMessage, onDialog }: PersonMenuPr
       />
       <MenuTiles label={t('Shortcuts')}>
         <MenuTile icon={<UserRound size={18} />} label={t('Profile')} onSelect={() => profile()} />
-        {!inDm && !blocked && <MenuTile icon={<MessageCircle size={18} />} label={t('Message')} onSelect={() => onMessage(userId)} />}
+        {!inDm && !blocked && !member.is_bot && <MenuTile icon={<MessageCircle size={18} />} label={t('Message')} onSelect={() => onMessage(userId)} />}
         <MenuTile icon={<NotebookPen size={18} />} label={t('Note')} onSelect={() => profile(true)} />
       </MenuTiles>
       {canHear && <VoiceVolume userId={userId} username={username} />}
-      {!friend && !blocked && (waiting?.direction === 'incoming' ? (
+      {!friend && !blocked && !member.is_bot && (waiting?.direction === 'incoming' ? (
         <MenuItem icon={<UserCheck size={16} />} onSelect={() => { void acceptRequestWithNotice(waiting.request) }}>{t('Accept friend request')}</MenuItem>
       ) : waiting ? (
         <MenuItem icon={<UserCheck size={16} />} disabled onSelect={() => {}}>{t('Friend request sent')}</MenuItem>

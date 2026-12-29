@@ -56,6 +56,7 @@ Key columns:
 - `terms_version`, `terms_accepted_at`
 - `privacy_notice_version`, `privacy_notice_acknowledged_at`
 - `kvkk_notice_version`, `kvkk_notice_acknowledged_at`
+- `is_bot` (`BOOLEAN`): the account is a bot; see `server_bots`. Bots have an unguessable `system.local` address and a password nobody knows, so they cannot sign in like people.
 - `is_system` (`BOOLEAN`): marks the single deleted-account placeholder that keeps the servers, moderation records and pins of deleted users (unique partial index, migration `059`). The placeholder is found by this flag only; its `system.local` address is reserved for registration.
 - `disabled_at` (`TIMESTAMPTZ`, nullable): set when an operator disabled the account; such an account cannot sign in and every session check refuses its tokens (see `docs/DEPLOYMENT.md`). A check constraint keeps the `is_system` placeholder enabled. Added in migration `068`.
 - `created_at`
@@ -91,6 +92,11 @@ Key columns:
 - `voice_server_muted`, `voice_server_deafened` store moderator-enforced voice restrictions; `server_voice_moderation_holds` keeps them across a departure. Voice leave, channel switches, and WebSocket reconnects do not clear them; a moderator update and its audit entries commit together.
 - Ownership is read only from `servers.owner_id`; authorization comes from role bitmasks. The legacy `role` column was dropped in migration `057`.
 - Migration `049` backfills missing membership in the official `voxpery` community for existing unbanned accounts. It preserves existing roles and join dates and does not add banned accounts. If the official server is first created after migration, its creation path adds existing accounts instead.
+
+### `server_bots`
+
+- `user_id` (primary key), `server_id`, `token_hash` (unique, SHA-256 in hex), `created_by`, `created_at`, `token_created_at`
+- One row per bot (migration `078`). A token is valid only while the bot is also in `server_members`. Deleting a server also deletes the `users` rows of its bots, in the same transaction.
 
 ### `server_roles`
 

@@ -1,6 +1,6 @@
 import { apiFetch } from './client'
 import { withCurrentMembers } from '../memberProfiles'
-import type { AuditLogPage, AuditLogQuery, AuthToken, AutoModRule, AutoModTriggerType, Channel, MemberInfo, OwnershipOffer, OwnershipTransfer, RaidEventEntry, Server, ServerBanEntry, ServerDetail, ServerInvite, ServerInvitePreview, ServerInvites, ServerOnboardingGuide, ServerReportEntry, ServerRole, ServerRule, ServerTimeoutEntry, ServerVoiceRestrictionEntry, UpdateServerOnboardingGuideRequest } from './contracts'
+import type { AuditLogPage, AuditLogQuery, AuthToken, AutoModRule, AutoModTriggerType, Channel, MemberInfo, OwnershipOffer, OwnershipTransfer, RaidEventEntry, Server, ServerBanEntry, ServerBot, ServerBotWithToken, ServerDetail, ServerInvite, ServerInvitePreview, ServerInvites, ServerOnboardingGuide, ServerReportEntry, ServerRole, ServerRule, ServerTimeoutEntry, ServerVoiceRestrictionEntry, UpdateServerOnboardingGuideRequest } from './contracts'
 
 export const serverApi = {
     getInvitePreview: (inviteCode: string) =>
@@ -29,6 +29,19 @@ export const serverApi = {
     /** Replaces the invite code; the old link stops working at once. */
     rotateInvite: (serverId: string, token: AuthToken) =>
         apiFetch<Server>(`/api/servers/${serverId}/invite/rotate`, { method: 'POST', token }),
+
+    listBots: (serverId: string, token: AuthToken) =>
+        apiFetch<ServerBot[]>(`/api/servers/${serverId}/bots`, { token }),
+
+    /** Creating a bot and resetting its token are the only answers that carry the token. */
+    createBot: (serverId: string, username: string, token: AuthToken) =>
+        apiFetch<ServerBotWithToken>(`/api/servers/${serverId}/bots`, { method: 'POST', body: { username }, token }),
+
+    resetBotToken: (serverId: string, botId: string, token: AuthToken) =>
+        apiFetch<ServerBotWithToken>(`/api/servers/${serverId}/bots/${botId}/token`, { method: 'POST', token }),
+
+    deleteBot: (serverId: string, botId: string, token: AuthToken) =>
+        apiFetch(`/api/servers/${serverId}/bots/${botId}`, { method: 'DELETE', token }),
 
     invites: (serverId: string, token: AuthToken) =>
         apiFetch<ServerInvites>(`/api/servers/${serverId}/invites`, { token }),

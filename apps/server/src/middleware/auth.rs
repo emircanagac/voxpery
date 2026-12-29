@@ -9,7 +9,11 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::{errors::AppError, AppState};
+use crate::{
+    errors::AppError,
+    services::bots::{authenticate_bot, is_bot_token},
+    AppState,
+};
 
 /// JWT claims stored in the token.
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -23,6 +27,9 @@ pub struct Claims {
     /// Random id of this sign-in; tokens issued before v0.4.6 have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jti: Option<String>,
+    /// Set for bot tokens only; a JWT can never carry it.
+    #[serde(skip)]
+    pub is_bot: bool,
 }
 
 /// Extract JWT from Cookie header (e.g. "voxpery_token=eyJ..."). Supports cookie-based auth for web.
@@ -144,6 +151,29 @@ pub async fn require_auth_and_current_legal_consent_unverified_ok(
     next: Next,
 ) -> Result<Response, AppError> {
     authenticate_with_legal_consent(&state, req, next, false).await
+}
+
+/// Like [`require_auth_and_current_legal_consent`], but also accepts a bot token. Opt-in: a bot
+/// reaches only the routes behind this layer. Its owner accepted the legal documents.
+pub async fn require_member_or_bot(
+    State(state): State<Arc<AppState>>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    let bot_token =
+        token_from_request(req.headers(), &state.cookie_name).filter(|token| is_bot_token(token));
+    let Some(token) = bot_token else {
+        return authenticate_with_legal_consent(&state, req, next, true).await;
+    };
+    let bot = authenticate_bot(&state.db, &token)
+        .await
+        .map_err(|e| {
+            tracing::warn!("Bot token check failed: {}", e);
+            AppError::ServiceUnavailable
+        })?
+        .ok_or(AppError::Unauthorized)?;
+    req.extensions_mut().insert(bot.claims());
+    Ok(next.run(req).await)
 }
 
 async fn authenticate_with_legal_consent(

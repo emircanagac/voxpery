@@ -96,6 +96,8 @@ pub struct MemberInfo {
     #[serde(default)]
     #[sqlx(default)]
     pub voice_server_deafened: bool,
+    #[serde(default)]
+    pub is_bot: bool,
 }
 
 /// A member with a stored server mute or deafen, for the Safety tab.

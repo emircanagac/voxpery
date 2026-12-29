@@ -10,6 +10,7 @@ import { pointerAnchor, rowAnchor } from '../menuAnchor'
 import { isContextMenuKey } from '../menuKeyboardNavigation'
 import type { MenuAnchor } from '../useViewportMenu'
 import AvatarImage from './AvatarImage'
+import BotBadge from './BotBadge'
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
 import type { StatusValue } from './StatusIcon'
 import type { MemberProfileMember } from './MemberProfileDialog'
@@ -30,6 +31,7 @@ interface MemberItemProps {
         timed_out_until?: string | null
         voice_server_muted?: boolean
         voice_server_deafened?: boolean
+        is_bot?: boolean
     }
     isServerOwner: boolean
     interactive: boolean
@@ -101,6 +103,7 @@ const MemberItem = memo(function MemberItem({
                 style={displayColor ? { color: displayColor } : undefined}
             >
                 {member.username}
+                {member.is_bot && <BotBadge />}
                 {isServerOwner && (
                     <span className="member-owner-badge" title={t('Server owner')} aria-label={t('Server owner')}>
                         {' 🦊'}

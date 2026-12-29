@@ -116,7 +116,7 @@ test.describe('mocked server settings UI regressions', () => {
     const content = settings.locator('.settings-window__content')
     const fits = () => content.evaluate(el => el.scrollWidth <= el.clientWidth + 1)
     const rect = (await settings.boundingBox())!
-    for (const label of ['Overview', 'Roles', 'Community', 'Audit Log', 'Safety', 'Danger Zone']) {
+    for (const label of ['Overview', 'Roles', 'Community', 'Bots', 'Audit Log', 'Safety', 'Danger Zone']) {
       await openSection(settings, label)
       await expect(settings.getByRole('heading', { name: label, exact: true, level: 2 })).toBeVisible()
       await expectFlatSettings(settings)
@@ -143,6 +143,21 @@ test.describe('mocked server settings UI regressions', () => {
       expect(await fits()).toBe(true)
       await expectFlatSettings(settings)
     }
+  })
+
+  test('creates a bot and shows its token once', async ({ page }, testInfo) => {
+    await installMockCoreApi(page, createServerSettingsState())
+    const settings = await openServerSettings(page)
+    await openSection(settings, 'Bots')
+    await expect(settings.getByText('No bots yet.')).toBeVisible()
+    await settings.getByLabel('Bot username').fill('helper')
+    await settings.getByRole('button', { name: 'Create bot' }).click()
+    await expect(settings.getByText(/^vxb_/)).toBeVisible()
+    await expect(settings.getByRole('button', { name: 'Delete helper' })).toBeVisible()
+    await expectFlatSettings(settings)
+    await page.screenshot({ path: testInfo.outputPath('bots.png') })
+    await settings.getByRole('button', { name: 'Done' }).click()
+    await expect(settings.getByText(/^vxb_/)).toHaveCount(0)
   })
 
   test('shows a regular member the server and its invite link, and nothing to edit', async ({ page }) => {

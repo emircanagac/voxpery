@@ -76,6 +76,7 @@ export interface Message {
         username: string;
         avatar_url?: string;
         role_color?: string | null;
+        is_bot?: boolean;
     };
     /** The message this one answers, as it is now; absent when it is not a reply. */
     reply_to?: MessageReply | null;

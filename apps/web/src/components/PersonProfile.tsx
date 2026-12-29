@@ -68,8 +68,8 @@ export default function PersonProfile({ target, onMessage, onDialog }: PersonPro
       focusNote={focusNote}
       onClose={close}
       actions={userId === currentUserId ? undefined : {
-        canSendDm: !inDm && !blocked,
-        canAddFriend: !isFriend && !blocked,
+        canSendDm: !inDm && !blocked && !member.is_bot,
+        canAddFriend: !isFriend && !blocked && !member.is_bot,
         blocked,
         onSendDm: act(() => onMessage(userId)),
         requestWaiting: waiting?.direction,

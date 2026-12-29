@@ -2,6 +2,7 @@ import { t } from '../i18n'
 import { useEffect, useRef } from 'react'
 import { CalendarDays, CircleSlash, LogIn, MessageCircle, Settings, UserCheck, UserPlus, X } from 'lucide-react'
 import AvatarImage from './AvatarImage'
+import BotBadge from './BotBadge'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { formatDate } from '../dateFormat'
 import { useAppStore } from '../stores/app'
@@ -22,6 +23,7 @@ export interface MemberProfileMember {
   status?: string | null
   status_message?: StatusMessage | null
   role_color?: string | null
+  is_bot?: boolean
   roles?: string[]
   account_created_at?: string | null
   server_joined_at?: string | null
@@ -157,7 +159,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
                 )}
               </div>
               <div className="member-profile-meta">
-                <div id="member-profile-dialog-title" className="member-profile-username">{member.username}</div>
+                <div id="member-profile-dialog-title" className="member-profile-username">{member.username}{member.is_bot && <BotBadge />}</div>
                 <div className="member-profile-status">{profileStatusLabel(member.status)}</div>
                 {statusText && <div className="member-profile-status-message">{statusText}</div>}
               </div>

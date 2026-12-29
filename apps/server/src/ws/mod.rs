@@ -301,6 +301,19 @@ mod tests {
     }
 }
 
+impl WsClientMessage {
+    /// Bots follow text channels; voice needs a LiveKit client and stays with people.
+    pub fn allowed_for_bots(&self) -> bool {
+        matches!(
+            self,
+            Self::Subscribe { .. }
+                | Self::Unsubscribe { .. }
+                | Self::Typing { .. }
+                | Self::Ping { .. }
+        )
+    }
+}
+
 /// Client-to-server WebSocket messages.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", content = "data")]

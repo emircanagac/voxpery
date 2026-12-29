@@ -8,6 +8,7 @@ Real-time transport for presence, channel updates, typing, and voice state.
 - Auth:
   - Web: auth cookie
   - Desktop: `Sec-WebSocket-Protocol: voxpery.auth,<token>`
+  - Bots: the same protocol header or `Authorization: Bearer <token>`. They can send `Subscribe`, `Unsubscribe`, `Typing` and `Ping`; other messages are ignored.
 - Origin check:
   - Cookie-auth websocket upgrades require allowed origin.
 - Connection rate limit: `3 / 10s` per user (Redis-backed)

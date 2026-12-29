@@ -74,6 +74,8 @@ pub struct MessageAuthor {
     pub username: String,
     pub avatar_url: Option<String>,
     pub role_color: Option<String>,
+    #[serde(default)]
+    pub is_bot: bool,
 }
 
 #[derive(Debug, Deserialize)]

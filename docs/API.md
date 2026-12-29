@@ -11,6 +11,7 @@ REST API for auth, servers, channels/categories, messages/reactions, friends, DM
 
 - Web: httpOnly cookie (`voxpery_token` by default)
 - Desktop: `Authorization: Bearer <jwt>`
+- Bots: `Authorization: Bearer vxb_...`, accepted only on the endpoints listed in [BOTS.md](BOTS.md#what-a-bot-can-call)
 
 Cookie-authenticated `POST`, `PUT`, `PATCH`, and `DELETE` requests must come from an
 origin listed in `CORS_ORIGINS` or the configured `PUBLIC_API_URL` origin (for API-hosted registration forms). The API verifies `Origin` (or same-origin `Referer`
@@ -223,6 +224,20 @@ Notes:
 - `GET /api/servers/:server_id/members/:user_id/roles`
 - `PUT /api/servers/:server_id/members/:user_id/roles` (owner only)
 - Member lists include `role` (`owner` or `member`, derived from `servers.owner_id`) and `highest_role_position` (`-1` for the owner, lower outranks). Kick, ban and timeout require a strictly higher position than the target, and clients show those actions by the same rule. They also include `timed_out_until` (RFC 3339, or `null`) for members with an active timeout; the timeout reason stays in the moderation list. `voice_server_muted` and `voice_server_deafened` report a server mute or deafen stored on the membership, which stays after the member leaves voice.
+
+### Bots
+
+Owner only. See [BOTS.md](BOTS.md).
+
+- `GET /api/servers/:server_id/bots`
+  - Each item has `user_id`, `username`, `created_at`, `token_created_at` and `is_member` (`false` once the bot was kicked or banned).
+- `POST /api/servers/:server_id/bots` with `{ "username": "..." }`
+  - Returns the bot with its `token`, which no other response repeats. `409` when the username is taken; `400` at 10 bots.
+- `POST /api/servers/:server_id/bots/:bot_id/token` replaces the token and returns the new one the same way.
+- `DELETE /api/servers/:server_id/bots/:bot_id` deletes the bot and its messages.
+- `GET /api/bots/me` (bot token only) returns the bot's `user_id`, `username` and `server_id`.
+
+Members and message authors include `is_bot`. A server cannot be offered to a bot.
 
 ### Moderation
 
@@ -553,6 +568,7 @@ Current key limits (Redis-backed):
 - Profile update: 12/min per user
 - Change password: 5/hour per user
 - Friend request: 5/min per user
+- Bot create: 10/hour per user
 - Block and unblock: 30/min per user, together
 - DM channel create: 5/min per user
 - Server and DM message search: 30/min per user/channel, and 30/min per user and server for a whole server

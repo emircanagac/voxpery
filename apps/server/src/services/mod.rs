@@ -6,6 +6,7 @@ pub mod automod;
 pub mod avatar_files;
 pub mod avatar_images;
 pub mod blocks;
+pub mod bots;
 pub mod byte_range;
 pub mod client_ip;
 pub mod email;

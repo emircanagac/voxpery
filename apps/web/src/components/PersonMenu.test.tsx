@@ -81,6 +81,14 @@ describe('person menu', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
+  it('offers no message or friend request for a bot', () => {
+    act(() => useAppStore.setState({ members: [me, { ...junior, is_bot: true }] }))
+    open(junior)
+    item('Profile')
+    noItem('Message')
+    noItem('Add friend')
+  })
+
   it('opens the profile, and the note in it', () => {
     vi.spyOn(serverApi, 'get').mockRejectedValue(new Error('offline'))
     open(junior)

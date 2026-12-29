@@ -23,6 +23,7 @@ import { ROUTES } from '../routes'
 import { parseInviteLinkCode } from '../inviteLinks'
 import EmojiPicker from './EmojiPicker'
 import InlineMediaImage from './InlineMediaImage'
+import BotBadge from './BotBadge'
 import MessageInlineActions from './MessageInlineActions'
 import { openPersonMenu, openProfile } from '../stores/people'
 import { pointerAnchor } from '../menuAnchor'
@@ -2426,6 +2427,7 @@ export default function ChatArea({
                                                     >
                                                         {msg.author.username}
                                                     </button>
+                                                    {msg.author.is_bot && <BotBadge />}
                                                     <span className="message-timestamp" title={formatDate(msg.created_at)}>
                                                         {formatMessageTimestamp(msg.created_at)}
                                                     </span>

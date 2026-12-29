@@ -17,6 +17,7 @@ This folder is the source of truth for architecture, development, deployment, ro
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** - System architecture and project structure
 - **[UI_BEHAVIOR.md](UI_BEHAVIOR.md)** - Interface behavior: scrolling, layout, menus, dialogs and the voice stage
 - **[API.md](API.md)** - REST API endpoints and auth behavior
+- **[BOTS.md](BOTS.md)** - Creating bots, an example, and what a bot token can do
 - **[WEBSOCKET_EVENTS.md](WEBSOCKET_EVENTS.md)** - Realtime protocol and event contracts
 - **[VOICE_SYSTEM.md](VOICE_SYSTEM.md)** - LiveKit integration and voice pipeline
 - **[VOICE_SUPPRESSION_SMOKE_TEST.md](VOICE_SUPPRESSION_SMOKE_TEST.md)** - release gate for RNNoise and voice suppression parity

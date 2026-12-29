@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::{
     errors::AppError,
-    middleware::auth::{require_auth_and_current_legal_consent, Claims},
+    middleware::auth::{require_auth_and_current_legal_consent, require_member_or_bot, Claims},
     models::{
         status_message_for, Channel, CreateServerRequest, JoinServerRequest, MemberInfo, Server,
         ServerDetail, ServerInvitePreview, ServerOnboardingGuide, ServerRule,
@@ -45,6 +45,9 @@ use roles::*;
 #[path = "servers_member_moderation.rs"]
 mod member_moderation;
 use member_moderation::*;
+#[path = "servers_bots.rs"]
+mod bots;
+use bots::*;
 #[path = "servers_automod.rs"]
 mod automod;
 use automod::*;
@@ -89,11 +92,8 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/invite/{invite_code}/rules", get(list_invite_rules))
         .merge(
             Router::new()
-                .route("/", get(list_servers).post(create_server))
-                .route(
-                    "/{server_id}",
-                    get(get_server).delete(delete_server).patch(update_server),
-                )
+                .route("/", post(create_server))
+                .route("/{server_id}", delete(delete_server).patch(update_server))
                 .route("/{server_id}/invite/rotate", post(rotate_invite))
                 .route(
                     "/{server_id}/invites",
@@ -106,11 +106,9 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
                     "/{server_id}/roles/{role_id}",
                     patch(update_role).delete(delete_role),
                 )
-                .route("/{server_id}/channels", get(list_channels))
-                .route(
-                    "/{server_id}/channels/{channel_id}/members",
-                    get(list_channel_visible_members),
-                )
+                .route("/{server_id}/bots", get(list_bots).post(create_bot))
+                .route("/{server_id}/bots/{bot_id}", delete(delete_bot))
+                .route("/{server_id}/bots/{bot_id}/token", post(reset_bot_token))
                 .route(
                     "/{server_id}/members/{user_id}/roles",
                     get(list_member_roles).put(update_member_roles),
@@ -175,9 +173,21 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
                     post(accept_ownership_transfer),
                 )
                 .route_layer(middleware::from_fn_with_state(
-                    state,
+                    state.clone(),
                     require_auth_and_current_legal_consent,
                 )),
+        )
+        // What a bot may read about its server; everything above is for people only.
+        .merge(
+            Router::new()
+                .route("/", get(list_servers))
+                .route("/{server_id}", get(get_server))
+                .route("/{server_id}/channels", get(list_channels))
+                .route(
+                    "/{server_id}/channels/{channel_id}/members",
+                    get(list_channel_visible_members),
+                )
+                .route_layer(middleware::from_fn_with_state(state, require_member_or_bot)),
         )
 }
 
@@ -482,6 +492,7 @@ async fn get_server(
     let mut members = sqlx::query_as::<_, MemberInfo>(
         r#"SELECT sm.user_id,
                   u.username,
+                  u.is_bot,
                   public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
                   public_banner_url(u.id, u.banner_version) AS banner_url,
                   u.about_me,
@@ -780,11 +791,24 @@ async fn delete_server(
 
     let voice_scope = voice_revoke::DeletedVoiceScope::load(&state, server_id).await?;
 
-    // Single DELETE — ON DELETE CASCADE handles channels, members, and messages
+    // ON DELETE CASCADE handles channels, members, and messages; the server's bots have no other
+    // home, so their accounts go too.
+    let mut tx = state.db.begin().await?;
+    sqlx::query("SELECT 1 FROM servers WHERE id = $1 FOR UPDATE")
+        .bind(server_id)
+        .execute(&mut *tx)
+        .await?;
+    let bot_ids =
+        sqlx::query_scalar::<_, Uuid>("SELECT user_id FROM server_bots WHERE server_id = $1")
+            .bind(server_id)
+            .fetch_all(&mut *tx)
+            .await?;
     sqlx::query("DELETE FROM servers WHERE id = $1")
         .bind(server_id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
+    delete_bot_accounts(&mut tx, &bot_ids).await?;
+    tx.commit().await?;
 
     voice_revoke::close_voice_rooms(&state, &voice_scope, &voice_channel_ids, "server deleted")
         .await;
@@ -1100,6 +1124,7 @@ async fn list_channel_visible_members(
     let members = sqlx::query_as::<_, MemberInfo>(
         r#"SELECT sm.user_id,
                   u.username,
+                  u.is_bot,
                   public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
                   public_banner_url(u.id, u.banner_version) AS banner_url,
                   u.about_me,

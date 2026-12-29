@@ -161,6 +161,7 @@ pub fn generate_token(
         iat: now.timestamp() as usize,
         ver: token_version,
         jti: Some(Uuid::new_v4().simple().to_string()),
+        is_bot: false,
     };
 
     EncodingKey::from_secret(secret.as_bytes())

@@ -241,6 +241,21 @@
   opacity: 0.95;
 }
 
+.bot-badge {
+  display: inline-block;
+  flex: none;
+  margin-left: 5px;
+  padding: 0 4px;
+  border: 1px solid var(--accent-border);
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  vertical-align: middle;
+}
+
 .member-timeout-badge {
   display: inline-flex;
   vertical-align: middle;
