@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, Copy, Link2, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { serverApi } from '../../../api'
 import { t } from '../../../i18n'
@@ -16,7 +16,12 @@ import { SettingsBox, SettingsButton, SettingsError } from '../SettingsParts'
 const withoutScheme = (url: string) => url.replace(/^https?:\/\//, '')
 const inviteUrl = (code: string) => `${resolveInviteBaseUrl()}/invite/${code}`
 
-export default function ServerInviteBox({ server, canReset }: { server: Server; canReset: boolean }) {
+export default function ServerInviteBox({ server, canReset, startAtLimited = false }: {
+  server: Server
+  canReset: boolean
+  /** Opened from "Limit time or uses": the choices for a limited link take the focus. */
+  startAtLimited?: boolean
+}) {
   const token = useAuthStore((state) => state.token)
   const pushToast = useToastStore((state) => state.pushToast)
   const subscribe = useSocketStore((state) => state.subscribe)
@@ -86,7 +91,7 @@ export default function ServerInviteBox({ server, canReset }: { server: Server; 
           </SettingsButton>
         )}
       </div>
-      {canReset && invites && <LimitedInvites serverId={server.id} invites={invites.invites} onChange={(list) => setInvites({ ...invites, invites: list })} />}
+      {canReset && invites && <LimitedInvites serverId={server.id} takeFocus={startAtLimited} invites={invites.invites} onChange={(list) => setInvites({ ...invites, invites: list })} />}
       {resetting && (
         <ConfirmDialog title={t('Reset invite link')} confirmLabel={t('Reset link')} onCancel={() => setResetting(false)} onConfirm={() => void reset()}>
           {t('The current link and code stop working right away. People who already joined stay.')}
@@ -115,7 +120,18 @@ const EXPIRIES: { minutes: number | null; label: string }[] = [
 const LIMITS = [1, 5, 10, 25, 50, 100]
 
 /** Links that expire or admit only so many people: make one, see how it is doing, take it back. */
-function LimitedInvites({ serverId, invites, onChange }: { serverId: string; invites: ServerInvite[]; onChange: (invites: ServerInvite[]) => void }) {
+function LimitedInvites({ serverId, takeFocus, invites, onChange }: {
+  serverId: string
+  takeFocus: boolean
+  invites: ServerInvite[]
+  onChange: (invites: ServerInvite[]) => void
+}) {
+  const firstChoice = useRef<HTMLSelectElement>(null)
+  useEffect(() => {
+    if (!takeFocus) return
+    firstChoice.current?.focus({ preventScroll: true })
+    firstChoice.current?.closest('.server-limited-invites')?.scrollIntoView({ block: 'nearest' })
+  }, [takeFocus])
   const token = useAuthStore((state) => state.token)
   const [minutes, setMinutes] = useState('10080')
   const [limit, setLimit] = useState('10')
@@ -159,7 +175,7 @@ function LimitedInvites({ serverId, invites, onChange }: { serverId: string; inv
         <label>
           <span>{t('Expires after')}</span>
           <span className="settings-filter">
-            <select className="settings-input" value={minutes} onChange={(event) => setMinutes(event.target.value)}>
+            <select ref={firstChoice} className="settings-input" value={minutes} onChange={(event) => setMinutes(event.target.value)}>
               {EXPIRIES.map((expiry) => <option key={expiry.label} value={expiry.minutes ?? ''}>{expiry.label}</option>)}
             </select>
             <ChevronDown size={16} aria-hidden="true" />

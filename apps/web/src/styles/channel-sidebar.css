@@ -841,3 +841,31 @@
     transition: none;
   }
 }
+
+.server-invite-panel-limited {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 32px;
+  margin-top: 8px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.server-invite-panel-limited svg {
+  flex: none;
+}
+
+.server-invite-panel-limited:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}

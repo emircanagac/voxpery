@@ -1937,6 +1937,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             <ChannelSidebar
                 loading={serverRouteLoading || (!activeServerId && serversLoading)}
                 onOpenServerSettings={activeServerId ? () => openServerSettings(activeServerId) : undefined}
+                onOpenLimitedInvites={activeServerId && hasManageServer && activeServer?.invite_code !== 'voxpery' ? () => openServerSettings(activeServerId, 'invites') : undefined}
                 inviteLink={activeServerInviteLink || undefined}
                 onOpenCreateChannel={openCreateChannelModal}
                 onOpenCreateCategory={openCreateCategoryModal}

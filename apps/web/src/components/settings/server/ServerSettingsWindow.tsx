@@ -51,7 +51,10 @@ export default function ServerSettingsWindow({
   const canViewSafety = canListReports || canModerateMessages
 
   const safetyPlace = place && SAFETY_TABS.includes(place) ? place as SafetyTab : null
-  const [wanted, setWanted] = useState<ServerSettingsSection | null>(safetyPlace ? 'safety' : place as ServerSettingsSection | null)
+  const [wanted, setWanted] = useState<ServerSettingsSection | null>(() => {
+    if (safetyPlace) return 'safety'
+    return place === 'invites' ? 'overview' : place as ServerSettingsSection | null
+  })
   const reports = useServerReports(server.id, canListReports)
 
   const openReports = reports.entries?.filter((entry) => entry.status === 'open').length ?? 0
@@ -105,7 +108,7 @@ export default function ServerSettingsWindow({
       onSelect={setWanted}
       onClose={onClose}
     >
-      {section === 'overview' && <ServerOverviewSection server={server} memberCount={members.length} isOwner={isOwner} canReset={can(PERM_MANAGE_SERVER) && server.invite_code !== 'voxpery'} />}
+      {section === 'overview' && <ServerOverviewSection server={server} memberCount={members.length} isOwner={isOwner} canReset={can(PERM_MANAGE_SERVER) && server.invite_code !== 'voxpery'} startAtInvites={place === 'invites'} />}
       {section === 'roles' && isOwner && <ServerRolesSection serverId={server.id} members={members} compact={compact} />}
       {section === 'community' && isOwner && <ServerCommunitySection server={server} channels={channels} onGuideSaved={onGuideSaved} />}
       {section === 'audit' && canViewAudit && <ServerAuditLogSection serverId={server.id} members={members} />}
