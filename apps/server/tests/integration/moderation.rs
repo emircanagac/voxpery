@@ -283,6 +283,57 @@ async fn a_ban_is_listed_and_lifting_it_lets_the_member_return() {
 }
 
 #[tokio::test]
+async fn a_message_deleted_by_a_moderator_is_in_the_audit_log_without_its_text() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let server = moderated_server(&mut app, &state).await;
+    let (_, own) = send(&mut app, &server.member, server.channel_id, "my own words").await;
+    let (_, reported) = send(&mut app, &server.member, server.channel_id, "rude words").await;
+
+    let reports_uri = format!("/api/servers/{}/reports", server.server_id);
+    let (status, body) = api_json(
+        &mut app,
+        "POST",
+        &format!("{reports_uri}/message"),
+        &server.owner,
+        Some(json!({ "message_id": reported["id"], "reason": "spam" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "report failed: {body}");
+
+    for (auth, message) in [(&server.member, &own), (&server.owner, &reported)] {
+        let uri = format!("/api/messages/item/{}", message["id"].as_str().unwrap());
+        let (status, body) = api_json(&mut app, "DELETE", &uri, auth, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    let audit_uri = format!(
+        "/api/servers/{}/audit-log?action=message_delete",
+        server.server_id
+    );
+    let (status, page) = api_json(&mut app, "GET", &audit_uri, &server.owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let entries = page["entries"].as_array().unwrap();
+    assert_eq!(
+        entries.len(),
+        1,
+        "deleting your own message is not recorded: {page}"
+    );
+    assert_eq!(entries[0]["resource_id"], json!(server.member_id));
+    assert_eq!(entries[0]["channel_id"], json!(server.channel_id));
+    assert!(entries[0]["channel_name"].is_string(), "{page}");
+    assert!(!page.to_string().contains("rude words"), "{page}");
+
+    // The report still says that it was about a message.
+    let (_, reports) = api_json(&mut app, "GET", &reports_uri, &server.owner, None).await;
+    assert_eq!(reports[0]["message_id"], serde_json::Value::Null);
+    assert_eq!(reports[0]["about_message"], true);
+}
+
+#[tokio::test]
 async fn text_limits_count_characters_not_bytes() {
     let Some(_) = test_db_url() else {
         eprintln!("SKIP: DATABASE_URL not set");

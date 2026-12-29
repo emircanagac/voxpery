@@ -1137,17 +1137,25 @@ async fn delete_message(
         .await?;
     }
 
+    let server_id = server_id_for_channel(&state.db, channel_id).await?;
+
     // The edit records of the message lose their quoted text in the same transaction.
     let mut tx = state.db.begin().await?;
     crate::services::audit::clear_message_edit_previews(&mut tx, message_id).await?;
-    let attachments = sqlx::query_scalar::<_, Option<serde_json::Value>>(
+    let deleted = sqlx::query_scalar::<_, Option<serde_json::Value>>(
         "DELETE FROM messages WHERE id = $1 RETURNING attachments",
     )
     .bind(message_id)
     .fetch_optional(&mut *tx)
-    .await?
-    .flatten();
+    .await?;
+    if deleted.is_some() && claims.sub != author_id {
+        crate::services::audit::log_message_deletion(
+            &mut tx, claims.sub, server_id, author_id, channel_id, message_id,
+        )
+        .await?;
+    }
     tx.commit().await?;
+    let attachments = deleted.flatten();
 
     crate::ws::publish_event(
         &state,
