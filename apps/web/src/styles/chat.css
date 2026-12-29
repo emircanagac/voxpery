@@ -2612,3 +2612,26 @@ button.message-reply-quote .message-reply-quote-text {
   min-width: 88px;
   min-height: 88px;
 }
+
+/* The message chosen with the arrow keys. */
+.virtual-list-item:focus {
+  outline: none;
+}
+
+.virtual-list-item:focus-visible > .message,
+.virtual-list-item:focus-visible > .blocked-messages {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
+.virtual-list-item:focus-visible .message-inline-actions {
+  opacity: 1;
+}
+
+.chat-messages-end {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  outline: none;
+  pointer-events: none;
+}

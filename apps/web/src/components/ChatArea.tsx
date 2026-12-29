@@ -14,6 +14,8 @@ import type { MessageWithAuthor, Channel } from '../api'
 import AvatarImage from './AvatarImage'
 import MessageSearchPanel, { type MessageSearchOptions } from './MessageSearchPanel'
 import { NARROW_LAYOUT_MEDIA_QUERY } from '../layout'
+import { useMessageListKeys } from '../hooks/useMessageListKeys'
+import { messagePreviewText } from '../replyPreview'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import type { DraftAttachmentItem } from '../draftAttachments'
 import { openExternalUrl } from '../openExternalUrl'
@@ -1030,6 +1032,41 @@ export default function ChatArea({
             markUserReadingHistory()
         }
     }, [markUserReadingHistory, noteUserScrollIntent])
+
+    const messagesEndRef = useRef<HTMLSpanElement>(null)
+    const focusComposer = useCallback(() => textareaRef.current?.focus(), [])
+    const messageKeys = useMessageListKeys({
+        listRef: messagesScrollRef,
+        edgeRef: messagesEndRef,
+        count: messages.length,
+        labelOf: (index) => {
+            const message = messages[index]
+            if (!message) return ''
+            const text = messagePreviewText(messageCopyText(message.content), 300)
+                || (message.attachments?.length ? t('File') : '')
+            return [message.author?.username, formatMessageTimestamp(message.created_at), text].filter(Boolean).join(', ')
+        },
+        onShow: (index) => rowVirtualizer.scrollToIndex(index, { align: 'center' }),
+        onLeaveUp: markUserReadingHistory,
+        onOpenMenu: (index, row) => {
+            const message = messages[index]
+            if (message && !message.clientId && !folded.get(message.id)) setMessageMenu({ messageId: message.id, anchor: { trigger: row, keyboard: true } })
+        },
+        focusComposer,
+    })
+
+    // Alt+M goes to the message box from anywhere in the open conversation.
+    useEffect(() => {
+        if (!isCurrentViewActive) return
+        const onKeyDown = (event: globalThis.KeyboardEvent) => {
+            if (event.code !== 'KeyM' || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return
+            if (document.querySelector('[aria-modal="true"]')) return
+            event.preventDefault()
+            focusComposer()
+        }
+        window.addEventListener('keydown', onKeyDown)
+        return () => window.removeEventListener('keydown', onKeyDown)
+    }, [focusComposer, isCurrentViewActive])
 
     const handleTouchStart = useCallback((event: TouchEvent<HTMLDivElement>) => {
         noteUserScrollIntent()
@@ -2214,7 +2251,8 @@ export default function ChatArea({
                 onTouchStart={handleTouchStart}
                 onTouchMove={handleTouchMoveScrollIntent}
                 onScroll={handleMessagesScroll}
-                onKeyDown={handleScrollKeyIntent}
+                onKeyDown={(event) => { handleScrollKeyIntent(event); messageKeys.onKeyDown(event) }}
+                onFocus={messageKeys.onFocus}
                 tabIndex={0}
                 aria-label={t('Conversation messages')}
             >
@@ -2467,6 +2505,7 @@ export default function ChatArea({
                         })}
                     </div>
                 )}
+                <span ref={messagesEndRef} className="chat-messages-end" tabIndex={-1} />
                 {isHistoricalView && onLoadNewer && messages.length > 0 && !loading && (
                     <div className="chat-load-older" aria-live="polite">
                         {loadingNewer ? t('Loading newer messages…') : (
