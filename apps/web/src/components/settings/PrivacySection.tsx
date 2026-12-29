@@ -36,7 +36,7 @@ export default function PrivacySection({
       <SettingsRow
         icon={<Download size={18} />}
         title={t('Data export')}
-        description={t('Download a re-authenticated ZIP with your account, authored messages, avatar, and uploaded files. This bounded convenience archive is not a complete legal access response.')}
+        description={t('Download your account details, the messages you wrote, your picture and the files you uploaded as a ZIP file. It does not replace the answer to a formal request for your personal data.')}
       >
         <SettingsButton
           disabled={exportingData}

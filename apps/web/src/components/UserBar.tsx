@@ -987,7 +987,7 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
       pushToast({
         level: 'info',
         title: t('Data export ready'),
-        message: t('Your protected account archive has been downloaded as a ZIP file.'),
+        message: t('Your data has been downloaded as a ZIP file.'),
       })
     } catch (err: unknown) {
       const { message, code } = getAuthErrorMessage(err)
