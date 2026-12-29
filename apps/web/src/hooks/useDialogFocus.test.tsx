@@ -133,6 +133,19 @@ describe('dialog focus', () => {
     expect(screen.getByText('Close')).toHaveFocus()
   })
 
+  it('passes an Escape that reached no dialog on to the top one', () => {
+    const { rerender } = render(<Dialog name="Settings" />)
+    rerender(<><Dialog name="Settings" /><Dialog name="Question" /></>)
+    const pressed: string[] = []
+    for (const name of ['Settings', 'Question']) screen.getByRole('dialog', { name, hidden: true }).addEventListener('keydown', () => pressed.push(name))
+    const outside = vi.fn()
+    document.addEventListener('keydown', outside)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    document.removeEventListener('keydown', outside)
+    expect(pressed).toEqual(['Question'])
+    expect(outside).toHaveBeenCalledTimes(1)
+  })
+
   it('goes to the page content when the opener is gone', () => {
     const content = document.createElement('main')
     content.id = 'app-content'

@@ -22,15 +22,16 @@ const messageOf = (cause: unknown, fallback: string) => cause instanceof Error ?
 /** Today's things by time, older ones with their date. */
 const when = (value: string) => new Date(value).toDateString() === new Date().toDateString() ? formatTime(value) : formatDateTime(value)
 
-export default function ServerReports({ serverId, reports, canListReports, canModerateMessages, onOpenMessage }: {
+export default function ServerReports({ serverId, reports, canListReports, canModerateMessages, canTimeOut, onOpenMessage }: {
   serverId: string
   reports: Reports
   canListReports: boolean
   canModerateMessages: boolean
+  /** Whether the viewer may time this member out: the owner and higher roles are out of reach. */
+  canTimeOut: (memberId: string) => boolean
   onOpenMessage: (report: ServerReportEntry) => void
 }) {
   const token = useAuthStore((state) => state.token)
-  const ownId = useAuthStore((state) => state.user?.id)
   const [question, setQuestion] = useState<Question | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -92,7 +93,7 @@ export default function ServerReports({ serverId, reports, canListReports, canMo
               {t('Delete message')}
             </SettingsButton>
           )}
-          {canModerateMessages && report.reported_user_id !== ownId && (
+          {canTimeOut(report.reported_user_id) && (
             <SettingsButton tone="danger" disabled={busy === report.id} onClick={() => setQuestion({ kind: 'timeout', report })}>
               <Clock size={15} aria-hidden="true" />
               {t('Time out')}
@@ -199,9 +200,11 @@ export default function ServerReports({ serverId, reports, canListReports, canMo
           onCancel={() => setQuestion(null)}
           onConfirm={() => { setQuestion(null); void deleteMessage(question.report) }}
         >
-          {question.report.channel_name
-            ? tRich('Delete the message from {{name}} in #{{channel}}? This cannot be undone.', { name: <strong>{question.report.reported_username}</strong>, channel: question.report.channel_name })
-            : tRich('Delete the message from {{name}}? This cannot be undone.', { name: <strong>{question.report.reported_username}</strong> })}
+          <p>
+            {question.report.channel_name
+              ? tRich('Delete the message from {{name}} in #{{channel}}? This cannot be undone.', { name: <strong>{question.report.reported_username}</strong>, channel: question.report.channel_name })
+              : tRich('Delete the message from {{name}}? This cannot be undone.', { name: <strong>{question.report.reported_username}</strong> })}
+          </p>
         </ConfirmDialog>
       )}
       {question?.kind === 'timeout' && (
@@ -227,9 +230,12 @@ function ReportCard({ report, children }: { report: ServerReportEntry; children:
         <div className="settings-row__copy">
           <strong>{report.reported_username}</strong>
           <small>
-            {!report.message_id ? t('Member · reported by {{name}} · {{time}}', values)
-              : report.channel_name ? t('Message in {{channel}} · reported by {{name}} · {{time}}', values)
-                : t('Message · reported by {{name}} · {{time}}', values)}
+            {!report.message_id && !report.about_message ? t('Member · reported by {{name}} · {{time}}', values)
+              : !report.message_id ? (report.channel_name
+                ? t('Deleted message in {{channel}} · reported by {{name}} · {{time}}', values)
+                : t('Deleted message · reported by {{name}} · {{time}}', values))
+                : report.channel_name ? t('Message in {{channel}} · reported by {{name}} · {{time}}', values)
+                  : t('Message · reported by {{name}} · {{time}}', values)}
           </small>
         </div>
         <span className="settings-pill">{REPORT_REASONS.find((reason) => reason.value === report.reason)?.label ?? report.reason}</span>

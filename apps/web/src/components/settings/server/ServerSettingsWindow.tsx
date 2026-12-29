@@ -5,6 +5,7 @@ import { t } from '../../../i18n'
 import {
   PERM_BAN_MEMBERS, PERM_MANAGE_MESSAGES, PERM_MANAGE_SERVER, PERM_VIEW_AUDIT_LOG,
 } from '../../../pages/appLayoutModel'
+import { outranksMember } from '../../../rolePermissions'
 import { useAuthStore } from '../../../stores/auth'
 import type { Server } from '../../../types'
 import ServerPicture from '../../ServerPicture'
@@ -116,6 +117,7 @@ export default function ServerSettingsWindow({
           canListReports={canListReports}
           canModerateMessages={canModerateMessages}
           canBan={canBan}
+          canTimeOut={(memberId) => canModerateMessages && outranksMember(members, server.owner_id, userId, memberId)}
           onOpenMessage={onOpenMessage}
         />
       )}

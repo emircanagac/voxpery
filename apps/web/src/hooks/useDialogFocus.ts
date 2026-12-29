@@ -63,6 +63,18 @@ function handleTab(event: KeyboardEvent) {
   }
 }
 
+/**
+ * With its focused control disabled, a dialog has no focus of its own for a while and the page body
+ * gets the keys. Escape still belongs to the dialog.
+ */
+function handleLostEscape(event: KeyboardEvent) {
+  const scope = scopes.at(-1)
+  if (event.key !== 'Escape' || !scope || event.target !== document.body) return
+  event.stopImmediatePropagation()
+  const passedOn = new KeyboardEvent('keydown', { key: event.key, code: event.code, bubbles: true, cancelable: true })
+  if (!scope.root.dispatchEvent(passedOn)) event.preventDefault()
+}
+
 function handleFocus(event: FocusEvent) {
   const scope = scopes.at(-1)
   if (!scope) return
@@ -111,6 +123,7 @@ export function useDialogFocus(ref: ElementRef, enabled: boolean, fallback?: Ele
     scopes.push(scope)
     updateBackground()
     focusFirst(scope)
+    document.addEventListener('keydown', handleLostEscape, true)
     document.addEventListener('keydown', handleTab)
     document.addEventListener('focusin', handleFocus)
     const observer = new MutationObserver(updateBackground)
@@ -124,6 +137,7 @@ export function useDialogFocus(ref: ElementRef, enabled: boolean, fallback?: Ele
       scopes.splice(scopes.indexOf(scope), 1)
       updateBackground()
       if (!scopes.length) {
+        document.removeEventListener('keydown', handleLostEscape, true)
         document.removeEventListener('keydown', handleTab)
         document.removeEventListener('focusin', handleFocus)
       }

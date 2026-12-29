@@ -14,7 +14,7 @@
 
 .settings-window__nav {
   display: flex;
-  flex: 0 0 218px;
+  flex: 0 0 236px;
   flex-direction: column;
   gap: 2px;
   padding: 16px 12px;
@@ -1219,6 +1219,15 @@ textarea.settings-input {
 
 .settings-window__server {
   --server-picture-size: 36px;
+}
+
+.settings-photo > img,
+.settings-window__server > img,
+.server-profile-icon > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .settings-column {
@@ -2482,6 +2491,48 @@ textarea.settings-input {
 
 .settings-window.is-phone :is(.settings-chip, .settings-tabs > button) {
   min-height: 40px;
+}
+
+/* Every tab with its count stays in view, also with longer words. */
+.settings-window.is-phone .settings-tabs > button {
+  flex: 1 0 auto;
+  justify-content: center;
+  padding: 0 10px;
+}
+
+.settings-window.is-phone .settings-tabs > button > svg {
+  display: none;
+}
+
+.server-role-row {
+  display: flex;
+  gap: 4px;
+}
+
+.server-role-row > .server-role {
+  flex: 1;
+  min-width: 0;
+}
+
+.server-role-row .server-role__grip {
+  display: none;
+}
+
+.server-role-row > button:not(.server-role) {
+  display: grid;
+  flex: none;
+  width: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  place-items: center;
+}
+
+.server-role-row > button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .settings-window.is-phone .settings-chip {

@@ -1,5 +1,6 @@
 import { t } from '../i18n'
 import { useState } from 'react'
+import { formatTime } from '../dateFormat'
 import { getMessageTextSize, MESSAGE_TEXT_SIZE_OPTIONS, setMessageTextSize, type MessageTextSize } from '../messageTextSize'
 import { SettingsRow, SettingsSegmented } from './settings/SettingsParts'
 
@@ -19,7 +20,7 @@ export default function MessageTextSizeSetting() {
         <div className="message-text-size-preview" role="group" aria-label={t('Message text preview')}>
           <div className="message-header">
             <span className="message-author">{t('Kai')}</span>
-            <span className="message-timestamp">{t('Today at 21:04')}</span>
+            <span className="message-timestamp">{t('Today at {{time}}', { time: formatTime(new Date(2026, 0, 1, 21, 4)) })}</span>
           </div>
           <div className="message-text">{t("Is everyone in for the match tonight? I'll open the voice channel at nine.")}</div>
         </div>
