@@ -26,13 +26,26 @@ For releases that touch voice, WebRTC, LiveKit, service workers, build output, o
 
 ## Release Candidate Info
 
-### v1.1.0 preparation (not release sign-off)
+### v1.2.0 preparation (not release sign-off)
 
-Version metadata is prepared for `1.1.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
+Version metadata is prepared for `1.2.0`; this does not certify release readiness. Complete remaining planned improvements before recording the final candidate commit. Rebuild that exact commit with Docker and isolated test data, then test the real backend and UI at 1920x1080 plus narrow desktop/mobile regressions. Mocked browser tests are supplementary, not a substitute for this check.
 
 Record real desktop smoke results, two-user voice/screen-share and moderation/reconnect checks, real-device mobile results, required CI/security/build results, and any platform limitations before publishing. Confirm that the glib 0.18 advisory (#242) still stays out of every shipped build (see `docs/DESKTOP_RELEASE_HARDENING.md`, Upstream issues tracked).
 
-For the final tag build, verify Docker images `voxpery/voxpery-server:v1.1.0` and `voxpery/voxpery-web:v1.1.0`, the embedded web badge/build tag, desktop version `1.1.0`, the `Voxpery_1.1.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+For the final tag build, verify Docker images `voxpery/voxpery-server:v1.2.0` and `voxpery/voxpery-web:v1.2.0`, the embedded web badge/build tag, desktop version `1.2.0`, the `Voxpery_1.2.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
+
+### v1.2.0 checks
+
+This release has no database migration.
+
+- [ ] voxpery.com `/version.json` reports `v1.2.0` after the deploy, the header badge shows `v1.2.0`, and signed-in users stay signed in.
+- [ ] Update from 1.1.0 (installed Windows and macOS apps): the update downloads in the background, and both "Restart to update" and quitting from the tray install 1.2.0.
+- [ ] Cut the network for more than a minute during a call: the call ends with a notice, and "Join again" returns to the same channel.
+- [ ] `@here` from a moderator reaches an open tab as a mention at once; `@all` and `@here` from a member without the permission notify nobody.
+- [ ] A moderator deletes a member's message: the audit log names both and the channel, and shows no text.
+- [ ] Two accounts with a shared server and a shared friend see both on the profile card and in the direct message; after a block the shared friend is gone.
+- [ ] Real phones (Safari on iOS, Chrome on Android): two fingers still enlarge an open picture, roles move with the up and down buttons, and search results end above the message box.
+- [ ] With a screen reader (NVDA or VoiceOver) the arrow keys in the message list read each message once, and Alt+M reaches the message box.
 
 ### v1.1.0 checks
 
