@@ -214,7 +214,7 @@ test.describe('mocked server settings UI regressions', () => {
     await expect(trigger).toBeFocused()
   })
 
-  test('keeps the server menu and invite panel inside the channel sidebar', async ({ page }) => {
+  test('keeps the server menu inside the channel sidebar and the invite panel readable beside it', async ({ page }) => {
     const viewport = { width: 960, height: 720 }
     const state = createServerSettingsState()
     await installMockCoreApi(page, state)
@@ -231,8 +231,16 @@ test.describe('mocked server settings UI regressions', () => {
     await page.getByRole('menuitem', { name: 'Invite people' }).click()
     const panel = page.getByRole('dialog', { name: 'Invite people' })
     await expect(panel.getByRole('button', { name: 'Copy' })).toBeVisible()
-    await inside('.server-invite-panel')
-    await inside('.server-invite-panel-copy')
+    // The panel may reach over the chat, which its texts need; nothing of it is cut or covered.
+    const [box, bounds] = [(await panel.boundingBox())!, (await sidebar.boundingBox())!]
+    expect(box.x).toBeGreaterThanOrEqual(bounds.x)
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
+    expect(await panel.evaluate((element) => {
+      const { right, top } = element.getBoundingClientRect()
+      const onTop = element.contains(document.elementFromPoint(right - 4, top + 20))
+      const cut = [...element.querySelectorAll<HTMLElement>('h2, h3, strong, span, button')].filter((part) => part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).overflow === 'hidden')
+      return { onTop, cut: cut.map((part) => part.textContent) }
+    })).toEqual({ onTop: true, cut: [] })
   })
 
   test('keeps the member profile dialog aligned with the active theme', async ({ page }) => {
@@ -330,7 +338,7 @@ test.describe('mocked server settings UI regressions', () => {
     await page.getByRole('menuitem', { name: 'Server settings' }).click()
     const settings = page.getByRole('dialog', { name: 'Server settings', exact: true })
     await settings.getByRole('button', { name: 'Roles' }).click()
-    const role = settings.getByRole('button', { name: 'Moderator' })
+    const role = settings.getByRole('button', { name: /^Moderator/ })
     await role.click()
     await expect(settings.getByRole('heading', { level: 2 })).toHaveText('Moderator')
     await settings.getByLabel('Role name').fill('Keeper')

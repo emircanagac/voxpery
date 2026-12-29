@@ -97,6 +97,19 @@
   outline-offset: 1px;
 }
 
+@media (max-width: 1100px) {
+  /* The member column is 200px here: the longest label needs the room of the paddings. */
+  .support-dock {
+    padding-inline: 6px;
+  }
+
+  .support-dock-action {
+    gap: 6px;
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+}
+
 .support-dock-action--update,
 .support-dock-action--update:hover {
   background: var(--accent-gradient);
