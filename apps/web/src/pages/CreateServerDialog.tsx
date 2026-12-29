@@ -100,7 +100,8 @@ export default function CreateServerDialog({ returnFocusRef, onCreated, onClose 
     )
   }
 
-  const shown = { id: '', name: name.trim() || t('My Awesome Server'), icon_url: picture ?? undefined }
+  const visibleName = hasVisibleText(name)
+  const shown = { id: '', name: visibleName ? name.trim() : t('My Awesome Server'), icon_url: picture ?? undefined }
   return (
     <FormDialog
       title={t('Create your server')}
@@ -108,7 +109,7 @@ export default function CreateServerDialog({ returnFocusRef, onCreated, onClose 
       submitLabel={busy ? t('Creating...') : t('Create server')}
       className="create-server"
       width={600}
-      disabled={!hasVisibleText(name)}
+      disabled={!visibleName}
       busy={busy}
       error={error && t(error)}
       returnFocusRef={returnFocusRef}
@@ -159,6 +160,7 @@ export default function CreateServerDialog({ returnFocusRef, onCreated, onClose 
               data-first-focus
               onChange={(event) => { setName(event.target.value); change() }}
             />
+            {name && !visibleName && <p className="create-server__name-hint" role="status">{t('This name has no visible characters. Write a name people can read.')}</p>}
           </DialogField>
           <DialogField label={t('Description')} htmlFor="create-server-description" hint={t('Optional')}>
             <input

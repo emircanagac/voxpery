@@ -62,8 +62,8 @@
   position: absolute;
   top: calc(100% + 4px);
   left: -8px;
-  right: -8px;
-  width: auto;
+  /* Wider than a narrow channel column: the link has to be readable. */
+  width: max(calc(100% + 16px), 340px);
   max-width: calc(100vw - 24px);
   z-index: 60;
   font-weight: 400;

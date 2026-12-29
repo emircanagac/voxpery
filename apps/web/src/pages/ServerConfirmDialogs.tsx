@@ -136,7 +136,10 @@ export default function ServerConfirmDialogs({
                             <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{renameCategoryError && t(renameCategoryError)}</div>
                         )}
                         <div className="form-group">
-                            <label htmlFor="server-confirm-dialogs-category-name">{t('Category Name')}</label>
+                            <div className="settings-field__head">
+                                <label htmlFor="server-confirm-dialogs-category-name">{t('Category Name')}</label>
+                                <span id="rename-category-count">{Array.from(renameCategoryName).length}/{CATEGORY_NAME_MAX}</span>
+                            </div>
                             <input id="server-confirm-dialogs-category-name"
                                 type="text"
                                 value={renameCategoryName}
@@ -144,6 +147,7 @@ export default function ServerConfirmDialogs({
                                 placeholder="new-category-name"
                                 required
                                 maxLength={CATEGORY_NAME_MAX}
+                                aria-describedby="rename-category-count"
                             />
                         </div>
                         <div className="modal-actions">

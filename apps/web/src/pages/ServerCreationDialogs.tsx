@@ -122,7 +122,10 @@ export default function ServerCreationDialogs({
                             <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{createCategoryError && t(createCategoryError)}</div>
                         )}
                         <div className="form-group">
-                            <label htmlFor="server-creation-dialogs-category-name">{t('Category name')}</label>
+                            <div className="settings-field__head">
+                                <label htmlFor="server-creation-dialogs-category-name">{t('Category name')}</label>
+                                <span id="category-name-count">{Array.from(createCategoryName).length}/{CATEGORY_NAME_MAX}</span>
+                            </div>
                             <input id="server-creation-dialogs-category-name"
                                 type="text"
                                 value={createCategoryName}
@@ -130,6 +133,7 @@ export default function ServerCreationDialogs({
                                 placeholder={t('e.g. Squad 1')}
                                 required
                                 maxLength={CATEGORY_NAME_MAX}
+                                aria-describedby="category-name-count"
                             />
                         </div>
                         <div className="modal-actions">
@@ -149,7 +153,10 @@ export default function ServerCreationDialogs({
                             <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{renameChannelError && t(renameChannelError)}</div>
                         )}
                         <div className="form-group">
-                            <label htmlFor="server-creation-dialogs-channel-name-2">{t('Channel Name')}</label>
+                            <div className="settings-field__head">
+                                <label htmlFor="server-creation-dialogs-channel-name-2">{t('Channel Name')}</label>
+                                <span id="rename-channel-name-count">{Array.from(renameChannelName).length}/{CHANNEL_NAME_MAX}</span>
+                            </div>
                             <input id="server-creation-dialogs-channel-name-2"
                                 type="text"
                                 value={renameChannelName}
@@ -157,6 +164,7 @@ export default function ServerCreationDialogs({
                                 placeholder="new-channel-name"
                                 required
                                 maxLength={CHANNEL_NAME_MAX}
+                                aria-describedby="rename-channel-name-count"
                             />
                         </div>
                         <div className="form-group">

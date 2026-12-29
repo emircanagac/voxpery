@@ -502,3 +502,10 @@
   margin: 0 0 12px;
   padding-left: 18px;
 }
+
+.create-server__name-hint {
+  margin: 6px 0 0;
+  color: var(--text-danger);
+  font-size: 12px;
+  line-height: 17px;
+}
