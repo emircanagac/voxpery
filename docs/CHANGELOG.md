@@ -47,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The preview of the message text size uses the time format of the chosen language.
 - A harmless browser message about resizing is no longer reported as a crash.
 
+### Security
+- Security updates.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added
