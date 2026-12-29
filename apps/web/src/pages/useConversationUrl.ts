@@ -106,8 +106,9 @@ export function useConversationUrl({ active, activeServerId, activeChannelId, se
         if (current?.serverId === activeServerId && current.channelId === activeChannelId) return
         const next = conversationPath({ serverId: activeServerId, channelId: activeChannelId })
         lastPathRef.current = next
-        // A bare /servers (opening the view) is replaced, not kept as a step of its own.
-        navigate(next, { replace: !current })
+        // A bare /servers (opening the view) is replaced, not kept as a step of its own. The
+        // window's address is asked too: right after such a step `location` still shows the old one.
+        navigate(next, { replace: !current && !parseConversationPath(window.location.pathname) })
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [active, activeChannelId, activeServerId, location.pathname])
 }
