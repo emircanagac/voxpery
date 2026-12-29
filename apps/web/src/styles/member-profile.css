@@ -342,3 +342,44 @@
     overflow-y: auto;
   }
 }
+
+/* What the viewer has in common with someone, in the profile card and the direct message panel. */
+.mutuals {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.mutuals-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.mutuals-row svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.mutuals-row p {
+  display: -webkit-box;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.mutuals-row strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.dm-peer .mutuals {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: var(--border-subtle);
+}

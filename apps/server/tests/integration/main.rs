@@ -19,6 +19,7 @@ mod realtime;
 mod registration;
 mod security;
 mod servers;
+mod user_mutuals;
 mod user_notes;
 
 use axum::body::Body;

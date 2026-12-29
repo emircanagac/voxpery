@@ -10,6 +10,7 @@ import { knownBannerUrl, knownDmPeer, knownStatusMessage } from '../knownProfile
 import { useStatusMessageText } from '../statusMessage'
 import type { StatusMessage } from '../types'
 import MemberNoteField from './MemberNoteField'
+import MutualsList from './MutualsList'
 
 export interface MemberProfileMember {
   user_id: string
@@ -226,6 +227,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
               )}
             </div>
           )}
+          {!onEditProfile && member.user_id !== currentUserId && <MutualsList userId={member.user_id} />}
           {!onEditProfile && member.user_id !== currentUserId && (
             <MemberNoteField key={member.user_id} userId={member.user_id} username={member.username} autoFocus={focusNote} framed />
           )}
