@@ -149,7 +149,7 @@ pub(super) fn normalize_moderation_reason(
 ) -> Result<Option<String>, AppError> {
     let trimmed = reason.map(str::trim).filter(|value| !value.is_empty());
     if let Some(value) = trimmed {
-        if value.len() > 500 {
+        if value.chars().count() > 500 {
             return Err(AppError::Validation(format!(
                 "{action} reason must be at most 500 characters"
             )));

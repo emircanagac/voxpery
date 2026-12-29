@@ -25,7 +25,7 @@ pub(super) struct UpdateAutoModRuleRequest {
 
 pub(super) fn normalize_automod_name(name: &str) -> Result<String, AppError> {
     let trimmed = name.trim();
-    if trimmed.is_empty() || trimmed.len() > 80 {
+    if trimmed.is_empty() || trimmed.chars().count() > 80 {
         return Err(AppError::Validation(
             "AutoMod rule name must be 1-80 characters".into(),
         ));
@@ -57,7 +57,7 @@ pub(super) fn normalize_automod_rule_values(
                 .ok_or(AppError::Validation(
                     "Blocked keyword rules require a keyword".into(),
                 ))?;
-            if pattern.len() < 2 || pattern.len() > 128 {
+            if !(2..=128).contains(&pattern.chars().count()) {
                 return Err(AppError::Validation(
                     "Blocked keyword must be 2-128 characters".into(),
                 ));

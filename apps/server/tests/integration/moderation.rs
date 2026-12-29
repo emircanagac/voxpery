@@ -283,6 +283,92 @@ async fn a_ban_is_listed_and_lifting_it_lets_the_member_return() {
 }
 
 #[tokio::test]
+async fn text_limits_count_characters_not_bytes() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let server = moderated_server(&mut app, &state).await;
+    let base = format!("/api/servers/{}", server.server_id);
+    let automod = |name: usize, word: usize| json!({ "name": "ş".repeat(name), "trigger_type": "blocked_keyword", "pattern": "ğ".repeat(word) });
+    let cases = [
+        (
+            "POST",
+            format!("{base}/roles"),
+            json!({ "name": "ş".repeat(64), "permissions": 0 }),
+            true,
+        ),
+        (
+            "POST",
+            format!("{base}/roles"),
+            json!({ "name": "ş".repeat(65), "permissions": 0 }),
+            false,
+        ),
+        (
+            "PATCH",
+            base.clone(),
+            json!({ "description": "ş".repeat(500) }),
+            true,
+        ),
+        (
+            "PATCH",
+            base.clone(),
+            json!({ "description": "ş".repeat(501) }),
+            false,
+        ),
+        (
+            "POST",
+            "/api/servers".to_string(),
+            json!({ "name": "Uzun", "description": "ş".repeat(501) }),
+            false,
+        ),
+        (
+            "POST",
+            format!("{base}/automod-rules"),
+            automod(80, 128),
+            true,
+        ),
+        (
+            "POST",
+            format!("{base}/automod-rules"),
+            automod(81, 2),
+            false,
+        ),
+        (
+            "POST",
+            format!("{base}/automod-rules"),
+            automod(80, 1),
+            false,
+        ),
+        (
+            "POST",
+            format!("{base}/rules"),
+            json!({ "rule_text": "ş".repeat(1000) }),
+            true,
+        ),
+        (
+            "POST",
+            format!("{base}/rules"),
+            json!({ "rule_text": "ş".repeat(1001) }),
+            false,
+        ),
+    ];
+    for (method, uri, body, accepted) in cases {
+        let (status, answer) =
+            api_json(&mut app, method, &uri, &server.owner, Some(body.clone())).await;
+        assert_eq!(
+            status.is_success(),
+            accepted,
+            "{method} {uri} {body}: {answer}"
+        );
+        if !accepted {
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn reports_are_resolved_once_seen_by_a_moderator_of_that_server() {
     let Some(_) = test_db_url() else {
         eprintln!("SKIP: DATABASE_URL not set");

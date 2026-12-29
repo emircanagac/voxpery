@@ -55,7 +55,7 @@ pub(super) fn normalize_report_reason(reason: &str) -> Result<String, AppError> 
 pub(super) fn normalize_report_details(details: Option<&str>) -> Result<Option<String>, AppError> {
     let trimmed = details.map(str::trim).filter(|value| !value.is_empty());
     if let Some(value) = trimmed {
-        if value.len() > 500 {
+        if value.chars().count() > 500 {
             return Err(AppError::Validation(
                 "Report details must be at most 500 characters".into(),
             ));

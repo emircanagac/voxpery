@@ -287,6 +287,13 @@ async fn create_server(
         ));
     }
 
+    let too_long = |text: &str| text.trim().chars().count() > 500;
+    if body.description.as_deref().is_some_and(too_long) {
+        return Err(AppError::Validation(
+            "Server description must be under 500 characters".into(),
+        ));
+    }
+
     let icon_url = validate_server_icon_url(body.icon_url.as_deref())?;
     let client_request_id = normalize_client_request_id(body.client_request_id.as_deref())?;
 
@@ -855,7 +862,7 @@ async fn update_server(
     let mut next_description = current.description.clone();
     if let Some(description) = body.description {
         let trimmed = description.trim();
-        if trimmed.len() > 500 {
+        if trimmed.chars().count() > 500 {
             return Err(AppError::Validation(
                 "Server description must be under 500 characters".into(),
             ));
