@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     errors::AppError,
-    middleware::auth::{require_auth_and_current_legal_consent, Claims},
+    middleware::auth::{require_member_or_bot, Claims},
     models::{
         EditMessageRequest, MessageAuthor, MessageQuery, MessageReactionSummary,
         MessageReactionUser, MessageWithAuthor, SendMessageRequest,
@@ -73,10 +73,7 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
             delete(unpin_channel_message),
         )
         .route("/{channel_id}", get(get_messages).post(send_message))
-        .route_layer(middleware::from_fn_with_state(
-            state,
-            require_auth_and_current_legal_consent,
-        ))
+        .route_layer(middleware::from_fn_with_state(state, require_member_or_bot))
 }
 
 fn escape_ilike_pattern(input: &str) -> String {
@@ -228,6 +225,7 @@ struct MessageRow {
     created_at: crate::timestamp::Timestamp,
     user_id: Uuid,
     username: String,
+    is_bot: bool,
     avatar_url: Option<String>,
     role_color: Option<String>,
 }
@@ -240,7 +238,7 @@ async fn find_message_by_client_request_id(
 ) -> Result<Option<MessageRow>, AppError> {
     Ok(sqlx::query_as::<_, MessageRow>(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                  u.id AS user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  u.id AS user_id, u.username, u.is_bot, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
                   (
                       SELECT sr.color
                       FROM server_roles sr
@@ -279,6 +277,7 @@ impl From<MessageRow> for MessageWithAuthor {
                 username: row.username,
                 avatar_url: row.avatar_url,
                 role_color: row.role_color,
+                is_bot: row.is_bot,
             },
             reactions: Vec::new(),
             reply_to: None,
@@ -467,7 +466,7 @@ async fn get_messages(
     let ids = message_page_ids(&state.db, "messages", channel_id, position, query.limit).await?;
     let rows = sqlx::query_as::<_, MessageRow>(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                  u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  u.id as user_id, u.username, u.is_bot, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
                   (
                       SELECT sr.color
                       FROM server_roles sr
@@ -600,7 +599,7 @@ async fn find_messages(
 ) -> Result<Json<Vec<MessageWithAuthor>>, AppError> {
     let mut builder = QueryBuilder::<Postgres>::new(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                  u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  u.id as user_id, u.username, u.is_bot, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
                   (
                       SELECT sr.color 
                       FROM server_roles sr 
@@ -648,7 +647,7 @@ async fn list_channel_pins(
 
     let rows = sqlx::query_as::<_, MessageRow>(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                  u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  u.id as user_id, u.username, u.is_bot, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
                   (
                       SELECT sr.color 
                       FROM server_roles sr 
@@ -776,7 +775,7 @@ async fn pin_channel_message(
 
     let row = sqlx::query_as::<_, MessageRow>(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                  u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  u.id as user_id, u.username, u.is_bot, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
                   (
                       SELECT sr.color 
                       FROM server_roles sr 
@@ -995,7 +994,7 @@ async fn send_message(
                RETURNING *
            )
            SELECT nm.id, nm.channel_id, nm.content, nm.attachments, nm.edited_at, nm.created_at,
-                  u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  u.id as user_id, u.username, u.is_bot, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
                   (
                       SELECT sr.color 
                       FROM server_roles sr 
@@ -1327,7 +1326,7 @@ async fn edit_message(
 
     let row = sqlx::query_as::<_, MessageRow>(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                  u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  u.id as user_id, u.username, u.is_bot, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
                   (
                       SELECT sr.color 
                       FROM server_roles sr 
@@ -1448,7 +1447,7 @@ async fn load_message_with_author(
 ) -> Result<MessageWithAuthor, AppError> {
     let row = sqlx::query_as::<_, MessageRow>(
         r#"SELECT m.id, m.channel_id, m.content, m.attachments, m.edited_at, m.created_at,
-                  u.id as user_id, u.username, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
+                  u.id as user_id, u.username, u.is_bot, public_avatar_url(u.id, u.avatar_version, u.avatar_url) AS avatar_url,
                   (
                       SELECT sr.color
                       FROM server_roles sr

@@ -166,7 +166,7 @@ pub(super) async fn offer_ownership(
     let target_username = sqlx::query_scalar::<_, String>(
         r#"SELECT u.username FROM server_members sm
            INNER JOIN users u ON u.id = sm.user_id
-           WHERE sm.server_id = $1 AND sm.user_id = $2 AND NOT u.is_system"#,
+           WHERE sm.server_id = $1 AND sm.user_id = $2 AND NOT u.is_system AND NOT u.is_bot"#,
     )
     .bind(server_id)
     .bind(body.user_id)

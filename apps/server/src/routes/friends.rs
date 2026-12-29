@@ -201,6 +201,16 @@ async fn send_friend_request(
     if target_id == claims.sub {
         return Err(AppError::Validation("You cannot add yourself".into()));
     }
+    let target_is_bot = sqlx::query_scalar::<_, bool>("SELECT is_bot FROM users WHERE id = $1")
+        .bind(target_id)
+        .fetch_optional(&state.db)
+        .await?
+        .unwrap_or(false);
+    if target_is_bot {
+        return Err(AppError::Validation(
+            "Bots cannot be added as friends".into(),
+        ));
+    }
 
     let (a, b) = if claims.sub < target_id {
         (claims.sub, target_id)

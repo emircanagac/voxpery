@@ -30,6 +30,7 @@ export type {
     RaidEventEntry,
     Server,
     ServerBanEntry,
+    ServerBot,
     ServerDetail,
     ServerInvitePreview,
     ServerOnboardingGuide,

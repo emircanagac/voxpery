@@ -121,7 +121,7 @@ pub(super) fn summarize_export_attachments(
         .collect()
 }
 
-pub(super) async fn ensure_deleted_placeholder_user(
+pub(crate) async fn ensure_deleted_placeholder_user(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
 ) -> Result<Uuid, AppError> {
     // Identified by the system flag only: the address is reserved for registration, but an
@@ -788,7 +788,7 @@ pub(super) async fn export_my_data(
 }
 
 /// The member an owned server passes to when its owner deletes the account: the highest-ranked
-/// remaining member, the earliest to join on a tie. System accounts (the deleted-account
+/// remaining member, the earliest to join on a tie. Bots and system accounts (the deleted-account
 /// placeholder) never inherit a server.
 async fn server_successor<'e, E>(
     executor: E,
@@ -806,7 +806,7 @@ where
              ON smr.server_id = sm.server_id AND smr.user_id = sm.user_id
            LEFT JOIN server_roles sr
              ON sr.id = smr.role_id AND LOWER(sr.name) <> 'everyone'
-           WHERE sm.server_id = $1 AND sm.user_id <> $2 AND NOT u.is_system
+           WHERE sm.server_id = $1 AND sm.user_id <> $2 AND NOT u.is_system AND NOT u.is_bot
            GROUP BY sm.user_id, sm.joined_at
            ORDER BY MIN(sr.position) ASC NULLS LAST, sm.joined_at ASC, sm.user_id ASC
            LIMIT 1"#,

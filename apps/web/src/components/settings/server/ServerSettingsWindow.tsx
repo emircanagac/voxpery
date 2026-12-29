@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react'
-import { AlertTriangle, LayoutDashboard, ListChecks, ScrollText, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Bot, LayoutDashboard, ListChecks, ScrollText, ShieldAlert, ShieldCheck } from 'lucide-react'
 import type { Channel, MemberInfo, ServerOnboardingGuide, ServerReportEntry } from '../../../api'
 import { t } from '../../../i18n'
 import {
@@ -12,6 +12,7 @@ import ServerPicture from '../../ServerPicture'
 import SettingsDialog from '../SettingsDialog'
 import type { SettingsSectionInfo } from '../SettingsWindow'
 import ServerAuditLogSection from './ServerAuditLogSection'
+import ServerBotsSection from './ServerBotsSection'
 import ServerCommunitySection from './ServerCommunitySection'
 import ServerDangerSection from './ServerDangerSection'
 import ServerOverviewSection from './ServerOverviewSection'
@@ -68,6 +69,7 @@ export default function ServerSettingsWindow({
     sections.push(
       { id: 'roles', label: t('Roles'), description: t('Who can do what. Higher roles come first.'), icon: <ShieldCheck size={18} /> },
       { id: 'community', label: t('Community'), description: t('Help new members find their way, and set the rules.'), icon: <ListChecks size={18} /> },
+      { id: 'bots', label: t('Bots'), description: t('Accounts for software that reads and writes in this server.'), icon: <Bot size={18} /> },
     )
   }
   if (canViewAudit) {
@@ -111,6 +113,7 @@ export default function ServerSettingsWindow({
       {section === 'overview' && <ServerOverviewSection server={server} memberCount={members.length} isOwner={isOwner} canReset={can(PERM_MANAGE_SERVER) && server.invite_code !== 'voxpery'} startAtInvites={place === 'invites'} />}
       {section === 'roles' && isOwner && <ServerRolesSection serverId={server.id} members={members} compact={compact} />}
       {section === 'community' && isOwner && <ServerCommunitySection server={server} channels={channels} onGuideSaved={onGuideSaved} />}
+      {section === 'bots' && isOwner && <ServerBotsSection serverId={server.id} />}
       {section === 'audit' && canViewAudit && <ServerAuditLogSection serverId={server.id} members={members} />}
       {section === 'safety' && canViewSafety && (
         <ServerSafetySection

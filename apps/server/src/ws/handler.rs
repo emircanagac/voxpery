@@ -23,6 +23,7 @@ use super::{BroadcastEvent, SessionQueue, WsClientMessage, WsEvent};
 use crate::middleware::auth::token_from_request;
 use crate::middleware::auth::Claims;
 use crate::models::StatusMessage;
+use crate::services::bots::{authenticate_bot, is_bot_token};
 use crate::services::permissions::{get_user_channel_permissions, Permissions};
 use crate::services::privacy::SessionAccount;
 use crate::services::redact::ShortId;
@@ -252,7 +253,8 @@ fn token_from_ws_protocol(headers: &axum::http::HeaderMap) -> Option<String> {
 
 /// GET /ws — Upgrade to WebSocket.
 /// Desktop can send token via `Sec-WebSocket-Protocol: voxpery.auth,<jwt>` (preferred)
-/// and web uses cookie auth.
+/// and web uses cookie auth. Bots send their token either way, as the protocol or as a Bearer
+/// header.
 pub async fn ws_handler(
     ws: WebSocketUpgrade,
     State(state): State<Arc<AppState>>,
@@ -267,7 +269,12 @@ pub async fn ws_handler(
     }
 
     let protocol_token = token_from_ws_protocol(req.headers());
-    let using_cookie_auth = protocol_token.is_none();
+    // Browsers never attach a bot token on their own, so it needs no origin check.
+    let bot_token = protocol_token
+        .clone()
+        .or_else(|| token_from_request(req.headers(), &state.cookie_name))
+        .filter(|token| is_bot_token(token));
+    let using_cookie_auth = protocol_token.is_none() && bot_token.is_none();
 
     if using_cookie_auth && !is_allowed_ws_origin(&req, &state) {
         return (axum::http::StatusCode::FORBIDDEN, "Forbidden origin").into_response();
@@ -288,9 +295,8 @@ pub async fn ws_handler(
         }
     };
 
-    let claims = match crate::middleware::auth::authenticate_token(&state, &token).await {
-        Ok(claims) => claims,
-        // Redis could not answer: the session may be fine, so this is not a 401.
+    let (claims, account) = match ws_session(&token, &state).await {
+        Ok(session) => session,
         Err(crate::errors::AppError::ServiceUnavailable) => {
             return (
                 axum::http::StatusCode::SERVICE_UNAVAILABLE,
@@ -302,22 +308,6 @@ pub async fn ws_handler(
             return (axum::http::StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
         }
     };
-
-    let account =
-        match crate::services::privacy::session_account(&state.db, claims.sub, claims.ver).await {
-            Ok(Some(account)) => account,
-            Ok(None) => {
-                return (axum::http::StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
-            }
-            Err(error) => {
-                tracing::warn!("WebSocket session check failed: {}", error);
-                return (
-                    axum::http::StatusCode::SERVICE_UNAVAILABLE,
-                    "Session validation unavailable",
-                )
-                    .into_response();
-            }
-        };
     if !account.legal_consent_current {
         return (
             axum::http::StatusCode::PRECONDITION_REQUIRED,
@@ -374,6 +364,41 @@ pub async fn ws_handler(
         .on_upgrade(move |socket| handle_socket(socket, state, claims, token, account))
 }
 
+/// The account a connection signs in with. `ServiceUnavailable` means that Redis or the database
+/// could not answer: the session may be fine, so that is not a 401.
+async fn ws_session(
+    token: &str,
+    state: &AppState,
+) -> Result<(Claims, SessionAccount), crate::errors::AppError> {
+    let unavailable = |error: sqlx::Error| {
+        tracing::warn!("WebSocket session check failed: {}", error);
+        crate::errors::AppError::ServiceUnavailable
+    };
+    if is_bot_token(token) {
+        let bot = authenticate_bot(&state.db, token)
+            .await
+            .map_err(unavailable)?
+            .ok_or(crate::errors::AppError::Unauthorized)?;
+        let claims = bot.claims();
+        let account = SessionAccount {
+            // Bots have no email address, and their owner accepted the legal documents.
+            legal_consent_current: true,
+            email_verified: true,
+            username: bot.username,
+            status: bot.status,
+            status_text: None,
+            status_expires_at: None,
+        };
+        return Ok((claims, account));
+    }
+    let claims = crate::middleware::auth::authenticate_token(state, token).await?;
+    let account = crate::services::privacy::session_account(&state.db, claims.sub, claims.ver)
+        .await
+        .map_err(unavailable)?
+        .ok_or(crate::errors::AppError::Unauthorized)?;
+    Ok((claims, account))
+}
+
 /// Result of re-checking the session behind an open connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WsSessionCheck {
@@ -389,6 +414,16 @@ enum WsSessionCheck {
 const WS_MAX_UNKNOWN_SESSION_CHECKS: u8 = 3;
 
 async fn check_ws_session(state: &AppState, token: &str, claims: &Claims) -> WsSessionCheck {
+    if claims.is_bot {
+        return match authenticate_bot(&state.db, token).await {
+            Ok(Some(_)) => WsSessionCheck::Valid,
+            Ok(None) => WsSessionCheck::Invalid,
+            Err(e) => {
+                tracing::warn!("WS bot session check failed: {}", e);
+                WsSessionCheck::Unknown
+            }
+        };
+    }
     let now = crate::timestamp::Timestamp::now().timestamp();
     if now >= claims.exp as i64 {
         return WsSessionCheck::Invalid;
@@ -779,6 +814,9 @@ async fn handle_socket(
                         break;
                     }
                     if let Ok(client_msg) = serde_json::from_str::<WsClientMessage>(&text) {
+                        if recv_claims.is_bot && !client_msg.allowed_for_bots() {
+                            continue;
+                        }
                         match client_msg {
                             WsClientMessage::Subscribe { channel_ids } => {
                                 // Skip duplicates and channels this connection already has,

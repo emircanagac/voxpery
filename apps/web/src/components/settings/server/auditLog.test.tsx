@@ -24,6 +24,7 @@ describe('auditText', () => {
     expect(read(entry('voice_member_move', { source_channel_name: 'General', destination_channel_name: 'Support' }), 'mira'))
       .toEqual(['nova moved mira from General to Support', null])
     expect(read(entry('message_pin', null, { channel_name: 'plans' }))).toEqual(['nova pinned a message in #plans', null])
+    expect(read(entry('bot_token_reset', { name: 'helper' }))).toEqual(['nova reset the token of the bot helper', null])
     expect(read(entry('member_kick'), null)).toEqual(['nova kicked Unknown User', null])
   })
 

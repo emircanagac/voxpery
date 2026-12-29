@@ -30,6 +30,14 @@ These notes are written for users who want a short answer before reading the ful
 
 Startup uses the authenticated, non-cacheable `/api/auth/session` snapshot. User identity and current legal acknowledgement come from the same database row; the endpoint is read-only and exposes only `UserPublic` plus current document status. Persisted browser profile hints cannot unlock app routes, and legal status is never persisted. Request-generation guards prevent a late bootstrap result or `401` from affecting a newer login. Other protected API failures retain normal session-expiry handling. API/WS legal gates are unchanged; missing consent never becomes implicit acceptance.
 
+### Bot Tokens
+
+- A bot token is `vxb_` plus 256 random bits. Only its SHA-256 digest is stored, and the token is shown once.
+- Bot tokens are not JWTs. Routes accept them only behind `require_member_or_bot`, so a new route rejects bots unless it opts in.
+- Every request looks the token up together with the bot's server membership: resetting the token, or deleting, kicking, banning or disabling the bot, ends access at once. Open WebSocket connections are checked again on each client message and every 30 seconds.
+- Only the server owner manages bots. A bot can hold any role, so whoever can issue its token has that role's permissions; `MANAGE_SERVER` is not enough.
+- When an owner deletes their account, a bot is never chosen as the server's next owner, and a server cannot be offered to one.
+
 ### Desktop Capabilities
 
 - Production desktop HTTP access is scoped to the official API origin.

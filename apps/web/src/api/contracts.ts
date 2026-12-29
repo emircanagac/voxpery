@@ -165,6 +165,7 @@ export interface MemberInfo {
     role_color: string | null
     roles?: string[]
     highest_role_position?: number
+    is_bot?: boolean
     /** End of an active timeout, when the member is timed out. */
     timed_out_until?: string | null
     /** Server mute and deafen stored on the membership; they stay while the member is out of voice. */
@@ -400,6 +401,19 @@ export interface ServerReportEntry {
     resolved_at: string | null
     resolved_by: string | null
     resolved_by_username: string | null
+}
+
+export interface ServerBot {
+    user_id: string
+    username: string
+    created_at: string
+    token_created_at: string
+    /** False once the bot was kicked or banned; its token no longer works then. */
+    is_member: boolean
+}
+
+export interface ServerBotWithToken extends ServerBot {
+    token: string
 }
 
 export type AutoModTriggerType = 'blocked_keyword' | 'invite_filter' | 'link_filter' | 'mention_spam'

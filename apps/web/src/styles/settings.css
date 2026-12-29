@@ -1730,6 +1730,40 @@ textarea.settings-input {
   font-size: 13px;
 }
 
+/* ─── Server: bots ─── */
+.server-bot-create form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 4px 16px 0;
+}
+
+.server-bot-create .settings-input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.server-bot-create > p,
+.server-bot-token > p {
+  margin: 0;
+  padding: 10px 16px 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.server-bot-token > p {
+  padding: 0 16px 10px;
+}
+
+.server-bot-token .server-invite-link > code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.server-bot-token > .settings-button {
+  margin: 12px 16px 14px;
+}
+
 /* ─── Server: roles ─── */
 .server-roles {
   display: grid;

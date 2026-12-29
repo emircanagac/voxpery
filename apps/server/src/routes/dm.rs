@@ -238,6 +238,8 @@ impl From<DmMessageRow> for MessageWithAuthor {
                 username: row.username,
                 avatar_url: row.avatar_url,
                 role_color: None,
+                // Bots cannot open direct messages.
+                is_bot: false,
             },
             reactions: Vec::new(),
             reply_to: None,

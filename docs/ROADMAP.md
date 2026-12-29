@@ -73,7 +73,7 @@ The app should feel calm and dependable during normal use:
 ## Later Exploration
 
 - Native mobile apps, mainly for calls that keep going with a locked screen.
-- Incoming webhooks, scoped bot tokens, and a future extension or plugin ecosystem.
+- Incoming webhooks, slash commands for [bots](BOTS.md), and a future extension or plugin ecosystem.
 - End-to-end encryption, revisited once direct-message calls exist.
 - Threads or forum-style channels for larger communities.
 - Recording, transcription and larger video meetings.

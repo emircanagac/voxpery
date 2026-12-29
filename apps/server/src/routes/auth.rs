@@ -75,6 +75,7 @@ mod account;
 use account::*;
 #[path = "auth_account_data.rs"]
 mod account_data;
+pub(crate) use account_data::ensure_deleted_placeholder_user;
 use account_data::*;
 #[path = "auth_password_reset.rs"]
 mod password_reset;

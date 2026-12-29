@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import {
-  ArrowDownUp, Ban, Clock, Crown, Flag, FolderCog, FolderMinus, FolderPlus, Hash, HeadphoneOff, Headphones, KeyRound,
+  ArrowDownUp, Ban, Bot, Clock, Crown, Flag, FolderCog, FolderMinus, FolderPlus, Hash, HeadphoneOff, Headphones, KeyRound,
   Link2, ListChecks, ListPlus, ListX, LogOut, MessageSquareOff, Mic, MicOff, MoveRight, Pencil, PhoneOff, Pin,
   PinOff, Settings2, Shield, ShieldAlert, ShieldMinus, ShieldPlus, Siren, Trash2, UserCog, UserRoundCheck, UserX,
   type LucideIcon,
@@ -65,6 +65,9 @@ export const AUDIT_ACTIONS: { value: string; label: string; icon: LucideIcon; to
   { value: 'ownership_offer_withdraw', label: t('Ownership: withdraw offer'), icon: Crown, tone: 'plain' },
   { value: 'ownership_offer_decline', label: t('Ownership: decline offer'), icon: Crown, tone: 'plain' },
   { value: 'ownership_transfer', label: t('Ownership: transfer'), icon: Crown, tone: 'people' },
+  { value: 'bot_create', label: t('Bots: create'), icon: Bot, tone: 'good' },
+  { value: 'bot_token_reset', label: t('Bots: reset token'), icon: Bot, tone: 'plain' },
+  { value: 'bot_delete', label: t('Bots: delete'), icon: Bot, tone: 'bad' },
   { value: 'server_onboarding_update', label: t('Server: welcome guide'), icon: ListChecks, tone: 'plain' },
   { value: 'server_rule_create', label: t('Server: add rule'), icon: ListPlus, tone: 'good' },
   { value: 'server_rule_delete', label: t('Server: delete rule'), icon: ListX, tone: 'bad' },
@@ -261,6 +264,9 @@ export function auditText(entry: AuditLogEntry, actorName: string, targetName: s
     case 'ownership_offer_withdraw': return say(tRich('{{actor}} withdrew the offer of the server to {{member}}', who))
     case 'ownership_offer_decline': return say(tRich('{{actor}} declined to own the server', who))
     case 'ownership_transfer': return say(tRich('{{actor}} took the server over from {{member}}', who))
+    case 'bot_create': return say(tRich('{{actor}} created the bot {{name}}', { ...who, name: bold(named(), t('Unknown bot')) }))
+    case 'bot_token_reset': return say(tRich('{{actor}} reset the token of the bot {{name}}', { ...who, name: bold(named(), t('Unknown bot')) }))
+    case 'bot_delete': return say(tRich('{{actor}} deleted the bot {{name}}', { ...who, name: bold(named(), t('Unknown bot')) }))
     case 'server_onboarding_update': return say(tRich('{{actor}} updated the welcome guide', who))
     case 'server_rule_create': return say(tRich('{{actor}} added a server rule', who))
     case 'server_rule_delete': return say(tRich('{{actor}} deleted a server rule', who))

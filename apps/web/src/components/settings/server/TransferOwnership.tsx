@@ -36,7 +36,7 @@ export default function TransferOwnership({ server, members }: { server: Server;
     })
   }, [load, server.id, subscribe])
 
-  const others = members.filter((member) => member.user_id !== user?.id)
+  const others = members.filter((member) => member.user_id !== user?.id && !member.is_bot)
     .sort((first, second) => (first.highest_role_position ?? Infinity) - (second.highest_role_position ?? Infinity) || first.username.localeCompare(second.username))
   const target = others.find((member) => member.user_id === picked) ?? null
 

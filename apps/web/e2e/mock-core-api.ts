@@ -14,6 +14,7 @@ import type {
   RaidEventEntry,
   Server,
   ServerBanEntry,
+  ServerBot,
   ServerInvitePreview,
   ServerInvites,
   ServerOnboardingGuide,
@@ -46,6 +47,7 @@ export interface MockCoreState {
   invitesByServerId: Record<string, ServerInvites>
   /** Servers offered to the signed-in user, and the open offer of a server they own. */
   ownershipOffers: OwnershipOffer[]
+  botsByServerId: Record<string, ServerBot[]>
   ownershipTransferByServerId: Record<string, OwnershipTransfer | null>
   serverPermissionsByServerId: Record<string, number>
   channelsByServerId: Record<string, Channel[]>
@@ -370,6 +372,7 @@ export function createMockCoreState(overrides: Partial<MockCoreState> = {}): Moc
     inviteServersByCode: {},
     invitesByServerId: {},
     ownershipOffers: [],
+    botsByServerId: {},
     ownershipTransferByServerId: {},
     serverPermissionsByServerId: {},
     channelsByServerId: {},
@@ -859,6 +862,20 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
     }
     if (method === 'DELETE') list.invites = list.invites.filter((invite) => invite.code !== invitesMatch[2])
     await json(route, list)
+    return
+  }
+
+  const botsMatch = pathname.match(/^\/api\/servers\/([^/]+)\/bots$/)
+  if (botsMatch) {
+    if (method === 'POST') {
+      const { username } = request.postDataJSON() as { username: string }
+      const now = new Date().toISOString()
+      const bot = { user_id: `bot-${username}`, username, created_at: now, token_created_at: now, is_member: true }
+      ;(state.botsByServerId[botsMatch[1]] ??= []).push(bot)
+      await json(route, { ...bot, token: `vxb_${'x'.repeat(43)}` })
+      return
+    }
+    await json(route, state.botsByServerId[botsMatch[1]] ?? [])
     return
   }
 
