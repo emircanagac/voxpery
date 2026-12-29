@@ -17,6 +17,7 @@ import { isAppBackgrounded, shouldShowPushNotification, showPushNotification } f
 import { applyProfileFields } from '../knownProfiles'
 import { handleVoiceMemberMoveRequested } from '../webrtc/voiceMemberMove'
 import { channelLabel } from '../voiceChat'
+import { replyAfterChange, type ReplyTarget } from '../messageReplies'
 import { messageMentionsUser, removalNoticeFor, type UiMessage } from './appLayoutModel'
 import type { useSocketStore } from '../stores/socket'
 
@@ -46,6 +47,7 @@ export interface AppLayoutEventContext {
     isHistorical: (channelId: string) => boolean
     onMessageBelowHistory: (fromOther: boolean) => void
     onHistoryMessageDeleted: (channelId: string, messageId: string) => void
+    setReplyingTo: Dispatch<SetStateAction<ReplyTarget | null>>
     tokenRef: RefObject<string | null>
     user: ReturnType<typeof useAuthStore.getState>['user']
     send: ReturnType<typeof useSocketStore.getState>['send']
@@ -75,6 +77,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
     isHistorical,
     onMessageBelowHistory,
     onHistoryMessageDeleted,
+    setReplyingTo,
     tokenRef,
     user,
     send,
@@ -216,6 +219,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const messageId = d.message_id
                 if (!channelId || !messageId) break
                 onHistoryMessageDeleted(channelId, messageId)
+                setReplyingTo((current) => replyAfterChange(current, messageId))
                 if (channelId === chatChannelIdRef.current) {
                     setMessages((prev) => withoutMessage(prev, messageId))
                 }
@@ -248,6 +252,7 @@ export function handleAppLayoutEvent(event: WsEvent, {
                 const channelId = d.channel_id
                 const message = d.message
                 if (!channelId || !message?.id) break
+                setReplyingTo((current) => replyAfterChange(current, message.id, message))
                 const update = (list: UiMessage[]) => withUpdatedMessage(list, message, d.viewer_id, user?.id)
                 if (channelId === chatChannelIdRef.current) {
                     setMessages(update)

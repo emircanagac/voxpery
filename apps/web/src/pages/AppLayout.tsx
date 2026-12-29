@@ -994,6 +994,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             isHistorical,
             onMessageBelowHistory: noteArrival,
             onHistoryMessageDeleted: noteDeleted,
+            setReplyingTo,
             tokenRef,
             user,
             send,
@@ -2011,6 +2012,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 onCancelEdit={handleCancelEdit}
                 currentUserId={user?.id ?? null}
                 canModerate={canManageMessages}
+                canMentionEveryone={canManageMessages || (activeChannelPerms & PERM_MANAGE_SERVER) === PERM_MANAGE_SERVER}
                 mentionUsers={members.map((member) => ({
                     user_id: member.user_id,
                     username: member.username,

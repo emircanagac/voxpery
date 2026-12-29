@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MessageWithAuthor } from './api'
-import { replySummary, replyTo, withoutMessage, withUpdatedMessage } from './messageReplies'
+import { replyAfterChange, replySummary, replyTo, withoutMessage, withUpdatedMessage } from './messageReplies'
 
 const message = (id: string, content: string, extra: Partial<MessageWithAuthor> = {}): MessageWithAuthor => ({
   id,
@@ -24,6 +24,15 @@ describe('replies', () => {
   it('names what a reply answers when there is no text to show', () => {
     expect(replySummary(replyTo(message('m1', '', { attachments: [{ url: '/a.png' } as never] })))).toBe('Attachment')
     expect(replySummary({ id: null, author: null, preview: '', has_attachments: false, deleted: true })).toBe('Deleted message')
+  })
+
+  it('keeps the reply being written on the answered message, and ends it when that is deleted', () => {
+    const question = message('m1', 'question')
+    const target = { ...replyTo(question), author: question.author }
+    expect(replyAfterChange(target, 'm2')).toBe(target)
+    expect(replyAfterChange(target, 'm1', message('m1', 'better question'))).toMatchObject({ id: 'm1', preview: 'better question' })
+    expect(replyAfterChange(target, 'm1')).toBeNull()
+    expect(replyAfterChange(null, 'm1')).toBeNull()
   })
 
   it('follows edits and deletion of the answered message', () => {

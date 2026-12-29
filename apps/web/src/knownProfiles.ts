@@ -76,7 +76,7 @@ export function applyProfileFields(userId: string, fields: ProfileFields): void 
   if (channels !== store.dmChannels) store.setDmChannels(channels)
 }
 
-type KnownPerson = Pick<MemberInfo, 'banner_url' | 'status_message'>
+type KnownPerson = Pick<MemberInfo, 'banner_url' | 'status_message'> & { status?: string | null }
 
 /** Someone in the member, friend or direct message lists; `undefined` when not known. */
 function knownPerson(state: AppState, userId: string): KnownPerson | undefined {
@@ -84,7 +84,7 @@ function knownPerson(state: AppState, userId: string): KnownPerson | undefined {
     ?? state.friends?.find((entry) => entry.id === userId)
   if (person) return person
   const channel = state.dmChannels?.find((entry) => entry.peer_id === userId)
-  if (channel) return { banner_url: channel.peer_banner_url, status_message: channel.peer_status_message }
+  if (channel) return { banner_url: channel.peer_banner_url, status_message: channel.peer_status_message, status: channel.peer_status }
   for (const group of state.dmChannels ?? []) {
     const found = group.members?.find((entry) => entry.id === userId)
     if (found) return found
@@ -97,4 +97,5 @@ export const knownDmPeer = (state: AppState, userId: string) =>
   state.dmChannels?.find((channel) => !channel.is_group && channel.peer_id === userId)
 
 export const knownBannerUrl = (state: AppState, userId: string) => knownPerson(state, userId)?.banner_url
+export const knownStatus = (state: AppState, userId: string) => knownPerson(state, userId)?.status
 export const knownStatusMessage = (state: AppState, userId: string) => knownPerson(state, userId)?.status_message

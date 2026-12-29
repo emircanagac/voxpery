@@ -4,6 +4,7 @@ import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, type RemoteP
 import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
 import { useSocketStore } from '../stores/socket'
+import { useToastStore } from '../stores/toast'
 import { useFeatureStore } from '../stores/features'
 import type { SystemFeatures } from '../api'
 import { remoteScreenPicture, SCREEN_REPUBLISH_GRACE_MS, useLiveKitVoice } from './useLiveKitVoice'
@@ -312,9 +313,24 @@ describe('LiveKit participant cue lifecycle', () => {
     await act(async () => {
       room.emit(RoomEvent.ParticipantDisconnected, room.remoteParticipants.get('existing-peer')!)
       room.state = ConnectionState.Disconnected
-      room.emit(RoomEvent.Disconnected)
+      room.emit(RoomEvent.Disconnected, DisconnectReason.CLIENT_INITIATED)
     })
     expect(mocks.cue).not.toHaveBeenCalled()
+    expect(useToastStore.getState().toasts).toEqual([])
+  })
+
+  it('says so when a call ends because the connection stayed away, and offers to join again', async () => {
+    await join()
+    mocks.cue.mockClear()
+    await act(async () => {
+      room.state = ConnectionState.Disconnected
+      room.emit(RoomEvent.Disconnected, DisconnectReason.UNKNOWN_REASON)
+    })
+    expect(mocks.cue.mock.calls.map(([cue]) => cue)).toEqual(['leave'])
+    expect(useToastStore.getState().toasts).toEqual([
+      expect.objectContaining({ title: 'Your voice call ended', action: expect.objectContaining({ label: 'Join again' }) }),
+    ])
+    useToastStore.setState({ toasts: [] })
   })
 })
 

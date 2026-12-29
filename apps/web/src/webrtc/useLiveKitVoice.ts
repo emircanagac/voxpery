@@ -87,6 +87,7 @@ import { MicrophoneBlockedError } from './microphoneBlocked'
 import { isServerConnectionError } from '../connectionError'
 import { LEAVE_VOICE_FOR_EXIT_EVENT, type LeaveVoiceForExitDetail } from '../voiceExit'
 import { holdSharedAudioContext } from '../sharedAudioContext'
+import { joinVoiceChannelInPlace } from '../components/voiceChannelNavigation'
 
 if (import.meta.env.PROD) {
   setLogLevel('silent')
@@ -503,6 +504,20 @@ export function reconcileFinalMediaDisconnect({
   return true
 }
 
+/** Someone else ended the call, or this device did: everything other than a lost connection. */
+const DELIBERATE_DISCONNECTS: ReadonlySet<DisconnectReason> = new Set([
+  DisconnectReason.CLIENT_INITIATED,
+  DisconnectReason.DUPLICATE_IDENTITY,
+  DisconnectReason.PARTICIPANT_REMOVED,
+  DisconnectReason.ROOM_DELETED,
+])
+
+export function isLostCall(reason: DisconnectReason | undefined): boolean {
+  return reason === undefined || !DELIBERATE_DISCONNECTS.has(reason)
+}
+
+const LOST_CALL_TOAST = 'voice-call-lost'
+
 export function resyncVoiceStateAfterReconnect({
   channelId,
   roomState,
@@ -659,7 +674,7 @@ export function useLiveKitVoice() {
   const joinedChannelIdRef = useRef<string | null>(null)
   const finalMediaDisconnectReconciledRef = useRef(false)
   const voiceSessionMovedHandlerRef = useRef<() => void>(() => {})
-  const finalMediaDisconnectHandlerRef = useRef<(isCurrentRoom: boolean) => void>(() => undefined)
+  const finalMediaDisconnectHandlerRef = useRef<(isCurrentRoom: boolean, reason?: DisconnectReason) => void>(() => undefined)
   const desiredMicMutedRef = useRef(false)
   const selfMutedRef = useRef(false)
   const selfDeafenedRef = useRef(false)
@@ -1901,7 +1916,7 @@ export function useLiveKitVoice() {
             console.warn('[useLiveKitVoice] LiveKit Room disconnected, reason:', reason)
           }
           updateRoomStats()
-          finalMediaDisconnectHandlerRef.current(roomRef.current === room)
+          finalMediaDisconnectHandlerRef.current(roomRef.current === room, reason)
         })
 
       const connectPromise = room.connect(ws_url, lkToken, {
@@ -2227,16 +2242,31 @@ export function useLiveKitVoice() {
   }, [joinVoice, leaveVoice])
 
   useEffect(() => {
-    finalMediaDisconnectHandlerRef.current = (isCurrentRoom) => {
+    finalMediaDisconnectHandlerRef.current = (isCurrentRoom, reason) => {
+      const channelId = joinedChannelIdRef.current
       const reconciled = reconcileFinalMediaDisconnect({
-        channelId: joinedChannelIdRef.current,
+        channelId,
         alreadyReconciled: finalMediaDisconnectReconciledRef.current,
         isCurrentRoom,
         leaveVoice,
       })
-      if (reconciled) finalMediaDisconnectReconciledRef.current = true
+      if (!reconciled) return
+      finalMediaDisconnectReconciledRef.current = true
+      if (!channelId || !isLostCall(reason)) return
+      playVoiceCue('leave')
+      useToastStore.getState().pushToast({
+        key: LOST_CALL_TOAST,
+        level: 'error',
+        title: t('Your voice call ended'),
+        message: t('The connection was gone for too long.'),
+        action: { label: t('Join again'), onSelect: () => void joinVoiceChannelInPlace(channelId) },
+      }, Infinity)
     }
-  }, [leaveVoice])
+  }, [leaveVoice, playVoiceCue])
+
+  useEffect(() => {
+    if (joinedChannelId) useToastStore.getState().dismissToast(LOST_CALL_TOAST)
+  }, [joinedChannelId])
 
   const stopScreenShare = useCallback(() => {
     screenShareRunRef.current += 1

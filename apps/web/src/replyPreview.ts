@@ -1,7 +1,8 @@
 import { parseMessageMarkdown, type MarkdownNode } from './messageMarkdown'
 
 const REPLY_PREFIX_RE = /^>\s*@[^:]+:\s*/s
-const MEDIA_LINK_RE = /!\[(gif|sticker)\]\(https?:\/\/[^\s)]+\)/gi
+// A shortened quote can end inside the link.
+const MEDIA_LINK_RE = /!\[(gif|sticker)\]\(https?:\/\/[^\s)]+(?:\)|$)/gi
 
 function parseReplyEnvelope(content: string): { quote: string; body: string } | null {
   if (!content.startsWith('> @')) return null
@@ -43,7 +44,12 @@ export function answeredText(content: string): string {
     if (!parsed) break
     text = parsed.body || parsed.quote
   }
-  return text.replace(MEDIA_LINK_RE, (_match, kind: string) => (kind.toLowerCase() === 'gif' ? 'GIF' : 'Sticker')).trim()
+  return nameMediaLinks(text).trim()
+}
+
+/** "GIF" or "Sticker" in place of the link of one. */
+export function nameMediaLinks(text: string): string {
+  return text.replace(MEDIA_LINK_RE, (_match, kind: string) => (kind.toLowerCase() === 'gif' ? 'GIF' : 'Sticker'))
 }
 
 /** Closes formatting that a shortened text left open, so its marks are not shown. */

@@ -70,7 +70,7 @@
   position: absolute;
   top: var(--header-height);
   right: 0;
-  bottom: 0;
+  bottom: var(--chat-bottom-space);
   width: var(--chat-search-panel-width);
   z-index: 20;
   display: flex;
@@ -1173,6 +1173,15 @@
 }
 
 /* Reply bar above input when replying – matches reply block style */
+.message-blocked-note {
+  margin: 0 0 6px;
+  padding: 6px 10px;
+  background: rgba(var(--ui-contrast-rgb), 0.04);
+  border-radius: var(--border-radius-sm);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .message-reply-bar {
   display: flex;
   align-items: center;

@@ -1,6 +1,6 @@
 import type { Attachment } from '../types'
 import { type MessageWithAuthor } from '../api'
-import { cleanReplyQuotePreview } from '../replyPreview'
+import { cleanReplyQuotePreview, nameMediaLinks } from '../replyPreview'
 import { playableKind } from '../mediaPlayback'
 import { isImageAttachment } from './chatAttachmentCache'
 import { MESSAGE_LINE_HEIGHT_PX, type MessageTextSize } from '../messageTextSize'
@@ -167,7 +167,7 @@ export function parseReplyContent(content: string): { replyUsername: string; rep
     const replyBody = content.slice(doubleNewline + 2).trim()
     const match = quotePart.match(/^>\s*@([^:]+):\s*(.*)$/s)
     if (!match) return null
-    return { replyUsername: match[1].trim(), replyQuote: cleanReplyQuotePreview(match[2]), replyBody }
+    return { replyUsername: match[1].trim(), replyQuote: cleanReplyQuotePreview(nameMediaLinks(match[2])), replyBody }
 }
 
 /** The line that messages of blocked people stand folded behind (`.blocked-messages`). */

@@ -109,10 +109,22 @@ export function reportFrontendCrash(): void {
   reportObservabilityEvent('frontend_crash')
 }
 
+/**
+ * The browser says so when elements measured in one frame change size again before it is drawn; it
+ * measures them in the next frame, and nothing is broken. Chromium and Firefox word it differently.
+ */
+function isResizeObserverNotice(event: Event): boolean {
+  return event instanceof ErrorEvent && !event.error && event.message.startsWith('ResizeObserver loop')
+}
+
+function onWindowError(event: Event): void {
+  if (!isResizeObserverNotice(event)) reportFrontendCrash()
+}
+
 export function installGlobalObservabilityHandlers(): void {
   if (globalHandlersInstalled || typeof window === 'undefined') return
   globalHandlersInstalled = true
-  window.addEventListener('error', reportFrontendCrash)
+  window.addEventListener('error', onWindowError)
   window.addEventListener('unhandledrejection', reportFrontendCrash)
 }
 

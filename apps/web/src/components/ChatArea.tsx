@@ -45,7 +45,8 @@ import { useTypingIndicator } from '../typingIndicator'
 import MessageEditor from './MessageEditor'
 import { playingAttachmentId } from '../mediaPlayback'
 import ChatFileDrop from './ChatFileDrop'
-import ChatComposer, { type MentionUser, type MessagePickerMode } from './ChatComposer'
+import ChatComposer, { MASS_MENTION_ID, type MentionUser, type MessagePickerMode } from './ChatComposer'
+import { MASS_MENTIONS, massMentionAtStart } from '../massMention'
 import { useFileDrop } from '../hooks/useFileDrop'
 import ChatHeader from './ChatHeader'
 import { focusMessageComposerSoon } from '../messageComposerFocus'
@@ -60,9 +61,9 @@ type UnreadDividerSnapshot = {
     messageIds: string[]
 }
 
-/** Synthetic entry for @all mention (server-wide). Shown at top when user types @. */
+/** What someone who may notify the whole channel is offered above the names. */
 const MENTION_OR_LINK = new RegExp(`(@[^\\s@]{2,32}|${LINK_SOURCE})`, 'g')
-const MENTION_ALL: MentionUser = { user_id: '__all__', username: 'all' }
+const MASS_MENTION_ENTRIES: MentionUser[] = MASS_MENTIONS.map((word) => ({ user_id: MASS_MENTION_ID, username: word }))
 const TOP_AUTO_LOAD_THRESHOLD_PX = 96
 /* Reading down needs its next messages before the end is on screen. */
 const NEWER_AUTO_LOAD_THRESHOLD_PX = 400
@@ -73,9 +74,9 @@ type ReadingPosition = { messageId: string; offsetTop: number }
 /** Where the user left each conversation while reading history (cleared at the latest message). */
 const readingPositions = new Map<string, ReadingPosition>()
 
-/** The text "Copy text" puts on the clipboard: a reply without its quote. */
+/** The text "Copy text" puts on the clipboard: a reply without its quote, and no links of GIFs and stickers. */
 function messageCopyText(content: string): string {
-    return (parseReplyContent(content)?.replyBody ?? content).trim()
+    return extractEmbeddedMediaMarkdown(parseReplyContent(content)?.replyBody ?? content).text.trim()
 }
 
 function mentionPresenceRank(status?: string | null): number {
@@ -122,6 +123,7 @@ interface ChatAreaProps {
     onCancelEdit?: () => void
     currentUserId?: string | null
     canModerate?: boolean
+    canMentionEveryone?: boolean
     mentionUsers?: MentionUser[]
     /** When true, placeholder shows Message @name and the header uses @ instead of # */
     isDm?: boolean
@@ -219,6 +221,7 @@ export default function ChatArea({
     onCancelEdit,
     currentUserId,
     canModerate = false,
+    canMentionEveryone = false,
     mentionUsers = [],
     isDm = false,
     isGroupDm = false,
@@ -447,7 +450,7 @@ export default function ChatArea({
             .filter((member) => {
                 const key = member.username.trim().toLowerCase()
                 if (!key || seen.has(key)) return false
-                if (key === 'all') return false
+                if ((MASS_MENTIONS as readonly string[]).includes(key)) return false
                 seen.add(key)
                 return true
             })
@@ -464,11 +467,12 @@ export default function ChatArea({
         // Names that begin with the typed letters come before names that only contain them.
         const beginsWithQuery = (member: MentionUser) => member.username.toLowerCase().startsWith(query)
         const filtered = [...matches.filter(beginsWithQuery), ...matches.filter((member) => !beginsWithQuery(member))]
-        // @all notifies a server channel; a direct message only has its two participants.
-        const showAll = !isDm && (query.length === 0 || 'all'.startsWith(query))
-        const withAll = showAll ? [MENTION_ALL, ...filtered] : filtered
-        return withAll.slice(0, 9)
-    }, [isDm, mentionCandidates, mentionOpen, mentionQuery])
+        // The server takes these words only from some; a direct message has just its participants.
+        const everyone = !isDm && canMentionEveryone
+            ? MASS_MENTION_ENTRIES.filter((entry) => entry.username.startsWith(query))
+            : []
+        return [...everyone, ...filtered].slice(0, 9)
+    }, [canMentionEveryone, isDm, mentionCandidates, mentionOpen, mentionQuery])
 
     const normalizedUnreadDividerCount = Number.isFinite(unreadDividerCount)
         ? Math.max(0, Math.trunc(unreadDividerCount))
@@ -1968,12 +1972,14 @@ export default function ChatArea({
         return parts.map((part, partIndex) => {
             const idx = `${keyPrefix}-${partIndex}`
             if (!part) return null
-            if (part === '@all') {
-                if (isDm) return <span key={idx}>{part}</span>
-                return <span key={idx} className="mention-pill mention-pill-all">{part}</span>
-            }
-            if (part === '@everyone') {
-                return <span key={idx}>{part}</span>
+            const everyone = isDm ? null : massMentionAtStart(part, parts[partIndex - 1])
+            if (everyone) {
+                return (
+                    <Fragment key={idx}>
+                        <span className="mention-pill mention-pill-all">{everyone}</span>
+                        {part.slice(everyone.length)}
+                    </Fragment>
+                )
             }
             if (part.startsWith('http://') || part.startsWith('https://')) {
                 const link = linkInText(part)
