@@ -31,6 +31,7 @@ const PERM_CONNECT_VOICE = 1 << 10
 
 interface ChannelSidebarProps {
     onOpenServerSettings?: () => void
+    onOpenLimitedInvites?: () => void
     inviteLink?: string
     onOpenCreateChannel?: (category?: string) => void
     onOpenCreateCategory?: () => void
@@ -57,6 +58,7 @@ const categoryLabel = (name: string) => (name === 'Channels' ? t('Channels') : n
 
 export default function ChannelSidebar({
     onOpenServerSettings,
+    onOpenLimitedInvites,
     inviteLink,
     onOpenCreateChannel,
     onOpenCreateCategory,
@@ -154,6 +156,7 @@ export default function ChannelSidebar({
                         server={activeServer}
                         inviteLink={inviteLink}
                         onOpenServerSettings={onOpenServerSettings}
+                        onOpenLimitedInvites={onOpenLimitedInvites}
                     />
                 ) : (
                     <span style={{ color: 'var(--text-muted)' }}>{loading ? t('Loading server…') : t('Select a Server')}</span>

@@ -1,5 +1,6 @@
 import { t } from '../i18n'
 import { type MessageWithAuthor, type Channel } from '../api'
+import { hasMassMention } from '../massMention'
 import { LAST_CHANNELS_STORAGE_KEY } from '../localSessionData'
 
 /** Types, limits and pure helpers of the server view (AppLayout). */
@@ -166,8 +167,7 @@ export function escapeMentionPattern(value: string): string {
 
 export function messageMentionsUser(content: string | undefined, username: string | undefined): boolean {
     if (!content) return false
-    const normalized = content.toLowerCase()
-    if (normalized.includes('@all') || normalized.includes('@everyone')) return true
+    if (hasMassMention(content)) return true
     if (!username) return false
     const pattern = new RegExp(`(^|\\s)@${escapeMentionPattern(username)}(?=\\s|$)`, 'i')
     return pattern.test(content)

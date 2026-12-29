@@ -11,5 +11,6 @@ pub mod push;
 pub mod releases;
 pub mod servers;
 pub mod system;
+pub mod user_mutuals;
 pub mod user_notes;
 pub mod webrtc;

@@ -19,11 +19,11 @@ import { SettingsBox, SettingsButton, SettingsError } from '../SettingsParts'
 import { useUnsavedChanges } from '../settingsContext'
 import ServerInviteBox from './ServerInviteBox'
 
-type Props = { server: Server; memberCount: number; isOwner: boolean; canReset: boolean }
+type Props = { server: Server; memberCount: number; isOwner: boolean; canReset: boolean; startAtInvites?: boolean }
 
 export default function ServerOverviewSection(props: Props) {
   // A change made elsewhere starts the form again from what is saved now.
-  const { server, isOwner, canReset } = props
+  const { server, isOwner, canReset, startAtInvites } = props
   return (
     <>
       {isOwner
@@ -38,7 +38,7 @@ export default function ServerOverviewSection(props: Props) {
             </div>
           </SettingsBox>
         )}
-      <ServerInviteBox server={server} canReset={canReset} />
+      <ServerInviteBox server={server} canReset={canReset} startAtLimited={startAtInvites} />
     </>
   )
 }

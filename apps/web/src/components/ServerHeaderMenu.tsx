@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { ChevronDown, Copy, Settings2, UserPlus, X } from 'lucide-react'
+import { ChevronDown, Copy, Settings2, Timer, UserPlus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { buttonAnchor } from '../menuAnchor'
 import type { Server } from '../types'
@@ -13,10 +13,13 @@ export default function ServerHeaderMenu({
     server,
     inviteLink,
     onOpenServerSettings,
+    onOpenLimitedInvites,
 }: {
     server: Pick<Server, 'id' | 'name' | 'invite_code'>
     inviteLink?: string
     onOpenServerSettings?: () => void
+    /** Only for people who may manage the server's links. */
+    onOpenLimitedInvites?: () => void
 }) {
     const serverName = server.name
     const [view, setView] = useState<View>('closed')
@@ -131,6 +134,12 @@ export default function ServerHeaderMenu({
                         {copyState === 'copied' && t('Invite link copied to your clipboard.')}
                         {copyState === 'failed' && t('Could not copy automatically. Select the link and copy it.')}
                     </p>
+                    {onOpenLimitedInvites && (
+                        <button type="button" className="server-invite-panel-limited" onClick={() => { setView('closed'); onOpenLimitedInvites() }}>
+                            <Timer size={14} aria-hidden="true" />
+                            {t('Make a link with a time or person limit')}
+                        </button>
+                    )}
                     <InviteFriends server={server} />
                 </div>
             )}

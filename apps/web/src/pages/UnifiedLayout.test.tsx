@@ -2,6 +2,8 @@ import { act, render, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '../stores/app'
+import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
+import { shouldShowPushNotification, showPushNotification } from '../pushNotifications'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
@@ -95,6 +97,8 @@ describe('UnifiedLayout friend request synchronization', () => {
 
   it('shows an in-app notice only for friend requests that arrive after the first load', async () => {
     useToastStore.setState({ toasts: [] })
+    vi.mocked(shouldPlayNotificationSound).mockReturnValue(true)
+    vi.mocked(shouldShowPushNotification).mockReturnValue(true)
     const request = (id: string) => ({ id, from_user_id: id, to_user_id: 'user-local', username: id })
     apiMocks.requests.mockResolvedValueOnce({ incoming: [request('a')], outgoing: [] })
     render(
@@ -103,7 +107,10 @@ describe('UnifiedLayout friend request synchronization', () => {
       </MemoryRouter>,
     )
     await waitFor(() => expect(apiMocks.requests).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(useAppStore.getState().friendRequests.incoming).toHaveLength(1))
     expect(useToastStore.getState().toasts).toHaveLength(0)
+    expect(playMessageNotificationSound).not.toHaveBeenCalled()
+    expect(showPushNotification).not.toHaveBeenCalled()
 
     apiMocks.requests.mockResolvedValueOnce({ incoming: [request('a'), request('b')], outgoing: [] })
     act(() => {
@@ -112,5 +119,7 @@ describe('UnifiedLayout friend request synchronization', () => {
       })
     })
     await waitFor(() => expect(useToastStore.getState().toasts.map((toast) => toast.title)).toEqual(['New friend request']))
+    expect(playMessageNotificationSound).toHaveBeenCalledOnce()
+    expect(showPushNotification).toHaveBeenCalledOnce()
   })
 })

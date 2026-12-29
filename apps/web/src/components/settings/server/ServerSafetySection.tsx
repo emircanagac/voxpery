@@ -19,10 +19,11 @@ type Props = {
   canListReports: boolean
   canModerateMessages: boolean
   canBan: boolean
+  canTimeOut: (memberId: string) => boolean
   onOpenMessage: (report: ServerReportEntry) => void
 }
 
-export default function ServerSafetySection({ serverId, initialTab, reports, canListReports, canModerateMessages, canBan, onOpenMessage }: Props) {
+export default function ServerSafetySection({ serverId, initialTab, reports, canListReports, canModerateMessages, canBan, canTimeOut, onOpenMessage }: Props) {
   const [editing, setEditing] = useState(false)
   const leave = useUnsavedChanges(editing)
   const bans = useBans(serverId, canBan)
@@ -75,7 +76,7 @@ export default function ServerSafetySection({ serverId, initialTab, reports, can
       </div>
       <div id="safety-panel" className="settings-column" role="tabpanel" aria-labelledby={`safety-tab-${active}`}>
         {active === 'reports' && (
-          <ServerReports serverId={serverId} reports={reports} canListReports={canListReports} canModerateMessages={canModerateMessages} onOpenMessage={onOpenMessage} />
+          <ServerReports serverId={serverId} reports={reports} canListReports={canListReports} canModerateMessages={canModerateMessages} canTimeOut={canTimeOut} onOpenMessage={onOpenMessage} />
         )}
         {active === 'automod' && <ServerAutoMod serverId={serverId} onEditingChange={setEditing} />}
         {active === 'bans' && <Bans {...bans} />}

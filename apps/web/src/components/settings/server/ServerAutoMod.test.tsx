@@ -85,6 +85,37 @@ describe('ServerAutoMod', () => {
     expect(await screen.findByText('Blocks messages with 8 or more mentions')).toBeVisible()
   })
 
+  it('lets the mention limit be emptied and written again, and names its range', async () => {
+    const user = await open()
+    await user.click(screen.getByRole('button', { name: /^Mention spam/ }))
+    const field = screen.getByLabelText('Block from this many mentions')
+    await user.clear(field)
+    expect(field).toHaveValue(null)
+    expect(screen.getByRole('button', { name: 'Add filter' })).toBeDisabled()
+    await user.type(field, '99')
+    expect(screen.getByRole('button', { name: 'Add filter' })).toBeDisabled()
+    expect(field).toHaveAccessibleDescription('A number from 2 to 50.')
+    await user.clear(field)
+    await user.type(field, '10')
+    expect(field).toHaveValue(10)
+    expect(screen.getByRole('button', { name: 'Add filter' })).toBeEnabled()
+  })
+
+  it('shows why a filter could not be saved beside its button', async () => {
+    const user = await open()
+    vi.mocked(serverApi.updateAutoModRule).mockRejectedValue(new Error('Too many rules'))
+    await user.click(screen.getByRole('button', { name: 'Edit No swearing' }))
+    await user.type(screen.getByLabelText('Filter name'), ' here')
+    await user.click(screen.getByRole('button', { name: 'Save filter' }))
+    const alert = await screen.findByText('Too many rules')
+    expect(alert.closest('.filter-form')).toContainElement(screen.getByRole('button', { name: 'Save filter' }))
+  })
+
+  it('offers no exemption for everyone, which would never apply', async () => {
+    await open()
+    expect(serverApi.listRoles).toHaveBeenCalledWith('server-1', 'token')
+  })
+
   it('asks before deleting a filter', async () => {
     const user = await open()
     vi.mocked(serverApi.deleteAutoModRule).mockResolvedValue(undefined)

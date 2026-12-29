@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-29
+
+### Added
+- Pictures can be enlarged in the picture viewer: click, turn the wheel, use the button or press + and -, and drag to look around. 0 fits the picture again.
+- The profile card and the side panel of a direct message name the servers and friends you both have. Shared friends stay hidden from strangers and while one of you blocks the other.
+- A button in the header of a direct message hides the side panel. The choice is remembered on that device.
+- Messages can be read with the keyboard: the list is one Tab stop, the arrow keys go from message to message, Enter opens the menu of the chosen one, and Alt+M goes to the message box from anywhere.
+- Invite people has a shortcut to links with a time or person limit, for those who manage the server.
+- The Friends page shows how many people you blocked and leads to their list.
+- The audit log records when a moderator deletes someone else's message: whose it was and in which channel, never its text.
+- Roles can be moved up and down with buttons on phones.
+
+### Changed
+- The description of the data download in Settings > Privacy & Data uses plain words.
+- Typing @ no longer offers `@all`. `@everyone` and `@here` are offered to people who may use them, and only they notify everybody.
+- The "Manage roles" permission is no longer shown for roles, because only the owner manages roles. Roles that already have it keep working.
+- Long names show how many characters are left in channel, category and server forms, instead of stopping without a word.
+- After closing the browser's notification question without an answer, the setting says why notifications stay off.
+
+### Fixed
+- Voice: when the connection is gone for so long that a call ends, a notice says so and offers "Join again".
+- Search results are no longer covered by the call bar on computers or by the message box on phones.
+- "Add friend" says what happened: sent, already waiting, or the other person asked first and you can accept. The menu of a person shows a waiting request.
+- A request that already waited no longer plays the notification sound each time the app opens.
+- Profile cards opened from a direct message show the person's real status instead of "Offline".
+- Without a live connection, the member list says "Status unknown" instead of showing everybody, you included, as offline. The "Connection lost" bar no longer covers the channel title.
+- A message with `@here` counts as a mention at once, and `@all` inside other words or from people without the permission notifies nobody.
+- The reply bar follows the message you answer when it is edited or deleted.
+- When you lose the permission to write while a message is half written, the reason is shown.
+- Old replies to a GIF say "GIF" instead of its address, and a message of only a GIF no longer offers "Copy text".
+- Server settings: the server picture is no longer cropped to its corner, and people's pictures appear.
+- Text limits count characters, not bytes, so Turkish and other non-English names and descriptions fit up to the stated limit.
+- AutoMod: errors appear beside the button that was pressed, the mention limit can be cleared and typed again, and "Everyone" is no longer offered as an exemption that did nothing.
+- Reports: the card of a deleted message says so, the owner is never offered for a timeout, and the question before deleting reads as one sentence.
+- Group settings close with Escape after saving.
+- Names made only of invisible characters are explained in the form that creates a server.
+- An unknown kind of file is refused with a tip to send it as a ZIP file.
+- "Skip to content" goes to the messages or the friends list.
+- Texts cut off at narrow widths or in Turkish: "Download desktop app", the "Invite people" panel, "About Voxpery" in Settings and the Security tabs on phones.
+- The preview of the message text size uses the time format of the chosen language.
+- A harmless browser message about resizing is no longer reported as a crash.
+
+### Security
+- Security updates.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added

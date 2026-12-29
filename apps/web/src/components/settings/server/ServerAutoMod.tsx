@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AtSign, Link2, MessageSquareOff, Plus, Ticket, type LucideIcon } from 'lucide-react'
 import { serverApi, type AutoModRule, type AutoModTriggerType, type Channel, type ServerRole } from '../../../api'
 import { autoModRuleMatches } from '../../../autoModRules'
@@ -10,6 +10,7 @@ import ConfirmDialog from '../../ConfirmDialog'
 import { SettingsBox, SettingsButton, SettingsError, SettingsRow, SettingsSwitch } from '../SettingsParts'
 
 const MIN_WORD = 2
+const MENTION_LIMITS = { min: 2, max: 50 }
 
 const FILTERS: { type: AutoModTriggerType; label: string; hint: string; icon: LucideIcon }[] = [
   { type: 'blocked_keyword', label: t('Blocked words'), hint: t('Stop messages with a word you choose.'), icon: MessageSquareOff },
@@ -25,17 +26,25 @@ interface FilterDraft {
   type: AutoModTriggerType
   name: string
   word: string
-  mentions: number
+  /** As typed, so the field can be emptied and written again. */
+  mentions: string
   roles: string[]
   channels: string[]
 }
 
-const newDraft = (type: AutoModTriggerType): FilterDraft => ({ id: null, type, name: filterOf(type).label, word: '', mentions: 5, roles: [], channels: [] })
+const newDraft = (type: AutoModTriggerType): FilterDraft => ({ id: null, type, name: filterOf(type).label, word: '', mentions: '5', roles: [], channels: [] })
 const draftOf = (rule: AutoModRule): FilterDraft => ({
-  id: rule.id, type: rule.trigger_type, name: rule.name, word: rule.pattern ?? '', mentions: rule.mention_limit ?? 5,
+  id: rule.id, type: rule.trigger_type, name: rule.name, word: rule.pattern ?? '', mentions: String(rule.mention_limit ?? 5),
   roles: rule.exempt_role_ids, channels: rule.exempt_channel_ids,
 })
 const same = (a: FilterDraft, b: FilterDraft) => JSON.stringify(a) === JSON.stringify(b)
+const isComplete = (draft: FilterDraft) => {
+  if (!draft.name.trim()) return false
+  if (draft.type === 'blocked_keyword') return draft.word.trim().length >= MIN_WORD
+  if (draft.type !== 'mention_spam') return true
+  const mentions = Number(draft.mentions)
+  return Number.isInteger(mentions) && mentions >= MENTION_LIMITS.min && mentions <= MENTION_LIMITS.max
+}
 
 function sentence(rule: AutoModRule, roles: ServerRole[], channels: Channel[]) {
   const what = rule.trigger_type === 'blocked_keyword' ? t('Blocks messages with “{{word}}”', { word: rule.pattern ?? '' })
@@ -59,22 +68,24 @@ export default function ServerAutoMod({ serverId, onEditingChange }: { serverId:
   const [draft, setDraft] = useState<FilterDraft | null>(null)
   const [deleting, setDeleting] = useState<AutoModRule | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  /** Shown where the failed action was: in the open form, under the filter, or above the list. */
+  const [error, setError] = useState<{ text: string; at: 'form' | 'list' | string } | null>(null)
 
   useEffect(() => {
     let current = true
     Promise.all([
       serverApi.listAutoModRules(serverId, token),
       serverApi.channels(serverId, token).catch(() => []),
-      // Only people who manage roles may list them; the others keep the exemptions as they are.
-      serverApi.listRoles(serverId, token, { includeSystem: true }).catch(() => []),
+      // Only the owner may list roles; the others keep the exemptions as they are. Everyone is
+      // left out: a filter that spares everyone stops nobody, so the server does not exempt it.
+      serverApi.listRoles(serverId, token).catch(() => []),
     ]).then(([nextRules, nextChannels, nextRoles]) => {
       if (!current) return
       setRules(nextRules)
       setChannels(nextChannels)
       setRoles(nextRoles)
     }).catch((cause) => {
-      if (current) setError(cause instanceof Error ? cause.message : t('Failed to load AutoMod rules.'))
+      if (current) setError({ text: cause instanceof Error ? cause.message : t('Failed to load AutoMod rules.'), at: 'list' })
     })
     return () => { current = false }
   }, [serverId, token])
@@ -86,25 +97,30 @@ export default function ServerAutoMod({ serverId, onEditingChange }: { serverId:
     return () => onEditingChange(false)
   }, [changed, onEditingChange])
 
-  const run = async (action: () => Promise<void>, fallback: string) => {
+  const run = async (at: string, action: () => Promise<void>, fallback: string) => {
     setBusy(true)
     setError(null)
     try {
       await action()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : fallback)
+      setError({ text: cause instanceof Error ? cause.message : fallback, at })
     } finally {
       setBusy(false)
     }
   }
   const replace = (rule: AutoModRule) => setRules((current) => current?.map((item) => item.id === rule.id ? rule : item) ?? null)
-  const save = () => run(async () => {
+  const errorAt = (at: string) => error?.at === at && t(error.text)
+  const edit = (next: FilterDraft | null) => {
+    setError(null)
+    setDraft(next)
+  }
+  const save = () => run('form', async () => {
     if (!draft) return
     const body = {
       name: draft.name.trim(),
       trigger_type: draft.type,
       pattern: draft.type === 'blocked_keyword' ? draft.word.trim() : null,
-      mention_limit: draft.type === 'mention_spam' ? draft.mentions : null,
+      mention_limit: draft.type === 'mention_spam' ? Number(draft.mentions) : null,
       exempt_role_ids: draft.roles,
       exempt_channel_ids: draft.channels,
     }
@@ -122,9 +138,10 @@ export default function ServerAutoMod({ serverId, onEditingChange }: { serverId:
       roles={roles}
       channels={channels}
       busy={busy}
-      canSave={(!draft.id || changed) && draft.name.trim().length > 0 && (draft.type !== 'blocked_keyword' || draft.word.trim().length >= MIN_WORD)}
-      onChange={setDraft}
-      onCancel={() => setDraft(null)}
+      canSave={(!draft.id || changed) && isComplete(draft)}
+      error={errorAt('form')}
+      onChange={edit}
+      onCancel={() => edit(null)}
       onSave={() => void save()}
       onDelete={edited && (() => setDeleting(edited))}
     />
@@ -132,7 +149,7 @@ export default function ServerAutoMod({ serverId, onEditingChange }: { serverId:
 
   return (
     <>
-      <SettingsError>{error && t(error)}</SettingsError>
+      <SettingsError>{errorAt('list')}</SettingsError>
       {!rules && !error && <p className="settings-empty">{t('Loading AutoMod rules...')}</p>}
       {rules && rules.length > 0 && (
         <SettingsBox title={t('Your filters')}>
@@ -140,13 +157,19 @@ export default function ServerAutoMod({ serverId, onEditingChange }: { serverId:
             const Icon = filterOf(rule.trigger_type)?.icon ?? MessageSquareOff
             if (draft?.id === rule.id) return <div key={rule.id} className="settings-row-form">{form}</div>
             return (
-              <SettingsRow key={rule.id} icon={<Icon size={17} />} title={rule.name} description={sentence(rule, roles, channels)}>
-                <SettingsButton tone="outline" disabled={changed} aria-label={t('Edit {{name}}', { name: rule.name })} onClick={() => setDraft(draftOf(rule))}>{t('Edit')}</SettingsButton>
+              <SettingsRow
+                key={rule.id}
+                icon={<Icon size={17} />}
+                title={rule.name}
+                description={sentence(rule, roles, channels)}
+                below={errorAt(rule.id) && <SettingsError>{errorAt(rule.id)}</SettingsError>}
+              >
+                <SettingsButton tone="outline" disabled={changed} aria-label={t('Edit {{name}}', { name: rule.name })} onClick={() => edit(draftOf(rule))}>{t('Edit')}</SettingsButton>
                 <SettingsSwitch
                   label={rule.name}
                   checked={rule.enabled}
                   disabled={busy}
-                  onChange={(enabled) => void run(async () => replace(await serverApi.updateAutoModRule(serverId, rule.id, { enabled }, token)), t('Failed to update AutoMod rule.'))}
+                  onChange={(enabled) => void run(rule.id, async () => replace(await serverApi.updateAutoModRule(serverId, rule.id, { enabled }, token)), t('Failed to update AutoMod rule.'))}
                 />
               </SettingsRow>
             )
@@ -160,7 +183,7 @@ export default function ServerAutoMod({ serverId, onEditingChange }: { serverId:
             <h3>{t('Add a filter')}</h3>
             <div>
               {FILTERS.map(({ type, label, hint, icon: Icon }) => (
-                <button key={type} type="button" className="filter-kind" disabled={changed} onClick={() => setDraft(newDraft(type))}>
+                <button key={type} type="button" className="filter-kind" disabled={changed} onClick={() => edit(newDraft(type))}>
                   <span className="settings-row__icon" aria-hidden="true"><Icon size={17} /></span>
                   <strong>{label}</strong>
                   <small>{hint}</small>
@@ -178,26 +201,27 @@ export default function ServerAutoMod({ serverId, onEditingChange }: { serverId:
           onCancel={() => setDeleting(null)}
           onConfirm={() => {
             setDeleting(null)
-            void run(async () => {
+            void run('form', async () => {
               await serverApi.deleteAutoModRule(serverId, deleting.id, token)
               setRules((current) => current?.filter((item) => item.id !== deleting.id) ?? null)
               setDraft(null)
             }, t('Failed to delete AutoMod rule.'))
           }}
         >
-          {tRich('Delete {{name}}? Messages will no longer be checked against this rule. This cannot be undone.', { name: <strong>{deleting.name}</strong> })}
+          <p>{tRich('Delete {{name}}? Messages will no longer be checked against this rule. This cannot be undone.', { name: <strong>{deleting.name}</strong> })}</p>
         </ConfirmDialog>
       )}
     </>
   )
 }
 
-function FilterForm({ draft, roles, channels, busy, canSave, onChange, onCancel, onSave, onDelete }: {
+function FilterForm({ draft, roles, channels, busy, canSave, error, onChange, onCancel, onSave, onDelete }: {
   draft: FilterDraft
   roles: ServerRole[]
   channels: Channel[]
   busy: boolean
   canSave: boolean
+  error: ReactNode
   onChange: (draft: FilterDraft) => void
   onCancel: () => void
   onSave: () => void
@@ -216,7 +240,16 @@ function FilterForm({ draft, roles, channels, busy, canSave, onChange, onCancel,
       {draft.type === 'mention_spam' && (
         <div className="settings-field">
           <div className="settings-field__head"><label htmlFor="filter-mentions">{t('Block from this many mentions')}</label></div>
-          <input id="filter-mentions" className="settings-input" type="number" min={2} max={50} value={draft.mentions} onChange={(event) => edit({ mentions: Number(event.target.value) || 5 })} />
+          <input
+            id="filter-mentions"
+            className="settings-input"
+            type="number"
+            {...MENTION_LIMITS}
+            value={draft.mentions}
+            aria-describedby="filter-mentions-hint"
+            onChange={(event) => edit({ mentions: event.target.value })}
+          />
+          <p id="filter-mentions-hint" className="settings-hint">{t('A number from {{min}} to {{max}}.', MENTION_LIMITS)}</p>
         </div>
       )}
       <div className="settings-field">
@@ -225,6 +258,7 @@ function FilterForm({ draft, roles, channels, busy, canSave, onChange, onCancel,
       </div>
       <Exemptions label={t('Not in these channels')} items={channels.map((channel) => ({ id: channel.id, name: channelLabel(channel) }))} chosen={draft.channels} onToggle={(id) => edit({ channels: toggled(draft.channels, id) })} />
       <Exemptions label={t('Not for these roles')} items={roles} chosen={draft.roles} onToggle={(id) => edit({ roles: toggled(draft.roles, id) })} />
+      <SettingsError>{error}</SettingsError>
       <div className="filter-form__buttons">
         {onDelete && <SettingsButton tone="danger" disabled={busy} onClick={onDelete}>{t('Delete filter')}</SettingsButton>}
         <SettingsButton tone="outline" disabled={busy} onClick={onCancel}>{t('Cancel')}</SettingsButton>

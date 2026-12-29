@@ -234,6 +234,24 @@ async fn send_friend_request(
     .bind(target_id)
     .fetch_optional(&mut *tx)
     .await?;
+    // Nothing is added when a request already waits, in either direction; the sender is told which.
+    let status = if inserted_request_id.is_some() {
+        "sent"
+    } else if sqlx::query_scalar::<_, bool>(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM friend_requests
+               WHERE requester_id = $1 AND receiver_id = $2 AND status = 'pending'
+           )"#,
+    )
+    .bind(target_id)
+    .bind(claims.sub)
+    .fetch_one(&mut *tx)
+    .await?
+    {
+        "already_received"
+    } else {
+        "already_sent"
+    };
     tx.commit().await?;
 
     if inserted_request_id.is_some() {
@@ -246,7 +264,8 @@ async fn send_friend_request(
             "Friend request sent"
         } else {
             "A pending request already exists"
-        }
+        },
+        "status": status,
     })))
 }
 

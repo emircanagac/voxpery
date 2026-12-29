@@ -23,6 +23,7 @@ export const AUDIT_ACTIONS: { value: string; label: string; icon: LucideIcon; to
   { value: 'member_timeout_clear', label: t('Members: remove timeout'), icon: Clock, tone: 'good' },
   { value: 'member_role_change', label: t('Members: roles'), icon: UserCog, tone: 'people' },
   { value: 'message_edit', label: t('Messages: edit'), icon: Pencil, tone: 'plain' },
+  { value: 'message_delete', label: t('Messages: delete'), icon: Trash2, tone: 'bad' },
   { value: 'message_pin', label: t('Messages: pin'), icon: Pin, tone: 'plain' },
   { value: 'message_unpin', label: t('Messages: unpin'), icon: PinOff, tone: 'plain' },
   { value: 'report_resolve', label: t('Reports: resolve'), icon: Flag, tone: 'good' },
@@ -156,6 +157,9 @@ export function auditText(entry: AuditLogEntry, actorName: string, targetName: s
     case 'member_timeout_clear': return say(tRich('{{actor}} ended the timeout of {{member}}', who))
     case 'member_role_change': return say(tRich('{{actor}} changed the roles of {{member}}', who))
     case 'message_edit': return channelName ? say(tRich('{{actor}} edited a message in {{channel}}', { ...who, channel })) : say(tRich('{{actor}} edited a message', who))
+    case 'message_delete': return channelName
+      ? say(tRich('{{actor}} deleted a message of {{member}} in {{channel}}', { ...who, channel }))
+      : say(tRich('{{actor}} deleted a message of {{member}}', who))
     case 'message_pin': return channelName ? say(tRich('{{actor}} pinned a message in {{channel}}', { ...who, channel })) : say(tRich('{{actor}} pinned a message', who))
     case 'message_unpin': return channelName ? say(tRich('{{actor}} unpinned a message in {{channel}}', { ...who, channel })) : say(tRich('{{actor}} unpinned a message', who))
     case 'report_resolve': return say(tRich('{{actor}} resolved a report', who))

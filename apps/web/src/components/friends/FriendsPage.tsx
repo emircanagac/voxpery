@@ -1,12 +1,14 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { ChevronLeft, Search, Send, UserPlus, Users, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Search, Send, UserPlus, Users, UserX, X } from 'lucide-react'
 import type { Friend, User } from '../../api/contracts'
 import SkeletonRows from '../Skeleton'
 import { formatBadgeCount } from '../../formatUnreadBadgeCount'
 import { isActiveFriend, type FriendsFilter } from '../../friendsList'
 import { useCompactLayout } from '../../hooks/useCompactLayout'
 import { t } from '../../i18n'
+import { openUserSettings } from '../../openUserSettings'
 import { useAppStore } from '../../stores/app'
+import { useBlocksStore } from '../../stores/blocks'
 import FriendList from './FriendList'
 import FriendRequests, { type FriendRequestsProps } from './FriendRequests'
 import FriendsWelcome from './FriendsWelcome'
@@ -29,7 +31,7 @@ export interface FriendsPageProps {
     inputRef: RefObject<HTMLInputElement | null>
     username: string
     setUsername: Dispatch<SetStateAction<string>>
-    message: { text: string; tone: 'success' | 'error' } | null
+    message: { text: string; tone: 'success' | 'info' | 'error' } | null
     sending: boolean
     submit: () => Promise<void>
     open: () => void
@@ -46,6 +48,7 @@ export default function FriendsPage(props: FriendsPageProps) {
   const compactLayout = useCompactLayout()
   const setMobileSidebarPanel = useAppStore((state) => state.setMobileSidebarPanel)
   const waiting = props.incomingCount + useAppStore((state) => state.ownershipOffers.length)
+  const blockedCount = useBlocksStore((state) => state.people.length)
   const searching = search.trim() !== ''
   const clearSearch = () => { props.onSearch(''); props.searchRef.current?.focus() }
   const searchLabel = filter === 'requests' ? t('Search requests') : t('Search friends')
@@ -118,6 +121,13 @@ export default function FriendsPage(props: FriendsPageProps) {
           : filter === 'requests'
             ? <FriendRequests {...props.requests} searching={searching} />
             : <FriendsView {...props} searching={searching} shownFriends={shownFriends} clearSearch={clearSearch} user={user} />}
+        {blockedCount > 0 && filter !== 'add' && !searching && (
+          <button type="button" className="friends-blocked-link" onClick={() => openUserSettings('privacy')}>
+            <UserX size={15} aria-hidden="true" />
+            <span>{blockedCount === 1 ? t('{{count}} blocked person', { count: blockedCount }) : t('{{count}} blocked people', { count: blockedCount })}</span>
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </>
   )

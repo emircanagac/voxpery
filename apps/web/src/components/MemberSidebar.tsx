@@ -13,7 +13,8 @@ import AvatarImage from './AvatarImage'
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
 import type { StatusValue } from './StatusIcon'
 import type { MemberProfileMember } from './MemberProfileDialog'
-import { groupMembersForSidebar, withLiveMemberState } from './memberSidebarModel'
+import { groupMembersForSidebar, withLiveMemberState, withOwnStatus } from './memberSidebarModel'
+import { useConnectionLost } from '../hooks/useConnectionLost'
 import { Clock, Search, X } from 'lucide-react'
 import { foldSearchText } from '../textSearch'
 import { useStatusMessageText } from '../statusMessage'
@@ -32,6 +33,8 @@ interface MemberItemProps {
     }
     isServerOwner: boolean
     interactive: boolean
+    /** Nobody without a live status can be called offline then. */
+    connectionLost: boolean
     onProfile: (member: MemberProfileMember) => void
     onContextMenu: (member: MemberProfileMember, anchor: MenuAnchor) => void
 }
@@ -40,12 +43,13 @@ const MemberItem = memo(function MemberItem({
     member,
     isServerOwner,
     interactive,
+    connectionLost,
     onProfile,
     onContextMenu,
 }: MemberItemProps) {
     const status = (m: { status?: string | null }) => (m.status || 'offline').toLowerCase()
     const isOnline = status(member) === 'online' || status(member) === 'dnd'
-    const statusLabel = (s: string) => ({ online: t('Online'), dnd: t('Do Not Disturb'), offline: t('Offline') })[s] ?? s
+    const statusLabel = (s: string) => ({ online: t('Online'), dnd: t('Do Not Disturb'), offline: connectionLost ? t('Status unknown') : t('Offline') })[s] ?? s
     const getInitial = (name: string) => name.charAt(0).toUpperCase()
     const readableTextColor = useReadableTextColor()
     // The row is memoized, so it redraws itself when the timeout ends instead of keeping the badge.
@@ -124,6 +128,8 @@ export default function MemberSidebar({
     collapsed?: boolean
 }) {
     const token = useAuthStore((state) => state.token)
+    const user = useAuthStore((state) => state.user)
+    const connectionLost = useConnectionLost()
     const {
         servers,
         activeServerId,
@@ -256,15 +262,18 @@ export default function MemberSidebar({
 
     if (!activeServer) return null
 
-    const membersForSidebar =
+    const membersForSidebar = withOwnStatus(
         activeChannel && activeChannel.channel_type === 'text' && activeChannelId
             ? withLiveMemberState(channelMembersById[activeChannelId] ?? members, members)
-            : members
+            : members,
+        user,
+    )
     const searchable = membersForSidebar.length > SEARCH_MIN_MEMBERS
     const searchTerm = searchable ? foldSearchText(searchText.trim()) : ''
     const memberGroups = groupMembersForSidebar(
         searchTerm ? membersForSidebar.filter((member) => foldSearchText(member.username).includes(searchTerm)) : membersForSidebar,
         activeServer.owner_id,
+        connectionLost,
     )
 
     return (
@@ -321,6 +330,7 @@ export default function MemberSidebar({
                             member={member}
                             isServerOwner={activeServer.owner_id === member.user_id}
                             interactive={interactive}
+                            connectionLost={connectionLost && member.user_id !== user?.id}
                             onProfile={handleProfile}
                             onContextMenu={handleContextMenu}
                         />

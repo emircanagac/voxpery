@@ -3,14 +3,16 @@ import { SkeletonConversation } from './Skeleton'
 import { t } from '../i18n'
 import type { Dispatch, FormEvent, SetStateAction } from 'react'
 import type { NavigateFunction } from 'react-router'
-import { ArrowRight, Settings, Users } from 'lucide-react'
+import { ArrowRight, PanelRight, Settings, Users } from 'lucide-react'
 import type { DmChannel, Friend, Message, Server, UserPublic } from '../api'
 import ChatArea from './ChatArea'
 import BlockedPersonNotice from './BlockedPersonNotice'
 import type { MessageSearchOptions } from './MessageSearchPanel'
-import { useCompactLayout } from '../hooks/useCompactLayout'
+import { useCompactLayout, useNarrowLayout } from '../hooks/useCompactLayout'
+import { DELETED_PEER_ID } from '../pages/homeSocialModel'
 import { useAppStore } from '../stores/app'
 import { useBlocksStore } from '../stores/blocks'
+import { useDmPanelStore } from '../stores/dmPanel'
 import OnboardingCard from './OnboardingCard'
 import { replyTo, type ReplyTarget } from '../messageReplies'
 import { setPersistedSocialView, type SocialView } from '../socialView'
@@ -129,6 +131,10 @@ export default function DmConversation(props: DmConversationProps) {
     navigate,
   } = props
   const compactLayout = useCompactLayout()
+  const narrowLayout = useNarrowLayout()
+  const dmPanelOpen = useDmPanelStore((state) => state.open)
+  const toggleDmPanel = useDmPanelStore((state) => state.toggle)
+  const panelLabel = dmPanelOpen ? t('Hide side panel') : t('Show side panel')
   const setMobileSidebarPanel = useAppStore((state) => state.setMobileSidebarPanel)
   const blockedIds = useBlocksStore((state) => state.ids)
   const dmChannel = activeDmChannelId ? storeDmChannels.find((c) => c.id === activeDmChannelId) : null
@@ -248,17 +254,32 @@ export default function DmConversation(props: DmConversationProps) {
       onRemoveLinkPreviews={handleRemoveDmLinkPreviews}
       emptyStateTitle={isGroupDm ? t('Welcome to {{name}}', { name: dmChannel.peer_username }) : t('Start your conversation with {{name}}', { name: dmChannel.peer_username })}
       emptyStateDescription={isGroupDm ? t('This is the beginning of this group conversation.') : t('This is the beginning of your direct message history.')}
-      headerActions={isGroupDm ? (
-        <button
-          type="button"
-          className="chat-header-member-btn"
-          onClick={() => setGroupDmDialog({ kind: 'settings', channelId: dmChannel.id })}
-          title={t('Group settings')}
-          aria-label={t('Group settings')}
-        >
-          <Settings size={17} />
-        </button>
-      ) : undefined}
+      headerActions={<>
+        {isGroupDm && (
+          <button
+            type="button"
+            className="chat-header-member-btn"
+            onClick={() => setGroupDmDialog({ kind: 'settings', channelId: dmChannel.id })}
+            title={t('Group settings')}
+            aria-label={t('Group settings')}
+          >
+            <Settings size={17} />
+          </button>
+        )}
+        {/* Without room for a right column there is no panel, and a deleted account has none. */}
+        {!narrowLayout && (isGroupDm || dmChannel.peer_id !== DELETED_PEER_ID) && (
+          <button
+            type="button"
+            className="chat-header-member-btn"
+            onClick={toggleDmPanel}
+            title={panelLabel}
+            aria-label={panelLabel}
+            aria-pressed={dmPanelOpen}
+          >
+            <PanelRight size={17} aria-hidden="true" />
+          </button>
+        )}
+      </>}
       jumpToMessageId={notificationJumpMessageId
         ?? (dmSearchJump?.channelId === activeDmChannelId ? dmSearchJump.messageId : null)}
       onJumpToMessageHandled={notificationJumpMessageId ? handleDmNotificationAnchorVisible : () => setDmSearchJump(null)}

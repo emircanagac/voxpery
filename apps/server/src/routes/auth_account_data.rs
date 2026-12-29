@@ -240,7 +240,7 @@ pub(super) fn build_data_export_zip(
         })?;
     if total_uncompressed_bytes > DATA_EXPORT_MAX_ARCHIVE_BYTES as usize {
         return Err(AppError::Conflict(
-            "The self-service archive exceeds 256 MB. Use the formal privacy request process for a complete export".into(),
+            "Your data is larger than 256 MB, too large to download here. Ask for it with a privacy request instead".into(),
         ));
     }
 
@@ -499,7 +499,7 @@ pub(super) async fn export_my_data(
         })?;
     if total_file_bytes > DATA_EXPORT_MAX_ARCHIVE_BYTES {
         return Err(AppError::Conflict(
-            "The self-service archive exceeds 256 MB. Use the formal privacy request process for a complete export".into(),
+            "Your data is larger than 256 MB, too large to download here. Ask for it with a privacy request instead".into(),
         ));
     }
 

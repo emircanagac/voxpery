@@ -245,6 +245,7 @@ Notes:
 - `POST /api/servers/:server_id/reports/user` (requires `VIEW_SERVER`)
 - `POST /api/servers/:server_id/reports/message` (requires `VIEW_SERVER` and access to the message's channel)
 - `GET /api/servers/:server_id/reports` (requires `VIEW_AUDIT_LOG` or `BAN_MEMBERS`; open reports first, at most 200. Report, timeout, ban and audit entries carry the avatar URL of the person they are about, for audit entries of the actor)
+  - `about_message` is `true` for a reported message, also after it was deleted and `message_id` became `null`; it is `false` for a reported member.
   - See the report rules under Message Endpoints.
 - `POST /api/servers/:server_id/reports/:report_id/resolve` (requires `VIEW_AUDIT_LOG` or `BAN_MEMBERS`)
 - `GET /api/servers/:server_id/audit-log` (requires `VIEW_AUDIT_LOG`)
@@ -254,6 +255,7 @@ Notes:
   - Cursor pagination uses `before=<audit-entry-id>` and `limit` from 1 to 100 (default 50).
   - Returns `{ entries, next_before }`, newest first. Pass `next_before` as the next request's `before` value.
   - Voice moderation entries identify the actor, target member, channel, action, and optional reason.
+  - A moderator deleting someone else's message writes `message_delete` in the same transaction: `resource_id` is the author, `channel_id` the channel and `details.message_id` the message. Its text is not kept, and deleting one's own message writes nothing.
   - Permission and structure changes are recorded in the same transaction as the change, so a change whose entry cannot be written is rolled back: `role_create`, `role_update` (old and new name and color, permission flags `added`/`removed`), `role_reorder`, `role_delete`, `member_role_change`, `channel_override_update`/`channel_override_delete` and `category_override_update`/`category_override_delete` (role, old and new `allow`/`deny` flag names), `category_create`, `category_delete`, `channel_reorder` (moved channels with old and new positions) and `category_reorder`. Unchanged saves and reorders write no entry.
 - `GET /api/servers/:server_id/automod-rules` (requires `MANAGE_MESSAGES`)
 - `POST /api/servers/:server_id/automod-rules` (requires `MANAGE_MESSAGES`)
@@ -439,6 +441,11 @@ Web Push for direct messages, mentions and joins of chosen voice channels while 
   - Body `{ "note": "..." }`, at most 1,000 characters after trimming; an empty note deletes it. An unknown user returns `404`. Limited to 30 changes per minute.
 - Notes are included in the author's data export as `personal_notes` and are deleted with either account.
 
+## Shared Servers and Friends
+
+- `GET /api/users/:user_id/mutuals`
+  - Returns `{ "server_ids": [uuid], "friend_ids": [uuid] }`: the servers and friends the caller has in common with someone. The official community is left out. `friend_ids` stays empty for strangers (no friendship and no shared server) and while either of the two blocks the other. The caller's own id returns two empty lists.
+
 ## Friends Endpoints
 
 - `GET /api/friends`
@@ -447,6 +454,7 @@ Web Push for direct messages, mentions and joins of chosen voice channels while 
   - Returns `incoming` and `outgoing`. Each request has both usernames and avatar URLs. `mutual_server_name` names one server that both people are in, for incoming requests only; it is `null` when there is none, and never names the official community.
 - `POST /api/friends/requests`
   - Concurrent requests for the same unordered user pair create at most one pending request.
+  - `status` tells what happened: `sent`, `already_sent` (the caller's earlier request still waits) or `already_received` (the other person asked first; accept that request instead). Nothing is added in the last two cases.
 - `POST /api/friends/requests/:request_id/accept`
 - `POST /api/friends/requests/:request_id/reject`
 

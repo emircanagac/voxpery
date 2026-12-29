@@ -45,6 +45,11 @@
   z-index: 0;
 }
 
+/* The conversation takes the place of its hidden panel. */
+.unified-content-friends:not(:has(.home-side))::after {
+  display: none;
+}
+
 .unified-content-friends .home-page {
   padding-left: 0;
 }
@@ -1578,6 +1583,26 @@ button.message-author {
   max-height: 100%;
   border-radius: 8px;
   object-fit: contain;
+  cursor: zoom-in;
+}
+
+.chat-image-preview-stage.is-zoomed {
+  overflow: hidden;
+}
+
+.is-zoomed .chat-image-preview-image {
+  cursor: grab;
+}
+
+.is-zoomed .chat-image-preview-image:active {
+  cursor: grabbing;
+}
+
+/* Two fingers zoom on a touch screen. */
+@media (hover: none) and (pointer: coarse) {
+  .chat-image-preview-zoom {
+    display: none;
+  }
 }
 
 .chat-image-preview-failed {

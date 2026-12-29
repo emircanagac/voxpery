@@ -26,6 +26,16 @@ export function withLiveMemberState<T extends Pick<MemberInfo, 'user_id'>>(
     })
 }
 
+/** The viewer's own row shows the status they chose, which reaches the member list only over the realtime connection. */
+export function withOwnStatus<T extends { user_id: string; status?: string | null }>(
+    rows: T[],
+    user: { id: string; status: string } | null,
+): T[] {
+    if (!user) return rows
+    const status = user.status === 'invisible' ? 'offline' : user.status
+    return rows.map((row) => row.user_id === user.id && row.status !== status ? { ...row, status } : row)
+}
+
 export type MemberGroup<T> = { key: string; label: string; members: T[] }
 
 type GroupableMember = {
@@ -45,9 +55,13 @@ const isOnline = (member: { status?: string | null }) => {
  * Member list sections: online members under the owner, then under their highest role in role
  * order (each role its own heading and count), then the online members without a role; everyone
  * offline stays in one "OFFLINE" section whatever their role. Names sort alphabetically inside a
- * section; empty sections are left out.
+ * section; empty sections are left out. Without a realtime connection nobody can be called offline.
  */
-export function groupMembersForSidebar<T extends GroupableMember>(members: T[], ownerId: string | null | undefined): MemberGroup<T>[] {
+export function groupMembersForSidebar<T extends GroupableMember>(
+    members: T[],
+    ownerId: string | null | undefined,
+    connectionLost = false,
+): MemberGroup<T>[] {
     const byName = (a: T, b: T) => a.username.localeCompare(b.username, undefined, { sensitivity: 'base' })
     const owner: T[] = []
     const byRole = new Map<string, { position: number; members: T[] }>()
@@ -77,7 +91,7 @@ export function groupMembersForSidebar<T extends GroupableMember>(members: T[], 
     if (withoutRole.length > 0) groups.push({ key: 'online', label: t('ONLINE'), members: withoutRole.sort(byName) })
     if (offline.length > 0) {
         offline.sort((a, b) => Number(b.user_id === ownerId) - Number(a.user_id === ownerId) || byName(a, b))
-        groups.push({ key: 'offline', label: t('OFFLINE'), members: offline })
+        groups.push({ key: 'offline', label: connectionLost ? t('STATUS UNKNOWN') : t('OFFLINE'), members: offline })
     }
     return groups
 }

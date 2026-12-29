@@ -301,6 +301,12 @@ describe('HomePage friends list', () => {
     fireEvent.submit(input.closest('form')!)
     await screen.findByText('Friend request sent.')
     expect(apiMocks.sendFriendRequest).toHaveBeenCalledTimes(2)
+    // Nothing goes out while a request already waits, and the form says so.
+    apiMocks.sendFriendRequest.mockResolvedValueOnce({ status: 'already_received' })
+    fireEvent.change(input, { target: { value: 'alice' } })
+    fireEvent.submit(input.closest('form')!)
+    await screen.findByText('alice already sent you a request. Accept it under Requests.')
+    expect(screen.queryByText('Friend request sent.')).not.toBeInTheDocument()
   })
 
   it.each([

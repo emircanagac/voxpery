@@ -106,33 +106,6 @@ textarea {
     --connection-banner-offset: 40px;
   }
 
-  .connection-banner {
-    position: static;
-    transform: none;
-    flex: 0 0 auto;
-    box-sizing: border-box;
-    width: 100%;
-    max-width: none;
-    height: 40px;
-    justify-content: center;
-    padding: 0 12px;
-    border: 0;
-    border-bottom: var(--border-subtle);
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-  .connection-banner > svg,
-  .connection-banner-retry {
-    flex-shrink: 0;
-  }
-
-  .connection-banner > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   /* The member list is a sheet here. */
   .member-sidebar {
     display: none;
@@ -862,6 +835,15 @@ textarea {
   /* Its notice is part of the column, unlike the message box, which floats over it. */
   .chat-area:has(> .blocked-person-notice) {
     --chat-bottom-space: calc(var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* The composer would lie over the search results. */
+  .chat-area--search-panel .message-input-container {
+    display: none;
+  }
+
+  .chat-search-panel {
+    bottom: calc(var(--mobile-bottom-dock-height) + env(safe-area-inset-bottom, 0px));
   }
 
   .message-input-container {

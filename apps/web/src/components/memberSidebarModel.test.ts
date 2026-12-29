@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type { MemberInfo } from '../api'
-import { groupMembersForSidebar, withLiveMemberState } from './memberSidebarModel'
+import { groupMembersForSidebar, withLiveMemberState, withOwnStatus } from './memberSidebarModel'
 
 const member = (overrides: Partial<MemberInfo>): MemberInfo => ({
     user_id: 'u1', username: 'kai', avatar_url: null, role: 'member', status: 'online', role_color: null, ...overrides,
+})
+
+describe('without a realtime connection', () => {
+    it('shows the viewer with their own status and calls nobody offline', () => {
+        const rows = withOwnStatus([member({ user_id: 'me', status: 'offline' }), member({ user_id: 'u2', username: 'luna', status: 'offline' })], { id: 'me', status: 'dnd' })
+        expect(groupMembersForSidebar(rows, null, true).map((group) => [group.label, group.members.map((entry) => entry.user_id)]))
+            .toEqual([['ONLINE', ['me']], ['STATUS UNKNOWN', ['u2']]])
+    })
+
+    it('shows an invisible viewer as others see them', () => {
+        expect(withOwnStatus([member({ user_id: 'me' })], { id: 'me', status: 'invisible' })[0].status).toBe('offline')
+    })
 })
 
 describe('withLiveMemberState', () => {

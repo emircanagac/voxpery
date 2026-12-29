@@ -136,6 +136,30 @@ pub async fn log_voice_moderation_in_transaction(
     Ok(())
 }
 
+/// Records that a moderator deleted someone else's message: whose it was and where, never its text.
+pub async fn log_message_deletion(
+    tx: &mut Transaction<'_, Postgres>,
+    actor_id: Uuid,
+    server_id: Uuid,
+    author_id: Uuid,
+    channel_id: Uuid,
+    message_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        r#"INSERT INTO audit_log
+           (actor_id, server_id, action, resource_type, resource_id, channel_id, details)
+           VALUES ($1, $2, 'message_delete', 'member', $3, $4, $5)"#,
+    )
+    .bind(actor_id)
+    .bind(server_id)
+    .bind(author_id)
+    .bind(channel_id)
+    .bind(serde_json::json!({ "message_id": message_id }))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// Audit records older than this are deleted; the privacy notice states the same period.
 pub const AUDIT_LOG_RETENTION_DAYS: i32 = 180;
 /// Rows removed per statement by the retention delete, so it never holds a long lock.

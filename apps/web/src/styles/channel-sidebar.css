@@ -62,8 +62,8 @@
   position: absolute;
   top: calc(100% + 4px);
   left: -8px;
-  right: -8px;
-  width: auto;
+  /* Wider than a narrow channel column: the link has to be readable. */
+  width: max(calc(100% + 16px), 340px);
   max-width: calc(100vw - 24px);
   z-index: 60;
   font-weight: 400;
@@ -840,4 +840,32 @@
   .voice-participant-avatar::after {
     transition: none;
   }
+}
+
+.server-invite-panel-limited {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 32px;
+  margin-top: 8px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.server-invite-panel-limited svg {
+  flex: none;
+}
+
+.server-invite-panel-limited:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }

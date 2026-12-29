@@ -16,7 +16,7 @@ interface HomeSocialContentProps {
   acceptRequest: (requestId: string) => Promise<void>
   activeDmChannelId: string | null
   addFriendInputRef: RefObject<HTMLInputElement | null>
-  addFriendMessage: { text: string; tone: "success" | "error"; } | null
+  addFriendMessage: { text: string; tone: "success" | "info" | "error"; } | null
   addFriendUsername: string
   cancelOutgoingRequest: (requestId: string) => Promise<void>
   displayedDmMessages: CachedDmMessage[]

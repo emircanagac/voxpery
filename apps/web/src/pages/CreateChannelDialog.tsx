@@ -81,7 +81,7 @@ export default function CreateChannelDialog({ serverId, serverName, categories, 
           ]}
         />
       </DialogField>
-      <DialogField label={t('Channel name')} htmlFor="create-channel-name">
+      <DialogField label={t('Channel name')} htmlFor="create-channel-name" hint={<span id="create-channel-name-count">{Array.from(name).length}/{CHANNEL_NAME_MAX}</span>}>
         <div className="form-dialog__icon-input">
           <Icon size={18} aria-hidden="true" />
           <input
@@ -89,6 +89,7 @@ export default function CreateChannelDialog({ serverId, serverName, categories, 
             type="text"
             value={name}
             maxLength={CHANNEL_NAME_MAX}
+            aria-describedby="create-channel-name-count"
             placeholder={t('e.g. general')}
             autoComplete="off"
             disabled={busy}
@@ -97,7 +98,10 @@ export default function CreateChannelDialog({ serverId, serverName, categories, 
           />
         </div>
       </DialogField>
-      <DialogField label={t('Category')}>
+      <DialogField
+        label={t('Category')}
+        hint={chosen === NEW_CATEGORY && <span id="create-channel-category-count">{Array.from(newCategory).length}/{CATEGORY_NAME_MAX}</span>}
+      >
         <ChipGroup
           label={t('Category')}
           value={chosen}
@@ -114,6 +118,7 @@ export default function CreateChannelDialog({ serverId, serverName, categories, 
             aria-label={t('Name of the new category')}
             value={newCategory}
             maxLength={CATEGORY_NAME_MAX}
+            aria-describedby="create-channel-category-count"
             placeholder={t('e.g. Squad 1')}
             autoComplete="off"
             autoFocus={listed.length > 0}

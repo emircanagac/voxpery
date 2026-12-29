@@ -24,6 +24,9 @@ export function keyboardShortcutSections(mac: boolean, voice: Record<VoiceToggle
     {
       title: t('Messages'),
       shortcuts: [
+        { keys: [alt, 'M'], action: t('Go to the message box') },
+        { keys: ['↑ / ↓'], action: t('From message to message (in the message list)') },
+        { keys: ['Enter'], action: t('Open the menu of the chosen message') },
         { keys: ['Enter'], action: t('Send the message') },
         { keys: ['Shift', 'Enter'], action: t('New line') },
         { keys: ['↑'], action: t('Edit your last message (in an empty message box)') },

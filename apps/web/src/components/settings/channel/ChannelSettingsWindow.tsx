@@ -85,12 +85,12 @@ function ChannelOverview({ channel, onUpdated }: { channel: Channel; onUpdated: 
   return (
     <SettingsBox className="server-profile-form channel-overview">
       <div className="settings-field">
-        <div className="settings-field__head"><label htmlFor="channel-name">{t('Channel Name')}</label></div>
-        <input id="channel-name" className="settings-input" value={name} maxLength={CHANNEL_NAME_MAX} onChange={(event) => setName(event.target.value)} />
+        <div className="settings-field__head"><label htmlFor="channel-name">{t('Channel Name')}</label><span id="channel-name-count">{Array.from(name).length}/{CHANNEL_NAME_MAX}</span></div>
+        <input id="channel-name" className="settings-input" value={name} maxLength={CHANNEL_NAME_MAX} aria-describedby="channel-name-count" onChange={(event) => setName(event.target.value)} />
       </div>
       <div className="settings-field">
-        <div className="settings-field__head"><label htmlFor="channel-category">{t('Category')}</label></div>
-        <input id="channel-category" className="settings-input" value={category} maxLength={CATEGORY_NAME_MAX} placeholder={t('e.g. Squad 1')} onChange={(event) => setCategory(event.target.value)} />
+        <div className="settings-field__head"><label htmlFor="channel-category">{t('Category')}</label><span id="channel-category-count">{Array.from(category).length}/{CATEGORY_NAME_MAX}</span></div>
+        <input id="channel-category" className="settings-input" value={category} maxLength={CATEGORY_NAME_MAX} aria-describedby="channel-category-count" placeholder={t('e.g. Squad 1')} onChange={(event) => setCategory(event.target.value)} />
       </div>
       <div className="settings-field">
         <div className="settings-field__head"><label htmlFor="channel-description">{t('Description')}</label></div>
@@ -174,7 +174,7 @@ function DeleteChannel({ channel, onDeleted }: { channel: Channel; onDeleted: ()
       </SettingsBox>
       {asking && (
         <ConfirmDialog title={t('Delete channel')} confirmLabel={t('Delete')} onCancel={() => setAsking(false)} onConfirm={() => void remove()}>
-          {tRich('Are you sure you want to permanently delete {{name}}?', { name: <strong>#{channel.name}</strong> })}
+          <p>{tRich('Are you sure you want to permanently delete {{name}}?', { name: <strong>#{channel.name}</strong> })}</p>
         </ConfirmDialog>
       )}
     </>

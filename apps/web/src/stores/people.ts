@@ -10,8 +10,6 @@ export interface PersonPlace {
   inDm?: boolean
   /** Opened from their row or picture in a voice channel. */
   inVoice?: boolean
-  /** A friend request between them is waiting for an answer. */
-  requestPending?: boolean
 }
 
 export interface PersonTarget extends PersonPlace {

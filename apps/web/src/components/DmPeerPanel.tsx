@@ -7,6 +7,7 @@ import { openPersonMenu } from '../stores/people'
 import { useStatusMessageText } from '../statusMessage'
 import AvatarImage from './AvatarImage'
 import MemberNoteField from './MemberNoteField'
+import MutualsList from './MutualsList'
 
 /** The other person of the open one-to-one DM, beside the conversation. */
 export default function DmPeerPanel({ channel }: { channel: DmChannel }) {
@@ -48,6 +49,7 @@ export default function DmPeerPanel({ channel }: { channel: DmChannel }) {
           <div className="member-profile-about">{memberSince}</div>
         </div>
       )}
+      <MutualsList userId={channel.peer_id} />
       <MemberNoteField key={channel.peer_id} userId={channel.peer_id} username={channel.peer_username} />
     </section>
   )

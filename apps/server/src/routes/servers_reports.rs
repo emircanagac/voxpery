@@ -27,6 +27,8 @@ pub(super) struct ServerReportEntry {
     pub(super) channel_id: Option<Uuid>,
     pub(super) channel_name: Option<String>,
     pub(super) message_id: Option<Uuid>,
+    /// Whether a message was reported; it stays true after the message is deleted.
+    pub(super) about_message: bool,
     pub(super) message_excerpt: Option<String>,
     pub(super) reason: String,
     pub(super) details: Option<String>,
@@ -55,7 +57,7 @@ pub(super) fn normalize_report_reason(reason: &str) -> Result<String, AppError> 
 pub(super) fn normalize_report_details(details: Option<&str>) -> Result<Option<String>, AppError> {
     let trimmed = details.map(str::trim).filter(|value| !value.is_empty());
     if let Some(value) = trimmed {
-        if value.len() > 500 {
+        if value.chars().count() > 500 {
             return Err(AppError::Validation(
                 "Report details must be at most 500 characters".into(),
             ));
@@ -285,6 +287,7 @@ pub(super) async fn list_reports(
                   sr.channel_id,
                   c.name AS channel_name,
                   sr.message_id,
+                  sr.message_excerpt IS NOT NULL AS about_message,
                   sr.message_excerpt,
                   sr.reason,
                   sr.details,

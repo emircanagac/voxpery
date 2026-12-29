@@ -94,7 +94,7 @@ pub(super) async fn create_role(
     Json(body): Json<CreateRoleRequest>,
 ) -> Result<Json<ServerRole>, AppError> {
     let name = body.name.trim();
-    if !has_visible_text(name) || name.len() > 64 {
+    if !has_visible_text(name) || name.chars().count() > 64 {
         return Err(AppError::Validation(
             "Role name must be 1-64 characters".into(),
         ));
@@ -357,7 +357,7 @@ pub(super) async fn update_role(
     let mut new_name_opt: Option<String> = None;
     if let Some(name) = body.name.as_deref() {
         let trimmed = name.trim();
-        if !has_visible_text(trimmed) || trimmed.len() > 64 {
+        if !has_visible_text(trimmed) || trimmed.chars().count() > 64 {
             return Err(AppError::Validation(
                 "Role name must be 1-64 characters".into(),
             ));

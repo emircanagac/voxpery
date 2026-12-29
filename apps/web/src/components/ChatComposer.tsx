@@ -16,6 +16,9 @@ import { hasVisibleText, MESSAGE_COUNTER_THRESHOLD, MESSAGE_MAX_CHARACTERS } fro
 import { replySummary, type ReplyTarget } from '../messageReplies'
 import PersonAvatar from './PersonAvatar'
 
+/** Stands in for a person's id in the entries that notify everyone. */
+export const MASS_MENTION_ID = '__everyone__'
+
 export type MentionUser = {
     user_id: string
     username: string
@@ -136,6 +139,11 @@ export default function ChatComposer({
           ? t('Message {{name}}', { name: activeChannel.name })
           : t('Message #{{name}}', { name: activeChannel.name })
 
+  const blockedText = composerBlockedMessage
+      ?? (isVoiceChat
+          ? t('You don\'t have permission to send messages in {{name}}', { name: activeChannel.name })
+          : t('You don\'t have permission to send messages in #{{name}}', { name: activeChannel.name }))
+
   // Choosing with the arrow keys can leave the part of the list in view.
   useEffect(() => {
       mentionMenuRef.current?.children[mentionActiveIndex]?.scrollIntoView({ block: 'nearest' })
@@ -223,11 +231,11 @@ export default function ChatComposer({
                               applyMention(member)
                           }}
                       >
-                          {member.user_id !== '__all__' && (
+                          {member.user_id !== MASS_MENTION_ID && (
                               <PersonAvatar username={member.username} avatarUrl={member.avatar_url} status={member.status} playOnHoverOf=".mention-suggest-item" />
                           )}
                           <span className="mention-suggest-name">@{member.username}</span>
-                          {member.user_id === '__all__' && (
+                          {member.user_id === MASS_MENTION_ID && (
                               <span className="mention-suggest-hint">{t('Notify everyone')}</span>
                           )}
                       </button>
@@ -244,6 +252,10 @@ export default function ChatComposer({
                       onRetry={onRetryAttachment ? () => onRetryAttachment(att.localId) : undefined}
                   />)}
               </div>
+          )}
+          {!canSendMessages && (messageInput || draftAttachments.length > 0) && (
+              // The box still holds the draft, so its placeholder cannot say this.
+              <p className="message-blocked-note" role="status">{blockedText}</p>
           )}
           <div className="message-input-wrapper" ref={messageInputWrapperRef}>
               <button type="button" className="dm-attach-btn" title={t('Attach files')} aria-label={t('Attach files')} disabled={!canSendMessages} onClick={() => attachmentInputRef.current?.click()}>
@@ -338,7 +350,7 @@ export default function ChatComposer({
                   onPaste={handlePaste}
                   placeholder={canSendMessages
                       ? (useCompactMobileTimestamp ? t('Message') : composerLabel)
-                      : (composerBlockedMessage ?? (useCompactMobileTimestamp ? t('Read only') : (isVoiceChat ? t('You don\'t have permission to send messages in {{name}}', { name: activeChannel.name }) : t('You don\'t have permission to send messages in #{{name}}', { name: activeChannel.name }))))}
+                      : (!composerBlockedMessage && useCompactMobileTimestamp ? t('Read only') : blockedText)}
               />
               {/* The counter appears for the last 200 characters only; at 0 it turns red. */}
               {canSendMessages && remainingCharacters <= MESSAGE_COUNTER_THRESHOLD && (

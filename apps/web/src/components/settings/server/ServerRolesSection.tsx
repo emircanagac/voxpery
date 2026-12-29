@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { Ban, GripVertical, Pipette, Plus, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, Ban, GripVertical, Pipette, Plus, Users } from 'lucide-react'
 import { serverApi, type MemberInfo, type ServerRole } from '../../../api'
 import { t } from '../../../i18n'
 import { hasVisibleText } from '../../../messageLength'
 import {
   PERM_BAN_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_KICK_MEMBERS, PERM_MANAGE_CHANNELS, PERM_MANAGE_MESSAGES,
-  PERM_MANAGE_PINS, PERM_MANAGE_ROLES, PERM_MANAGE_SERVER, PERM_MOVE_MEMBERS, PERM_MUTE_MEMBERS, PERM_VIEW_AUDIT_LOG,
+  PERM_MANAGE_PINS, PERM_MANAGE_SERVER, PERM_MOVE_MEMBERS, PERM_MUTE_MEMBERS, PERM_VIEW_AUDIT_LOG,
 } from '../../../pages/appLayoutModel'
 import { isFullAdmin, toggleRolePermission, type RoleGrants } from '../../../rolePermissions'
 import { useAuthStore } from '../../../stores/auth'
@@ -23,13 +23,15 @@ const COLORS = [
   { label: t('Red'), color: '#e25d5d' },
 ]
 
-/** Two columns of boxes, as they stand beside each other. */
+/**
+ * Two columns of boxes, as they stand beside each other. "Manage roles" is not offered: only the
+ * owner manages roles. A role that already has it keeps it.
+ */
 const PERMISSION_COLUMNS = [[
   {
     title: t('Server'),
     permissions: [
       { bit: PERM_MANAGE_SERVER, label: t('Full admin'), hint: t('Everything below.') },
-      { bit: PERM_MANAGE_ROLES, label: t('Manage roles'), hint: t('Lower roles only.') },
       { bit: PERM_MANAGE_CHANNELS, label: t('Manage channels'), hint: t('Create, edit, delete.') },
       { bit: PERM_VIEW_AUDIT_LOG, label: t('View audit log'), hint: t('Who changed what.') },
     ],
@@ -190,7 +192,7 @@ export default function ServerRolesSection({ serverId, members, compact }: { ser
         {!roles && !error && <p className="settings-empty">{t('Loading roles…')}</p>}
         {roles?.map((role, index) => {
           const count = members.filter((member) => member.roles?.includes(role.name)).length
-          return (
+          const row = (
             <button
               key={role.id}
               type="button"
@@ -218,6 +220,18 @@ export default function ServerRolesSection({ serverId, members, compact }: { ser
               </span>
             </button>
           )
+          // Dragging needs a mouse, so phones get buttons for the order.
+          return compact ? (
+            <div key={role.id} className="server-role-row">
+              {row}
+              <button type="button" aria-label={t('Move {{name}} up', { name: role.name })} disabled={index === 0} onClick={() => void move(role.id, index - 1)}>
+                <ArrowUp size={18} aria-hidden="true" />
+              </button>
+              <button type="button" aria-label={t('Move {{name}} down', { name: role.name })} disabled={index === roles.length - 1} onClick={() => void move(role.id, index + 1)}>
+                <ArrowDown size={18} aria-hidden="true" />
+              </button>
+            </div>
+          ) : row
         })}
         {roles?.length === 0 && <p className="settings-empty">{t('No roles yet. Create one to get started.')}</p>}
         {roles && (

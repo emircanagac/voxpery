@@ -1,7 +1,7 @@
 import type { ServerSettingsPlace } from '../components/settings/server/serverSections'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Server, Channel, MemberInfo, Friend, DmChannel, OwnershipOffer } from '../api/contracts'
+import type { Server, Channel, MemberInfo, Friend, FriendRequestsResponse, DmChannel, OwnershipOffer } from '../api/contracts'
 import type { ServerNotificationPreference } from '../notificationPreferences'
 import type { VoiceJoinStage } from '../webrtc/voiceJoinTiming'
 
@@ -102,9 +102,9 @@ interface AppState {
         unread: Record<string, number>
         mentions: Record<string, number>
     } & NotificationChoicesState) => void
-    incomingRequestCount: number
-    setIncomingRequestCount: (count: number) => void
-    resetIncomingRequestCount: () => void
+    /** Friend requests waiting for an answer, received and sent. */
+    friendRequests: FriendRequestsResponse
+    setFriendRequests: (requests: FriendRequestsResponse) => void
     /** Servers whose owner offers them to this person; counted with the friend requests. */
     ownershipOffers: OwnershipOffer[]
     setOwnershipOffers: (offers: OwnershipOffer[]) => void
@@ -162,6 +162,8 @@ interface AppState {
     closeMobileSidebar: () => void
     resetSessionState: () => void
 }
+
+const NO_REQUESTS: FriendRequestsResponse = { incoming: [], outgoing: [] }
 
 export const useAppStore = create<AppState>()(
     persist(
@@ -329,9 +331,8 @@ export const useAppStore = create<AppState>()(
                     serverMentionsByChannel: mentions,
                     ...choices,
                 }),
-            incomingRequestCount: 0,
-            setIncomingRequestCount: (count) => set({ incomingRequestCount: Math.max(0, count) }),
-            resetIncomingRequestCount: () => set({ incomingRequestCount: 0 }),
+            friendRequests: NO_REQUESTS,
+            setFriendRequests: (friendRequests) => set({ friendRequests }),
             ownershipOffers: [],
             setOwnershipOffers: (offers) => set({ ownershipOffers: offers }),
             // Voice presence
@@ -461,7 +462,7 @@ export const useAppStore = create<AppState>()(
                     dmUnread: {},
                     serverUnreadByChannel: {},
                     serverMentionsByChannel: {},
-                    incomingRequestCount: 0,
+                    friendRequests: NO_REQUESTS,
                     ownershipOffers: [],
                     mutedDmChannelIds: [],
                     muteEndsAt: {},

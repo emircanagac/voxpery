@@ -1197,7 +1197,9 @@ fn validate_upload_content(
 const OLE_SIGNATURE: &[u8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1";
 
 fn unidentified_content() -> AppError {
-    AppError::Validation("Attachment content type could not be identified safely".into())
+    AppError::Validation(
+        "This kind of file cannot be sent. Put it in a ZIP file and send that instead.".into(),
+    )
 }
 
 fn normalize_mime_type(content_type: &str) -> String {

@@ -269,7 +269,7 @@ pub(super) async fn create_server_rule(
     .await?;
 
     let trimmed = body.rule_text.trim();
-    if trimmed.is_empty() || trimmed.len() > 1000 {
+    if trimmed.is_empty() || trimmed.chars().count() > 1000 {
         return Err(AppError::Validation(
             "Rule text must be 1-1000 characters".into(),
         ));
@@ -339,7 +339,7 @@ pub(super) async fn update_server_rule(
     let next_text = match &body.rule_text {
         Some(text) => {
             let trimmed = text.trim();
-            if trimmed.is_empty() || trimmed.len() > 1000 {
+            if trimmed.is_empty() || trimmed.chars().count() > 1000 {
                 return Err(AppError::Validation(
                     "Rule text must be 1-1000 characters".into(),
                 ));

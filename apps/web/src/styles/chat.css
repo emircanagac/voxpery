@@ -70,7 +70,7 @@
   position: absolute;
   top: var(--header-height);
   right: 0;
-  bottom: 0;
+  bottom: var(--chat-bottom-space);
   width: var(--chat-search-panel-width);
   z-index: 20;
   display: flex;
@@ -1173,6 +1173,15 @@
 }
 
 /* Reply bar above input when replying – matches reply block style */
+.message-blocked-note {
+  margin: 0 0 6px;
+  padding: 6px 10px;
+  background: rgba(var(--ui-contrast-rgb), 0.04);
+  border-radius: var(--border-radius-sm);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .message-reply-bar {
   display: flex;
   align-items: center;
@@ -2602,4 +2611,27 @@ button.message-reply-quote .message-reply-quote-text {
   height: 88px;
   min-width: 88px;
   min-height: 88px;
+}
+
+/* The message chosen with the arrow keys. */
+.virtual-list-item:focus {
+  outline: none;
+}
+
+.virtual-list-item:focus-visible > .message,
+.virtual-list-item:focus-visible > .blocked-messages {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
+.virtual-list-item:focus-visible .message-inline-actions {
+  opacity: 1;
+}
+
+.chat-messages-end {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  outline: none;
+  pointer-events: none;
 }

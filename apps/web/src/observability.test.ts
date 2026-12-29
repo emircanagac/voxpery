@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   configureObservability,
+  installGlobalObservabilityHandlers,
   isObservabilityEventCode,
   reportFrontendCrash,
   reportObservabilityEvent,
@@ -48,6 +49,17 @@ describe('privacy-safe observability', () => {
       String(options?.body).includes('frontend_crash')
     )
     expect(crashCalls).toHaveLength(1)
+  })
+
+  it('does not take the browser\'s ResizeObserver notice for a crash', async () => {
+    installGlobalObservabilityHandlers()
+    configureObservability(true)
+    const crashes = () => vi.mocked(fetch).mock.calls.filter(([, options]) => String(options?.body).includes('frontend_crash')).length
+    window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' }))
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    expect(crashes()).toBe(0)
+    window.dispatchEvent(new ErrorEvent('error', { message: 'x is not a function', error: new TypeError('x is not a function') }))
+    await vi.waitFor(() => expect(crashes()).toBe(1))
   })
 
   it('rejects arbitrary runtime event names', () => {

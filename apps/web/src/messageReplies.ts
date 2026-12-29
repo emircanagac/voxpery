@@ -28,6 +28,12 @@ export function replyTo(message: AnsweredMessage): MessageReply {
   }
 }
 
+/** The reply being written after a message changed (`updated`) or was deleted: it follows the one it answers. */
+export function replyAfterChange(target: ReplyTarget | null, messageId: string, updated?: AnsweredMessage): ReplyTarget | null {
+  if (target?.id !== messageId) return target
+  return updated ? { ...target, ...replyTo(updated), author: target.author } : null
+}
+
 /** The one line a reader sees of the answered message. */
 export function replySummary(reply: MessageReply): string {
   if (reply.deleted) return t('Deleted message')

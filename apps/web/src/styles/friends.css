@@ -64,6 +64,23 @@
 .friends-box { --avatar-ring: var(--bg-surface); overflow: hidden; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-surface); }
 .friends-box .home-member-avatar { width: 40px; height: 40px; box-shadow: none; }
 
+.friends-blocked-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  margin-top: 14px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.friends-blocked-link:hover { background: var(--bg-surface-hover); color: var(--text-primary); }
+
 .home-member-row { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 14px; }
 .home-member-row + .home-member-row,
 .request-row + .request-row { border-top: 1px solid var(--border-color); }

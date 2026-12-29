@@ -50,6 +50,8 @@ export default function CommunicationSection({
   const pushOn = pushNotificationsEnabled && pushNotificationPermission === 'granted'
   const pushTitle = desktopRuntime ? t('Desktop notifications') : t('Browser notifications')
 
+  /** The browser's question went away without Allow or Block. */
+  const [pushQuestionClosed, setPushQuestionClosed] = useState(false)
   const togglePush = async () => {
     if (pushOn) {
       setPushNotificationsEnabledState(false)
@@ -58,6 +60,7 @@ export default function CommunicationSection({
     }
     const permission = await requestPushNotificationPermission()
     setPushNotificationPermission(permission)
+    setPushQuestionClosed(permission === 'default')
     if (permission === 'granted') {
       setPushNotificationsEnabledState(true)
       persistPushNotificationsEnabled(true, true)
@@ -112,6 +115,8 @@ export default function CommunicationSection({
           ? t('This environment does not support system notifications.')
           : pushNotificationPermission === 'denied'
             ? t('Notifications are blocked in your browser or desktop shell.')
+            : pushQuestionClosed
+            ? t('Your browser asked, but got no answer, so notifications stay off. Turn this on to be asked again.')
             : desktopRuntime
               ? t('Show a notification when Voxpery is in the background. If none appear, allow notifications for Voxpery in your system settings (Windows: Settings > System > Notifications).')
               : t('Show a notification when Voxpery is in the background.')}

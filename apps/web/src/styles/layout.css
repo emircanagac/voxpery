@@ -170,27 +170,33 @@
   -webkit-user-select: none;
 }
 
-/* Floats under the top bar while the realtime connection is down; it takes no layout space
-   and only its own box takes clicks. */
+/* A row of its own under the top bar while the realtime connection is down: it covers no text. */
 .connection-banner {
-  position: fixed;
-  top: 60px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 8000;
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  max-width: calc(100vw - 24px);
-  padding: 6px 8px 6px 12px;
-  border: var(--border-subtle);
-  border-radius: 999px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 12px;
+  border-bottom: var(--border-subtle);
   background: var(--bg-tertiary);
   color: var(--text-primary);
   font-size: 13px;
   line-height: 1.3;
   white-space: nowrap;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+
+.connection-banner > svg,
+.connection-banner-retry {
+  flex-shrink: 0;
+}
+
+.connection-banner > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .connection-banner-retry {

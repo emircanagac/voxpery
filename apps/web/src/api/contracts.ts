@@ -246,6 +246,9 @@ export interface FriendRequest {
     created_at: string
 }
 
+/** What became of a request: it went out, or one between the two already waits. */
+export type FriendRequestAnswer = 'sent' | 'already_sent' | 'already_received'
+
 export interface FriendRequestsResponse {
     incoming: FriendRequest[]
     outgoing: FriendRequest[]
@@ -387,6 +390,8 @@ export interface ServerReportEntry {
     channel_id: string | null
     channel_name: string | null
     message_id: string | null
+    /** A message was reported; stays true when it is deleted and `message_id` is gone. */
+    about_message?: boolean
     message_excerpt: string | null
     reason: string
     details: string | null

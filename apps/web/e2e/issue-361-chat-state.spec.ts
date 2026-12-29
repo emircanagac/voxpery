@@ -106,7 +106,7 @@ test('suggests only the conversation members for @ mentions in a DM', async ({ p
   const suggestions = page.locator('.mention-suggest-item')
   await expect(suggestions.filter({ hasText: '@mentionfriend' })).toHaveCount(1)
   await expect(suggestions.filter({ hasText: '@localuser' })).toHaveCount(1)
-  await expect(suggestions.filter({ hasText: '@all' })).toHaveCount(0)
+  await expect(suggestions.filter({ hasText: /@everyone|@here/ })).toHaveCount(0)
   await expect(page.getByText('Notify everyone', { exact: true })).toHaveCount(0)
   const listbox = page.getByRole('listbox', { name: 'Mention suggestions' })
   await expect(composer).toHaveAttribute('aria-controls', 'mention-suggestions')

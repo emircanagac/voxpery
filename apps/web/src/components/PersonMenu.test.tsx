@@ -9,6 +9,7 @@ import { useAuthStore } from '../stores/auth'
 import { isBlocked } from '../stores/blocks'
 import { openPersonMenu, usePeopleStore, type PersonPlace, type ServerPermissions } from '../stores/people'
 import { useSocketStore } from '../stores/socket'
+import { useToastStore } from '../stores/toast'
 import { getRemotePlaybackVolume, readRemotePlaybackVolumes, writeRemotePlaybackVolumes } from '../webrtc/remotePlaybackVolume'
 import PeopleHost from './PeopleHost'
 
@@ -200,6 +201,35 @@ describe('person menu', () => {
     })
     const menu = open(junior, { serverId: server.id })
     expect(within(menu).getAllByRole('menuitem').map((entry) => entry.textContent)).toEqual(['Profile', 'Message', 'Note', 'Add friend', 'Block…'])
+  })
+
+  it('follows a friend request from sending it to accepting one', async () => {
+    const request = { id: 'request-1', requester_id: 'me', requester_username: 'myself', receiver_id: junior.user_id, receiver_username: 'junior', requester_avatar_url: null, receiver_avatar_url: null, mutual_server_name: null, status: 'pending', created_at: '2026-12-29T10:00:00.000Z' }
+    const send = vi.spyOn(friendApi, 'sendRequest').mockResolvedValue({ message: '', status: 'sent' })
+    const requests = vi.spyOn(friendApi, 'requests').mockResolvedValue({ incoming: [], outgoing: [request] })
+    open(junior)
+    fireEvent.click(item('Add friend'))
+    await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Friend request sent'))
+    expect(send).toHaveBeenCalledExactlyOnceWith('junior', 'token')
+    open(junior)
+    expect(item('Friend request sent')).toBeDisabled()
+    noItem('Add friend')
+
+    // Their request came first, and this window did not know yet: nothing was sent.
+    const received = { ...request, requester_id: junior.user_id, requester_username: 'junior', receiver_id: 'me', receiver_username: 'myself' }
+    act(() => useAppStore.setState({ friendRequests: { incoming: [], outgoing: [] } }))
+    send.mockResolvedValue({ message: '', status: 'already_received' })
+    requests.mockResolvedValue({ incoming: [received], outgoing: [] })
+    open(junior)
+    fireEvent.click(item('Add friend'))
+    await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.message).toBe('junior already sent you a request. Accept it under Requests.'))
+
+    const accept = vi.spyOn(friendApi, 'acceptRequest').mockResolvedValue(undefined)
+    vi.spyOn(friendApi, 'list').mockResolvedValue([{ id: junior.user_id, username: 'junior', avatar_url: null, status: 'online' }])
+    open(junior)
+    fireEvent.click(item('Accept friend request'))
+    await waitFor(() => expect(useAppStore.getState().friends).toHaveLength(1))
+    expect(accept).toHaveBeenCalledExactlyOnceWith('request-1', 'token')
   })
 
   it('removes a friend only after a question, from the places outside servers', async () => {
