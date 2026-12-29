@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import {
   ArrowRight, Ban, CircleSlash, Flag, Headphones, HeadphoneOff, MessageCircle, Mic, MicOff, NotebookPen, PhoneOff, Settings2, Shield,
-  Timer, TimerOff, UserMinus, UserPlus, UserRound, UserX, Video, VideoOff, Volume2, VolumeX,
+  Timer, TimerOff, UserCheck, UserMinus, UserPlus, UserRound, UserX, Video, VideoOff, Volume2, VolumeX,
 } from 'lucide-react'
 import { serverApi } from '../api'
+import { acceptRequestWithNotice, addFriendWithNotice, useWaitingRequest } from '../friendRequests'
 import { t } from '../i18n'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
@@ -12,6 +13,7 @@ import { usePeopleStore, type PersonTarget } from '../stores/people'
 import { useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
 import { openUserSettings } from '../openUserSettings'
+import { outranksMember } from '../rolePermissions'
 import { createSecureId } from '../secureId'
 import { activeTimeoutUntil } from '../timeouts'
 import { unblockWithNotice } from '../unblock'
@@ -27,7 +29,6 @@ import type { PersonDialog } from './PersonDialogs'
 interface PersonMenuProps {
   target: PersonTarget & { anchor: MenuAnchor }
   onMessage: (userId: string) => void
-  onAddFriend: (username: string) => void
   onDialog: (dialog: PersonDialog) => void
 }
 
@@ -35,8 +36,8 @@ interface PersonMenuProps {
  * The menu of a person, the same wherever their name shows. Everyday choices come first, then what
  * changes things for everyone in the voice channel, then moderation; nobody sees what they may not do.
  */
-export default function PersonMenu({ target, onMessage, onAddFriend, onDialog }: PersonMenuProps) {
-  const { anchor, serverId, inDm, inVoice, requestPending } = target
+export default function PersonMenu({ target, onMessage, onDialog }: PersonMenuProps) {
+  const { anchor, serverId, inDm, inVoice } = target
   const userId = target.member.user_id
   const token = useAuthStore((state) => state.token)
   const currentUserId = useAuthStore((state) => state.user?.id)
@@ -52,6 +53,7 @@ export default function PersonMenu({ target, onMessage, onAddFriend, onDialog }:
   const voice = useAppStore((state) => state.voiceControls[userId])
   const sendWs = useSocketStore((state) => state.send)
   const blocked = useIsBlocked(userId)
+  const waiting = useWaitingRequest(userId)
 
   const liveMember = members?.find((entry) => entry.user_id === userId)
   const member = { ...target.member, ...liveMember }
@@ -62,9 +64,7 @@ export default function PersonMenu({ target, onMessage, onAddFriend, onDialog }:
 
   const isViewerOwner = !!server && server.owner_id === currentUserId
   const isTargetOwner = !!server && server.owner_id === userId
-  // Same rule as the server: moderation needs a strictly higher role than the target.
-  const viewerPosition = isViewerOwner ? -1 : members?.find((entry) => entry.user_id === currentUserId)?.highest_role_position ?? Number.MAX_SAFE_INTEGER
-  const outranks = !!liveMember && !isTargetOwner && !isSelf && viewerPosition < (liveMember.highest_role_position ?? Number.MAX_SAFE_INTEGER)
+  const outranks = outranksMember(members, server?.owner_id, currentUserId, userId)
   const may = (allowed: boolean | undefined) => isViewerOwner || !!allowed
 
   // Only a voice channel of this server is the server's to moderate.
@@ -223,9 +223,13 @@ export default function PersonMenu({ target, onMessage, onAddFriend, onDialog }:
         <MenuTile icon={<NotebookPen size={18} />} label={t('Note')} onSelect={() => profile(true)} />
       </MenuTiles>
       {canHear && <VoiceVolume userId={userId} username={username} />}
-      {!friend && !requestPending && !blocked && (
-        <MenuItem icon={<UserPlus size={16} />} onSelect={() => onAddFriend(username)}>{t('Add friend')}</MenuItem>
-      )}
+      {!friend && !blocked && (waiting?.direction === 'incoming' ? (
+        <MenuItem icon={<UserCheck size={16} />} onSelect={() => { void acceptRequestWithNotice(waiting.request) }}>{t('Accept friend request')}</MenuItem>
+      ) : waiting ? (
+        <MenuItem icon={<UserCheck size={16} />} disabled onSelect={() => {}}>{t('Friend request sent')}</MenuItem>
+      ) : (
+        <MenuItem icon={<UserPlus size={16} />} onSelect={() => { void addFriendWithNotice(username) }}>{t('Add friend')}</MenuItem>
+      ))}
       {friend && !serverId && <InviteToServerItem userId={userId} username={username} />}
       {friend && !serverId && conversation && <MuteItem kind="dm" id={conversation.id} />}
       {moderatesVoice ? (

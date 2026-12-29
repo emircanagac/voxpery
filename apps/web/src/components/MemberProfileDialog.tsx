@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import { useEffect, useRef } from 'react'
-import { CalendarDays, CircleSlash, LogIn, MessageCircle, Settings, UserPlus, X } from 'lucide-react'
+import { CalendarDays, CircleSlash, LogIn, MessageCircle, Settings, UserCheck, UserPlus, X } from 'lucide-react'
 import AvatarImage from './AvatarImage'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { formatDate } from '../dateFormat'
@@ -36,6 +36,8 @@ interface MemberProfileDialogProps {
   actions?: {
     canSendDm: boolean
     canAddFriend: boolean
+    /** A friend request already waits: theirs can be accepted here, the viewer's own cannot be sent again. */
+    requestWaiting?: 'incoming' | 'outgoing'
     onSendDm?: () => void
     onAddFriend?: () => void
     /** The user blocked them; the button then lifts the block. */
@@ -120,6 +122,8 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
   const status = member.status === 'online' || member.status === 'dnd' || member.status === 'invisible' ? member.status : 'offline'
   const canSendDm = Boolean(actions?.canSendDm && actions.onSendDm)
   const canAddFriend = Boolean(actions?.canAddFriend && actions.onAddFriend)
+  const addFriendLabel = actions?.requestWaiting === 'incoming' ? t('Accept friend request')
+    : actions?.requestWaiting ? t('Friend request sent') : t('Add friend')
 
   return (
     <div className="modal-overlay member-profile-dialog-overlay" onClick={onClose}>
@@ -176,8 +180,8 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
                   </button>
                 )}
                 {canAddFriend && (
-                  <button type="button" className="btn btn-secondary member-profile-action is-icon" aria-label={t('Add friend')} title={t('Add friend')} onClick={actions.onAddFriend}>
-                    <UserPlus size={18} />
+                  <button type="button" className="btn btn-secondary member-profile-action is-icon" aria-label={addFriendLabel} title={addFriendLabel} disabled={actions.requestWaiting === 'outgoing'} onClick={actions.onAddFriend}>
+                    {actions.requestWaiting ? <UserCheck size={18} /> : <UserPlus size={18} />}
                   </button>
                 )}
                 {canSendDm && (

@@ -49,8 +49,7 @@ export default function UnifiedLayout() {
     mutedDmChannelIds,
     servers,
     incomingRequestCount,
-    setIncomingRequestCount,
-    resetIncomingRequestCount,
+    setFriendRequests,
   } = useAppStore(
     useShallow((s) => ({
       activeServerId: s.activeServerId,
@@ -62,9 +61,8 @@ export default function UnifiedLayout() {
       dmUnread: s.dmUnread,
       mutedDmChannelIds: s.mutedDmChannelIds,
       servers: s.servers,
-      incomingRequestCount: s.incomingRequestCount,
-      setIncomingRequestCount: s.setIncomingRequestCount,
-      resetIncomingRequestCount: s.resetIncomingRequestCount,
+      incomingRequestCount: s.friendRequests.incoming.length,
+      setFriendRequests: s.setFriendRequests,
     }))
   )
 
@@ -116,12 +114,12 @@ export default function UnifiedLayout() {
 
   useEffect(() => {
     if (!userId) {
-      resetIncomingRequestCount()
+      setFriendRequests({ incoming: [], outgoing: [] })
       previousIncomingCountRef.current = 0
       return
     }
     let cancelled = false
-    // The first response sets the baseline; only requests that arrive later get an in-app notice.
+    // The first response sets the baseline; only requests that arrive later make a sound or notice.
     let baselineReady = false
     let inFlight: Promise<void> | null = null
     let refreshQueued = false
@@ -135,8 +133,8 @@ export default function UnifiedLayout() {
       inFlight = friendApi.requests(token).then((req) => {
         if (cancelled) return
         lastRefreshAt = Date.now()
-        setIncomingRequestCount(req.incoming.length)
-        if (req.incoming.length > previousIncomingCountRef.current) {
+        setFriendRequests(req)
+        if (baselineReady && req.incoming.length > previousIncomingCountRef.current) {
           if (shouldPlayNotificationSound(userStatus)) {
             playMessageNotificationSound()
           }
@@ -149,7 +147,7 @@ export default function UnifiedLayout() {
               tag: 'friends:incoming',
             })
           }
-          if (baselineReady && userStatus !== 'dnd' && pathnameRef.current !== ROUTES.home) {
+          if (userStatus !== 'dnd' && pathnameRef.current !== ROUTES.home) {
             useToastStore.getState().pushToast({
               level: 'info',
               title: t('New friend request'),
@@ -192,7 +190,7 @@ export default function UnifiedLayout() {
       unsubscribeReconnect()
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [onReconnect, resetIncomingRequestCount, setIncomingRequestCount, subscribe, token, userId, userStatus])
+  }, [onReconnect, setFriendRequests, subscribe, token, userId, userStatus])
 
   const handleOpenServerSettings = (id: string, place: ServerSettingsPlace | null = null) => {
     setOpenServerSettingsForServerTab(place)

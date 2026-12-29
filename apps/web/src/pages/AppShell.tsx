@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { Outlet, useNavigate, useLocation } from 'react-router'
 import { markStartup } from '../startupTiming'
+import { skipToContent } from '../skipToContent'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
@@ -251,7 +252,7 @@ export default function AppShell() {
         || state.dmChannels !== prev.dmChannels
         || state.serverUnreadByChannel !== prev.serverUnreadByChannel
         || state.serverMentionsByChannel !== prev.serverMentionsByChannel
-        || state.incomingRequestCount !== prev.incomingRequestCount
+        || state.friendRequests !== prev.friendRequests
         || state.ownershipOffers !== prev.ownershipOffers
         || state.channelsByServerId !== prev.channelsByServerId
         || state.servers !== prev.servers
@@ -685,7 +686,7 @@ export default function AppShell() {
 
   return (
     <div className={`shell-layout${isFriendsOrDm ? ' shell-layout-social' : ''}`}>
-      <a className="skip-link" href="#app-content">{t('Skip to content')}</a>
+      <a className="skip-link" href="#app-content" onClick={(event) => { if (skipToContent()) event.preventDefault() }}>{t('Skip to content')}</a>
       <header
         className={`shell-topbar${IS_DESKTOP_WINDOW ? ' shell-topbar--desktop' : ''}`}
         data-tauri-drag-region={IS_DESKTOP_WINDOW ? 'deep' : undefined}

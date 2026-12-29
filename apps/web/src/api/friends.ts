@@ -1,5 +1,5 @@
 import { apiFetch } from './client'
-import type { AuthToken, Friend, FriendRequestsResponse } from './contracts'
+import type { AuthToken, Friend, FriendRequestAnswer, FriendRequestsResponse } from './contracts'
 
 export const friendApi = {
     list: (token: AuthToken) =>
@@ -9,7 +9,7 @@ export const friendApi = {
         apiFetch<FriendRequestsResponse>('/api/friends/requests', { token }),
 
     sendRequest: (username: string, token: AuthToken) =>
-        apiFetch<void>('/api/friends/requests', {
+        apiFetch<{ message: string; status?: FriendRequestAnswer }>('/api/friends/requests', {
             method: 'POST',
             body: { username },
             token,

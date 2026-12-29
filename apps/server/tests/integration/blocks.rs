@@ -170,8 +170,17 @@ async fn a_block_stops_messages_and_requests_in_both_directions_until_it_is_lift
     assert_eq!(friends.as_array().unwrap().len(), 1);
     let (status, _) = send_dm(&mut app, &ben_auth, &channel_id, "hello again").await;
     assert!(status.is_success());
-    let (status, _) = request_friend(&mut app, &ben_auth, &amy_name).await;
-    assert_eq!(status, StatusCode::OK);
+    // The answer says whether the request went out or which one already waits.
+    let expected = [
+        (&ben_auth, &amy_name, "sent"),
+        (&ben_auth, &amy_name, "already_sent"),
+        (&amy_auth, &ben_name, "already_received"),
+    ];
+    for (auth, name, answer) in expected {
+        let (status, body) = request_friend(&mut app, auth, name).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["status"], answer);
+    }
 
     // A pending request ends with the block.
     block(&mut app, &amy_auth, ben_id).await;

@@ -29,7 +29,7 @@ function sentOn(request: FriendRequest) {
 
 function openMenu(event: MouseEvent<HTMLElement>, userId: string, username: string, avatarUrl: string | null | undefined) {
   event.preventDefault()
-  openPersonMenu({ user_id: userId, username, avatar_url: avatarUrl, role: '' }, { ...FRIENDS_PLACE, requestPending: true }, pointerAnchor(event))
+  openPersonMenu({ user_id: userId, username, avatar_url: avatarUrl, role: '' }, FRIENDS_PLACE, pointerAnchor(event))
 }
 
 export default function FriendRequests({ incoming, outgoing, searching, pendingIds, onAccept, onDecline, onCancel }: FriendRequestsProps) {

@@ -1,6 +1,7 @@
 import type { StatusMessage } from '../types'
 import SkeletonRows from '../components/Skeleton'
 import { isBlocked } from '../stores/blocks'
+import { friendRequestAnswerText, sendFriendRequest as requestFriend } from '../friendRequests'
 import { t } from '../i18n'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router'
@@ -10,7 +11,6 @@ import {
   friendApi,
   serverApi,
   type DmChannel,
-  type FriendRequest,
   type MessageWithAuthor,
 } from '../api'
 import SocialInfoPanel from '../components/SocialInfoPanel'
@@ -65,7 +65,7 @@ import DeleteMessageDialog from '../components/DeleteMessageDialog'
 import ConversationMenu from './ConversationMenu'
 import HomeSocialContent from './HomeSocialContent'
 import { DELETED_PEER_ID } from './homeSocialModel'
-import { withoutMessage, withUpdatedMessage, type ReplyTarget } from '../messageReplies'
+import { replyAfterChange, withoutMessage, withUpdatedMessage, type ReplyTarget } from '../messageReplies'
 import { applyProfileFields } from '../knownProfiles'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
 
@@ -94,7 +94,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     activeDmChannelId,
     setActiveDmChannelId,
     setDmChannelIds,
-    setIncomingRequestCount,
+    friendRequests,
+    setFriendRequests,
     friends: storeFriends,
     dmChannels: storeDmChannels,
     socialDataReady,
@@ -116,7 +117,8 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       activeDmChannelId: s.activeDmChannelId,
       setActiveDmChannelId: s.setActiveDmChannelId,
       setDmChannelIds: s.setDmChannelIds,
-      setIncomingRequestCount: s.setIncomingRequestCount,
+      friendRequests: s.friendRequests,
+      setFriendRequests: s.setFriendRequests,
       friends: s.friends,
       dmChannels: s.dmChannels,
       socialDataReady: s.socialDataReady,
@@ -145,10 +147,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const addFriendInputRef = useRef<HTMLInputElement>(null)
   const focusAddFriendRef = useRef(false)
   const [socialBootstrapLoading, setSocialBootstrapLoading] = useState(() => !useAppStore.getState().socialDataReady)
-  const [incomingRequests, setIncomingRequests] = useState<FriendRequest[]>([])
-  const [outgoingRequests, setOutgoingRequests] = useState<FriendRequest[]>([])
+  const { incoming: incomingRequests, outgoing: outgoingRequests } = friendRequests
   const [addFriendUsername, setAddFriendUsername] = useState('')
-  const [addFriendMessage, setAddFriendMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null)
+  const [addFriendMessage, setAddFriendMessage] = useState<{ text: string; tone: 'success' | 'info' | 'error' } | null>(null)
   const [sendingFriendRequest, setSendingFriendRequest] = useState(false)
   const sendingFriendRequestRef = useRef(false)
   const [pendingRequestIds, setPendingRequestIds] = useState<ReadonlySet<string>>(new Set())
@@ -438,9 +439,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
         dmApi.listChannels(token),
       ])
       setStoreFriends(friendList)
-      setIncomingRequests(req.incoming)
-      setIncomingRequestCount(req.incoming.length)
-      setOutgoingRequests(req.outgoing)
+      setFriendRequests(req)
       setStoreDmChannels(dms)
       const pendingChannelId = pendingDmNotificationAnchorRef.current?.channelId
       setDmUnreadFromChannels(
@@ -452,15 +451,12 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     } finally {
       setSocialBootstrapLoading(false)
     }
-  }, [setDmChannelIds, setDmUnreadFromChannels, setIncomingRequestCount, setServers, setServersLoading, setSocialDataReady, setStoreFriends, setStoreDmChannels, token, userId])
+  }, [setDmChannelIds, setDmUnreadFromChannels, setFriendRequests, setServers, setServersLoading, setSocialDataReady, setStoreFriends, setStoreDmChannels, token, userId])
 
   const refreshFriendRequests = useCallback(async () => {
     if (!userId) return
-    const req = await friendApi.requests(token)
-    setIncomingRequests(req.incoming)
-    setIncomingRequestCount(req.incoming.length)
-    setOutgoingRequests(req.outgoing)
-  }, [setIncomingRequestCount, token, userId])
+    setFriendRequests(await friendApi.requests(token))
+  }, [setFriendRequests, token, userId])
 
   useEffect(() => {
     if (!userId || !isMessagesView) return
@@ -773,7 +769,9 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       const viewerId = event.type === 'MessageUpdated' ? event.data?.viewer_id : undefined
       const removedId = event.type === 'MessageDeleted' ? event.data?.message_id : undefined
       const channelId = event.data?.channel_id
-      if (!channelId || !(updated?.id || removedId)) return
+      const changedId = updated?.id ?? removedId
+      if (!channelId || !changedId) return
+      setReplyingToDm((current) => replyAfterChange(current, changedId, updated))
       const apply = <T extends MessageWithAuthor>(messages: T[]): T[] => (updated
         ? withUpdatedMessage(messages, updated, viewerId, user?.id)
         : removedId ? withoutMessage(messages, removedId) : messages)
@@ -855,13 +853,10 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     setSendingFriendRequest(true)
     setAddFriendMessage(null)
     try {
-      await friendApi.sendRequest(addFriendUsername.trim(), token)
-      setAddFriendMessage({ text: t('Friend request sent.'), tone: 'success' })
+      const username = addFriendUsername.trim()
+      const answer = await requestFriend(username)
+      setAddFriendMessage({ text: friendRequestAnswerText(answer, username), tone: answer === 'sent' ? 'success' : 'info' })
       setAddFriendUsername('')
-      const req = await friendApi.requests(token)
-      setIncomingRequests(req.incoming)
-      setIncomingRequestCount(req.incoming.length)
-      setOutgoingRequests(req.outgoing)
     } catch (err: unknown) {
       setAddFriendMessage({ text: (err as Error)?.message ?? t('Failed to send request'), tone: 'error' })
     } finally {

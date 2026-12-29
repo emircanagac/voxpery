@@ -2,7 +2,7 @@ import type { useAppStore } from './stores/app'
 
 /** Everything that waits for the user, as the window's title counts it: muted places count only mentions, or nothing. */
 export function unreadTotal(state: ReturnType<typeof useAppStore.getState>): number {
-  let total = state.incomingRequestCount + state.ownershipOffers.length
+  let total = state.friendRequests.incoming.length + state.ownershipOffers.length
   for (const channel of state.dmChannels) {
     if (!state.mutedDmChannelIds.includes(channel.id)) total += state.dmUnread[channel.id] ?? 0
   }

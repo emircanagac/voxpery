@@ -29,7 +29,7 @@ export interface FriendsPageProps {
     inputRef: RefObject<HTMLInputElement | null>
     username: string
     setUsername: Dispatch<SetStateAction<string>>
-    message: { text: string; tone: 'success' | 'error' } | null
+    message: { text: string; tone: 'success' | 'info' | 'error' } | null
     sending: boolean
     submit: () => Promise<void>
     open: () => void
