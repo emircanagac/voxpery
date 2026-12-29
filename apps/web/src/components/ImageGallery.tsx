@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronLeft, ChevronRight, Copy, Download, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, Download, X, ZoomIn, ZoomOut } from 'lucide-react'
 import type { Message } from '../api'
 import { copyAttachmentImage, imageCopySupported } from '../copyImage'
 import { fileSize } from '../fileSize'
@@ -8,6 +8,7 @@ import { downloadStateText, useAttachmentDownload } from '../hooks/useAttachment
 import { useAttachmentImage } from '../hooks/useAttachmentImage'
 import { useBackLayers } from '../hooks/useBackLayers'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { useImageZoom } from '../hooks/useImageZoom'
 import { t } from '../i18n'
 import { messagePreviewText } from '../replyPreview'
 import { useAuthStore } from '../stores/auth'
@@ -69,6 +70,7 @@ function ImageViewer({ images, position, place, formatDate, onOpen, onClose }: {
   const { message, attachment } = image
   const { src, failed, size, handleImageLoad, handleImageLoadError } = useAttachmentImage(attachment)
   const name = attachment.name || t('Attachment {{number}}', { number: image.index + 1 })
+  const { zoomed, toggle: toggleZoom, stageRef, imageProps } = useImageZoom(`${image.messageId}-${image.index}`)
   const caption = messagePreviewText(extractEmbeddedMediaMarkdown(message.content).text, 400)
 
   useEffect(() => {
@@ -134,13 +136,26 @@ function ImageViewer({ images, position, place, formatDate, onOpen, onClose }: {
               {t('{{number}} of {{count}}', { number: position + 1, count: images.length })}
             </span>
           )}
+          {src && !failed && (
+            <button
+              type="button"
+              className="chat-image-preview-action chat-image-preview-zoom"
+              aria-label={t('Zoom in')}
+              aria-pressed={zoomed}
+              title={zoomed ? t('Fit to the window (0)') : t('Zoom in (+)')}
+              onClick={() => toggleZoom()}
+            >
+              {zoomed ? <ZoomOut size={16} aria-hidden="true" /> : <ZoomIn size={16} aria-hidden="true" />}
+            </button>
+          )}
           <ImageActions key={`${image.messageId}-${image.index}`} attachment={attachment} />
           <button type="button" className="chat-image-preview-close" onClick={onClose} aria-label={t('Close image preview')} title={t('Close')} data-first-focus>
             <X size={18} aria-hidden="true" />
           </button>
         </div>
         <div
-          className="chat-image-preview-stage"
+          ref={stageRef}
+          className={`chat-image-preview-stage${zoomed ? ' is-zoomed' : ''}`}
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
           onClick={(event) => {
@@ -156,6 +171,7 @@ function ImageViewer({ images, position, place, formatDate, onOpen, onClose }: {
               alt={name}
               className="chat-image-preview-image"
               draggable={false}
+              {...imageProps}
               onLoad={(event) => handleImageLoad(event.currentTarget)}
               onError={handleImageLoadError}
             />
