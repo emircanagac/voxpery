@@ -96,6 +96,7 @@ Key columns:
 
 - `id`, `server_id`, `name`, `color`, `position`, `permissions` (`BIGINT`)
 - Case-insensitive unique role name per server (`idx_server_roles_server_name`)
+- `color` is `#rrggbb` or `NULL` (check `server_roles_color_format`). Migration `078` writes short `#rgb` colors out and clears anything else.
 
 ### `server_member_roles`
 
@@ -231,6 +232,12 @@ Uniqueness (case-insensitive):
 - `pinned_at` stores that user's pinned-conversation preference; it is not shared with the peer.
 - Hidden DMs remain intact and return only when explicitly reopened or when a message newer than `hidden_at` arrives. Hiding a DM also clears its pin.
 - DM lists put pinned conversations first, then order each group by latest message activity.
+
+### `dm_group_events`
+
+- `id`, `channel_id`, `kind` (`added`, `left`, `removed`), `actor_id`, `member_id`, `owner_changed`, `new_owner_id`, `created_at`
+- The lines "added", "left" and "was removed" between the messages of a group DM, one row per person. `actor_id` is set only for `added`; `new_owner_id` only when a leaving owner handed the group over.
+- They are not messages: nothing is unread, searched, pinned or exported. They go with the group. When an account is deleted its references become `NULL` and the lines say "Deleted User"; a deleted account leaves its groups with such a line. Added in migration `079`; earlier changes have no row.
 
 ### `dm_messages`
 

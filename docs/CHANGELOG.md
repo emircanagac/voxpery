@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-31
+
+### Added
+- Group conversations show who was added, who left and who was removed, as small lines between the messages. Removing someone no longer goes by without a word: that person gets a notice while the app is open.
+- Leaving a group you own says who will own it.
+
+### Changed
+- On phones, the "..." button of a message is wider and no longer covers its text, and the status choices in Settings stay in one row.
+
+### Fixed
+- "Message" on a profile card opens the new conversation every time, not sometimes an empty page.
+- The "Connection lost" bar appears also when the network goes away without a sign, and the left panel of the Friends page no longer covers it.
+- Voice: after a long loss of the network the call no longer ends silently. The notice with "Join again" always comes.
+- Voice: phones no longer offer Push to Talk, which needs a keyboard.
+- On phones, tapping the channel name in the call bar shows the call also while the channel list is open.
+- Without a live connection, profile cards, person menus and the friends list say "Status unknown" instead of "Offline", like the member list.
+- The reply bar follows your own edits and deletions also while the live connection is gone.
+- An enlarged picture fits again after the window gets smaller.
+- "Browser notifications" turns off when the permission is taken back in the browser.
+- Notifications that stayed in English in the Turkish interface are translated.
+- A file the browser reports with an unusual type is refused with the tip to send it as a ZIP file, not with a technical message.
+- AutoMod says why a filter cannot be added when a value is not valid.
+- The role name shows how many characters are left.
+- The audit log names the channel of pinned, unpinned and edited messages, and its channel filter finds them.
+
+### Security
+- Security updates.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added

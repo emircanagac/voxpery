@@ -34,6 +34,21 @@ Record real desktop smoke results, two-user voice/screen-share and moderation/re
 
 For the final tag build, verify Docker images `voxpery/voxpery-server:v1.2.0` and `voxpery/voxpery-web:v1.2.0`, the embedded web badge/build tag, desktop version `1.2.0`, the `Voxpery_1.2.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
 
+### v1.3.0 checks
+
+This release adds database migrations `078_role_color_format.sql` and `079_dm_group_events.sql`. Take a fresh database backup before the deploy; the release workflow also takes one.
+
+- [ ] Before the deploy: the secret `SSH_HOST_FINGERPRINT` holds the ECDSA host key fingerprint of the deploy host (see `docs/DEPLOYMENT.md`). Without it the deploy stops before it connects.
+- [ ] After the deploy: every container is healthy, `docker stats` shows memory well below each limit, and a file sent before the update still opens.
+- [ ] A 50 MB file, a backup and a restore into a test database work with the new container limits.
+- [ ] voxpery.com `/version.json` reports `v1.3.0`, the header badge shows `v1.3.0`, and signed-in users stay signed in.
+- [ ] Update from 1.2.0 (installed Windows and macOS apps): the update downloads in the background, and both "Restart to update" and quitting from the tray install 1.3.0.
+- [ ] Turn the Wi-Fi off without leaving the page: the "Connection lost" bar appears within about 45 seconds, and in a call the notice offers "Join again" once the network is back.
+- [ ] Three accounts in a group: adding, leaving and removing show their lines for everyone, and the removed person gets the notice.
+- [ ] A video filmed with a phone (iPhone `.mov`, Android `.mp4`) plays after sending, and the downloaded copy holds no place.
+- [ ] Real phones (Safari on iOS, Chrome on Android): the "..." button does not cover text, and Voice settings offer no Push to Talk.
+- [ ] Eight wrong passwords from one network do not stop a sign-in to the same account from another network.
+
 ### v1.2.0 checks
 
 This release has no database migration.

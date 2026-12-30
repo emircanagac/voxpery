@@ -226,8 +226,12 @@ Environment variables:
 Behavior:
 
 - Sliding-window rate limit still applies.
-- Repeated failed login attempts trigger temporary lockouts per identifier and per IP.
-- Successful login clears failure counters.
+- Failed logins are counted per account from one address (`LOGIN_FAILURE_MAX_ATTEMPTS`), per
+  address (`LOGIN_FAILURE_IP_MAX_ATTEMPTS`), and per account from all addresses together (ten
+  times `LOGIN_FAILURE_MAX_ATTEMPTS`). A counter that is full refuses logins until it expires.
+  Failures from elsewhere therefore do not lock an owner out until that last, higher limit.
+- A successful login clears the counter of that account and address only.
+- IPv6 clients are counted by their /64 network.
 - Failure counters expire `LOGIN_FAILURE_WINDOW_SECS` after the first failure in a window;
   further failures do not extend it.
 - Forwarded client-IP headers are ignored unless the direct peer matches
