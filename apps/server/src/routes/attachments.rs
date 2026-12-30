@@ -265,6 +265,7 @@ async fn store_uploaded_files(
 
     for (prepared, read_ms) in files {
         let prepare_timings = prepared.timings;
+        let metadata_remains = prepared.metadata_remains;
 
         acquire_transaction_lock(
             tx,
@@ -314,6 +315,7 @@ async fn store_uploaded_files(
                 name: original_name,
                 size: size_bytes,
                 sha256,
+                metadata_remains,
             });
             continue;
         }
@@ -403,6 +405,7 @@ async fn store_uploaded_files(
             name: stored.original_name,
             size: stored.size_bytes,
             sha256: stored.sha256,
+            metadata_remains,
         });
     }
 

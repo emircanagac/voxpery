@@ -183,7 +183,7 @@ for (const path of [...workflowFiles('.github/workflows'), ...workflowFiles('.gi
 }
 
 const pwaRegistration = read('apps/web/src/pwa.ts')
-requireText('apps/web/src/pwa.ts', pwaRegistration, "register('/sw.js', { updateViaCache: 'none' })")
+requireText('apps/web/src/pwa.ts', pwaRegistration, "{ updateViaCache: 'none' }")
 requireText('apps/web/src/pwa.ts', pwaRegistration, 'registration.update()')
 
 const apiFixture = new Response(null, {

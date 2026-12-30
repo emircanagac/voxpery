@@ -26,7 +26,10 @@ use crate::{
         message_content::{exceeds_message_limit, has_visible_text, MessageSource},
         moderation,
         permissions::{self, Permissions, ServerPermissionSnapshot},
-        rate_limit::{enforce_rate_limit, enforce_reaction_rate_limit},
+        rate_limit::{
+            enforce_message_delete_rate_limit, enforce_pin_rate_limit, enforce_rate_limit,
+            enforce_reaction_rate_limit,
+        },
         replies::attach_replies,
     },
     ws::WsEvent,
@@ -684,6 +687,7 @@ async fn pin_channel_message(
     Path(channel_id): Path<Uuid>,
     Json(body): Json<PinMessageRequest>,
 ) -> Result<Json<MessageWithAuthor>, AppError> {
+    enforce_pin_rate_limit(&state.redis, claims.sub).await?;
     check_channel_access(&state, channel_id, claims.sub).await?;
     permissions::ensure_channel_permission(
         &state.db,
@@ -822,6 +826,7 @@ async fn unpin_channel_message(
     Extension(claims): Extension<Claims>,
     Path((channel_id, message_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    enforce_pin_rate_limit(&state.redis, claims.sub).await?;
     check_channel_access(&state, channel_id, claims.sub).await?;
     permissions::ensure_channel_permission(
         &state.db,
@@ -1116,6 +1121,7 @@ async fn delete_message(
     Extension(claims): Extension<Claims>,
     Path(message_id): Path<Uuid>,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    enforce_message_delete_rate_limit(&state.redis, claims.sub).await?;
     let row =
         sqlx::query_as::<_, (Uuid, Uuid)>("SELECT channel_id, user_id FROM messages WHERE id = $1")
             .bind(message_id)

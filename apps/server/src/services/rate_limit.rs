@@ -166,6 +166,71 @@ pub async fn enforce_read_mark_rate_limit(
     .await
 }
 
+/// Changes to servers and their channels, categories, roles and members per user. Generous for a
+/// person who sets up a server, too low to keep every member's client reloading.
+const COMMUNITY_CHANGES_PER_MINUTE: usize = 120;
+/// Changes to group conversations (name, members) per user.
+const GROUP_CHANGES_PER_MINUTE: usize = 20;
+/// Pins set or removed per user, shared by server channels and DMs.
+const PIN_CHANGES_PER_MINUTE: usize = 30;
+/// Messages deleted per user, shared by server channels and DMs.
+const MESSAGE_DELETES_PER_MINUTE: usize = 60;
+
+/// Counts one write request against the user's budget for changes to servers. The members of a
+/// server hear about each change, and their clients may reload data for it.
+pub async fn enforce_community_change_rate_limit(
+    redis: &SharedRedis,
+    user_id: Uuid,
+) -> Result<(), AppError> {
+    enforce_rate_limit(
+        redis,
+        format!("community:changes:user:{user_id}"),
+        COMMUNITY_CHANGES_PER_MINUTE,
+        Duration::from_secs(60),
+        "Too many changes. Please wait a minute and try again.",
+    )
+    .await
+}
+
+pub async fn enforce_group_change_rate_limit(
+    redis: &SharedRedis,
+    user_id: Uuid,
+) -> Result<(), AppError> {
+    enforce_rate_limit(
+        redis,
+        format!("dm_group:changes:user:{user_id}"),
+        GROUP_CHANGES_PER_MINUTE,
+        Duration::from_secs(60),
+        "Too many changes to groups. Please wait a minute and try again.",
+    )
+    .await
+}
+
+pub async fn enforce_pin_rate_limit(redis: &SharedRedis, user_id: Uuid) -> Result<(), AppError> {
+    enforce_rate_limit(
+        redis,
+        format!("pins:user:{user_id}"),
+        PIN_CHANGES_PER_MINUTE,
+        Duration::from_secs(60),
+        "Too many pin changes. Please wait a minute and try again.",
+    )
+    .await
+}
+
+pub async fn enforce_message_delete_rate_limit(
+    redis: &SharedRedis,
+    user_id: Uuid,
+) -> Result<(), AppError> {
+    enforce_rate_limit(
+        redis,
+        format!("messages:delete:user:{user_id}"),
+        MESSAGE_DELETES_PER_MINUTE,
+        Duration::from_secs(60),
+        "Too many messages deleted. Please wait a minute and try again.",
+    )
+    .await
+}
+
 /// Records one event in the sliding window stored at `redis_key` and returns how many events
 /// the window now holds. Like [`enforce_rate_limit`] it runs atomically with a unique member per
 /// event, so concurrent and same-millisecond events are all counted; it never refuses.

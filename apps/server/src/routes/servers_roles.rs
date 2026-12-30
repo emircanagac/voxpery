@@ -38,6 +38,22 @@ pub(super) struct ListRolesQuery {
     pub(super) include_system: Option<bool>,
 }
 
+/// Clients write a role color into styles, so only `#rrggbb` is accepted. Empty means no color.
+fn normalize_role_color(color: Option<&str>) -> Result<Option<String>, AppError> {
+    let Some(color) = color.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let is_hex_color = color.len() == 7
+        && color.starts_with('#')
+        && color[1..].bytes().all(|byte| byte.is_ascii_hexdigit());
+    if !is_hex_color {
+        return Err(AppError::Validation(
+            "Role color must look like #5865F2".into(),
+        ));
+    }
+    Ok(Some(color.to_string()))
+}
+
 /// GET /api/servers/:server_id/roles — list roles for a server (owner only for now).
 pub(super) async fn list_roles(
     State(state): State<Arc<AppState>>,
@@ -104,6 +120,7 @@ pub(super) async fn create_role(
             "Role name 'Everyone' is reserved".into(),
         ));
     }
+    let color_opt = normalize_role_color(body.color.as_deref())?;
 
     // Role management is owner-only; see permissions::ensure_server_owner.
     permissions::ensure_server_owner(&state.db, server_id, claims.sub).await?;
@@ -161,12 +178,6 @@ pub(super) async fn create_role(
     if Permissions::from_bits(permissions).is_none() {
         return Err(AppError::Validation("Unknown permission bits".into()));
     }
-    let color_opt = body
-        .color
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string());
 
     let role = sqlx::query_as::<_, ServerRole>(
         r#"INSERT INTO server_roles (id, server_id, name, color, position, permissions)
@@ -375,8 +386,7 @@ pub(super) async fn update_role(
     // Otherwise, set to the new color.
     let (update_color, color_val): (bool, Option<String>) = match &body.color {
         None => (false, None),
-        Some(s) if s.trim().is_empty() => (true, None),
-        Some(s) => (true, Some(s.trim().to_string())),
+        Some(color) => (true, normalize_role_color(Some(color))?),
     };
 
     let mut tx = state.db.begin().await?;

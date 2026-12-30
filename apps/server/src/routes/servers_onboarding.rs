@@ -244,13 +244,29 @@ pub(super) async fn load_server_rules(
         r#"SELECT id, server_id, rule_text, position, created_at
            FROM server_rules
            WHERE server_id = $1
-           ORDER BY position ASC, created_at ASC"#,
+           ORDER BY position ASC, created_at ASC
+           LIMIT $2"#,
     )
     .bind(server_id)
+    .bind(MAX_RULES_PER_SERVER)
     .fetch_all(&state.db)
     .await?;
 
     Ok(rules)
+}
+
+/// Holds the server row, so parallel requests that count and then insert cannot pass a cap
+/// together.
+pub(super) async fn lock_server_for_new_item(
+    conn: &mut sqlx::PgConnection,
+    server_id: Uuid,
+) -> Result<(), AppError> {
+    sqlx::query_scalar::<_, Uuid>("SELECT id FROM servers WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(server_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .map(|_| ())
+        .ok_or_else(|| AppError::NotFound("Server not found".into()))
 }
 
 /// POST /api/servers/:server_id/rules — create a server rule (owner only).
@@ -275,16 +291,22 @@ pub(super) async fn create_server_rule(
         ));
     }
 
-    let max_position: Option<i32> =
-        sqlx::query_scalar("SELECT MAX(position) FROM server_rules WHERE server_id = $1")
+    let mut tx = state.db.begin().await?;
+    lock_server_for_new_item(&mut tx, server_id).await?;
+    let (rule_count, max_position): (i64, Option<i32>) =
+        sqlx::query_as("SELECT COUNT(*), MAX(position) FROM server_rules WHERE server_id = $1")
             .bind(server_id)
-            .fetch_optional(&state.db)
-            .await?
-            .flatten();
+            .fetch_one(&mut *tx)
+            .await?;
+    if rule_count >= MAX_RULES_PER_SERVER {
+        return Err(AppError::Validation(format!(
+            "This server already has the maximum of {MAX_RULES_PER_SERVER} rules"
+        )));
+    }
 
     let position = body
         .position
-        .unwrap_or(max_position.map(|p| p + 1).unwrap_or(0));
+        .unwrap_or(max_position.map(|p| p.saturating_add(1)).unwrap_or(0));
 
     let rule = sqlx::query_as::<_, ServerRule>(
         r#"INSERT INTO server_rules (id, server_id, rule_text, position, created_at)
@@ -295,11 +317,11 @@ pub(super) async fn create_server_rule(
     .bind(server_id)
     .bind(trimmed)
     .bind(position)
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await?;
 
-    crate::services::audit::log(
-        &state.db,
+    audit::log_in_transaction(
+        &mut tx,
         claims.sub,
         Some(server_id),
         "server_rule_create",
@@ -308,6 +330,7 @@ pub(super) async fn create_server_rule(
         Some(serde_json::json!({ "rule_id": rule.id, "position": rule.position })),
     )
     .await?;
+    tx.commit().await?;
 
     Ok(Json(rule))
 }
@@ -346,19 +369,39 @@ pub(super) async fn update_server_rule(
             }
             trimmed.to_string()
         }
-        None => existing.rule_text,
+        None => existing.rule_text.clone(),
     };
 
     let next_position = body.position.unwrap_or(existing.position);
 
+    let text_changed = next_text != existing.rule_text;
+    let mut tx = state.db.begin().await?;
     let updated = sqlx::query_as::<_, ServerRule>(
         r#"UPDATE server_rules SET rule_text = $1, position = $2 WHERE id = $3 RETURNING *"#,
     )
     .bind(next_text)
     .bind(next_position)
     .bind(rule_id)
-    .fetch_one(&state.db)
-    .await?;
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound("Rule not found".into()))?;
+    if text_changed || updated.position != existing.position {
+        audit::log_in_transaction(
+            &mut tx,
+            claims.sub,
+            Some(server_id),
+            "server_rule_update",
+            "server",
+            Some(server_id),
+            Some(serde_json::json!({
+                "rule_id": rule_id,
+                "position": updated.position,
+                "text_changed": text_changed,
+            })),
+        )
+        .await?;
+    }
+    tx.commit().await?;
 
     Ok(Json(updated))
 }

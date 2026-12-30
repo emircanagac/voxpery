@@ -15,6 +15,8 @@ services:
     image: caddy:2.11.9-alpine
     container_name: voxpery-proxy
     restart: unless-stopped
+    mem_limit: ${PROXY_MEM_LIMIT:-512m}
+    pids_limit: ${PROXY_PIDS_LIMIT:-256}
     depends_on:
       - web
       - server

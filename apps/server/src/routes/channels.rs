@@ -9,7 +9,10 @@ use uuid::Uuid;
 
 use crate::{
     errors::AppError,
-    middleware::auth::{require_auth_and_current_legal_consent, Claims},
+    middleware::{
+        auth::{require_auth_and_current_legal_consent, Claims},
+        change_limit::limit_community_changes,
+    },
     models::Channel,
     services::audit,
     services::permissions::{self, Permissions, ServerPermissionSnapshot},
@@ -55,6 +58,10 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         )
         .route("/reorder", patch(reorder_channels))
         .route("/", post(create_channel))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            limit_community_changes,
+        ))
         .route_layer(middleware::from_fn_with_state(
             state,
             require_auth_and_current_legal_consent,

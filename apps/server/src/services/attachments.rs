@@ -27,7 +27,9 @@ use crate::{
     config::Config,
     errors::AppError,
     services::{
+        avatar_images::strip_webp_metadata,
         byte_range::ByteRange,
+        file_metadata::{overwrite_metadata, MetadataCleanup},
         object_storage::{ObjectStore, ObjectStoreConfig},
     },
 };
@@ -71,6 +73,34 @@ enum DetectedAttachmentKind {
 }
 
 impl DetectedAttachmentKind {
+    const ALL: [Self; 25] = [
+        Self::Jpeg,
+        Self::Png,
+        Self::Gif,
+        Self::Webp,
+        Self::Bmp,
+        Self::Tiff,
+        Self::Icon,
+        Self::Avif,
+        Self::Heic,
+        Self::Pdf,
+        Self::Zip,
+        Self::Mp3,
+        Self::Aac,
+        Self::OggAudio,
+        Self::OggVideo,
+        Self::Wav,
+        Self::Flac,
+        Self::Mp4Video,
+        Self::Mp4Audio,
+        Self::QuickTime,
+        Self::Webm,
+        Self::Matroska,
+        Self::Avi,
+        Self::MpegVideo,
+        Self::PlainText,
+    ];
+
     fn mime_type(self) -> &'static str {
         match self {
             Self::Jpeg => "image/jpeg",
@@ -147,6 +177,8 @@ pub struct PreparedAttachment {
     pub size_bytes: i64,
     pub sha256: String,
     pub timings: UploadTimings,
+    /// The file may still say where or with what it was recorded.
+    pub metadata_remains: bool,
     bytes: Bytes,
 }
 
@@ -155,7 +187,7 @@ pub struct PreparedAttachment {
 pub struct UploadTimings {
     /// Size limits and content signature checks.
     pub check_ms: u64,
-    /// Image metadata removal (JPEG/PNG are decoded and written again).
+    /// Metadata removal (JPEG/PNG are decoded and written again).
     pub metadata_ms: u64,
     /// The optional ClamAV scan.
     pub scan_ms: u64,
@@ -251,6 +283,10 @@ pub struct AttachmentResponseItem {
     pub name: String,
     pub size: i64,
     pub sha256: String,
+    /// Set when the place or device details of a picture or video could not be removed, so the
+    /// sender can be told before sending it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub metadata_remains: bool,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -820,6 +856,9 @@ impl AttachmentService {
             .iter()
             .any(|prefix| normalized.starts_with(prefix))
         {
+            if declared == GENERIC_BINARY_MIME {
+                return Err(unidentified_content());
+            }
             return Err(AppError::Validation(format!(
                 "Files of type '{declared}' cannot be sent here"
             )));
@@ -853,13 +892,24 @@ impl AttachmentService {
         }
     }
 
-    async fn strip_image_metadata_if_needed(
+    /// Takes the place, the device and the time of the recording out of pictures and videos.
+    /// JPEG and PNG are written anew; every other type keeps its picture and sound byte for byte.
+    async fn remove_metadata(
         &self,
         content_type: &str,
         source: Bytes,
-    ) -> Result<Bytes, AppError> {
+    ) -> Result<(Bytes, MetadataCleanup), AppError> {
         let Some(format) = image_format_for_metadata_strip(content_type) else {
-            return Ok(source);
+            if !["image/", "video/", "audio/"]
+                .iter()
+                .any(|kind| content_type.starts_with(kind))
+            {
+                return Ok((source, MetadataCleanup::Clean));
+            }
+            let content_type = content_type.to_string();
+            return tokio::task::spawn_blocking(move || clean_in_place(&content_type, source))
+                .await
+                .map_err(|e| AppError::Internal(format!("Metadata cleanup task failed: {e}")));
         };
 
         let reencoded = tokio::task::spawn_blocking(move || -> Result<Bytes, String> {
@@ -879,11 +929,12 @@ impl AttachmentService {
         .await
         .map_err(|e| AppError::Internal(format!("Image metadata cleanup task failed: {e}")))?;
 
-        reencoded.map_err(|e| {
+        let bytes = reencoded.map_err(|e| {
             AppError::Validation(format!(
                 "Uploaded image could not be processed safely ({e}). Try a different file."
             ))
-        })
+        })?;
+        Ok((bytes, MetadataCleanup::Clean))
     }
 
     pub async fn store_file(
@@ -905,6 +956,8 @@ impl AttachmentService {
         bytes: impl Into<Bytes>,
     ) -> Result<PreparedAttachment, AppError> {
         let bytes = bytes.into();
+        let content_type = known_declared_type(content_type);
+        let content_type = content_type.as_str();
         let mut timings = UploadTimings::default();
         let started = std::time::Instant::now();
         self.validate_upload_file_meta(content_type, bytes.len())?;
@@ -913,9 +966,7 @@ impl AttachmentService {
         self.validate_upload_file_meta(&detected_content_type, bytes.len())?;
         timings.check_ms = elapsed_ms(started);
         let started = std::time::Instant::now();
-        let prepared_bytes = self
-            .strip_image_metadata_if_needed(&detected_content_type, bytes)
-            .await?;
+        let (prepared_bytes, cleanup) = self.remove_metadata(&detected_content_type, bytes).await?;
         timings.metadata_ms = elapsed_ms(started);
         let started = std::time::Instant::now();
         self.validate_upload_file_meta(&detected_content_type, prepared_bytes.len())?;
@@ -932,6 +983,7 @@ impl AttachmentService {
             size_bytes: prepared_bytes.len() as i64,
             sha256: hex_encode(&Sha256::digest(&prepared_bytes)),
             timings,
+            metadata_remains: cleanup == MetadataCleanup::MayRemain,
             bytes: prepared_bytes,
         })
     }
@@ -949,6 +1001,7 @@ impl AttachmentService {
             size_bytes: bytes.len() as i64,
             sha256: hex_encode(&Sha256::digest(&bytes)),
             timings: UploadTimings::default(),
+            metadata_remains: false,
             bytes: bytes.into(),
         })
         .await
@@ -963,8 +1016,8 @@ impl AttachmentService {
             content_type,
             size_bytes,
             sha256,
-            timings: _,
             bytes,
+            ..
         } = prepared;
 
         let now = crate::timestamp::Timestamp::now();
@@ -1150,6 +1203,39 @@ async fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), AppError
     }
 
     Ok(())
+}
+
+fn clean_in_place(content_type: &str, source: Bytes) -> (Bytes, MetadataCleanup) {
+    if content_type == "image/webp" {
+        return match strip_webp_metadata(&source) {
+            Some(cleaned) => (cleaned.into(), MetadataCleanup::Clean),
+            None => (source, MetadataCleanup::MayRemain),
+        };
+    }
+    // The upload is the only holder of these bytes, so this normally copies nothing.
+    let mut bytes = source
+        .try_into_mut()
+        .unwrap_or_else(|shared| shared.as_ref().into());
+    let cleanup = overwrite_metadata(content_type, &mut bytes);
+    (bytes.freeze(), cleanup)
+}
+
+/// The declared type, or the one for "undeclared" when nothing here knows it. Browsers invent
+/// names for files they do not know, so such a name says no more than none: the content decides.
+/// Types that can run code are kept, so that they are refused.
+fn known_declared_type(content_type: &str) -> String {
+    let declared = normalize_mime_type(content_type);
+    let known = is_active_or_executable_mime(&declared)
+        || is_text_file_mime(&declared)
+        || is_office_mime(&declared)
+        || DetectedAttachmentKind::ALL
+            .iter()
+            .any(|kind| declared_mime_matches_detected(&declared, kind.mime_type()));
+    if known {
+        declared
+    } else {
+        GENERIC_BINARY_MIME.to_string()
+    }
 }
 
 fn validate_upload_content(
@@ -2087,6 +2173,52 @@ mod tests {
             validate_upload_content("unknown.bin", GENERIC_BINARY_MIME, &[0, 159, 146, 150])
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn a_type_nobody_knows_counts_as_undeclared() {
+        let root = std::env::temp_dir().join(format!("voxpery-att-test-{}", Uuid::new_v4()));
+        let service = AttachmentService::new_local_for_tests(root.clone())
+            .await
+            .expect("service");
+        let send = async |name: &str, declared: &str, content: &'static [u8]| {
+            service
+                .prepare_file_for_storage(name, declared, content)
+                .await
+                .map(|file| file.content_type)
+                .map_err(|error| error.to_string())
+        };
+
+        let water = b"3\nwater\nO 0 0 0\nH 0 0 1\nH 0 1 0\n";
+        assert_eq!(
+            send("water.xyz", "chemical/x-xyz", water).await.unwrap(),
+            "text/plain"
+        );
+        assert_eq!(
+            send("photo.dng", "image/x-adobe-dng", b"PK\x03\x04archive")
+                .await
+                .unwrap(),
+            "application/zip"
+        );
+        for (name, declared) in [("part.stl", "model/stl"), ("a.ttf", "font/ttf")] {
+            let refusal = send(name, declared, &[0, 1, 0, 0, 200]).await.unwrap_err();
+            assert!(refusal.contains("ZIP"), "{refusal}");
+        }
+
+        // What can run code stays out, whatever it is called.
+        for (name, declared, content) in [
+            ("a.xyz", "chemical/x-xyz", b"<svg></svg>".as_slice()),
+            ("a.xyz", "chemical/x-xyz", b"MZprogram"),
+            ("a.exe", "chemical/x-xyz", water),
+            ("a", "application/x-msdownload", water),
+            ("a", "application/atom+xml", water),
+        ] {
+            assert!(
+                send(name, declared, content).await.is_err(),
+                "{name} {declared}"
+            );
+        }
+        fs::remove_dir_all(root).await.expect("cleanup");
     }
 
     #[test]

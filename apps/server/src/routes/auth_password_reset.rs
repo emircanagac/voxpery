@@ -55,6 +55,24 @@ pub(super) async fn forgot_password(
     )
     .await?;
 
+    // Looking the account up and emailing it happen after the answer, so neither the text nor
+    // the time of the answer tells whether the address has an account.
+    let language = TextLanguage::from_code(body.language.as_deref());
+    tokio::spawn(async move {
+        if let Err(error) = send_password_reset(&state, &email, language).await {
+            tracing::error!("Failed to send password reset email: {error}");
+        }
+    });
+
+    Ok(generic_ok())
+}
+
+/// Emails a new reset link when an active account has this address.
+async fn send_password_reset(
+    state: &AppState,
+    email: &str,
+    language: TextLanguage,
+) -> Result<(), AppError> {
     #[derive(sqlx::FromRow)]
     struct ResetCandidate {
         id: Uuid,
@@ -63,32 +81,25 @@ pub(super) async fn forgot_password(
     }
 
     // A disabled account gets no reset email: it could not sign in with a new password anyway.
-    let user = sqlx::query_as::<_, ResetCandidate>(
+    let Some(user) = sqlx::query_as::<_, ResetCandidate>(
         "SELECT id, email, username FROM users WHERE lower(email) = $1 AND disabled_at IS NULL",
     )
-    .bind(&email)
+    .bind(email)
     .fetch_optional(&state.db)
-    .await?;
-
-    // Always return generic success to prevent account enumeration.
-    let Some(user) = user else {
-        return Ok(generic_ok());
+    .await?
+    else {
+        return Ok(());
     };
 
-    // Generate token
     let token_plain = Uuid::new_v4().to_string();
     let token_hash = token_hash_base64(&token_plain);
     let expires_at = crate::timestamp::Timestamp::now() + time::Duration::hours(1);
 
-    // Delete any existing token for this user to respect UNIQUE(user_id) constraint
-    sqlx::query("DELETE FROM password_reset_tokens WHERE user_id = $1")
-        .bind(user.id)
-        .execute(&state.db)
-        .await?;
-
-    // Insert new token
+    // An account has one token at a time; two requests at once must not collide on it.
     sqlx::query(
-        "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)",
+        r#"INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)
+           ON CONFLICT (user_id) DO UPDATE
+           SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, created_at = NOW()"#,
     )
     .bind(user.id)
     .bind(&token_hash)
@@ -96,32 +107,28 @@ pub(super) async fn forgot_password(
     .execute(&state.db)
     .await?;
 
-    // Send email
-    if let (Some(host), Some(smtp_user), Some(smtp_pass)) =
+    let (Some(host), Some(smtp_user), Some(smtp_pass)) =
         (&state.smtp_host, &state.smtp_user, &state.smtp_password)
-    {
-        let frontend_url = frontend_base_url(&state);
-        let reset_link = format!("{}/reset-password?token={}", frontend_url, token_plain);
-
-        let content = EmailContent::new(
-            EmailKind::ResetPassword,
-            TextLanguage::from_code(body.language.as_deref()),
-            &user.username,
-            &reset_link,
-        );
-        let account = SmtpAccount {
-            host,
-            user: smtp_user,
-            password: smtp_pass,
-        };
-        if let Err(e) = send_email(&user.email, content, &account).await {
-            tracing::error!("Failed to send password reset email: {}", e);
-        }
-    } else {
+    else {
         tracing::warn!("SMTP is not configured! Password reset email not sent.");
-    }
-
-    Ok(generic_ok())
+        return Ok(());
+    };
+    let reset_link = format!(
+        "{}/reset-password?token={token_plain}",
+        frontend_base_url(state)
+    );
+    let content = EmailContent::new(
+        EmailKind::ResetPassword,
+        language,
+        &user.username,
+        &reset_link,
+    );
+    let account = SmtpAccount {
+        host,
+        user: smtp_user,
+        password: smtp_pass,
+    };
+    send_email(&user.email, content, &account).await
 }
 
 /// POST /api/auth/reset-password

@@ -70,6 +70,18 @@ describe('draft attachment cards', () => {
     expect(screen.getByText('Remove this file or retry the upload.')).toBeInTheDocument()
   })
 
+  it('says before sending that a file may still tell where it was recorded', () => {
+    const uploaded = { id: 'clip', name: 'clip.mkv', url: '/clip', type: 'video/x-matroska' }
+    const [plain] = applyUploadedDraftAttachment([item], item.localId, uploaded)
+    const [kept] = applyUploadedDraftAttachment([item], item.localId, { ...uploaded, metadata_remains: true })
+    const { rerender } = render(<DraftAttachmentCard attachment={plain} onRemove={vi.fn()} />)
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+    rerender(<DraftAttachmentCard attachment={kept} onRemove={vi.fn()} />)
+    expect(screen.getByRole('note')).toHaveTextContent('May still contain where and with what it was recorded.')
+    expect(screen.getByText('Ready to send')).toBeInTheDocument()
+    expect(getUploadedDraftAttachments([kept])[0]).not.toHaveProperty('metadataRemains')
+  })
+
   it('revokes a late authenticated blob result after the card was removed', async () => {
     let resolve!: (url: string) => void
     vi.mocked(resolveAttachmentUrl).mockReturnValue(new Promise(done => { resolve = done }))
