@@ -25,6 +25,8 @@ import { useBackgroundDesktopUpdate } from '../hooks/useBackgroundDesktopUpdate'
 import { useChannelSubscriptions } from '../hooks/useChannelSubscriptions'
 import { authApi, dmApi, friendApi, serverApi, type MessageWithAuthor, type User } from '../api'
 import { upsertDmChannel } from '../friendsList'
+import { loadDmList, noteDmListChange } from '../dmListSync'
+import { refreshOncePerBurst } from '../refreshBurst'
 import { withEditedDmMessage, withNewDmMessage, withoutDmMessage } from '../dmLastMessage'
 import { playMessageNotificationSound, shouldPlayNotificationSound } from '../notificationSound'
 import {
@@ -285,10 +287,7 @@ export default function AppShell() {
     syncBlocks(token).then((changed) => changed ? syncServerUnread() : undefined).catch(() => {
       // Keep the latest list; a server from before 1.1.0 has none.
     })
-    const request = Promise.all([
-      dmApi.listChannels(token),
-      friendApi.list(token),
-    ]).then(([channels, friendList]) => {
+    const request = loadDmList(token, friendApi.list(token)).then(([channels, friendList]) => {
       setDmChannelIds(channels.map((c) => c.id))
       setDmChannels(channels)
       setDmUnreadFromChannels(channels)
@@ -464,12 +463,21 @@ export default function AppShell() {
         if (e?.type === 'FriendUpdate') {
           const payload = e.data as { user_id?: string }
           if (!payload.user_id || payload.user_id === userId) {
-            void syncSocial(true)
+            refreshOncePerBurst('social', () => void syncSocial(true))
           }
+        }
+        if (e?.type === 'DmGroupRemoved') {
+          const { channel_id: groupId } = e.data as WsEventDataMap['DmGroupRemoved']
+          const group = useAppStore.getState().dmChannels.find((channel) => channel.id === groupId)
+          pushToast({
+            level: 'info',
+            title: t('You were removed from a group'),
+            message: group ? t('You are no longer in “{{name}}”.', { name: group.peer_username }) : t('You are no longer in the group.'),
+          })
         }
         if (e?.type === 'DmChannelsUpdated') {
           // Group DM created, renamed or its membership changed.
-          void syncSocial(true)
+          refreshOncePerBurst('social', () => void syncSocial(true))
         }
         if (e?.type === 'MessageUpdated') {
           const edited = (e.data as WsEventDataMap['MessageUpdated']).message
@@ -496,7 +504,7 @@ export default function AppShell() {
             let dmIds = dmChannelIds
             if (!channel) {
               try {
-                const latest = await dmApi.listChannels(token)
+                const [latest] = await loadDmList(token, Promise.resolve())
                 currentChannels = latest
                 dmIds = latest.map((c) => c.id)
                 setDmChannels(latest)
@@ -511,6 +519,7 @@ export default function AppShell() {
             if (!channel && authorId) {
               try {
                 const created = await dmApi.getOrCreateChannel(authorId, token)
+                noteDmListChange()
                 channel = created
                 const next = upsertDmChannel(currentChannels, created)
                 currentChannels = next

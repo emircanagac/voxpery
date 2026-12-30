@@ -95,6 +95,9 @@ pub enum WsEvent {
     /// A group DM this user is (or was) in was created, renamed or changed members, or the other
     /// member of a one-to-one DM deleted their account; reload the DM list.
     DmChannelsUpdated { channel_id: Uuid },
+    /// The owner of a group DM removed this user from it. Sent to them alone, before the list
+    /// update; it does not say who did it.
+    DmGroupRemoved { channel_id: Uuid },
     /// User joined a server.
     MemberJoined {
         server_id: Uuid,

@@ -22,7 +22,10 @@ use crate::{
             attach_link_previews, hide_link_previews, previewable_links, store_link_previews,
         },
         message_content::{exceeds_message_limit, has_visible_text, MessageSource},
-        rate_limit::{enforce_rate_limit, enforce_reaction_rate_limit},
+        rate_limit::{
+            enforce_group_change_rate_limit, enforce_message_delete_rate_limit,
+            enforce_pin_rate_limit, enforce_rate_limit, enforce_reaction_rate_limit,
+        },
         replies::{attach_replies, reply_preview},
     },
     ws::WsEvent,
@@ -344,6 +347,7 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/channels/{peer_id}", post(get_or_create_dm_channel))
         .route("/groups", post(create_group_dm))
         .route("/groups/{channel_id}", patch(update_group_dm))
+        .route("/groups/{channel_id}/events", get(list_group_dm_events))
         .route("/groups/{channel_id}/members", post(add_group_dm_members))
         .route(
             "/groups/{channel_id}/members/{user_id}",
@@ -1340,6 +1344,7 @@ async fn update_group_dm(
     Path(channel_id): Path<Uuid>,
     Json(body): Json<UpdateGroupDmRequest>,
 ) -> Result<Json<DmChannelInfo>, AppError> {
+    enforce_group_change_rate_limit(&state.redis, claims.sub).await?;
     let name = normalize_group_dm_name(body.name.as_deref())?;
     let mut tx = state.db.begin().await?;
     let (_, members) = lock_group_dm(&mut tx, channel_id, claims.sub).await?;
@@ -1361,6 +1366,7 @@ async fn add_group_dm_members(
     Path(channel_id): Path<Uuid>,
     Json(body): Json<AddGroupDmMembersRequest>,
 ) -> Result<Json<DmChannelInfo>, AppError> {
+    enforce_group_change_rate_limit(&state.redis, claims.sub).await?;
     ensure_group_dm_list_size(body.user_ids.len())?;
     let mut tx = state.db.begin().await?;
     let (_, mut members) = lock_group_dm(&mut tx, channel_id, claims.sub).await?;
@@ -1392,6 +1398,16 @@ async fn add_group_dm_members(
     .bind(&added)
     .execute(&mut *tx)
     .await?;
+    sqlx::query(
+        r#"INSERT INTO dm_group_events (channel_id, kind, actor_id, member_id, created_at)
+           SELECT $1, 'added', $2, member_id, NOW() + (position - 1) * INTERVAL '1 microsecond'
+           FROM UNNEST($3::uuid[]) WITH ORDINALITY AS added(member_id, position)"#,
+    )
+    .bind(channel_id)
+    .bind(claims.sub)
+    .bind(&added)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
 
     members.extend(added);
@@ -1407,6 +1423,7 @@ async fn remove_group_dm_member(
     Extension(claims): Extension<Claims>,
     Path((channel_id, user_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    enforce_group_change_rate_limit(&state.redis, claims.sub).await?;
     let mut tx = state.db.begin().await?;
     let (owner_id, members) = lock_group_dm(&mut tx, channel_id, claims.sub).await?;
     if user_id != claims.sub && owner_id != Some(claims.sub) {
@@ -1432,17 +1449,83 @@ async fn remove_group_dm_member(
             .bind(channel_id)
             .execute(&mut *tx)
             .await?;
-    } else if owner_id == Some(user_id) || owner_id.is_none() {
-        sqlx::query("UPDATE dm_channels SET owner_id = $2 WHERE id = $1")
-            .bind(channel_id)
-            .bind(remaining[0])
-            .execute(&mut *tx)
-            .await?;
+    } else {
+        let removed = user_id != claims.sub;
+        let new_owner = (owner_id == Some(user_id) || owner_id.is_none()).then_some(remaining[0]);
+        if let Some(new_owner) = new_owner {
+            sqlx::query("UPDATE dm_channels SET owner_id = $2 WHERE id = $1")
+                .bind(channel_id)
+                .bind(new_owner)
+                .execute(&mut *tx)
+                .await?;
+        }
+        sqlx::query(
+            r#"INSERT INTO dm_group_events (channel_id, kind, member_id, owner_changed, new_owner_id)
+               VALUES ($1, $2, $3, $4, $5)"#,
+        )
+        .bind(channel_id)
+        .bind(if removed { "removed" } else { "left" })
+        .bind(user_id)
+        .bind(new_owner.is_some())
+        .bind(new_owner)
+        .execute(&mut *tx)
+        .await?;
     }
     tx.commit().await?;
 
+    if user_id != claims.sub {
+        // Before the list update, so their app still knows which group it was.
+        crate::ws::publish_user_event(&state, user_id, WsEvent::DmGroupRemoved { channel_id })
+            .await;
+    }
     publish_dm_channels_updated(&state, channel_id, &members).await;
     Ok(Json(serde_json::json!({ "message": "Left the group" })))
+}
+
+/// A member change of a group DM, as the line between its messages needs it.
+#[derive(serde::Serialize, sqlx::FromRow)]
+struct GroupDmEvent {
+    id: Uuid,
+    /// "added", "left" or "removed".
+    kind: String,
+    /// Who added the member; null for the other kinds.
+    actor: Option<String>,
+    member: String,
+    /// The owner who took over because this member left.
+    new_owner: Option<String>,
+    created_at: crate::timestamp::Timestamp,
+}
+
+const MAX_GROUP_DM_EVENTS: i64 = 200;
+
+/// GET /api/dm/groups/:channel_id/events — the latest member changes, oldest first.
+async fn list_group_dm_events(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path(channel_id): Path<Uuid>,
+) -> Result<Json<Vec<GroupDmEvent>>, AppError> {
+    check_dm_access(&state, channel_id, claims.sub).await?;
+    let mut events = sqlx::query_as::<_, GroupDmEvent>(
+        r#"SELECT e.id,
+                  e.kind,
+                  CASE WHEN e.kind = 'added' THEN COALESCE(actor.username, 'Deleted User') END AS actor,
+                  COALESCE(member.username, 'Deleted User') AS member,
+                  CASE WHEN e.owner_changed THEN COALESCE(new_owner.username, 'Deleted User') END AS new_owner,
+                  e.created_at
+           FROM dm_group_events e
+           LEFT JOIN users actor ON actor.id = e.actor_id
+           LEFT JOIN users member ON member.id = e.member_id
+           LEFT JOIN users new_owner ON new_owner.id = e.new_owner_id
+           WHERE e.channel_id = $1
+           ORDER BY e.created_at DESC, e.id DESC
+           LIMIT $2"#,
+    )
+    .bind(channel_id)
+    .bind(MAX_GROUP_DM_EVENTS)
+    .fetch_all(&state.db)
+    .await?;
+    events.reverse();
+    Ok(Json(events))
 }
 
 async fn get_dm_read_state(
@@ -1572,6 +1655,7 @@ async fn pin_dm_message(
     Path(channel_id): Path<Uuid>,
     Json(body): Json<PinDmMessageRequest>,
 ) -> Result<Json<MessageWithAuthor>, AppError> {
+    enforce_pin_rate_limit(&state.redis, claims.sub).await?;
     check_dm_access(&state, channel_id, claims.sub).await?;
     ensure_can_reach_dm_peer(&state, channel_id, claims.sub).await?;
 
@@ -1670,6 +1754,7 @@ async fn unpin_dm_message(
     Extension(claims): Extension<Claims>,
     Path((channel_id, message_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    enforce_pin_rate_limit(&state.redis, claims.sub).await?;
     check_dm_access(&state, channel_id, claims.sub).await?;
 
     let deleted =
@@ -1723,6 +1808,14 @@ async fn edit_dm_message(
         ));
     }
     ensure_can_reach_dm_peer(&state, channel_id, claims.sub).await?;
+    enforce_rate_limit(
+        &state.redis,
+        format!("dm:edit:{}:{}", channel_id, claims.sub),
+        state.message_rate_limit_max,
+        Duration::from_secs(state.message_rate_limit_window_secs),
+        "Message rate limit exceeded. Please slow down.",
+    )
+    .await?;
 
     let content = body.content.trim();
     // The cards belong to the links; an edit of the text around them keeps them.
@@ -1769,6 +1862,7 @@ async fn delete_dm_message(
     Extension(claims): Extension<Claims>,
     Path(message_id): Path<Uuid>,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    enforce_message_delete_rate_limit(&state.redis, claims.sub).await?;
     let owner = sqlx::query_as::<_, (Uuid, Uuid)>(
         "SELECT user_id, channel_id FROM dm_messages WHERE id = $1",
     )

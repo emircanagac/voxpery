@@ -36,6 +36,8 @@ export default function GroupDmSettingsDialog({
   const [confirmLeave, setConfirmLeave] = useState(false)
   const members = channel.members ?? []
   const isOwner = channel.owner_id === currentUserId
+  // The server hands the group to the member who has been in it longest; the list is in that order.
+  const nextOwner = isOwner ? members.find((member) => member.id !== currentUserId) : undefined
   const nameChanged = name.trim() !== (channel.name ?? '')
   const roomLeft = MAX_GROUP_DM_MEMBERS - members.length
 
@@ -125,7 +127,7 @@ export default function GroupDmSettingsDialog({
         <div className="modal-actions">
           {confirmLeave ? (
             <>
-              <span className="dm-group-leave-confirm">{t('Leave this group?')}</span>
+              <span className="dm-group-leave-confirm">{nextOwner ? t('Leave this group? {{username}} will own it.', { username: nextOwner.username }) : t('Leave this group?')}</span>
               <button type="button" className="btn btn-secondary" onClick={() => setConfirmLeave(false)} disabled={busy}>
                 {t('Stay')}
               </button>

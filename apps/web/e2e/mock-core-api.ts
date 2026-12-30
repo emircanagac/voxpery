@@ -24,6 +24,7 @@ import type {
   SystemFeatures,
   UserPublic,
 } from '../src/api'
+import type { GroupDmEvent } from '../src/api/groupDms'
 
 const AUTH_STORAGE_KEY = 'voxpery-auth'
 const ALL_PERMISSIONS = (1 << 13) - 1
@@ -40,6 +41,8 @@ export interface MockCoreState {
   incomingRequests: FriendRequest[]
   outgoingRequests: FriendRequest[]
   dmChannels: DmChannel[]
+  /** Who joined and left the group of the test. */
+  groupDmEvents?: GroupDmEvent[]
   dmMessagesByChannelId: Record<string, MessageWithAuthor[]>
   servers: Server[]
   inviteServersByCode: Record<string, Server>
@@ -1344,6 +1347,11 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
     return
   }
 
+  if (/^\/api\/dm\/groups\/[^/]+\/events$/.test(pathname) && method === 'GET') {
+    await json(route, state.groupDmEvents ?? [])
+    return
+  }
+
   const groupDmMatch = pathname.match(/^\/api\/dm\/groups\/([^/]+)$/)
   if (groupDmMatch && method === 'PATCH') {
     const body = parseJsonBody<{ name?: string }>(request)
@@ -1415,6 +1423,18 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
   }
 
   const dmMessageItemMatch = pathname.match(/^\/api\/dm\/messages\/item\/([^/]+)$/)
+  if (dmMessageItemMatch && method === 'PATCH') {
+    const message = Object.values(state.dmMessagesByChannelId).flat().find((item) => item.id === dmMessageItemMatch[1])
+    if (!message) {
+      await json(route, { error: 'Message not found' }, 404)
+      return
+    }
+    message.content = parseJsonBody<{ content?: string }>(request).content ?? message.content
+    message.edited_at = new Date().toISOString()
+    await json(route, message)
+    return
+  }
+
   if (dmMessageItemMatch && method === 'DELETE') {
     for (const [channelId, messages] of Object.entries(state.dmMessagesByChannelId)) {
       state.dmMessagesByChannelId[channelId] = withoutMessage(messages, dmMessageItemMatch[1])

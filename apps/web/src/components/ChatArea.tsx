@@ -36,7 +36,10 @@ import MessageReplyQuote from './MessageReplyQuote'
 import LinkPreviewCards from './LinkPreviewCards'
 import LinkText from './LinkText'
 import type { ReplyTarget } from '../messageReplies'
-import { captureVisibleMessageAnchor, estimateFoldedRowHeight, estimateMessageRowHeight, extractEmbeddedMediaMarkdown, getEmojiOnlyCount, isMessageGroupedAt, isNewMessageDayAt, parseReplyContent } from './chatMessageLayout'
+import type { GroupDmEvent } from '../api/groupDms'
+import { placeGroupLines } from '../groupEvents'
+import GroupEventLine from './GroupEventLine'
+import { captureVisibleMessageAnchor, GROUP_LINE_PX, estimateFoldedRowHeight, estimateMessageRowHeight, extractEmbeddedMediaMarkdown, getEmojiOnlyCount, isMessageGroupedAt, isNewMessageDayAt, parseReplyContent } from './chatMessageLayout'
 import { ReactionButton } from './MessageReactionButton'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { describeSendError } from '../messageSendError'
@@ -97,9 +100,13 @@ function savedGifOption(url: string): GifOption {
         keywords: [],
     }
 }
+const NO_GROUP_EVENTS: GroupDmEvent[] = []
+
 interface ChatAreaProps {
     activeChannel: Channel | undefined
     messages: UiMessage[]
+    /** Who joined and left the open group, shown as small lines between the messages. */
+    groupEvents?: GroupDmEvent[]
     draftAttachments: DraftAttachmentItem[]
     messageInput: string
     onPickAttachments: (files: FileList | File[] | null) => void
@@ -229,6 +236,7 @@ export default function ChatArea({
     isGroupDm = false,
     isViewActive,
     hasMoreOlder = false,
+    groupEvents = NO_GROUP_EVENTS,
     loadingOlder = false,
     loadingNewer = false,
     onLoadNewer,
@@ -714,6 +722,14 @@ export default function ChatArea({
         }
         return next
     })
+    const groupLines = useMemo(
+        () => placeGroupLines(groupEvents, messages, { hasOlder: hasMoreOlder, hasNewer: isHistoricalView }),
+        [groupEvents, hasMoreOlder, isHistoricalView, messages],
+    )
+    const groupLineCount = (index: number) => {
+        const lines = groupLines.get(index)
+        return lines ? lines.beforeDay.length + lines.before.length + lines.after.length : 0
+    }
     const rowVirtualizer = useVirtualizer({
         rangeExtractor: rowsWithPlayer,
         count: virtualCount,
@@ -721,14 +737,14 @@ export default function ChatArea({
         getItemKey: (index) => messages[index]?.id ?? (index === messages.length ? 'typing-indicator' : index),
         // Keep newly-added rows close to their final measured height so bottom-locked
         // chats do not visibly settle after the virtualizer's first measurement.
-        estimateSize: (index) => estimateFoldedRowHeight(folded.get(messages[index]?.id ?? '')) ?? estimateMessageRowHeight(
+        estimateSize: (index) => groupLineCount(index) * GROUP_LINE_PX + (estimateFoldedRowHeight(folded.get(messages[index]?.id ?? '')) ?? estimateMessageRowHeight(
             messages,
             index,
             firstUnreadIndex,
             !!typingIndicatorLabel,
             useMobileMessageLayout,
             currentMessageTextSize(),
-        ),
+        )),
         measureElement: (el) => el?.getBoundingClientRect().height ?? 64,
         overscan: 8,
         anchorTo: 'end',
@@ -1406,6 +1422,9 @@ export default function ChatArea({
     }
 
     const isGroupedMessage = (index: number) => {
+        // A line between two messages of one person parts them, so the name shows again.
+        const lines = groupLines.get(index)
+        if (lines && lines.before.length > 0) return false
         return isMessageGroupedAt(messages, index, firstUnreadIndex)
     }
 
@@ -2296,6 +2315,7 @@ export default function ChatArea({
                                 ))}
                             </div>
                         )}
+                        {groupLines.get(0)?.after.map((line) => <GroupEventLine key={line.id} line={line} />)}
                         {/* An empty conversation has no message list, so its typing line goes here. */}
                         {typingIndicatorLabel && <div className="typing-indicator">{typingIndicatorLabel}</div>}
                     </div>
@@ -2320,6 +2340,7 @@ export default function ChatArea({
                                 )
                             }
                             const msg = messages[virtualRow.index]
+                            const lines = groupLines.get(virtualRow.index)
                             const showDayDivider = isNewMessageDay(virtualRow.index)
                             const showUnreadDivider = firstUnreadIndex >= 0 && virtualRow.index === firstUnreadIndex
                             const isGrouped = isGroupedMessage(virtualRow.index)
@@ -2374,11 +2395,13 @@ export default function ChatArea({
                                     ref={rowVirtualizer.measureElement}
                                     className={`virtual-list-item ${virtualRow.index === 0 ? 'virtual-list-item-first' : ''}`}
                                 >
+                                    {lines?.beforeDay.map((line) => <GroupEventLine key={line.id} line={line} />)}
                                     {showDayDivider && (
                                         <div className="message-day-divider" aria-label={t('Messages from {{value}}', { value: formatDay(msg.created_at) })}>
                                             <span>{formatDay(msg.created_at)}</span>
                                         </div>
                                     )}
+                                    {lines?.before.map((line) => <GroupEventLine key={line.id} line={line} />)}
                                     {showUnreadDivider && (
                                         <div className="message-unread-divider" aria-label={t('New unread messages')}>
                                             <span>{t('New messages')}</span>
@@ -2500,6 +2523,7 @@ export default function ChatArea({
                                             )}
                                         </div>
                                     </div>}
+                                    {lines?.after.map((line) => <GroupEventLine key={line.id} line={line} />)}
                                 </div>
                             )
                         })}
