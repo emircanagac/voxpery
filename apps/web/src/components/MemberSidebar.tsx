@@ -10,6 +10,7 @@ import { pointerAnchor, rowAnchor } from '../menuAnchor'
 import { isContextMenuKey } from '../menuKeyboardNavigation'
 import type { MenuAnchor } from '../useViewportMenu'
 import AvatarImage from './AvatarImage'
+import { refreshOncePerBurst } from '../refreshBurst'
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
 import type { StatusValue } from './StatusIcon'
 import type { MemberProfileMember } from './MemberProfileDialog'
@@ -170,7 +171,7 @@ export default function MemberSidebar({
                 evt.type === 'MemberJoined' ||
                 evt.type === 'MemberLeft'
             ) {
-                setChannelScopeRefreshVersion((v) => v + 1)
+                refreshOncePerBurst('channel-members', () => setChannelScopeRefreshVersion((v) => v + 1))
             }
         })
     }, [activeChannel, activeChannelId, activeServerId, subscribeWs])

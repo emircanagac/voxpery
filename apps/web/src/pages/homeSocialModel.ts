@@ -1,10 +1,11 @@
 import { t } from '../i18n'
 import { normalizePresence } from '../friendsList'
 
-export function presenceLabel(status?: string | null): string {
+/** `connectionLost`: nobody else's presence arrives then, so "offline" would be a guess. */
+export function presenceLabel(status?: string | null, connectionLost = false): string {
   const normalized = normalizePresence(status)
   if (normalized === 'dnd') return t('Do Not Disturb')
-  if (normalized === 'offline') return t('Offline')
+  if (normalized === 'offline') return connectionLost ? t('Status unknown') : t('Offline')
   return t('Online')
 }
 

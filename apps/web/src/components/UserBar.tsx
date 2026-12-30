@@ -59,6 +59,7 @@ import {
 } from '../desktopMediaPermissions'
 import {
   getPushNotificationPermission,
+  watchPushNotificationPermission,
   getPushNotificationsEnabled,
 } from '../pushNotifications'
 import {
@@ -527,6 +528,10 @@ export default function UserBar({ compactSettingsTarget }: { compactSettingsTarg
     setPwShowOld(false)
     setPwShowNew(false)
   }, [])
+
+  useEffect(() => watchPushNotificationPermission(() => {
+    setPushNotificationPermission(getPushNotificationPermission())
+  }), [])
 
   useEffect(() => {
     const sound = localStorage.getItem(SOUND_KEY)

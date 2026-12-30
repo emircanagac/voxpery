@@ -101,6 +101,50 @@ test.describe('replies', () => {
     await expect(composer).toHaveValue('')
   })
 
+  // Without a live connection no event brings the change back, so the page itself has to follow it.
+  for (const place of ['channel', 'direct message']) {
+    test(`the reply bar follows an edit and a deletion made here (${place})`, async ({ page }) => {
+      const server = buildCoreServer()
+      const channels = buildCoreChannels(server.id)
+      const general = channels.find((channel) => channel.name === 'general')!
+      const isDm = place === 'direct message'
+      const channelId = isDm ? 'dm-reply' : general.id
+      const messages = [buildServerMessage(channelId, 'First text', { id: 'question', author: ME })]
+      await installMockCoreApi(page, createMockCoreState({
+        servers: [server],
+        channelsByServerId: { [server.id]: channels },
+        membersByServerId: { [server.id]: buildCoreMembers() },
+        messagesByChannelId: isDm ? {} : { [channelId]: messages },
+        friends: buildFriends(1),
+        dmChannels: [{ id: 'dm-reply', peer_id: 'friend-01', peer_username: 'Friend 01', peer_avatar_url: null, peer_status: 'online', unread_count: 0, last_message_at: null, pinned_at: null, is_pinned: false }],
+        dmMessagesByChannelId: isDm ? { [channelId]: messages } : {},
+      }))
+      await page.setViewportSize({ width: 1366, height: 768 })
+      await page.goto(isDm ? '/social' : '/servers')
+      if (isDm) await page.getByRole('button', { name: /^Open DM with/ }).click()
+
+      const question = page.locator('[data-message-id="question"]')
+      await question.hover()
+      await question.getByRole('button', { name: 'Reply', exact: true }).click()
+      const bar = page.locator('.message-reply-bar')
+      await expect(bar).toContainText('First text')
+
+      await question.hover()
+      await question.getByRole('button', { name: 'Edit', exact: true }).click()
+      const editor = question.getByRole('textbox', { name: 'Edit message' })
+      await editor.fill('Second text')
+      await editor.press('Enter')
+      await expect(bar).toContainText('Second text')
+
+      await question.hover()
+      await question.getByRole('button', { name: 'More message actions' }).click()
+      await page.getByRole('menuitem', { name: 'Delete' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+      await expect(question).toHaveCount(0)
+      await expect(bar).toHaveCount(0)
+    })
+  }
+
   test('a direct message reply goes to its message and says when it is deleted', { tag: '@core' }, async ({ page }) => {
     const channelId = 'dm-reply'
     const state = createMockCoreState({

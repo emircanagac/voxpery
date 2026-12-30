@@ -240,6 +240,8 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     setActiveChannel(callChannel.id)
     // On compact layouts the open chat would cover the call.
     if (window.matchMedia(NARROW_LAYOUT_MEDIA_QUERY).matches) useAppStore.getState().setOpenVoiceChat(null)
+    // So would the channel list on a phone.
+    useAppStore.getState().closeMobileSidebar()
     navigate(ROUTES.servers)
   }
   const pushToast = useToastStore((s) => s.pushToast)

@@ -45,7 +45,7 @@ import { watchMutes } from '../notificationChoices'
 import { adjacentId, sidebarChannelIds, sidebarTextChannelIds } from '../channelNavigation'
 import { isEditableShortcutTarget } from '../voiceShortcuts'
 import { getMemberPanelOpen, setMemberPanelOpen } from '../memberPanelPreference'
-import { replyTo, withoutMessage, type ReplyTarget } from '../messageReplies'
+import { replyAfterChange, replyTo, withoutMessage, type ReplyTarget } from '../messageReplies'
 import { countMessageCharacters, hasVisibleText, MESSAGE_MAX_CHARACTERS } from '../messageLength'
 import { createSecureId } from '../secureId'
 import { ROUTES } from '../routes'
@@ -1237,6 +1237,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const handleDeleteMessage = async (messageId: string) => {
         if (!chatChannelId || !isLoggedIn) return
         await messageApi.delete(messageId, token)
+        setReplyingTo((current) => replyAfterChange(current, messageId))
         setMessages((prev) => {
             const next = withoutMessage(prev, messageId)
             messagesByChannelRef.current[chatChannelId] = next
@@ -1259,6 +1260,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
             const updated = await messageApi.edit(editingMessageId, contentToSend, token)
             const withEdit = (list: UiMessage[]) => list.map((m) => (m.id === updated.id ? savedMessageOver<UiMessage>(m, updated) : m))
             setMessages(withEdit)
+            setReplyingTo((current) => replyAfterChange(current, updated.id, updated))
             if (chatChannelId) messagesByChannelRef.current[chatChannelId] = withEdit(messagesByChannelRef.current[chatChannelId] ?? [])
             setEditingMessageId(null)
             setEditingContent('')

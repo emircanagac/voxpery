@@ -40,7 +40,7 @@ export function MemberCard({ serverId, userId, username, avatarUrl }: { serverId
         : undefined}
       end={role && (
         <span className="person-card__role">
-          {!isOwner && member?.role_color && <i style={{ background: member.role_color }} aria-hidden="true" />}
+          {!isOwner && member?.role_color && <i style={{ backgroundColor: member.role_color }} aria-hidden="true" />}
           {role}
         </span>
       )}

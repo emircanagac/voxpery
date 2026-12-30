@@ -14,6 +14,8 @@ import ConfirmDialog from '../../ConfirmDialog'
 import { SettingsActions, SettingsBox, SettingsButton, SettingsError, SettingsPhoto, SettingsRow, SettingsSwitch } from '../SettingsParts'
 import { useSettingsPage, useUnsavedChanges } from '../settingsContext'
 
+const ROLE_NAME_MAX = 64
+
 const COLORS = [
   { label: t('Green'), color: '#5bcf9f' },
   { label: t('Blue'), color: '#6ea8fe' },
@@ -212,7 +214,7 @@ export default function ServerRolesSection({ serverId, members, compact }: { ser
               onClick={() => { if (draft?.id !== role.id) open(draftOf(role)) }}
             >
               <GripVertical size={14} className="server-role__grip" aria-hidden="true" />
-              <span className="server-role__dot" style={{ background: role.color ?? undefined }} aria-hidden="true" />
+              <span className="server-role__dot" style={{ backgroundColor: role.color ?? undefined }} aria-hidden="true" />
               <span className="server-role__name">{role.name}</span>
               <span className="server-role__count" role="img" aria-label={count === 1 ? t('{{count}} member', { count }) : t('{{count}} members', { count })}>
                 <Users size={13} aria-hidden="true" />
@@ -283,12 +285,13 @@ function RoleEditor({ draft, holders, isNew, onChange }: {
       <SettingsBox className="server-role-identity">
         <div className="server-role-identity__fields">
           <div className="settings-field">
-            <div className="settings-field__head"><label htmlFor="role-name">{t('Role name')}</label></div>
+            <div className="settings-field__head"><label htmlFor="role-name">{t('Role name')}</label><span id="role-name-count">{Array.from(draft.name).length}/{ROLE_NAME_MAX}</span></div>
             <input
               id="role-name"
               className="settings-input"
               value={draft.name}
-              maxLength={64}
+              maxLength={ROLE_NAME_MAX}
+              aria-describedby="role-name-count"
               autoFocus={isNew}
               onChange={(event) => onChange({ name: event.target.value })}
             />

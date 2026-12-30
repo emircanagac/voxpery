@@ -23,8 +23,8 @@
   content: '';
   position: fixed;
   left: var(--server-bar-width);
-  top: 52px;
-  /* shell-topbar height */
+  /* Below the shell topbar and, while it shows, the connection banner. */
+  top: calc(52px + var(--connection-banner-offset, 0px));
   width: var(--channel-sidebar-width);
   bottom: 0;
   background: var(--bg-surface);
@@ -36,8 +36,8 @@
   content: '';
   position: fixed;
   right: 0;
-  top: 52px;
-  /* shell-topbar height */
+  /* Below the shell topbar and, while it shows, the connection banner. */
+  top: calc(52px + var(--connection-banner-offset, 0px));
   width: var(--member-sidebar-width);
   bottom: 0;
   background: var(--bg-surface);
@@ -1871,6 +1871,12 @@ button.message-author {
 .dm-draft-attachment-error {
   font-size: 11px;
   overflow-wrap: anywhere;
+}
+
+.dm-draft-attachment-note {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-muted);
 }
 
 .dm-draft-attachment-progress {

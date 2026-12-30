@@ -47,7 +47,7 @@ beforeEach(() => {
   localStorage.clear()
   useAppStore.getState().resetSessionState()
   useAuthStore.setState({ token: 'token', user: { id: 'me', username: 'myself', email: 'me@example.test', email_verified: true, status: 'online' }, loggingOut: false })
-  useSocketStore.setState({ send: vi.fn() })
+  useSocketStore.setState({ send: vi.fn(), disconnectedSince: null })
   useAppStore.setState({
     servers: [server],
     activeServerId: server.id,
@@ -79,6 +79,14 @@ describe('person menu', () => {
     fireEvent.click(item('Message'))
     expect(screen.getByTestId('location')).toHaveTextContent('/dm {"openDmUserId":"junior-1"}')
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('does not call someone offline while the connection is lost', async () => {
+    useAppStore.setState({ members: [me, { ...junior, status: 'offline' }], voiceStates: {} })
+    act(() => useSocketStore.setState({ disconnectedSince: Date.now() - 10_000 }))
+    const menu = open({ ...junior, status: 'offline' })
+    await waitFor(() => expect(menu).toHaveTextContent('Status unknown'))
+    expect(menu).not.toHaveTextContent('Offline')
   })
 
   it('opens the profile, and the note in it', () => {

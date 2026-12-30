@@ -102,15 +102,41 @@ self.addEventListener('notificationclick', (event) => {
   )
 })
 
+// The page registers this worker as /sw.js?lang=<language> (src/pwa.ts) when the interface is not
+// English. Keep the words the same as in src/locales.
+const TEXTS = {
+  en: {
+    someone: 'Someone',
+    mention: 'mentioned you',
+    dm: 'sent you a direct message',
+    unknown: 'You have a new notification.',
+    voice: 'voice',
+    joined: (name, others, channel) => (others
+      ? `${name} and ${others} ${others === 1 ? 'other' : 'others'} are in ${channel}`
+      : `${name} is in ${channel}`),
+  },
+  tr: {
+    someone: 'Birisi',
+    mention: 'senden bahsetti',
+    dm: 'sana direkt mesaj gönderdi',
+    unknown: 'Yeni bir bildirimin var.',
+    voice: 'ses',
+    joined: (name, others, channel) => (others
+      ? `${name} ve ${others} kişi daha ${channel} kanalında`
+      : `${name}, ${channel} kanalında`),
+  },
+}
+const texts = TEXTS[new URLSearchParams(self.location.search).get('lang')] || TEXTS.en
+
 // A push from the server (Web Push): it says who wrote and where, never the message itself.
 // Every push shows a notification, as browsers require for push subscriptions.
 function pushNotification(data) {
-  const sender = data && typeof data.sender === 'string' ? data.sender.slice(0, 64) : 'Someone'
+  const sender = data && typeof data.sender === 'string' ? data.sender.slice(0, 64) : texts.someone
   if (data && data.type === 'mention' && data.server_id && data.channel_id) {
     return {
       title: sender,
       options: {
-        body: 'mentioned you',
+        body: texts.mention,
         tag: `server:${data.server_id}:channel:${data.channel_id}`,
         data: { target: { kind: 'server_channel', serverId: data.server_id, channelId: data.channel_id } },
       },
@@ -118,9 +144,8 @@ function pushNotification(data) {
   }
   if (data && data.type === 'voice_join' && data.server_id && data.channel_id) {
     const others = Number.isInteger(data.others) && data.others > 0 ? data.others : 0
-    const who = others ? `${sender} and ${others} ${others === 1 ? 'other' : 'others'} are` : `${sender} is`
     return {
-      title: `${who} in ${String(data.channel || 'voice').slice(0, 100)}`,
+      title: texts.joined(sender, others, String(data.channel || texts.voice).slice(0, 100)),
       options: {
         body: String(data.server || '').slice(0, 100),
         tag: `voice-join:${data.channel_id}`,
@@ -132,13 +157,13 @@ function pushNotification(data) {
     return {
       title: sender,
       options: {
-        body: 'sent you a direct message',
+        body: texts.dm,
         tag: `dm:${data.channel_id}`,
         data: { target: { kind: 'dm', channelId: data.channel_id, messageId: null } },
       },
     }
   }
-  return { title: 'Voxpery', options: { body: 'You have a new notification.', data: { target: null } } }
+  return { title: 'Voxpery', options: { body: texts.unknown, data: { target: null } } }
 }
 
 self.addEventListener('push', (event) => {

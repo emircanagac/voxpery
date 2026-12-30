@@ -2,11 +2,13 @@ import { t } from '../i18n'
 import { useEffect, useRef } from 'react'
 import { CalendarDays, CircleSlash, LogIn, MessageCircle, Settings, UserCheck, UserPlus, X } from 'lucide-react'
 import AvatarImage from './AvatarImage'
+import { useConnectionLost } from '../hooks/useConnectionLost'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { formatDate } from '../dateFormat'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { knownBannerUrl, knownDmPeer, knownStatusMessage } from '../knownProfiles'
+import { presenceLabel } from '../pages/homeSocialModel'
 import { useStatusMessageText } from '../statusMessage'
 import type { StatusMessage } from '../types'
 import MemberNoteField from './MemberNoteField'
@@ -47,10 +49,8 @@ interface MemberProfileDialogProps {
   }
 }
 
-function profileStatusLabel(status?: string | null) {
-  if (status === 'online') return t('Online')
-  if (status === 'dnd') return t('Do Not Disturb')
-  return status === 'invisible' ? t('Invisible') : t('Offline')
+function profileStatusLabel(status: string, connectionLost: boolean) {
+  return status === 'invisible' ? t('Invisible') : presenceLabel(status, connectionLost)
 }
 
 function formatProfileDate(value?: string | null) {
@@ -60,6 +60,8 @@ function formatProfileDate(value?: string | null) {
 
 export default function MemberProfileDialog({ member, isServerOwner, onClose, actions, onEditProfile, focusNote }: MemberProfileDialogProps) {
   const currentUserId = useAuthStore((state) => state.user?.id)
+  // The user's own status is known without a connection.
+  const statusUnknown = useConnectionLost() && member.user_id !== currentUserId
   const readableTextColor = useReadableTextColor()
   // Messages and friend rows open the card with a short record; the lists know the banner.
   const listedBannerUrl = useAppStore((state) => knownBannerUrl(state, member.user_id))
@@ -158,7 +160,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
               </div>
               <div className="member-profile-meta">
                 <div id="member-profile-dialog-title" className="member-profile-username">{member.username}</div>
-                <div className="member-profile-status">{profileStatusLabel(member.status)}</div>
+                <div className="member-profile-status">{profileStatusLabel(status, statusUnknown)}</div>
                 {statusText && <div className="member-profile-status-message">{statusText}</div>}
               </div>
             </div>

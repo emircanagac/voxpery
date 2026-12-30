@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getStoredVoiceMode,
   getVoiceSuppressionTuning,
@@ -10,6 +10,16 @@ import {
 
 describe('stored voice activation mode', () => {
   beforeEach(() => localStorage.clear())
+
+  it('never waits for a key on a phone or tablet, whatever was stored', () => {
+    localStorage.setItem(VOICE_INPUT_PROFILE_KEY, 'custom')
+    localStorage.setItem(VOICE_MODE_KEY, 'push_to_talk')
+    vi.mocked(window.matchMedia).mockImplementationOnce((query) => ({ matches: query === '(pointer: coarse)' }) as MediaQueryList)
+
+    expect(getStoredVoiceMode()).toBe('voice_activity')
+    // The choice stays stored for a computer with the same profile.
+    expect(localStorage.getItem(VOICE_MODE_KEY)).toBe('push_to_talk')
+  })
 
   it('uses voice activity for built-in profiles even when a stale PTT value remains', () => {
     localStorage.setItem(VOICE_INPUT_PROFILE_KEY, 'isolation')

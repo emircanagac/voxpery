@@ -4,13 +4,13 @@ import swSource from '../public/sw.js?raw'
 type Listener = (event: Record<string, unknown>) => void
 
 /** Runs public/sw.js against a fake worker scope and returns its event listeners. */
-function loadServiceWorker(clients: Record<string, unknown> = {}, caches: Record<string, unknown> = {}) {
+function loadServiceWorker(clients: Record<string, unknown> = {}, caches: Record<string, unknown> = {}, search = '') {
   const listeners: Record<string, Listener> = {}
   const showNotification = vi.fn().mockResolvedValue(undefined)
   const self = {
     addEventListener: (type: string, listener: Listener) => { listeners[type] = listener },
     registration: { showNotification },
-    location: { origin: 'https://voxpery.test' },
+    location: { origin: 'https://voxpery.test', search },
     clients,
     skipWaiting: vi.fn(),
   }
@@ -84,6 +84,26 @@ describe('service worker push', () => {
       body: 'mentioned you',
       data: { target: { kind: 'server_channel', serverId: 's1', channelId: 'c1' } },
     }))
+  })
+
+  it('writes in the language it was registered with', async () => {
+    const { listeners, showNotification } = loadServiceWorker({}, {}, '?lang=tr')
+    for (const data of [
+      { type: 'dm', sender: 'Ada', channel_id: 'dm-1' },
+      { type: 'mention', sender: 'Ada', server_id: 's1', channel_id: 'c1' },
+      { type: 'voice_join', sender: 'Ada', others: 1, channel: 'Oyun', server: 'Ekip', server_id: 's1', channel_id: 'v1' },
+      undefined,
+    ]) {
+      const push = pushEvent(data)
+      listeners.push(push.event)
+      await push.done()
+    }
+    expect(showNotification.mock.calls.map(([title, options]) => [title, options.body])).toEqual([
+      ['Ada', 'sana direkt mesaj gönderdi'],
+      ['Ada', 'senden bahsetti'],
+      ['Ada ve 1 kişi daha Oyun kanalında', 'Ekip'],
+      ['Voxpery', 'Yeni bir bildirimin var.'],
+    ])
   })
 
   it('still shows a notification for a push it cannot read', async () => {

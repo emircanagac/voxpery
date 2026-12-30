@@ -1,4 +1,5 @@
 import type { AuthToken } from './api/contracts'
+import { t } from './i18n'
 import { activeRegistration, pushApi } from './webPush'
 
 export function applicationServerKey(base64url: string): Uint8Array<ArrayBuffer> {
@@ -32,10 +33,10 @@ export async function browserPushEnabled(publicKey: string): Promise<boolean> {
 /** Subscribes this browser and registers it with the server. Throws with a readable message. */
 export async function enableBrowserPush(publicKey: string, token: AuthToken): Promise<void> {
     const registration = await activeRegistration()
-    if (!registration) throw new Error('Notifications when Voxpery is closed are not available in this browser.')
+    if (!registration) throw new Error(t('Notifications when Voxpery is closed are not available in this browser.'))
     if (Notification.permission !== 'granted') {
         const permission = await Notification.requestPermission()
-        if (permission !== 'granted') throw new Error('Allow notifications for Voxpery in your browser first.')
+        if (permission !== 'granted') throw new Error(t('Allow notifications for Voxpery in your browser first.'))
     }
     const key = applicationServerKey(publicKey)
     let subscription = await registration.pushManager.getSubscription()
@@ -44,6 +45,14 @@ export async function enableBrowserPush(publicKey: string, token: AuthToken): Pr
         await subscription.unsubscribe()
         subscription = null
     }
-    subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+    subscription ??= await registration.pushManager
+        .subscribe({ userVisibleOnly: true, applicationServerKey: key })
+        .catch((error: unknown) => {
+            // The browser's own text is technical and always in the browser's words.
+            console.warn('Push subscription failed', error)
+            throw new Error(error instanceof DOMException && error.name === 'NotAllowedError'
+                ? t('Allow notifications for Voxpery in your browser first.')
+                : t('This browser could not turn on notifications for a closed Voxpery. Some browsers have push messages turned off in their settings.'))
+        })
     await pushApi.subscribe(subscription.toJSON(), token)
 }

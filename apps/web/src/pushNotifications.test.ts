@@ -28,6 +28,7 @@ import {
   parseNotificationTarget,
   setNotificationTargetHandler,
   showPushNotification,
+  watchPushNotificationPermission,
 } from './pushNotifications'
 
 describe('manual notification preferences', () => {
@@ -81,6 +82,36 @@ describe('manual notification preferences', () => {
     focused.mockReturnValue(false)
     vi.stubGlobal('Notification', { permission: 'denied' })
     expect(shouldShowPushNotification('online')).toBe(false)
+  })
+})
+
+describe('a permission changed in the browser settings', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('is noticed at once and on return to the window, until the watcher stops', async () => {
+    const status = new EventTarget()
+    vi.stubGlobal('navigator', { permissions: { query: vi.fn().mockResolvedValue(status) } })
+    const changed = vi.fn()
+    const stop = watchPushNotificationPermission(changed)
+    await Promise.resolve()
+    status.dispatchEvent(new Event('change'))
+    expect(changed).toHaveBeenCalledTimes(1)
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(changed).toHaveBeenCalledTimes(3)
+    stop()
+    status.dispatchEvent(new Event('change'))
+    window.dispatchEvent(new Event('focus'))
+    expect(changed).toHaveBeenCalledTimes(3)
+  })
+
+  it('is still noticed on return where the browser cannot be asked', () => {
+    vi.stubGlobal('navigator', {})
+    const changed = vi.fn()
+    const stop = watchPushNotificationPermission(changed)
+    window.dispatchEvent(new Event('focus'))
+    expect(changed).toHaveBeenCalledOnce()
+    stop()
   })
 })
 

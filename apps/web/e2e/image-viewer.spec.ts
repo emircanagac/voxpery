@@ -117,6 +117,29 @@ test('the picture viewer names the sender, goes through the pictures of the chat
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
+test('an enlarged picture leaves no empty edge when the window gets smaller', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 800 })
+  await openChannel(page)
+  await page.getByRole('button', { name: 'Preview sunset.png' }).click()
+  const picture = page.getByRole('dialog').getByRole('img', { name: 'sunset.png' })
+  await expect(picture).toBeVisible()
+  for (let step = 0; step < 3; step += 1) await page.keyboard.press('+')
+  // As far to one side as it goes.
+  await page.mouse.move(700, 400)
+  await page.mouse.down()
+  await page.mouse.move(10, 400, { steps: 5 })
+  await page.mouse.move(-2000, 400)
+  await page.mouse.up()
+  const edges = () => picture.evaluate((image) => {
+    const stage = image.closest('.chat-image-preview-stage')!.getBoundingClientRect()
+    const box = image.getBoundingClientRect()
+    return { left: Math.round(stage.left - box.left), right: Math.round(box.right - stage.right) }
+  })
+  expect((await edges()).right).toBe(0)
+  await page.setViewportSize({ width: 700, height: 800 })
+  await expect.poll(async () => Math.min(...Object.values(await edges()))).toBeGreaterThanOrEqual(0)
+})
+
 test('the viewer of the only picture has no arrows, and the back button closes it', async ({ page }) => {
   await openChannel(page, ['sunset'])
   await page.getByRole('button', { name: 'Preview sunset.png' }).click()

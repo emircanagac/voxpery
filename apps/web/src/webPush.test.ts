@@ -61,6 +61,15 @@ describe('web push', () => {
     expect(apiFetch).toHaveBeenCalledWith('/api/push/subscriptions', { method: 'POST', body: created.toJSON(), token: 'token-1' })
   })
 
+  it('explains a refusal of the browser in its own words', async () => {
+    const { pushManager } = stubBrowser(null)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    pushManager.subscribe.mockRejectedValueOnce(new DOMException('Registration failed - permission denied', 'NotAllowedError'))
+    await expect(enableBrowserPush(SERVER_KEY, null)).rejects.toThrow('Allow notifications for Voxpery in your browser first.')
+    pushManager.subscribe.mockRejectedValueOnce(new DOMException('Registration failed - push service error', 'AbortError'))
+    await expect(enableBrowserPush(SERVER_KEY, null)).rejects.toThrow('This browser could not turn on notifications')
+  })
+
   it('replaces a subscription made for another server key', async () => {
     const stale = fakeSubscription('https://fcm.googleapis.com/fcm/send/old', new Uint8Array(65).fill(1))
     const { pushManager } = stubBrowser(stale)

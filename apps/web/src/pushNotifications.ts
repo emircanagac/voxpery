@@ -52,6 +52,31 @@ export async function requestPushNotificationPermission(): Promise<NotificationP
   return permission
 }
 
+/**
+ * Calls `onChange` when the browser's notification permission may have changed: people take it back
+ * in the browser's own settings, and not every browser reports that. Returns the function that stops.
+ */
+export function watchPushNotificationPermission(onChange: () => void): () => void {
+  let stopped = false
+  let status: PermissionStatus | null = null
+  const check = () => { if (!stopped) onChange() }
+  void navigator.permissions?.query({ name: 'notifications' }).then((found) => {
+    if (stopped) return
+    status = found
+    found.addEventListener('change', check)
+  }).catch(() => {
+    // Coming back to the window still checks it.
+  })
+  window.addEventListener('focus', check)
+  document.addEventListener('visibilitychange', check)
+  return () => {
+    stopped = true
+    status?.removeEventListener('change', check)
+    window.removeEventListener('focus', check)
+    document.removeEventListener('visibilitychange', check)
+  }
+}
+
 export function isAppBackgrounded(): boolean {
   if (typeof document === 'undefined' || typeof window === 'undefined') return false
   return document.hidden || !window.document.hasFocus()

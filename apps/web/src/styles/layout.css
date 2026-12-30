@@ -170,7 +170,12 @@
   -webkit-user-select: none;
 }
 
-/* A row of its own under the top bar while the realtime connection is down: it covers no text. */
+/* A row of its own under the top bar while the realtime connection is down: it pushes the page
+   down and covers no text. Fixed panels placed under the header move down with it. */
+:root:has(.connection-banner) {
+  --connection-banner-offset: 40px;
+}
+
 .connection-banner {
   display: flex;
   flex: 0 0 auto;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { setVoiceSessionActive, useSocketStore, websocketReconnectDelayMs } from './socket'
+import { CONNECT_TIMEOUT_MS, HEARTBEAT_TIMEOUT_MS, setVoiceSessionActive, useSocketStore, websocketReconnectDelayMs } from './socket'
 import { act } from '@testing-library/react'
 
 const { reportObservabilityEvent } = vi.hoisted(() => ({
@@ -530,6 +530,62 @@ describe('WebSocket Store', () => {
     expect(state.isConnected).toBe(false)
     expect(state.shouldReconnect).toBe(false)
     expect(MockWebSocket.instances).toHaveLength(1)
+  })
+
+  describe('silent network loss', () => {
+    const receive = (type: string) => act(() => {
+      useSocketStore.getState().socket?.onmessage?.(new MessageEvent('message', { data: JSON.stringify({ type, data: {} }) }))
+    })
+    const connectNow = async () => {
+      act(() => useSocketStore.getState().connect('test-token'))
+      await vi.advanceTimersByTimeAsync(1)
+    }
+
+    it('gives the connection up and reconnects when the heartbeat stops', async () => {
+      const listener = vi.fn()
+      await connectNow()
+      useSocketStore.getState().subscribe(listener)
+      receive('Heartbeat')
+      expect(listener).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(30_000)
+      receive('Heartbeat')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(useSocketStore.getState().isConnected).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_TIMEOUT_MS)
+      expect(MockWebSocket.instances[0].readyState).toBe(WS_CLOSED)
+      expect(MockWebSocket.instances).toHaveLength(2)
+      expect(useSocketStore.getState().isConnected).toBe(true)
+    })
+
+    it('leaves a server alone that sends no heartbeat', async () => {
+      await connectNow()
+      receive('UserUpdated')
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_TIMEOUT_MS * 5)
+      expect(MockWebSocket.instances).toHaveLength(1)
+    })
+
+    it('waits for messages that arrived during sleep before giving up', async () => {
+      await connectNow()
+      receive('Heartbeat')
+      vi.setSystemTime(Date.now() + 3_600_000)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(useSocketStore.getState().isConnected).toBe(true)
+      receive('Heartbeat')
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(MockWebSocket.instances).toHaveLength(1)
+    })
+
+    it('gives up an attempt that gets no answer', async () => {
+      vi.spyOn(MockWebSocket.prototype, 'close').mockImplementation(() => {})
+      act(() => useSocketStore.getState().connect('test-token'))
+      MockWebSocket.instances[0].onopen = null
+      await vi.advanceTimersByTimeAsync(CONNECT_TIMEOUT_MS)
+      expect(useSocketStore.getState().disconnectedSince).not.toBeNull()
+      await vi.advanceTimersByTimeAsync(3_001)
+      expect(MockWebSocket.instances).toHaveLength(2)
+    })
   })
 
   it('should handle multiple subscribers', async () => {

@@ -265,6 +265,14 @@ function renderActiveCallBar(
 }
 
 describe('ActiveCallBar regressions', () => {
+  it('uncovers the call when its place is pressed under the open channel list of a phone', () => {
+    renderActiveCallBar({})
+    act(() => useAppStore.getState().setMobileSidebarPanel('channels'))
+    fireEvent.click(screen.getByRole('button', { name: /^Return to / }))
+    expect(useAppStore.getState().mobileSidebarPanel).toBe('none')
+    act(() => useAppStore.setState({ activeServerId: null }))
+  })
+
   it.each([
     { message: 'WebSocket is not connected', title: 'Voice service reconnecting' },
     { message: 'CONNECTION_ERROR: token request failed', title: 'Voice server unreachable' },

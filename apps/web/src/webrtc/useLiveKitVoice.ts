@@ -6,6 +6,7 @@ import {
   ConnectionError,
   ConnectionErrorReason,
   ConnectionQuality,
+  ConnectionState,
   DisconnectReason,
   isBrowserSupported,
   LocalAudioTrack,
@@ -517,6 +518,19 @@ export function isLostCall(reason: DisconnectReason | undefined): boolean {
 }
 
 const LOST_CALL_TOAST = 'voice-call-lost'
+/** A departure the server reports this soon after the live connection came back is about the outage. */
+const DEPARTURE_AFTER_OUTAGE_MS = 15_000
+
+/** The call ended because the network was away too long: say so and offer the way back. */
+function announceLostCall(channelId: string): void {
+  useToastStore.getState().pushToast({
+    key: LOST_CALL_TOAST,
+    level: 'error',
+    title: t('Your voice call ended'),
+    message: t('The connection was gone for too long.'),
+    action: { label: t('Join again'), onSelect: () => void joinVoiceChannelInPlace(channelId) },
+  }, Infinity)
+}
 
 export function resyncVoiceStateAfterReconnect({
   channelId,
@@ -674,6 +688,9 @@ export function useLiveKitVoice() {
   const joinedChannelIdRef = useRef<string | null>(null)
   const finalMediaDisconnectReconciledRef = useRef(false)
   const voiceSessionMovedHandlerRef = useRef<() => void>(() => {})
+  /** The channel a moderator just removed this user from, until the departure arrives. */
+  const moderatorRemovalRef = useRef<string | null>(null)
+  const reconnectedAtRef = useRef(-Infinity)
   const finalMediaDisconnectHandlerRef = useRef<(isCurrentRoom: boolean, reason?: DisconnectReason) => void>(() => undefined)
   const desiredMicMutedRef = useRef(false)
   const selfMutedRef = useRef(false)
@@ -2254,17 +2271,12 @@ export function useLiveKitVoice() {
       finalMediaDisconnectReconciledRef.current = true
       if (!channelId || !isLostCall(reason)) return
       playVoiceCue('leave')
-      useToastStore.getState().pushToast({
-        key: LOST_CALL_TOAST,
-        level: 'error',
-        title: t('Your voice call ended'),
-        message: t('The connection was gone for too long.'),
-        action: { label: t('Join again'), onSelect: () => void joinVoiceChannelInPlace(channelId) },
-      }, Infinity)
+      announceLostCall(channelId)
     }
   }, [leaveVoice, playVoiceCue])
 
   useEffect(() => {
+    moderatorRemovalRef.current = null
     if (joinedChannelId) useToastStore.getState().dismissToast(LOST_CALL_TOAST)
   }, [joinedChannelId])
 
@@ -2837,10 +2849,19 @@ export function useLiveKitVoice() {
   }, [leaveVoice, userId])
 
   useEffect(() => {
-    if (!joinedChannelIdRef.current) return
+    const channelId = joinedChannelIdRef.current
+    if (!channelId) return
     if (syncedJoinedVoiceChannelId !== null) return
+    // After a long outage the server's word that the call is over can come before LiveKit's own.
+    const lostConnection = roomRef.current?.state !== ConnectionState.Connected
+      || Date.now() - reconnectedAtRef.current < DEPARTURE_AFTER_OUTAGE_MS
+    const removedByModerator = moderatorRemovalRef.current === channelId
+    moderatorRemovalRef.current = null
     leaveVoice({ skipLeaveSound: true })
-  }, [leaveVoice, syncedJoinedVoiceChannelId])
+    if (!lostConnection || removedByModerator) return
+    playVoiceCue('leave')
+    announceLostCall(channelId)
+  }, [leaveVoice, playVoiceCue, syncedJoinedVoiceChannelId])
 
   // Another tab or device of the same account joined voice; the server tells only this one.
   useEffect(() => {
@@ -2856,8 +2877,10 @@ export function useLiveKitVoice() {
   }, [leaveVoice])
 
   useEffect(() => subscribe((evt: unknown) => {
-    const event = evt as { type?: string }
+    const event = evt as { type?: string; data?: { channel_id?: string } }
     if (event?.type === 'VoiceSessionMoved') voiceSessionMovedHandlerRef.current()
+    // Sent just before the departure itself.
+    if (event?.type === 'VoiceMemberDisconnected') moderatorRemovalRef.current = event.data?.channel_id ?? null
   }), [subscribe])
 
   // A share that ends takes its viewers off the server's list. When it starts again while this user
@@ -2882,6 +2905,7 @@ export function useLiveKitVoice() {
   // re-send JoinVoice + SetVoiceControl so other users see us again.
   useEffect(() => {
     const unsub = onReconnect(() => {
+      reconnectedAtRef.current = Date.now()
       const channelId = joinedChannelIdRef.current
       const room = roomRef.current
 

@@ -11,6 +11,7 @@ import { useAuthStore } from '../stores/auth'
 import { useIsBlocked } from '../stores/blocks'
 import { usePeopleStore, type PersonTarget } from '../stores/people'
 import { useSocketStore } from '../stores/socket'
+import { useConnectionLost } from '../hooks/useConnectionLost'
 import { useToastStore } from '../stores/toast'
 import { openUserSettings } from '../openUserSettings'
 import { outranksMember } from '../rolePermissions'
@@ -52,6 +53,7 @@ export default function PersonMenu({ target, onMessage, onDialog }: PersonMenuPr
   const voiceChannelId = useAppStore((state) => state.voiceStates[userId] ?? null)
   const voice = useAppStore((state) => state.voiceControls[userId])
   const sendWs = useSocketStore((state) => state.send)
+  const statusUnknown = useConnectionLost() && userId !== currentUserId
   const blocked = useIsBlocked(userId)
   const waiting = useWaitingRequest(userId)
 
@@ -210,7 +212,7 @@ export default function PersonMenu({ target, onMessage, onDialog }: PersonMenuPr
     <Menu anchor={anchor} label={label} className="person-menu" onClose={close}>
       <MenuHeader
         name={username}
-        detail={[role ?? (member.status && presenceLabel(member.status)), voiceChannel && t('in {{channel}}', { channel: voiceChannel.name })].filter(Boolean).join(' · ')}
+        detail={[role ?? (member.status && presenceLabel(member.status, statusUnknown)), voiceChannel && t('in {{channel}}', { channel: voiceChannel.name })].filter(Boolean).join(' · ')}
         picture={(
           <span className="menu-header-picture" aria-hidden="true">
             {member.avatar_url ? <AvatarImage url={member.avatar_url} /> : username.charAt(0).toUpperCase()}
