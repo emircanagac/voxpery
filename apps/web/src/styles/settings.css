@@ -623,6 +623,10 @@ textarea.settings-input {
   box-shadow: var(--focus-ring);
 }
 
+.settings-input[aria-invalid='true'] {
+  border-color: var(--text-danger);
+}
+
 .settings-select {
   display: flex;
   align-items: center;
@@ -2367,6 +2371,12 @@ textarea.settings-input {
   flex: 1 0 calc(100% + 96px);
   max-width: none;
   margin: 6px 0 0 -96px;
+}
+
+/* The three statuses share one row of a 390 px screen, in Turkish too. */
+.settings-window.is-phone .settings-profile__identity .settings-segmented__option {
+  gap: 5px;
+  padding: 0 6px;
 }
 
 .settings-window.is-phone .settings-profile__photo {

@@ -88,6 +88,14 @@ export function useImageZoom(pictureId: string) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [reset, zoomBy])
 
+  // A smaller window moves the edges of the stage: the picture must not leave empty space there.
+  useEffect(() => {
+    if (!zoomed) return
+    const onResize = () => change((current, picture, stage) => kept(current, picture, stage))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [change, zoomed])
+
   const imageProps = {
     ref: imageRef,
     style: zoomed ? { transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` } : undefined,

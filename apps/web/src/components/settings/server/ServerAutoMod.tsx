@@ -38,13 +38,13 @@ const draftOf = (rule: AutoModRule): FilterDraft => ({
   roles: rule.exempt_role_ids, channels: rule.exempt_channel_ids,
 })
 const same = (a: FilterDraft, b: FilterDraft) => JSON.stringify(a) === JSON.stringify(b)
-const isComplete = (draft: FilterDraft) => {
-  if (!draft.name.trim()) return false
-  if (draft.type === 'blocked_keyword') return draft.word.trim().length >= MIN_WORD
+const wordFits = (draft: FilterDraft) => draft.type !== 'blocked_keyword' || draft.word.trim().length >= MIN_WORD
+const mentionsFit = (draft: FilterDraft) => {
   if (draft.type !== 'mention_spam') return true
   const mentions = Number(draft.mentions)
   return Number.isInteger(mentions) && mentions >= MENTION_LIMITS.min && mentions <= MENTION_LIMITS.max
 }
+const isComplete = (draft: FilterDraft) => !!draft.name.trim() && wordFits(draft) && mentionsFit(draft)
 
 function sentence(rule: AutoModRule, roles: ServerRole[], channels: Channel[]) {
   const what = rule.trigger_type === 'blocked_keyword' ? t('Blocks messages with “{{word}}”', { word: rule.pattern ?? '' })
@@ -228,13 +228,27 @@ function FilterForm({ draft, roles, channels, busy, canSave, error, onChange, on
   onDelete?: () => void
 }) {
   const edit = (change: Partial<FilterDraft>) => onChange({ ...draft, ...change })
+  // A new form starts without a word, which is not a mistake yet.
+  const wordWrong = !wordFits(draft) && (draft.word !== '' || draft.id !== null)
+  const mentionsWrong = !mentionsFit(draft)
+  const nameWrong = !draft.name.trim()
   const toggled = (list: string[], id: string) => list.includes(id) ? list.filter((item) => item !== id) : [...list, id]
   return (
     <div className="filter-form">
       {draft.type === 'blocked_keyword' && (
         <div className="settings-field">
           <div className="settings-field__head"><label htmlFor="filter-word">{t('Word')}</label></div>
-          <input id="filter-word" className="settings-input" value={draft.word} maxLength={128} autoFocus onChange={(event) => edit({ word: event.target.value })} />
+          <input
+            id="filter-word"
+            className="settings-input"
+            value={draft.word}
+            maxLength={128}
+            autoFocus
+            aria-invalid={wordWrong}
+            aria-describedby="filter-word-hint"
+            onChange={(event) => edit({ word: event.target.value })}
+          />
+          <p id="filter-word-hint" className={wordWrong ? 'settings-error' : 'settings-hint'}>{t('At least {{count}} characters.', { count: MIN_WORD })}</p>
         </div>
       )}
       {draft.type === 'mention_spam' && (
@@ -246,15 +260,25 @@ function FilterForm({ draft, roles, channels, busy, canSave, error, onChange, on
             type="number"
             {...MENTION_LIMITS}
             value={draft.mentions}
+            aria-invalid={mentionsWrong}
             aria-describedby="filter-mentions-hint"
             onChange={(event) => edit({ mentions: event.target.value })}
           />
-          <p id="filter-mentions-hint" className="settings-hint">{t('A number from {{min}} to {{max}}.', MENTION_LIMITS)}</p>
+          <p id="filter-mentions-hint" className={mentionsWrong ? 'settings-error' : 'settings-hint'}>{t('A number from {{min}} to {{max}}.', MENTION_LIMITS)}</p>
         </div>
       )}
       <div className="settings-field">
         <div className="settings-field__head"><label htmlFor="filter-name">{t('Filter name')}</label></div>
-        <input id="filter-name" className="settings-input" value={draft.name} maxLength={80} onChange={(event) => edit({ name: event.target.value })} />
+        <input
+          id="filter-name"
+          className="settings-input"
+          value={draft.name}
+          maxLength={80}
+          aria-invalid={nameWrong}
+          aria-describedby={nameWrong ? 'filter-name-hint' : undefined}
+          onChange={(event) => edit({ name: event.target.value })}
+        />
+        {nameWrong && <p id="filter-name-hint" className="settings-error">{t('Give the filter a name.')}</p>}
       </div>
       <Exemptions label={t('Not in these channels')} items={channels.map((channel) => ({ id: channel.id, name: channelLabel(channel) }))} chosen={draft.channels} onToggle={(id) => edit({ channels: toggled(draft.channels, id) })} />
       <Exemptions label={t('Not for these roles')} items={roles} chosen={draft.roles} onToggle={(id) => edit({ roles: toggled(draft.roles, id) })} />

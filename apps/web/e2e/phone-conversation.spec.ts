@@ -103,3 +103,35 @@ test.describe('conversations on a phone', () => {
     await expect(guide.getByRole('button', { name: 'Open channel general' })).toBeHidden()
   })
 })
+
+test.describe('a 390 px phone in Turkish', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, locale: 'tr-TR' })
+
+  test('the button of a message is wide enough for a finger and covers no text', async ({ page }) => {
+    await openOnPhone(page)
+    const buttons = page.locator('.message-inline-actions-mobile-trigger')
+    await expect(buttons.last()).toBeVisible()
+    const boxes = await buttons.evaluateAll((all) => all.slice(-6).map((button) => {
+      const { top, bottom, width, height } = button.getBoundingClientRect()
+      return { top, bottom, width, height }
+    }))
+    for (const [index, box] of boxes.entries()) {
+      expect([box.width, box.height]).toEqual([40, 32])
+      if (index > 0) expect(box.top).toBeGreaterThanOrEqual(boxes[index - 1].bottom)
+    }
+  })
+
+  test('the three statuses share one row and show their whole names', async ({ page }) => {
+    await openOnPhone(page)
+    await page.getByRole('button', { name: 'Kanal listesini aç', exact: true }).tap()
+    await page.getByRole('button', { name: 'Ayarlar', exact: true }).tap()
+    await page.getByRole('button', { name: 'Profil', exact: true }).tap()
+    const statuses = page.getByRole('radiogroup', { name: 'Durum belirle' }).getByRole('radio')
+    await expect(statuses).toHaveText(['Çevrimiçi', 'Rahatsız Etmeyin', 'Görünmez'])
+    const shown = await statuses.evaluateAll((all) => all.map((status) => ({
+      top: status.getBoundingClientRect().top, cut: status.scrollWidth > status.clientWidth,
+    })))
+    expect(new Set(shown.map(({ top }) => top)).size).toBe(1)
+    expect(shown.some(({ cut }) => cut)).toBe(false)
+  })
+})

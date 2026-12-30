@@ -13,6 +13,8 @@ export type DraftAttachmentItem = {
   uploadError?: string
   /** The server does not take this file; sending it again would change nothing. */
   refused?: boolean
+  /** The file may still say where and with what it was made; shown before it is sent. */
+  metadataRemains?: boolean
 }
 
 export function createUploadingDraftAttachments(files: File[]): DraftAttachmentItem[] {
@@ -45,6 +47,7 @@ export function applyUploadedDraftAttachment(
       file: item.file,
       uploadStatus: 'uploaded',
       uploadError: undefined,
+      metadataRemains: uploadedItem.metadata_remains === true,
     }
   })
 }

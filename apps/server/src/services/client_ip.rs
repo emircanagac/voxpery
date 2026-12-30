@@ -98,8 +98,21 @@ fn forwarded_for_client_ip(headers: &HeaderMap, trusted: &TrustedProxySet) -> Op
     None
 }
 
-/// Resolve the rate-limit identity for a request. Forwarded headers are ignored
-/// unless the direct socket peer belongs to an explicitly configured proxy range.
+/// The part of an address that stands for one customer. A single IPv6 connection is given at
+/// least a /64, so its holder can use any address in it: limits count the network, not the
+/// address. An IPv4 address stays as it is.
+fn rate_limit_identity(ip: IpAddr) -> String {
+    match ip {
+        IpAddr::V4(ip) => ip.to_string(),
+        IpAddr::V6(ip) => {
+            let network = std::net::Ipv6Addr::from(u128::from(ip) & (u128::MAX << 64));
+            format!("{network}/64")
+        }
+    }
+}
+
+/// Resolve the rate-limit identity for a request: an IPv4 address or an IPv6 /64 network.
+/// Forwarded headers are ignored unless the direct socket peer belongs to an explicitly configured proxy range.
 pub fn resolve_client_ip(
     headers: &HeaderMap,
     peer_ip: Option<IpAddr>,
@@ -107,14 +120,14 @@ pub fn resolve_client_ip(
 ) -> Option<String> {
     let peer_ip = normalize_ip(peer_ip?);
     if !trusted.contains(&peer_ip) {
-        return Some(peer_ip.to_string());
+        return Some(rate_limit_identity(peer_ip));
     }
 
     let client_ip = forwarded_for_client_ip(headers, trusted)
         .or_else(|| single_ip_header(headers, X_REAL_IP))
         .or_else(|| single_ip_header(headers, CF_CONNECTING_IP))
         .unwrap_or(peer_ip);
-    Some(client_ip.to_string())
+    Some(rate_limit_identity(client_ip))
 }
 
 #[cfg(test)]
@@ -188,7 +201,7 @@ mod tests {
                 &trusted
             )
             .as_deref(),
-            Some("2001:db8::20")
+            Some("2001:db8::/64")
         );
     }
 
@@ -211,7 +224,7 @@ mod tests {
         let with_ports = headers(&[("x-forwarded-for", "198.51.100.8:51234, [2001:db8::1]:443")]);
         assert_eq!(
             resolve_client_ip(&with_ports, peer, &trusted).as_deref(),
-            Some("2001:db8::1")
+            Some("2001:db8::/64")
         );
     }
 
@@ -224,6 +237,23 @@ mod tests {
             Some("10.0.0.2"),
             "the spoofable left-hand value must not be used"
         );
+    }
+
+    #[test]
+    fn addresses_of_one_ipv6_network_share_an_identity() {
+        let trusted = TrustedProxySet::default();
+        let identity = |ip: &str| {
+            resolve_client_ip(&HeaderMap::new(), Some(ip.parse().unwrap()), &trusted).unwrap()
+        };
+        assert_eq!(
+            identity("2001:db8:1:2::1"),
+            identity("2001:db8:1:2:ffff:1:2:3")
+        );
+        assert_eq!(identity("2001:db8:1:2::1"), "2001:db8:1:2::/64");
+        assert_ne!(identity("2001:db8:1:2::1"), identity("2001:db8:1:3::1"));
+        // IPv4 stays exact, also when written as a mapped IPv6 address.
+        assert_ne!(identity("203.0.113.1"), identity("203.0.113.2"));
+        assert_eq!(identity("::ffff:203.0.113.1"), "203.0.113.1");
     }
 
     #[test]

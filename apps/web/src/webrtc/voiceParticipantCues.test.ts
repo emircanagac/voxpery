@@ -334,6 +334,42 @@ describe('LiveKit participant cue lifecycle', () => {
   })
 })
 
+describe('a departure reported by the server', () => {
+  const depart = () => act(async () => { useAppStore.setState({ joinedVoiceChannelId: null }) })
+  const receive = (type: string) => act(async () => {
+    useSocketStore.getState().listeners.forEach((listener) => listener({ type, data: { channel_id: 'cue-channel' } } as never))
+  })
+  const titles = () => useToastStore.getState().toasts.map((toast) => toast.title)
+  const joinCall = async () => {
+    await join()
+    await act(async () => { useAppStore.setState({ joinedVoiceChannelId: 'cue-channel' }) })
+    mocks.cue.mockClear()
+    useToastStore.setState({ toasts: [] })
+  }
+  afterEach(() => useToastStore.setState({ toasts: [] }))
+
+  it('offers to join again when the call was still reconnecting', async () => {
+    await joinCall()
+    room.state = ConnectionState.Reconnecting
+    await depart()
+    expect(titles()).toEqual(['Your voice call ended'])
+    expect(mocks.cue.mock.calls).toEqual([['leave']])
+  })
+
+  it('stays silent in a working call and when a moderator ended it', async () => {
+    await joinCall()
+    room.state = ConnectionState.Connected
+    await depart()
+    expect(titles()).toEqual([])
+
+    await joinCall()
+    room.state = ConnectionState.Reconnecting
+    await receive('VoiceMemberDisconnected')
+    await depart()
+    expect(titles()).toEqual([])
+  })
+})
+
 describe('LiveKit ICE configuration', () => {
   afterEach(() => useFeatureStore.setState({ features: null }))
 

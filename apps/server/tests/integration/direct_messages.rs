@@ -1344,6 +1344,19 @@ async fn deleting_a_group_owner_hands_the_group_to_the_longest_standing_member()
         .expect("the group survives its owner");
     assert_eq!(listed["owner_id"], json!(amy_id));
     assert_eq!(listed["members"].as_array().unwrap().len(), 2);
+    let (status, events) = api_json(
+        &mut app,
+        "GET",
+        &format!("/api/dm/groups/{group_id}/events"),
+        &amy_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(events.as_array().unwrap().len(), 1);
+    assert_eq!(events[0]["kind"], "left");
+    assert_eq!(events[0]["member"], "Deleted User");
+    assert_eq!(events[0]["new_owner"], listed["members"][0]["username"]);
 
     let (status, body) = api_json(
         &mut app,
@@ -1358,6 +1371,141 @@ async fn deleting_a_group_owner_hands_the_group_to_the_longest_standing_member()
         StatusCode::OK,
         "the new owner removes members: {body}"
     );
+}
+
+#[tokio::test]
+async fn a_group_remembers_who_joined_and_left_without_making_it_unread() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (owner_auth, owner_id, _) = register_named_user(&mut app, "gevowner").await;
+    let (amy_auth, amy_id, _) = register_named_user(&mut app, "gevamy").await;
+    let (ben_auth, ben_id, _) = register_named_user(&mut app, "gevben").await;
+    let (cara_auth, cara_id, _) = register_named_user(&mut app, "gevcara").await;
+    let (_, dan_id, _) = register_named_user(&mut app, "gevdan").await;
+    for friend in [amy_id, ben_id, cara_id, dan_id] {
+        befriend(&state, owner_id, friend).await;
+    }
+    let (status, group) = api_json(
+        &mut app,
+        "POST",
+        "/api/dm/groups",
+        &owner_auth,
+        Some(json!({ "member_ids": [amy_id, ben_id] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "create group failed: {group}");
+    let group_id = group["id"].as_str().unwrap().to_string();
+    let events_path = format!("/api/dm/groups/{group_id}/events");
+    let members_path = format!("/api/dm/groups/{group_id}/members");
+    let (_, events) = api_json(&mut app, "GET", &events_path, &amy_auth, None).await;
+    assert_eq!(events, json!([]), "a new group has no lines yet");
+    let (status, _) = api_json(&mut app, "GET", &events_path, &cara_auth, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, _) = api_json(
+        &mut app,
+        "POST",
+        &members_path,
+        &owner_auth,
+        Some(json!({ "user_ids": [dan_id, cara_id] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let addr = spawn_ws_app(&state).await;
+    let mut ben_ws = connect_ws(addr, &ben_auth).await;
+    let mut cara_ws = connect_ws(addr, &cara_auth).await;
+    let (status, _) = api_json(
+        &mut app,
+        "DELETE",
+        &format!("{members_path}/{cara_id}"),
+        &owner_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    // Only the removed person hears that they were removed, and not by whom.
+    let removed = receive_ws_event(&mut cara_ws, "DmGroupRemoved").await;
+    assert_eq!(removed["data"], json!({ "channel_id": group_id }));
+    receive_ws_event(&mut cara_ws, "DmChannelsUpdated").await;
+    let told = loop {
+        let message = tokio::time::timeout(std::time::Duration::from_secs(2), ben_ws.next())
+            .await
+            .expect("timed out waiting for the list update")
+            .unwrap()
+            .unwrap();
+        let WsMessage::Text(text) = message else {
+            continue;
+        };
+        let event: serde_json::Value = serde_json::from_str(&text).unwrap();
+        if event["type"]
+            .as_str()
+            .is_some_and(|kind| kind.starts_with("Dm"))
+        {
+            break event;
+        }
+    };
+    assert_eq!(told["type"], "DmChannelsUpdated");
+
+    let (status, _) = api_json(
+        &mut app,
+        "DELETE",
+        &format!("{members_path}/{owner_id}"),
+        &owner_auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let names = sqlx::query_as::<_, (Uuid, String)>("SELECT id, username FROM users")
+        .fetch_all(&state.db)
+        .await
+        .unwrap();
+    let name = |id: Uuid| {
+        names
+            .iter()
+            .find(|(user, _)| *user == id)
+            .unwrap()
+            .1
+            .clone()
+    };
+    let (_, events) = api_json(&mut app, "GET", &events_path, &amy_auth, None).await;
+    let lines: Vec<_> = events
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| {
+            json!([
+                event["kind"],
+                event["actor"],
+                event["member"],
+                event["new_owner"]
+            ])
+        })
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            json!(["added", name(owner_id), name(dan_id), null]),
+            json!(["added", name(owner_id), name(cara_id), null]),
+            json!(["removed", null, name(cara_id), null]),
+            json!(["left", null, name(owner_id), name(amy_id)]),
+        ]
+    );
+    let (_, list) = api_json(&mut app, "GET", "/api/dm/channels", &amy_auth, None).await;
+    assert_eq!(list[0]["unread_count"], 0);
+    let (_, messages) = api_json(
+        &mut app,
+        "GET",
+        &format!("/api/dm/messages/{group_id}"),
+        &amy_auth,
+        None,
+    )
+    .await;
+    assert_eq!(messages, json!([]));
 }
 
 #[tokio::test]

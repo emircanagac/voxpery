@@ -104,7 +104,7 @@ Edit `.env` and set strong production values at minimum:
 - If a reverse proxy supplies client IP headers, set `TRUSTED_PROXY_CIDRS` to that
   proxy's exact IP or dedicated network CIDR. Leave it empty for direct deployments.
 - `VITE_API_URL` (public backend URL used by frontend build)
-- `WEB_API_URL`, `WEB_LIVEKIT_URL`, `WEB_TURNSTILE_SITE_KEY`, `WEB_GIPHY_API_KEY` (optional: run the prebuilt web image on your own domain without rebuilding it. The container writes `runtime-config.js`, the desktop discovery file and the CSP sources when it starts; invalid values stop the container. The Turnstile and GIPHY keys may stay empty: with `WEB_API_URL` set, an empty key turns CAPTCHA or live GIF search off, whatever key the image was built with. When `WEB_API_URL` is a plain `http://` origin (LAN or local setups), that origin is also allowed in `img-src` so avatars and images load; HTTPS deployments keep the policy unchanged.)
+- `WEB_API_URL`, `WEB_LIVEKIT_URL`, `WEB_TURNSTILE_SITE_KEY`, `WEB_GIPHY_API_KEY` (optional: run the prebuilt web image on your own domain without rebuilding it. The container writes `runtime-config.js`, the desktop discovery file and the CSP sources to its in-memory `/tmp` when it starts; invalid values stop the container. The Turnstile and GIPHY keys may stay empty: with `WEB_API_URL` set, an empty key turns CAPTCHA or live GIF search off, whatever key the image was built with. When `WEB_API_URL` is a plain `http://` origin (LAN or local setups), that origin is also allowed in `img-src` so avatars and images load; HTTPS deployments keep the policy unchanged.)
 - `VITE_GIPHY_API_KEY` (optional public client key for GIPHY search/trending; configure the same repository variable for web and desktop release builds)
 - `FRONTEND_URL` (public web app URL used in password reset and email verification links)
 - `LEGAL_TERMS_URL`, `LEGAL_PRIVACY_URL`, `LEGAL_KVKK_URL` and `LEGAL_DOCUMENTS_VERSION` (self-hosted servers: the operator's own documents and their version; see `docs/SELF_HOST_PRIVACY_TEMPLATE.md`)
@@ -283,7 +283,20 @@ Important:
   - `LIVEKIT_CPUS_LIMIT=2.0`
   - `LIVEKIT_MEM_LIMIT=1500m`
   - `LIVEKIT_PIDS_LIMIT=512`
-- You can override these values from `.env` on smaller or larger hosts.
+- The other services have a memory and a process limit as well. They are ceilings far above normal use, not reservations:
+
+  | Service | Memory | Processes |
+  | --- | --- | --- |
+  | `postgres` | `POSTGRES_MEM_LIMIT=1g` | `POSTGRES_PIDS_LIMIT=256` |
+  | `redis` | `REDIS_MEM_LIMIT=1g` | `REDIS_PIDS_LIMIT=64` |
+  | `server` | `SERVER_MEM_LIMIT=1500m` | `SERVER_PIDS_LIMIT=1024` |
+  | `web` | `WEB_MEM_LIMIT=256m` | `WEB_PIDS_LIMIT=128` |
+  | `clamav` (profile `security`) | `CLAMAV_MEM_LIMIT=3g` | `CLAMAV_PIDS_LIMIT=256` |
+  | `proxy` (`docker-compose.proxy.yml`) | `PROXY_MEM_LIMIT=512m` | `PROXY_PIDS_LIMIT=256` |
+
+- Raise `REDIS_MEM_LIMIT` together with `REDIS_MAXMEMORY` and keep it at twice that value: Redis needs the room to rewrite its append-only file. Raise `POSTGRES_MEM_LIMIT` when you give PostgreSQL larger buffers. A container that reaches its memory limit loses a process or is restarted; `journalctl -k | grep -i oom` on the host tells whether that happened.
+- `server` and `web` run without Linux capabilities and with a read-only root filesystem. Only the attachment volume of the server and an in-memory `/tmp` are writable, so do not mount files over their program folders.
+- You can override all of these values from `.env` on smaller or larger hosts.
 - These limits reduce single-host blast radius (LiveKit cannot consume all CPU/RAM/PIDs).
 - They do **not** protect against upstream bandwidth saturation from large volumetric UDP floods.
 
@@ -421,6 +434,26 @@ visible. Manual and automatic deploys use this same registry guard.
 The workflow deploys the repository checkout at `/opt/voxpery` on the deploy host
 and stops when that directory is missing. A fork that keeps its checkout elsewhere
 changes the path in `.github/workflows/deploy.yml`.
+
+The deploy job runs in the GitHub environment `production`, which GitHub creates on the
+first run. It needs these secrets, in the environment (recommended, so that only this job
+can read them) or in the repository:
+
+| Secret | Value |
+| --- | --- |
+| `REMOTE_HOST`, `REMOTE_USER`, `SSH_PRIVATE_KEY` | Address, account and key of the deploy host |
+| `SSH_HOST_FINGERPRINT` | SHA-256 fingerprint of the ECDSA host key of the deploy host |
+
+Read the fingerprint on the deploy host itself, not over a connection you have not verified:
+
+```bash
+ssh-keygen -l -f /etc/ssh/ssh_host_ecdsa_key.pub | cut -d ' ' -f2
+```
+
+It looks like `SHA256:` and 43 characters. The deploy stops before it connects when the
+secret is missing, and refuses a host that shows another key. The fingerprint must be that of
+the ECDSA key, which is the one the deploy step asks for; the RSA and Ed25519 ones do not
+match. After reinstalling the host or changing its host keys, update the secret.
 
 After the new images are downloaded and before the new version starts, the deploy
 host runs `scripts/ops/db_backup.sh`, because the new server migrates the database

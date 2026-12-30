@@ -1,3 +1,4 @@
+import { useGroupEvents } from '../hooks/useGroupEvents'
 import type { HistoryView } from '../hooks/useHistoryWindow'
 import { SkeletonConversation } from './Skeleton'
 import { t } from '../i18n'
@@ -138,6 +139,7 @@ export default function DmConversation(props: DmConversationProps) {
   const setMobileSidebarPanel = useAppStore((state) => state.setMobileSidebarPanel)
   const blockedIds = useBlocksStore((state) => state.ids)
   const dmChannel = activeDmChannelId ? storeDmChannels.find((c) => c.id === activeDmChannelId) : null
+  const groupEvents = useGroupEvents(dmChannel)
   if (showSocialBootstrapLoading) {
     return (
       <SkeletonConversation />
@@ -201,6 +203,7 @@ export default function DmConversation(props: DmConversationProps) {
       onOpenChannelList={compactLayout ? () => setMobileSidebarPanel('social') : undefined}
       channelListLabel={t("Open direct messages")}
       messages={displayedDmMessages}
+      groupEvents={groupEvents}
       hasMoreOlder={dmHasMoreOlder}
       loadingOlder={dmLoadingOlder}
       onLoadOlder={loadOlderDmMessages}

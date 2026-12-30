@@ -14,7 +14,10 @@ use uuid::Uuid;
 
 use crate::{
     errors::AppError,
-    middleware::auth::{require_auth_and_current_legal_consent, Claims},
+    middleware::{
+        auth::{require_auth_and_current_legal_consent, Claims},
+        change_limit::limit_community_changes,
+    },
     models::{
         status_message_for, Channel, CreateServerRequest, JoinServerRequest, MemberInfo, Server,
         ServerDetail, ServerInvitePreview, ServerOnboardingGuide, ServerRule,
@@ -25,7 +28,7 @@ use crate::{
     services::{
         audit,
         auth::generate_invite_code,
-        automod::AutoModRule,
+        automod::{AutoModRule, MAX_AUTOMOD_RULES_PER_SERVER},
         avatar_images::validate_server_icon_image_url,
         client_ip::resolve_client_ip,
         idempotency::{acquire_transaction_lock, normalize_client_request_id},
@@ -82,6 +85,8 @@ const MAX_ONBOARDING_TASK_CHARS: usize = 120;
 const REPORT_SUBMIT_RATE_LIMIT_MAX: usize = 5;
 const REPORT_SUBMIT_RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 const REPORT_LIST_LIMIT: i64 = 200;
+/// Every visitor of an invite page loads the rules, so their number is capped.
+const MAX_RULES_PER_SERVER: i64 = 50;
 
 pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
     Router::new()
@@ -174,6 +179,10 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
                     "/{server_id}/ownership-transfer/accept",
                     post(accept_ownership_transfer),
                 )
+                .route_layer(middleware::from_fn_with_state(
+                    state.clone(),
+                    limit_community_changes,
+                ))
                 .route_layer(middleware::from_fn_with_state(
                     state,
                     require_auth_and_current_legal_consent,
@@ -692,7 +701,13 @@ async fn leave_server(
             "Server owner cannot leave. Transfer ownership or delete the server.".into(),
         ));
     }
-    server_membership::remove_member(&mut tx, server_id, claims.sub).await?;
+    // Only a real departure is announced: otherwise anyone who knows the server id could make
+    // every member's client reload its member list.
+    if !server_membership::remove_member(&mut tx, server_id, claims.sub).await? {
+        return Err(AppError::Forbidden(
+            "You are not a member of this server".into(),
+        ));
+    }
     tx.commit().await?;
 
     // Broadcast MemberLeft event

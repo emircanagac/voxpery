@@ -67,6 +67,7 @@ export const AUDIT_ACTIONS: { value: string; label: string; icon: LucideIcon; to
   { value: 'ownership_transfer', label: t('Ownership: transfer'), icon: Crown, tone: 'people' },
   { value: 'server_onboarding_update', label: t('Server: welcome guide'), icon: ListChecks, tone: 'plain' },
   { value: 'server_rule_create', label: t('Server: add rule'), icon: ListPlus, tone: 'good' },
+  { value: 'server_rule_update', label: t('Server: edit rule'), icon: ListChecks, tone: 'plain' },
   { value: 'server_rule_delete', label: t('Server: delete rule'), icon: ListX, tone: 'bad' },
 ]
 
@@ -263,6 +264,7 @@ export function auditText(entry: AuditLogEntry, actorName: string, targetName: s
     case 'ownership_transfer': return say(tRich('{{actor}} took the server over from {{member}}', who))
     case 'server_onboarding_update': return say(tRich('{{actor}} updated the welcome guide', who))
     case 'server_rule_create': return say(tRich('{{actor}} added a server rule', who))
+    case 'server_rule_update': return say(tRich('{{actor}} edited a server rule', who))
     case 'server_rule_delete': return say(tRich('{{actor}} deleted a server rule', who))
     default: {
       const place = channelName && t('in {{channel}}', { channel: `#${channelName}` })

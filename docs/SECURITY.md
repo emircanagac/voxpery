@@ -135,7 +135,7 @@ pub fn validate_security_config(cors_origins: &[String], cookie_secure: bool) ->
 
 ### Endpoints
 
-- **Auth** (`/api/auth/login`, `/api/auth/register`): 10 requests per minute per username or email (`AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECS`), plus separate limits on failed sign-ins per account and per address
+- **Auth** (`/api/auth/login`, `/api/auth/register`): 10 requests per minute per username or email (`AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECS`), plus separate limits on failed sign-ins per address, per account from one address, and per account from all addresses together. One address cannot use up the attempts of somebody else's account.
 - **Friend request** (`/api/friends/requests`): 5 requests per minute per user
 - **Blocking** (`/api/blocks/:user_id`): 30 changes per minute per user; the server enforces blocks for direct messages and friend requests, and never tells the blocked person
 - **DM create** (`/api/dm/channels/:peer_id`): 5 requests per minute per user
@@ -145,12 +145,16 @@ pub fn validate_security_config(cors_origins: &[String], cookie_secure: bool) ->
 - **Attachment content**: 240 requests per minute per user and 30 requests per minute per user/attachment
 - **Server join raid signals**: join bursts and new-account join bursts are recorded for moderator review.
 - **Server message raid protection**: message bursts and invite spikes are tracked per server/user; bursts can be rejected with `429` and write raid audit events.
+- **Changes to servers** (every write under `/api/servers` and `/api/channels`): 120 requests per minute per user together
+- **Changes to group conversations**: 20 requests per minute per user
+- **Pins**: 30 changes per minute per user, channels and direct messages together
+- **Message deletion**: 60 requests per minute per user, channels and direct messages together
 - **Messages** (`/api/messages/:id`): 30 messages per 10 seconds per user
 - **WebSocket connect**: 3 attempts per 10 seconds per user, and at most 10 open connections per user
 - **WebSocket frames**: 120 frames per 10 seconds per user
 - **WebSocket subscriptions**: at most 1,000 new channel ids per `Subscribe` and 5,000 per connection
 - **WebSocket output**: at most 256 queued events per connection; a client that does not read for 20 seconds is disconnected
-- **Password reset** (`/api/auth/forgot-password`, `/api/auth/reset-password`): per-IP limits plus per-email or per-token limits
+- **Password reset** (`/api/auth/forgot-password`, `/api/auth/reset-password`): per-IP limits plus per-email or per-token limits. The answer comes before the account is looked up, so its text and its time are the same with and without an account
 
 Values that come from the client (identifiers, emails, tokens) are validated before they become part of a Redis key, and any key part longer than 128 bytes is stored as a SHA-256 hash, so request bodies cannot grow Redis memory. Unauthenticated auth endpoints accept request bodies of at most 64 KiB.
 
@@ -158,6 +162,11 @@ Client-IP rate limits use the direct socket peer by default. `X-Forwarded-For`,
 `X-Real-IP`, and `CF-Connecting-IP` are accepted only when the direct peer belongs
 to an explicitly configured `TRUSTED_PROXY_CIDRS` range. Trust-all CIDRs are rejected
 at startup, and forwarded chains are evaluated from the trusted proxy edge.
+
+One IPv6 connection owns at least a /64 network, so limits per address count an IPv6
+client by its /64 network. IPv4 addresses count one by one.
+
+A server can hold at most 50 rules and 100 AutoMod filters. Role colors are stored only as `#rrggbb`.
 
 ### Implementation
 
@@ -276,6 +285,7 @@ let query = format!("SELECT * FROM users WHERE username = '{}'", username); // S
   - Office documents and text files such as CSS or JSON are accepted for download only: the text is stored and served as `text/plain`
   - generic `application/octet-stream` declarations are accepted only when the actual content resolves to a supported allowlisted type; the canonical detected MIME is persisted and served
   - JPEG and PNG uploads are decoded with dimension/allocation limits and re-encoded before scanning and storage to remove metadata and appended payloads
+  - WebP pictures lose their EXIF and XMP parts. TIFF, HEIC and AVIF pictures and MP4 and QuickTime videos keep their pixels and sound; the place, device and similar details in them are overwritten with blanks (`services/file_metadata.rs`). M4A recordings lose the place only. For Matroska, AVI and MPEG videos, and files whose structure cannot be read to the end, the upload response says `metadata_remains: true` and the app tells the sender before the message is sent
 - **Malware scan**:
   - Optional ClamAV (`ATTACHMENTS_CLAMAV_ENABLED=1`)
   - `ATTACHMENTS_CLAMAV_FAIL_CLOSED=1` blocks uploads if scanner is unavailable
@@ -359,6 +369,9 @@ CI validates the nginx and Tauri policy files statically. Release smoke validate
 - The server connects to PostgreSQL as the non-superuser `POSTGRES_APP_USER`. Compose blanks `POSTGRES_USER` and `POSTGRES_PASSWORD` in the server container, so the superuser password from `.env` is not in its environment.
 - Redis requires `REDIS_PASSWORD` (`--requirepass`); the server adds it to `REDIS_URL` and LiveKit reads it from its config. An installation whose `.env` has no `REDIS_PASSWORD` keeps running without one, and the server logs a warning in production.
 - Each service is on the networks it needs only: PostgreSQL (`db`) with the server and the role setup, Redis (`cache`) with the server and LiveKit, ClamAV (`scan`) with the server. ClamAV, which reads uploaded files, cannot reach the database or Redis.
+- The server and web containers run without Linux capabilities, with `no-new-privileges` and a read-only root filesystem. Only the attachment volume and a small in-memory `/tmp` are writable.
+- Every container has a memory and a process limit, so one service cannot take the whole host with it. See `docs/DEPLOYMENT.md`.
+- The deploy workflow connects only to a server whose SSH host key matches the `SSH_HOST_FINGERPRINT` secret, and no workflow keeps the repository token in the checkout.
 
 ## Log Hygiene
 

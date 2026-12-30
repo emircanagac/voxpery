@@ -53,6 +53,11 @@ const WS_SESSION_QUEUE_CAPACITY: usize = 256;
 /// Sent when a connection missed events (1013 "try again later"). The client reconnects, which
 /// reloads its state, instead of showing stale data until the next page load.
 const WS_MISSED_EVENTS_CLOSE_CODE: u16 = 1013;
+/// How often every connection hears from the server; the web client gives a connection up after 40
+/// seconds of silence (`HEARTBEAT_TIMEOUT_MS`).
+const WS_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(15);
+const WS_HEARTBEAT: &str = r#"{"type":"Heartbeat","data":{}}"#;
+
 /// "Service restart": the server is stopping and the client should reconnect.
 const WS_SERVICE_RESTART_CLOSE_CODE: u16 = 1012;
 /// A write that cannot complete in this time means the client stopped reading; the
@@ -491,7 +496,7 @@ async fn handle_socket(
         let mut access_cache = ChannelAccessCache::default();
         // Server-side WebSocket keepalive: detect stale connections (laptop sleep, network
         // drop without FIN) that would otherwise linger for minutes until OS TCP timeout.
-        let mut ping_interval = tokio::time::interval(std::time::Duration::from_secs(30));
+        let mut ping_interval = tokio::time::interval(WS_HEARTBEAT_INTERVAL);
         ping_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut auth_refresh_interval = tokio::time::interval(Duration::from_secs(30));
         auth_refresh_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -539,12 +544,15 @@ async fn handle_socket(
                         }
                     }
                 }
-                // Server-side WS ping (Ping frame; browser/axum auto-reply with Pong)
+                // Server-side WS ping (Ping frame; browser/axum auto-reply with Pong). Scripts in a
+                // browser never see that frame, so a text heartbeat tells the client that the
+                // connection still works.
                 _ = ping_interval.tick() => {
-                    if !matches!(
-                        tokio::time::timeout(WS_SEND_TIMEOUT, ws_sender.send(Message::Ping(vec![].into()))).await,
-                        Ok(Ok(()))
-                    ) {
+                    let beat = async {
+                        ws_sender.send(Message::Ping(vec![].into())).await?;
+                        ws_sender.send(Message::Text(WS_HEARTBEAT.into())).await
+                    };
+                    if !matches!(tokio::time::timeout(WS_SEND_TIMEOUT, beat).await, Ok(Ok(()))) {
                         break;
                     }
                 }
@@ -608,7 +616,7 @@ async fn handle_socket(
                             *target_user_id == user_id
                         }
                         // Sent to each member directly, never broadcast.
-                        WsEvent::DmChannelsUpdated { .. } => false,
+                        WsEvent::DmChannelsUpdated { .. } | WsEvent::DmGroupRemoved { .. } => false,
                         WsEvent::OwnershipTransferUpdated { .. } => false,
                         WsEvent::DmRead {
                             user_id: target_user_id,

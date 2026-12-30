@@ -118,9 +118,11 @@ pub(super) async fn list_automod_rules(
                   exempt_role_ids, exempt_channel_ids, created_by, updated_by, created_at, updated_at
            FROM server_automod_rules
            WHERE server_id = $1
-           ORDER BY created_at ASC"#,
+           ORDER BY created_at ASC, id ASC
+           LIMIT $2"#,
     )
     .bind(server_id)
+    .bind(MAX_AUTOMOD_RULES_PER_SERVER)
     .fetch_all(&state.db)
     .await?;
 
@@ -143,6 +145,19 @@ pub(super) async fn create_automod_rule(
     let exempt_channel_ids = body.exempt_channel_ids.unwrap_or_default();
     validate_automod_exemptions(&exempt_role_ids, &exempt_channel_ids)?;
 
+    let mut tx = state.db.begin().await?;
+    lock_server_for_new_item(&mut tx, server_id).await?;
+    let rule_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM server_automod_rules WHERE server_id = $1")
+            .bind(server_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if rule_count >= MAX_AUTOMOD_RULES_PER_SERVER {
+        return Err(AppError::Validation(format!(
+            "This server already has the maximum of {MAX_AUTOMOD_RULES_PER_SERVER} filters"
+        )));
+    }
+
     let rule = sqlx::query_as::<_, AutoModRule>(
         r#"INSERT INTO server_automod_rules (
                 id, server_id, name, trigger_type, pattern, mention_limit, enabled,
@@ -162,11 +177,11 @@ pub(super) async fn create_automod_rule(
     .bind(exempt_role_ids)
     .bind(exempt_channel_ids)
     .bind(claims.sub)
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await?;
 
-    audit::log(
-        &state.db,
+    audit::log_in_transaction(
+        &mut tx,
         claims.sub,
         Some(server_id),
         "automod_rule_create",
@@ -179,6 +194,7 @@ pub(super) async fn create_automod_rule(
         })),
     )
     .await?;
+    tx.commit().await?;
 
     Ok(Json(rule))
 }

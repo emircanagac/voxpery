@@ -15,6 +15,7 @@ import { applyNotificationChoices, notificationPreferenceForServer } from '../no
 import { shouldNotifyForServerMessage, shouldTrackServerUnread } from '../notificationPreferences'
 import { isAppBackgrounded, shouldShowPushNotification, showPushNotification } from '../pushNotifications'
 import { applyProfileFields } from '../knownProfiles'
+import { refreshOncePerBurst } from '../refreshBurst'
 import { handleVoiceMemberMoveRequested } from '../webrtc/voiceMemberMove'
 import { channelLabel } from '../voiceChat'
 import { replyAfterChange, type ReplyTarget } from '../messageReplies'
@@ -86,6 +87,9 @@ export function handleAppLayoutEvent(event: WsEvent, {
     try {
         if (!event || typeof event.type !== 'string') return
         const refreshServerSnapshot = (sid: string, authToken: string | null, refreshChannels: boolean) => {
+            refreshOncePerBurst(`server:${sid}:${refreshChannels ? 'all' : 'members'}`, () => loadServerSnapshot(sid, authToken, refreshChannels))
+        }
+        const loadServerSnapshot = (sid: string, authToken: string | null, refreshChannels: boolean) => {
             const detailPromise = serverApi.get(sid, authToken)
             const channelsPromise = refreshChannels
                 ? serverApi.channels(sid, authToken).catch(() => [] as Channel[])
@@ -360,14 +364,13 @@ export function handleAppLayoutEvent(event: WsEvent, {
                     }
                     : server)))
                 // The event never carries the invite code; a reset link is read from the server list.
-                void serverApi.list(tokenRef.current ?? null).then((list) => {
-                    const fresh = list.find((server) => server.id === d.server_id)
-                    if (!fresh) return
+                refreshOncePerBurst('server-list', () => void serverApi.list(tokenRef.current ?? null).then((list) => {
+                    const inviteCodes = new Map(list.map((server) => [server.id, server.invite_code]))
                     const current = useAppStore.getState()
-                    current.setServers(current.servers.map((server) => (server.id === fresh.id
-                        ? { ...server, invite_code: fresh.invite_code }
+                    current.setServers(current.servers.map((server) => (inviteCodes.has(server.id)
+                        ? { ...server, invite_code: inviteCodes.get(server.id)! }
                         : server)))
-                }).catch(() => {})
+                }).catch(() => {}))
                 break
             }
             case 'ServerChannelsUpdated': {

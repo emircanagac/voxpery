@@ -3,10 +3,18 @@
 # Without WEB_API_URL the addresses chosen at build time stay in place.
 set -eu
 
+# The image points at these files with links, so its own files stay as they were built. A restart
+# starts again from the built ones.
+built=/usr/share/voxpery
+live=/tmp/voxpery
+conf=$live/default.conf
+mkdir -p "$live"
+for file in default.conf runtime-config.js client; do
+  cat "$built/$file" > "$live/$file"
+done
+
 [ -n "${WEB_API_URL:-}" ] || exit 0
 
-html=/usr/share/nginx/html
-conf=/etc/nginx/conf.d/default.conf
 hosted_sources='https://api.voxpery.com wss://api.voxpery.com https://livekit.voxpery.com wss://livekit.voxpery.com'
 
 fail() {
@@ -39,11 +47,11 @@ if [ -n "$livekit" ]; then
   sources="$sources $(to_http "$livekit") $(to_ws "$livekit")"
 fi
 
-cat > "$html/runtime-config.js" <<EOF
+cat > "$live/runtime-config.js" <<EOF
 window.__VOXPERY_RUNTIME_CONFIG__ = { apiUrl: '$(to_http "$api")', turnstileSiteKey: '$turnstile', giphyApiKey: '$giphy' }
 EOF
 
-printf '{"api_base_url":"%s"}\n' "$(to_http "$api")" > "$html/.well-known/voxpery/client"
+printf '{"api_base_url":"%s"}\n' "$(to_http "$api")" > "$live/client"
 
 if grep -Fq "$hosted_sources" "$conf"; then
   tmp=$(mktemp)

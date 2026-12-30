@@ -92,6 +92,21 @@ test('the profile card of someone in a direct message knows their status', async
   await expect(card.getByText(server.name)).toBeVisible()
 })
 
+test('the friends page leaves the connection notice readable', async ({ page }) => {
+  await open(page, '/social', { width: 700, height: 700 })
+  await dropMockSocketServer(page)
+  const notice = page.locator('.connection-banner')
+  await expect(notice).toBeVisible({ timeout: 8000 })
+  // The panel backgrounds are drawn by pseudo-elements without a box of their own to compare.
+  const tops = await page.locator('.unified-content-friends').evaluate((element) => ['::before', '::after']
+    .map((pseudo) => getComputedStyle(element, pseudo))
+    .filter((style) => style.display !== 'none')
+    .map((style) => Number.parseFloat(style.top)))
+  const bar = (await notice.boundingBox())!
+  expect(tops.length).toBeGreaterThan(0)
+  for (const top of tops) expect(top).toBeGreaterThanOrEqual(bar.y + bar.height)
+})
+
 test('the connection notice covers no text', async ({ page }) => {
   await open(page, '/servers', { width: 700, height: 700 })
   await dropMockSocketServer(page)

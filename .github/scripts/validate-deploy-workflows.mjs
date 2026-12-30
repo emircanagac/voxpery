@@ -49,6 +49,13 @@ requireText('production deploy', deploy, 'voxpery/voxpery-web:${IMAGE_TAG}')
 requireText('production deploy', deploy, 'Release images are not visible yet; retrying in 10 seconds.')
 requireText('production deploy', deploy, 'immutable server and web images were not both available')
 requireText('production deploy', deploy, 'smoke:release-deploy')
+// An empty fingerprint makes the SSH action accept any host, so the deploy must refuse one first.
+requireText('production deploy', deploy, 'environment: production')
+requireText('production deploy', deploy, 'fingerprint: ${{ secrets.SSH_HOST_FINGERPRINT }}')
+const fingerprintCheckAt = deploy.indexOf("name: Require the server's SSH fingerprint")
+if (fingerprintCheckAt < 0 || fingerprintCheckAt > deploy.indexOf('uses: appleboy/ssh-action@')) {
+  failures.push('production deploy must require the SSH host fingerprint before it connects')
+}
 requireText('production deploy', deploy, 'SMOKE_EXPECTED_IMAGE_TAG:')
 requireText('production deploy', deploy, "SMOKE_SKIP_API_HEALTH: 'true'")
 requireText('production deploy', deploy, 'Checkout current smoke tooling')
@@ -82,6 +89,16 @@ try {
 }
 for (const name of workflowFiles) {
   const lines = read(`${workflowDir}/${name}`).split(/\r?\n/)
+  // Later steps run code from npm and other actions; the repository token must not lie on the disk.
+  lines.forEach((line, index) => {
+    if (!/uses:\s*actions\/checkout@/.test(line)) return
+    const rest = lines.slice(index + 1)
+    const end = rest.findIndex((next) => /^\s*- /.test(next) || /^ {2}\S/.test(next))
+    const step = rest.slice(0, end < 0 ? undefined : end)
+    if (!step.some((next) => /^\s*persist-credentials:\s*false\s*$/.test(next))) {
+      failures.push(`${workflowDir}/${name}:${index + 1} must check out with persist-credentials: false`)
+    }
+  })
   let runIndent = null
   lines.forEach((line, index) => {
     const indent = line.length - line.trimStart().length

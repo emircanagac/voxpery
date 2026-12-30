@@ -1128,13 +1128,21 @@ async fn google_only_user_can_recover_with_email_and_keep_google_connected() {
         "OAuth-only forgot-password failed: {}",
         String::from_utf8_lossy(&body)
     );
-    let reset_token_count = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM password_reset_tokens WHERE user_id = $1",
-    )
-    .bind(user_id)
-    .fetch_one(&state.db)
-    .await
-    .unwrap();
+    // The token is written after the answer, which must not tell whether an account exists.
+    let mut reset_token_count = 0;
+    for _ in 0..100 {
+        reset_token_count = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM password_reset_tokens WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+        if reset_token_count > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     assert_eq!(
         reset_token_count, 1,
         "OAuth-only account needs a recovery token"
@@ -3163,6 +3171,7 @@ async fn disabled_account_cannot_sign_in_and_loses_its_sessions() {
         .unwrap();
     let (status, _) = oneshot(&mut app, request).await;
     assert_eq!(status, StatusCode::OK);
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     let reset_tokens: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM password_reset_tokens WHERE user_id = $1")
             .bind(user_id)

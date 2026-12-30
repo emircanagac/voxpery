@@ -4,6 +4,7 @@ import { BellRing } from 'lucide-react'
 import type { ToastItem } from '../stores/toast'
 import { SettingsRow, SettingsSwitch } from './settings/SettingsParts'
 import { useFeatureStore } from '../stores/features'
+import { watchPushNotificationPermission } from '../pushNotifications'
 import { disableBrowserPush, webPushSupported } from '../webPush'
 import { browserPushEnabled, enableBrowserPush } from '../webPushSubscribe'
 
@@ -25,11 +26,14 @@ export default function BrowserPushSetting({
   useEffect(() => {
     if (!publicKey) return
     let cancelled = false
-    void browserPushEnabled(publicKey).then((value) => {
+    const check = () => void browserPushEnabled(publicKey).then((value) => {
       if (!cancelled) setEnabled(value)
     })
+    check()
+    const stopWatching = watchPushNotificationPermission(check)
     return () => {
       cancelled = true
+      stopWatching()
     }
   }, [publicKey])
 

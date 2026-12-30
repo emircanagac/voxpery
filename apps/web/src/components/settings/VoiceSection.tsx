@@ -8,7 +8,7 @@ import { isTauri } from '../../secureStorage'
 import { playSpeakerTestSound } from '../../speakerTest'
 import { ECHO_CANCELLATION_KEY, isStoredEchoCancellationEnabled } from '../../voiceDevices'
 import { SPEAKING_PRESET_KEY, thresholdByPreset, type SpeakingPreset } from '../../webrtc/sensitivityThreshold'
-import { VOICE_MODE_KEY } from '../../webrtc/voiceInputProfile'
+import { isTouchDevice, VOICE_MODE_KEY } from '../../webrtc/voiceInputProfile'
 import type { UserSettingsWindowProps } from '../UserSettingsWindow'
 import {
   INPUT_VOL_KEY,
@@ -41,6 +41,7 @@ export default function VoiceSection(props: UserSettingsWindowProps) {
   } = props
   const [echoCancellationEnabled, setEchoCancellationEnabled] = useState(isStoredEchoCancellationEnabled)
   const [speakerTest, setSpeakerTest] = useState<'idle' | 'playing' | 'failed'>('idle')
+  const hasKeys = !isTouchDevice()
   const mic = useMicTest(speakingThreshold, speakingPreset)
   const devicesLocked = voiceDevicesLoading || voiceDevicesUnlocking || voiceDevicesNeedAccess
   const keysReach = isTauri()
@@ -192,7 +193,7 @@ export default function VoiceSection(props: UserSettingsWindowProps) {
     </div>
 
     <SettingsBox title={t('When your microphone turns on')}>
-      <SettingsCards
+      {hasKeys && <SettingsCards
         label={t('When your microphone turns on')}
         value={voiceMode}
         options={[
@@ -205,7 +206,7 @@ export default function VoiceSection(props: UserSettingsWindowProps) {
           markVoiceProfileCustom()
           window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
         }}
-      />
+      />}
       {voiceMode === 'push_to_talk' && (
         <SettingsRow
           title={t('Push-to-talk key')}
@@ -293,7 +294,7 @@ export default function VoiceSection(props: UserSettingsWindowProps) {
           }}
         />
       </SettingsRow>
-      <SettingsRow
+      {hasKeys && <><SettingsRow
         icon={<Keyboard size={18} />}
         title={t('Mute shortcut')}
         description={<>{shortcutState('mute')}{keyNote(voiceShortcuts.error('mute'))}</>}
@@ -316,7 +317,7 @@ export default function VoiceSection(props: UserSettingsWindowProps) {
         </>}
       >
         {shortcutButtons('deafen')}
-      </SettingsRow>
+      </SettingsRow></>}
     </SettingsBox>
   </>
 }

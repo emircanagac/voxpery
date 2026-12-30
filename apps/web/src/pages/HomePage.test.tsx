@@ -157,6 +157,8 @@ function dmMessage(id: string, channelId: string) {
   }
 }
 
+const PEER_ID = '7b0c1a52-0f3e-4d0c-9a51-3c7f5d1e2a90'
+
 function renderHomePage(initialEntry: InitialEntry = ROUTES.home) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
@@ -415,6 +417,26 @@ describe('HomePage friends list', () => {
         message: 'Could not create DM',
       })
     })
+  })
+
+  it('shows a new conversation as loading and keeps it when the list read before it arrives later', async () => {
+    let finishOpen!: (channel: DmChannel) => void
+    let finishRequests!: (requests: { incoming: []; outgoing: [] }) => void
+    apiMocks.getOrCreateDmChannel.mockReturnValue(new Promise((resolve) => { finishOpen = resolve }))
+    apiMocks.listFriendRequests.mockReturnValueOnce(new Promise((resolve) => { finishRequests = resolve }))
+    apiMocks.listDmChannels.mockResolvedValueOnce([]).mockResolvedValue([dmChannel('dm-cilo', PEER_ID)])
+    useAppStore.setState({ socialDataReady: true })
+
+    const { container } = renderHomePage({ pathname: ROUTES.dm, state: { openDmUserId: PEER_ID } })
+    expect(container.querySelector('.chat-area[aria-hidden="true"]')).not.toBeNull()
+    expect(screen.queryByText('Start a conversation')).toBeNull()
+
+    await act(async () => finishOpen(dmChannel('dm-cilo', PEER_ID)))
+    expect(await screen.findByTestId('dm-chat')).toBeInTheDocument()
+    await act(async () => finishRequests({ incoming: [], outgoing: [] }))
+    await waitFor(() => expect(apiMocks.listDmChannels).toHaveBeenCalledTimes(2))
+    expect(useAppStore.getState().dmChannels.map((channel) => channel.id)).toEqual(['dm-cilo'])
+    expect(screen.getByTestId('dm-chat')).toBeInTheDocument()
   })
 
   it('hides a DM conversation from the sidebar', async () => {

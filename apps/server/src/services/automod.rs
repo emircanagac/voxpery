@@ -3,6 +3,9 @@ use uuid::Uuid;
 
 use crate::{errors::AppError, services::audit};
 
+/// Every message is checked against each filter of its server, so their number is capped.
+pub const MAX_AUTOMOD_RULES_PER_SERVER: i64 = 100;
+
 #[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
 pub struct AutoModRule {
     pub id: Uuid,
@@ -225,11 +228,13 @@ pub async fn evaluate_message(
                    AND smr.user_id = $3
                    AND smr.role_id = ANY(exempt_role_ids)
              )
-           ORDER BY created_at ASC"#,
+           ORDER BY created_at ASC, id ASC
+           LIMIT $4"#,
     )
     .bind(server_id)
     .bind(channel_id)
     .bind(user_id)
+    .bind(MAX_AUTOMOD_RULES_PER_SERVER)
     .fetch_all(db)
     .await?;
 

@@ -65,6 +65,7 @@ import DeleteMessageDialog from '../components/DeleteMessageDialog'
 import ConversationMenu from './ConversationMenu'
 import HomeSocialContent from './HomeSocialContent'
 import { DELETED_PEER_ID } from './homeSocialModel'
+import { loadDmList, noteDmListChange } from '../dmListSync'
 import { replyAfterChange, withoutMessage, withUpdatedMessage, type ReplyTarget } from '../messageReplies'
 import { applyProfileFields } from '../knownProfiles'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
@@ -169,11 +170,16 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   const menuChannel = socialContextMenu && dmChannels.find((channel) => channel.id === socialContextMenu.channelId)
   const showSocialBootstrapLoading = socialBootstrapLoading && !socialDataReady
 
+  // A conversation opened from elsewhere (a profile, a link) shows as loading, not as nobody's page.
+  const routedDmUserId = (location.state as { openDmUserId?: string } | null)?.openDmUserId
+  const openingRoutedDm = isMessagesView && !!user && !!routedDmUserId && isUuid(routedDmUserId) && routedDmUserId !== user.id
+
   const openDirectMessage = useCallback(async (peerId: string) => {
     if (!user || peerId === user.id || openingDmPeerId) return
     setOpeningDmPeerId(peerId)
     try {
       const channel = await dmApi.getOrCreateChannel(peerId, token)
+      noteDmListChange()
       const nextChannels = upsertDmChannel(useAppStore.getState().dmChannels, channel)
       setStoreDmChannels(nextChannels)
       setDmChannelIds(nextChannels.map((dmChannel) => dmChannel.id))
@@ -195,6 +201,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
   }, [clearDmUnread, navigate, openingDmPeerId, pushToast, setActiveDmChannelId, setDmChannelIds, setStoreDmChannels, token, user])
 
   const applyDmChannel = useCallback((channel: DmChannel) => {
+    noteDmListChange()
     const nextChannels = upsertDmChannel(useAppStore.getState().dmChannels, channel)
     setStoreDmChannels(nextChannels)
     setDmChannelIds(nextChannels.map((dmChannel) => dmChannel.id))
@@ -240,6 +247,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
     if (!user) return
     await runGroupDmAction(t('Leave failed'), async () => {
       await groupDmApi.removeMember(channelId, user.id, token)
+      noteDmListChange()
       const nextChannels = useAppStore.getState().dmChannels.filter((channel) => channel.id !== channelId)
       setStoreDmChannels(nextChannels)
       setDmChannelIds(nextChannels.map((channel) => channel.id))
@@ -433,11 +441,10 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       })
 
     try {
-      const [friendList, req, dms] = await Promise.all([
+      const [dms, [friendList, req]] = await loadDmList(token, Promise.all([
         friendApi.list(token),
         friendApi.requests(token),
-        dmApi.listChannels(token),
-      ])
+      ]))
       setStoreFriends(friendList)
       setFriendRequests(req)
       setStoreDmChannels(dms)
@@ -952,8 +959,10 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       setPersistedSocialView('friends')
       navigate(ROUTES.home)
     }
+    noteDmListChange()
     try {
       await dmApi.hideChannel(channelId, token)
+      noteDmListChange()
     } catch (err) {
       setStoreDmChannels(previousChannels)
       setDmChannelIds(previousChannels.map((channel) => channel.id))
@@ -1197,6 +1206,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
       if (dmSearch.trim()) {
         setDmSearchResults((prev) => (prev ? prev.map((m) => (m.id === updated.id ? updated : m)) : null))
       }
+      setReplyingToDm((current) => replyAfterChange(current, updated.id, updated))
       setEditingDmMessageId(null)
       setEditingDmContent('')
     } catch (err) {
@@ -1222,6 +1232,7 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
 
   const removeDmMessage = async (messageId: string) => {
     await dmApi.deleteMessage(messageId, token)
+    setReplyingToDm((current) => replyAfterChange(current, messageId))
     setDmMessages((prev) => {
       const next = withoutMessage(prev, messageId)
       if (activeDmChannelId) rememberDmMessages(activeDmChannelId, next)
@@ -1382,11 +1393,11 @@ export default function HomePage({ isMessagesView = true }: { isMessagesView?: b
           setGroupDmDialog={setGroupDmDialog}
           setReplyingToDm={setReplyingToDm}
           setView={setView}
-          showSocialBootstrapLoading={showSocialBootstrapLoading}
+          showSocialBootstrapLoading={showSocialBootstrapLoading || openingRoutedDm}
           socialContentRef={socialContentRef}
           storeDmChannels={storeDmChannels}
           user={user}
-          view={view}
+          view={openingRoutedDm ? 'dm' : view}
           visibleFriends={visibleFriends}
           visibleIncomingRequests={visibleIncomingRequests}
           visibleOutgoingRequests={visibleOutgoingRequests}

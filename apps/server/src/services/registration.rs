@@ -184,7 +184,8 @@ pub async fn validate_registration_captcha(
             ("secret", secret_key.to_string()),
             ("response", token.to_string()),
         ];
-        if let Some(ip) = client_ip {
+        // The field is optional and takes one address; an IPv6 client is known by its network.
+        if let Some(ip) = client_ip.filter(|ip| ip.parse::<std::net::IpAddr>().is_ok()) {
             verify_form.push(("remoteip", ip.to_string()));
         }
         let res = client

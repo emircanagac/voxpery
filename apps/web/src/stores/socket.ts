@@ -20,6 +20,14 @@ const SESSION_CHECK_ATTEMPT = 2
 /** The first retry is spread over this window, so a server restart is not followed by every client at once. */
 const RECONNECT_FIRST_DELAY_MAX_MS = 3000
 const RECONNECT_JITTER_RATIO = 0.25
+/** A connection attempt the network swallowed is given up after this. */
+export const CONNECT_TIMEOUT_MS = 20_000
+/**
+ * The server sends a `Heartbeat` every 15 seconds. A network that goes away without a word (Wi-Fi
+ * out of reach, VPN down) never closes the connection, so this much silence means it is gone.
+ */
+export const HEARTBEAT_TIMEOUT_MS = 40_000
+const LIVENESS_CHECK_MS = 5_000
 
 export function websocketReconnectDelayMs(
     attempt: number,
@@ -119,11 +127,43 @@ export const useSocketStore = create<SocketState>((set, get) => ({
         const connectionId = state.connectionId + 1
         set({ token, shouldReconnect: true, foregroundReconnectAllowed: true, connectionId })
         const ws = createWebSocket(token)
+        let opened = false
+        let closed = false
+        let lastMessageAt = 0
+        let livenessTimer: ReturnType<typeof setInterval> | null = null
+
+        const giveUp = () => {
+            handleClose(1006)
+            ws.close()
+        }
+        const connectTimer = setTimeout(giveUp, CONNECT_TIMEOUT_MS)
+
+        // Starts with the first heartbeat: a server from before 1.3.0 sends none.
+        const watchLiveness = () => {
+            let lastCheckAt = Date.now()
+            let waitedAfterSleep = false
+            livenessTimer = setInterval(() => {
+                const now = Date.now()
+                const late = now - lastCheckAt > LIVENESS_CHECK_MS * 3
+                lastCheckAt = now
+                if (now - lastMessageAt < HEARTBEAT_TIMEOUT_MS) {
+                    waitedAfterSleep = false
+                    return
+                }
+                // After sleep or in a throttled tab, messages that did arrive may still be waiting.
+                if (late && !waitedAfterSleep) {
+                    waitedAfterSleep = true
+                    return
+                }
+                giveUp()
+            }, LIVENESS_CHECK_MS)
+        }
 
         ws.onopen = () => {
-            if (get().connectionId !== connectionId) return
+            if (closed || get().connectionId !== connectionId) return
 
             opened = true
+            clearTimeout(connectTimer)
             const wasConnected = get().wasConnectedBefore
             const reconnectAttempt = get().reconnectAttempt
             set({
@@ -146,11 +186,13 @@ export const useSocketStore = create<SocketState>((set, get) => ({
             }
         }
 
-        let opened = false
-        ws.onclose = (event) => {
-            if (get().connectionId !== connectionId) return
+        const handleClose = (code: number) => {
+            clearTimeout(connectTimer)
+            if (livenessTimer) clearInterval(livenessTimer)
+            if (closed || get().connectionId !== connectionId) return
+            closed = true
 
-            if (event.code === AUTH_EXPIRED_CLOSE_CODE) {
+            if (code === AUTH_EXPIRED_CLOSE_CODE) {
                 const timer = get().reconnectTimer
                 if (timer) clearTimeout(timer)
                 set({
@@ -210,14 +252,21 @@ export const useSocketStore = create<SocketState>((set, get) => ({
             }
         }
 
-        ws.onmessage = (event) => {
-            if (get().connectionId !== connectionId) return
+        ws.onclose = (event) => handleClose(event.code)
 
-            let data: Parameters<WsListener>[0]
+        ws.onmessage = (event) => {
+            if (closed || get().connectionId !== connectionId) return
+            lastMessageAt = Date.now()
+
+            let data: WsEvent | { type: 'Heartbeat' }
             try {
                 data = JSON.parse(event.data)
             } catch (e) {
                 console.error('WS Parse error', e)
+                return
+            }
+            if (data.type === 'Heartbeat') {
+                if (!livenessTimer) watchLiveness()
                 return
             }
             // One listener failing must not keep the event from the others.

@@ -433,7 +433,8 @@ fn strip_jpeg_metadata(bytes: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-fn strip_webp_metadata(bytes: &[u8]) -> Option<Vec<u8>> {
+/// `None` when the file cannot be walked to its end.
+pub fn strip_webp_metadata(bytes: &[u8]) -> Option<Vec<u8>> {
     const VP8X_EXIF_FLAG: u8 = 0x08;
     const VP8X_XMP_FLAG: u8 = 0x04;
     if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {

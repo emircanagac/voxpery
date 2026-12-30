@@ -178,11 +178,11 @@ Notes:
   - Every endpoint that takes an invite code (join, preview, rules, registration in invite mode) accepts these links. An expired or used-up link gets `404` (`400` in registration) with that reason. A person counts once when they join; simultaneous joins never pass the limit. The audit log records `invite_create` and `invite_delete` without the code.
 - `GET /api/servers/invite/:invite_code/rules` (public; the invite code grants access to the rules shown before joining)
 - `GET /api/servers/:server_id/rules` (members only)
-- `POST /api/servers/:server_id/rules` (requires `MANAGE_SERVER`)
+- `POST /api/servers/:server_id/rules` (requires `MANAGE_SERVER`; at most 50 rules per server)
 - `PATCH /api/servers/:server_id/rules/:rule_id` (requires `MANAGE_SERVER`)
 - `DELETE /api/servers/:server_id/rules/:rule_id` (requires `MANAGE_SERVER`)
   - `rule_text` is 1 to 1000 characters; without `position` a new rule goes to the end.
-- `POST /api/servers/:server_id/leave` (`403` for the owner, who transfers or deletes the server first)
+- `POST /api/servers/:server_id/leave` (`403` for the owner, who transfers or deletes the server first, and for somebody who is not a member)
 - `GET /api/servers/:server_id/ownership-transfer` (owner): the open offer `{ to_user_id, to_username, created_at, expires_at }`, or `null`.
 - `POST /api/servers/:server_id/ownership-transfer` (owner; body `{ "user_id": "...", "password": "..." }`): offers the server to a member for 7 days. An account without a password sends none and needs a sign-in at most 10 minutes old (`403 REAUTH_REQUIRED`). `409` while another offer is open; 5 attempts per hour.
 - `DELETE /api/servers/:server_id/ownership-transfer`: the owner withdraws the offer, or the member it was made to declines it.
@@ -250,15 +250,16 @@ Notes:
 - `POST /api/servers/:server_id/reports/:report_id/resolve` (requires `VIEW_AUDIT_LOG` or `BAN_MEMBERS`)
 - `GET /api/servers/:server_id/audit-log` (requires `VIEW_AUDIT_LOG`)
   - Message text quoted in entries (`before_preview`, `after_preview`, `content_preview`) is omitted, with `content_hidden: true`, for channels the caller cannot view.
+  - Entries for edited, pinned and unpinned messages name their channel, like deleted ones, and the `channel_id` filter finds them.
   - Optional exact filters: `action`, `actor_id`, `target_id`, and `channel_id`. The `channel_update` filter also returns `channel_rename` entries written before v0.8.0.
   - Channel edits are recorded as `channel_update` with `changes` (any of `name`, `description`, `category`) and the old and new values; a save that changes nothing writes no entry.
   - Cursor pagination uses `before=<audit-entry-id>` and `limit` from 1 to 100 (default 50).
   - Returns `{ entries, next_before }`, newest first. Pass `next_before` as the next request's `before` value.
   - Voice moderation entries identify the actor, target member, channel, action, and optional reason.
   - A moderator deleting someone else's message writes `message_delete` in the same transaction: `resource_id` is the author, `channel_id` the channel and `details.message_id` the message. Its text is not kept, and deleting one's own message writes nothing.
-  - Permission and structure changes are recorded in the same transaction as the change, so a change whose entry cannot be written is rolled back: `role_create`, `role_update` (old and new name and color, permission flags `added`/`removed`), `role_reorder`, `role_delete`, `member_role_change`, `channel_override_update`/`channel_override_delete` and `category_override_update`/`category_override_delete` (role, old and new `allow`/`deny` flag names), `category_create`, `category_delete`, `channel_reorder` (moved channels with old and new positions) and `category_reorder`. Unchanged saves and reorders write no entry.
+  - Permission and structure changes are recorded in the same transaction as the change, so a change whose entry cannot be written is rolled back: `role_create`, `role_update` (old and new name and color, permission flags `added`/`removed`), `role_reorder`, `role_delete`, `member_role_change`, `channel_override_update`/`channel_override_delete` and `category_override_update`/`category_override_delete` (role, old and new `allow`/`deny` flag names), `category_create`, `category_delete`, `channel_reorder` (moved channels with old and new positions), `category_reorder` and `server_rule_update` (new position and whether the text changed). Unchanged saves and reorders write no entry.
 - `GET /api/servers/:server_id/automod-rules` (requires `MANAGE_MESSAGES`)
-- `POST /api/servers/:server_id/automod-rules` (requires `MANAGE_MESSAGES`)
+- `POST /api/servers/:server_id/automod-rules` (requires `MANAGE_MESSAGES`; at most 100 filters per server)
 - `PATCH /api/servers/:server_id/automod-rules/:rule_id` (requires `MANAGE_MESSAGES`)
 - `DELETE /api/servers/:server_id/automod-rules/:rule_id` (requires `MANAGE_MESSAGES`)
   - `trigger_type` values: `blocked_keyword`, `invite_filter`, `link_filter`, `mention_spam`.
@@ -313,8 +314,8 @@ are unchanged. Category names in URL path segments must be percent-encoded
   - A file the server does not take (type, content, size, malware scan) returns `400` with the code `ATTACHMENT_REFUSED`; sending it again changes nothing.
   - The client MIME value must be allowlisted, but it is not trusted as proof of content. The server checks magic bytes, rejects MIME mismatches, active markup, executable formats, and unidentified binary data, then stores the canonical detected MIME. Text files under any `text/*` type or a known text type such as `application/json` (HTML, XML and scripts excepted) follow the `text/plain` allowlist entry and are stored and served as `text/plain`. Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`, `.doc`, `.xls`, `.ppt`) follow the `application/zip` entry.
   - Generic `application/octet-stream` declarations remain compatible with files whose actual type is safely detected, including ZIP uploads from browsers that do not report a specific ZIP MIME.
-  - Returns uploaded attachment objects with `id`, signed `url`, `type`, `name`, `size`, `sha256`.
-  - Upload pipeline: size/allowlist validation -> magic-byte content validation -> bounded JPEG/PNG decode and metadata cleanup -> optional ClamAV scan (a refused file returns `400` "This file did not pass the security scan"; the signature is logged for operators only) -> atomic local storage write -> quota and metadata transaction -> short-lived signed URL.
+  - Returns uploaded attachment objects with `id`, signed `url`, `type`, `name`, `size`, `sha256`, and `metadata_remains: true` when the file may still say where or with what it was made (Matroska, AVI and MPEG videos, and files whose structure cannot be read). Such a file can be sent; the app tells the sender. The field is missing otherwise.
+  - Upload pipeline: size/allowlist validation -> magic-byte content validation -> bounded JPEG/PNG decode, and removal of place and device details from pictures and videos -> optional ClamAV scan (a refused file returns `400` "This file did not pass the security scan"; the signature is logged for operators only) -> atomic local storage write -> quota and metadata transaction -> short-lived signed URL.
   - Multi-file uploads are all-or-nothing. If validation, quota reservation, metadata persistence, or transaction commit fails, database changes are rolled back and files already written for that request are removed.
   - Retry-equivalent files from the same user reuse the existing clean attachment record and do not consume storage quota twice.
   - Each user has 1 GB of upload storage by default (`ATTACHMENTS_USER_QUOTA_BYTES`); an operator can also cap all uploads together (`ATTACHMENTS_TOTAL_QUOTA_BYTES`). Either limit refuses the upload with `400` and a message naming it. Files that no message uses any more (after message, channel or server deletion) are deleted and their size is returned to the quota; files that were never sent are deleted 24 hours after their last upload. See `docs/DATABASE.md`.
@@ -493,6 +494,12 @@ Web Push for direct messages, mentions and joins of chosen voice channels while 
 - `DELETE /api/dm/groups/:channel_id/members/:user_id`
   - Members can remove themselves (leave); only the owner can remove others. When the owner leaves or deletes their account, the longest-standing member becomes owner; the group is deleted when its last member leaves.
   - Every create, rename and membership change sends `DmChannelsUpdated` to the current and removed members.
+  - Somebody the owner removed also receives `DmGroupRemoved`.
+  - Creating, renaming and changing members share a limit of 20 requests per minute (`429`).
+- `GET /api/dm/groups/:channel_id/events`
+  - Who was added, left or was removed, for the lines between the messages. Members only (`403` otherwise). Returns the latest 200, oldest first: `{ id, kind, actor, member, new_owner, created_at }`.
+  - `kind` is `added`, `left` or `removed`. `actor` is who added the member and `null` for the other kinds. `new_owner` is set when the group got a new owner because this member left. People are usernames; a deleted account is "Deleted User".
+  - Events are not messages: they are never unread, searched, pinned or exported. Changes made before 1.3.0 have none.
 - `POST /api/dm/channels/:channel_id/hide`
   - Hides and unpins the channel for the current user without deleting messages or hiding it for the peer.
 - `PATCH /api/dm/channels/:channel_id/preferences`

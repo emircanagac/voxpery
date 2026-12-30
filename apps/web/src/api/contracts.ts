@@ -427,6 +427,8 @@ export interface UploadedAttachment {
     name?: string
     size?: number
     sha256?: string
+    /** The server could not remove what the file says about where and with what it was made. */
+    metadata_remains?: boolean
 }
 
 export interface ChannelCategory {

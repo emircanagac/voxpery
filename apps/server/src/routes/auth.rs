@@ -249,6 +249,11 @@ fn redact_email_for_log(email: &str) -> String {
     format!("{}***@{}", first, domain)
 }
 
+/// How many times the failures one address may cause are accepted for an account from all
+/// addresses together. One address alone can never use this up, so somebody who knows a username
+/// cannot shut its owner out; guessing from many addresses is still slowed down.
+const LOGIN_FAILURE_SHARED_FACTOR: i64 = 10;
+
 fn login_failure_user_key(identifier: &str) -> String {
     crate::services::rate_limit::bounded_redis_key("auth:login_fail:user", identifier)
 }
@@ -257,6 +262,11 @@ fn login_failure_user_key(identifier: &str) -> String {
 /// Kept apart from `login_failure_user_key`, whose value is whatever the client sends.
 fn login_failure_account_key(user_id: Uuid) -> String {
     format!("auth:login_fail:account:{user_id}")
+}
+
+/// Failures against one account from one address, under the account's shared counter.
+fn login_failure_pair_key(user_key: &str, client_ip: Option<&str>) -> String {
+    format!("{user_key}:from:{}", client_ip.unwrap_or("unknown"))
 }
 
 fn login_failure_ip_key(ip: &str) -> String {
@@ -277,10 +287,17 @@ async fn ensure_login_not_temporarily_locked(
     // Reading also restores a missing expiry: a counter past the limit is never incremented
     // again, so without this a counter that lost its expiry would lock the login for good.
     let window = Duration::from_secs(state.login_failure_window_secs);
-    let user_failures = read_fixed_window_counter(&mut conn, user_key, window)
+    let max_failures = state.login_failure_max_attempts as i64;
+    let pair_key = login_failure_pair_key(user_key, client_ip);
+    let pair_failures = read_fixed_window_counter(&mut conn, &pair_key, window)
         .await
         .unwrap_or(0);
-    if user_failures >= state.login_failure_max_attempts as i64 {
+    let shared_failures = read_fixed_window_counter(&mut conn, user_key, window)
+        .await
+        .unwrap_or(0);
+    if pair_failures >= max_failures
+        || shared_failures >= max_failures.saturating_mul(LOGIN_FAILURE_SHARED_FACTOR)
+    {
         return Err(AppError::TooManyRequests(
             "Too many login attempts. Please wait and try again.".into(),
         ));
@@ -313,9 +330,12 @@ async fn record_login_failure(
         .map_err(|e| AppError::Internal(format!("Redis connection failed: {e}")))?;
 
     let window = Duration::from_secs(state.login_failure_window_secs);
-    increment_fixed_window_counter(&mut conn, user_key, window)
-        .await
-        .map_err(|e| AppError::Internal(format!("Redis increment failed: {e}")))?;
+    let pair_key = login_failure_pair_key(user_key, client_ip);
+    for key in [pair_key.as_str(), user_key] {
+        increment_fixed_window_counter(&mut conn, key, window)
+            .await
+            .map_err(|e| AppError::Internal(format!("Redis increment failed: {e}")))?;
+    }
 
     if let Some(ip) = client_ip {
         let ip_key = login_failure_ip_key(ip);
@@ -327,6 +347,8 @@ async fn record_login_failure(
     Ok(())
 }
 
+/// Forgets the failures of the address that just signed in. The account's shared counter stays:
+/// its owner signing in must not give somebody else a fresh set of guesses.
 async fn clear_login_failures(
     state: &Arc<AppState>,
     user_key: &str,
@@ -339,7 +361,7 @@ async fn clear_login_failures(
         .map_err(|e| AppError::Internal(format!("Redis connection failed: {e}")))?;
 
     let _: i64 = conn
-        .del(user_key)
+        .del(login_failure_pair_key(user_key, client_ip))
         .await
         .map_err(|e| AppError::Internal(format!("Redis delete failed: {e}")))?;
 
@@ -795,7 +817,11 @@ async fn login(
 
     enforce_rate_limit(
         &state.redis,
-        format!("auth:login:{identifier}"),
+        // Per address, so requests from elsewhere cannot use up the owner's attempts.
+        format!(
+            "auth:login:{}:{identifier}",
+            client_ip.as_deref().unwrap_or("unknown")
+        ),
         state.auth_rate_limit_max,
         Duration::from_secs(state.auth_rate_limit_window_secs),
         "Too many login attempts. Please wait and try again.",

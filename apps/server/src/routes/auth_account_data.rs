@@ -1071,7 +1071,7 @@ pub(super) async fn delete_my_account(
         .execute(&mut *tx)
         .await?;
     // A group stays manageable: as when an owner leaves, the longest-standing member takes over.
-    sqlx::query(
+    let handed_over_group_ids = sqlx::query_scalar::<_, Uuid>(
         r#"UPDATE dm_channels c
            SET owner_id = (
                SELECT m.user_id
@@ -1080,10 +1080,22 @@ pub(super) async fn delete_my_account(
                ORDER BY m.joined_at ASC, m.user_id ASC
                LIMIT 1
            )
-           WHERE c.id = ANY($1) AND (c.owner_id = $2 OR c.owner_id IS NULL)"#,
+           WHERE c.id = ANY($1) AND (c.owner_id = $2 OR c.owner_id IS NULL)
+           RETURNING c.id"#,
     )
     .bind(&group_dm_ids)
     .bind(claims.sub)
+    .fetch_all(&mut *tx)
+    .await?;
+    // The line about it names no one: the account behind it is about to be gone.
+    sqlx::query(
+        r#"INSERT INTO dm_group_events (channel_id, kind, owner_changed, new_owner_id)
+           SELECT c.id, 'left', c.id = ANY($2), CASE WHEN c.id = ANY($2) THEN c.owner_id END
+           FROM dm_channels c
+           WHERE c.id = ANY($1)"#,
+    )
+    .bind(&group_dm_ids)
+    .bind(&handed_over_group_ids)
     .execute(&mut *tx)
     .await?;
     // Conversations left without members go, with every message in them. Uploads of members who

@@ -1,9 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { DmChannel } from '../api'
+import type { DmChannel, Friend } from '../api'
 import { userNoteApi } from '../api/userNotes'
 import { useAppStore } from '../stores/app'
+import { useAuthStore } from '../stores/auth'
+import { useSocketStore } from '../stores/socket'
+import type { User } from '../types'
 import DmPeerPanel from './DmPeerPanel'
+import FriendList from './friends/FriendList'
 import MemberProfileDialog from './MemberProfileDialog'
 
 const channel = {
@@ -15,6 +19,8 @@ describe('MemberProfileDialog', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     useAppStore.setState({ dmChannels: [] })
+    useAuthStore.setState({ user: null })
+    useSocketStore.setState({ disconnectedSince: null })
   })
 
   it('puts the private note last and fills a short record from the direct message', () => {
@@ -50,6 +56,23 @@ describe('MemberProfileDialog', () => {
     fireEvent.blur(inCard)
     await waitFor(() => expect(within(panel).getByRole('textbox', { name: 'Note' })).toHaveValue('new'))
     expect(save).toHaveBeenCalledOnce()
+  })
+
+  it('calls the status of others unknown while the connection is lost, but not the own one', async () => {
+    useAuthStore.setState({ user: { id: 'me', username: 'me' } as User })
+    useSocketStore.setState({ disconnectedSince: Date.now() - 10_000 })
+    render(<>
+      <DmPeerPanel channel={{ ...channel, peer_status: 'offline' }} />
+      <MemberProfileDialog member={{ user_id: 'alice', username: 'alice', role: '', status: 'offline' }} isServerOwner={false} onClose={vi.fn()} />
+      <FriendList friends={[{ id: 'alice', username: 'alice', status: 'offline' } as Friend]} openingPeerId={null} onMessage={vi.fn()} />
+      <section aria-label="own card">
+        <MemberProfileDialog member={{ user_id: 'me', username: 'me', role: '', status: 'offline' }} isServerOwner={false} onClose={vi.fn()} />
+      </section>
+    </>)
+    // The panel, the card, and the group and the row of the friends page.
+    await waitFor(() => expect(screen.getAllByText('Status unknown')).toHaveLength(4))
+    expect(screen.getAllByText('Offline')).toHaveLength(1)
+    expect(within(screen.getByRole('region', { name: 'own card' })).getByText('Offline')).toBeVisible()
   })
 
   it('traps keyboard focus and closes with Escape', () => {

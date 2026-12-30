@@ -30,14 +30,20 @@ RUN echo "security updates refresh: ${SECURITY_UPDATES_REFRESH}" \
 USER 101
 
 ARG APP_ENV=development
-COPY nginx.${APP_ENV}.conf /etc/nginx/conf.d/default.conf
+USER root
+COPY nginx.${APP_ENV}.conf /usr/share/voxpery/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY docker/runtime-config.sh /docker-entrypoint.d/40-voxpery-runtime-config.sh
-USER root
+# The start script writes the three files that depend on the deployment to /tmp/voxpery, from the
+# built ones in /usr/share/voxpery. Nothing else is written, so the container runs read-only.
 RUN chmod 755 /docker-entrypoint.d/40-voxpery-runtime-config.sh \
     && mkdir -p /usr/share/nginx/html/.well-known/voxpery \
     && touch /usr/share/nginx/html/.well-known/voxpery/client \
-    && chown 101 /etc/nginx/conf.d/default.conf /usr/share/nginx/html/runtime-config.js /usr/share/nginx/html/.well-known/voxpery/client
+    && mv /usr/share/nginx/html/runtime-config.js /usr/share/voxpery/runtime-config.js \
+    && mv /usr/share/nginx/html/.well-known/voxpery/client /usr/share/voxpery/client \
+    && ln -s /tmp/voxpery/runtime-config.js /usr/share/nginx/html/runtime-config.js \
+    && ln -s /tmp/voxpery/client /usr/share/nginx/html/.well-known/voxpery/client \
+    && ln -sf /tmp/voxpery/default.conf /etc/nginx/conf.d/default.conf
 USER 101
 
 EXPOSE 8080

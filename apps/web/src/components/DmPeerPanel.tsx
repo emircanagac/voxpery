@@ -2,7 +2,9 @@ import type { MouseEvent } from 'react'
 import { t } from '../i18n'
 import type { DmChannel } from '../api/contracts'
 import { formatDate } from '../dateFormat'
+import { useConnectionLost } from '../hooks/useConnectionLost'
 import { pointerAnchor } from '../menuAnchor'
+import { presenceLabel } from '../pages/homeSocialModel'
 import { openPersonMenu } from '../stores/people'
 import { useStatusMessageText } from '../statusMessage'
 import AvatarImage from './AvatarImage'
@@ -11,6 +13,7 @@ import MutualsList from './MutualsList'
 
 /** The other person of the open one-to-one DM, beside the conversation. */
 export default function DmPeerPanel({ channel }: { channel: DmChannel }) {
+  const connectionLost = useConnectionLost()
   const statusMessage = useStatusMessageText(channel.peer_status_message)
   const aboutMe = channel.peer_about_me?.trim()
   const memberSince = channel.peer_account_created_at ? formatDate(channel.peer_account_created_at) : ''
@@ -35,7 +38,7 @@ export default function DmPeerPanel({ channel }: { channel: DmChannel }) {
           : channel.peer_username.charAt(0).toUpperCase()}
       </div>
       <h2 className="dm-peer-name" onContextMenu={openMenu}>{channel.peer_username}</h2>
-      <div className="dm-peer-status">{status === 'online' ? t('Online') : status === 'dnd' ? t('Do Not Disturb') : t('Offline')}</div>
+      <div className="dm-peer-status">{presenceLabel(status, connectionLost)}</div>
       {statusMessage && <div className="member-profile-status-message">{statusMessage}</div>}
       {aboutMe && (
         <div className="member-profile-section">

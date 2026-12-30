@@ -107,7 +107,7 @@ export default function PermissionOverrides({ serverId, source, options, compact
             const changes = changesOf(item.id)
             return (
               <button key={item.id} type="button" className="server-role is-plain" aria-current={item.id === roleId ? 'true' : undefined} onClick={() => setRoleId(item.id)}>
-                <span className="server-role__dot" style={{ background: item.color ?? undefined }} aria-hidden="true" />
+                <span className="server-role__dot" style={{ backgroundColor: item.color ?? undefined }} aria-hidden="true" />
                 <span className="server-role__name">{item.name}</span>
                 {changes > 0 && <span className="server-role__count">{changes === 1 ? t('{{count}} change', { count: changes }) : t('{{count}} changes', { count: changes })}</span>}
               </button>

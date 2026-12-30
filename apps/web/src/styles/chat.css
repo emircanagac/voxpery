@@ -941,6 +941,32 @@
   white-space: nowrap;
 }
 
+/* Who joined and left a group. Its height is GROUP_LINE_PX in chatMessageLayout.ts. */
+.group-event-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.group-event-line svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.group-event-line strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
 /* Messages of blocked people. Its height is FOLDED_LINE_PX in chatMessageLayout.ts. */
 .blocked-messages {
   display: flex;

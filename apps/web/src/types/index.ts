@@ -137,6 +137,8 @@ export interface WsEventDataMap {
     PresenceUpdate: { user_id: string; status: string; status_message: StatusMessage | null };
     FriendUpdate: { user_id: string };
     DmChannelsUpdated: { channel_id: string };
+    /** Someone removed the user from a group; sent before the list update, without saying who. */
+    DmGroupRemoved: { channel_id: string };
     MemberJoined: { server_id: string; user_id: string; username: string };
     MemberLeft: { server_id: string; user_id: string; reason?: 'left' | 'kicked' | 'banned' | 'deleted' };
     MemberRoleUpdated: { server_id: string; user_id: string };

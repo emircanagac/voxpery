@@ -1,6 +1,7 @@
 import { MessageCircle, MoreHorizontal, Radio, Volume2 } from 'lucide-react'
 import type { Friend } from '../../api/contracts'
 import { friendMember, isActiveFriend } from '../../friendsList'
+import { useConnectionLost } from '../../hooks/useConnectionLost'
 import { useSocialActivity } from '../../hooks/useSocialActivity'
 import { t } from '../../i18n'
 import { buttonAnchor, pointerAnchor } from '../../menuAnchor'
@@ -21,22 +22,24 @@ export default function FriendList({ friends, openingPeerId, onMessage }: {
   onMessage: (friendId: string) => Promise<void>
 }) {
   const voice = new Map(useSocialActivity().map((entry) => [entry.userId, entry]))
+  const connectionLost = useConnectionLost()
   const groups = [
     { title: t('In voice'), friends: friends.filter((friend) => voice.has(friend.id)) },
     { title: t('Online'), friends: friends.filter((friend) => !voice.has(friend.id) && isActiveFriend(friend)) },
-    { title: t('Offline'), friends: friends.filter((friend) => !isActiveFriend(friend)) },
+    { title: presenceLabel('offline', connectionLost), friends: friends.filter((friend) => !isActiveFriend(friend)) },
   ]
   return groups.map((group) => group.friends.length > 0 && (
     <RequestGroup key={group.title} title={group.title} count={group.friends.length}>
       {group.friends.map((friend) => (
-        <FriendRow key={friend.id} friend={friend} voice={voice.get(friend.id) ?? null} openingPeerId={openingPeerId} onMessage={onMessage} />
+        <FriendRow key={friend.id} friend={friend} connectionLost={connectionLost} voice={voice.get(friend.id) ?? null} openingPeerId={openingPeerId} onMessage={onMessage} />
       ))}
     </RequestGroup>
   ))
 }
 
-function FriendRow({ friend, voice, openingPeerId, onMessage }: {
+function FriendRow({ friend, connectionLost, voice, openingPeerId, onMessage }: {
   friend: Friend
+  connectionLost: boolean
   voice: SocialActivityEntry | null
   openingPeerId: string | null
   onMessage: (friendId: string) => Promise<void>
@@ -80,7 +83,7 @@ function FriendRow({ friend, voice, openingPeerId, onMessage }: {
                 <span>{place}</span>
               </span>
             )
-            : <span><StatusMessageText message={friend.status_message} fallback={presenceLabel(friend.status)} /></span>}
+            : <span><StatusMessageText message={friend.status_message} fallback={presenceLabel(friend.status, connectionLost)} /></span>}
         </span>
       </button>
       <div className="home-member-actions">

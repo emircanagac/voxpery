@@ -52,6 +52,8 @@ Missed events: a connection that falls behind the shared event stream, or whose 
 
 Session checks: the server re-checks the session of every open connection every 30 seconds, before handling a frame, and two seconds after a sign-out, a changed or reset password, or a newly linked Google account ended sessions of the user. A session that ended (sign-out, expiry, deleted account, outdated legal acknowledgement) closes the connection with `4001`. The client then asks the API whether its session is still good: if it is not, the user is taken to sign-in; if it is (this device got a new session), it reconnects. When the check itself cannot be answered because Redis or the database is unreachable, the connection stays open; after three unanswered checks in a row, or when a frame arrives meanwhile, it is closed without `4001` (`1013` from the periodic check) and the client reconnects as after any dropped connection. An upgrade attempted during such an outage gets `503`.
 
+Heartbeat: the server sends every connection a ping frame and the text message `{"type":"Heartbeat","data":{}}` every 15 seconds. Scripts in a browser never see ping frames, so the text message is how the client knows that a silent connection still works. A client that hears nothing at all for 40 seconds treats the connection as lost, shows "Connection lost. Reconnecting…" and connects again; an attempt that does not open within 20 seconds is given up too. The client starts this watch with the first `Heartbeat`, so it also works with a server older than 1.3.0, which sends none.
+
 Reconnecting: while signed in the client never stops retrying a dropped connection. The first retry waits a random 0-3 seconds, so clients do not all return in the same instant after a server restart (a client in a voice channel that is online retries at once instead, inside the server's 10-second voice reconnect grace); later retries back off exponentially with 25% jitter up to 30 seconds and continue at that pace. Only close code `4001` stops it, when the session has really ended. A connection that stays down for more than 3 seconds shows a non-blocking "Connection lost. Reconnecting…" banner with a "Try now" button, and on return the client reloads its state as after any reconnect.
 
 Server restart: a server that is stopping closes every connection with code `1012` and answers new handshakes with HTTP 503. Clients treat it like any other drop: they reconnect and reload their state. Voice is left as it is during the shutdown (no `VoiceStateUpdate` departure is sent); a client that was in a call sends `JoinVoice` again after reconnecting.
@@ -219,6 +221,8 @@ The server's `WsEvent` enum (`apps/server/src/ws/mod.rs`) is the source of truth
 - `DmChannelsUpdated` (`channel_id`)
   - Targeted to every current member, and to removed members, when a group DM is created, renamed or its membership changes, and to the other member of a one-to-one DM when that account is deleted. Never broadcast.
   - Clients reload their DM list; a group that is no longer listed is closed.
+- `DmGroupRemoved` (`channel_id`)
+  - Targeted only to somebody the owner removed from a group, just before `DmChannelsUpdated`, so an open app can say why the group is gone. Never sent for leaving on one's own.
 
 ### Server Membership / Roles / Channels
 

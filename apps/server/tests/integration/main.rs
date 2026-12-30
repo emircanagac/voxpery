@@ -17,6 +17,7 @@ mod ownership;
 mod platform;
 mod realtime;
 mod registration;
+mod request_limits;
 mod security;
 mod servers;
 mod user_mutuals;

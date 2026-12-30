@@ -16,7 +16,7 @@ type Props = {
 const previewTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
 
 export default function DraftAttachmentCard({ attachment, onRemove, onRetry }: Props) {
-  const { file, name, size, type, url, uploadStatus, uploadError, refused } = attachment
+  const { file, name, size, type, url, uploadStatus, uploadError, refused, metadataRemains } = attachment
   const token = useAuthStore(state => state.token)
   const canPreview = previewTypes.has(type.toLowerCase())
   const [preview, setPreview] = useState<string | null>(null)
@@ -69,6 +69,9 @@ export default function DraftAttachmentCard({ attachment, onRemove, onRetry }: P
           {uploading ? t('Uploading...') : failed ? (refused ? t('Cannot be sent') : t('Upload failed')) : t('Ready to send')}
         </span>
         {failed && <span className="dm-draft-attachment-error" title={uploadError}>{uploadError && uploadError !== t('Upload failed') ? uploadError : t('Remove this file or retry the upload.')}</span>}
+        {uploadStatus === 'uploaded' && metadataRemains && (
+          <span className="dm-draft-attachment-note" role="note">{t('May still contain where and with what it was recorded.')}</span>
+        )}
       </div>
       {uploading && <div className="dm-draft-attachment-progress" role="progressbar" aria-label={t('Uploading {{name}}', { name })}><span /></div>}
     </div>

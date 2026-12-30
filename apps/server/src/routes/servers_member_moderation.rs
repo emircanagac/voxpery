@@ -201,7 +201,7 @@ pub(super) async fn get_audit_log(
     let limit = query.limit.unwrap_or(50).clamp(1, 100);
     let mut builder = QueryBuilder::<Postgres>::new(
         r#"SELECT a.id, a.at, a.actor_id, a.server_id, a.action, a.resource_type,
-                  a.resource_id, a.channel_id, a.reason, a.details,
+                  a.resource_id, place.channel_id, a.reason, a.details,
                   u_actor.username AS actor_username,
                   public_avatar_url(u_actor.id, u_actor.avatar_version, u_actor.avatar_url) AS actor_avatar_url,
                   u_resource.username AS resource_username,
@@ -209,7 +209,18 @@ pub(super) async fn get_audit_log(
            FROM audit_log a
            LEFT JOIN users u_actor ON u_actor.id = a.actor_id
            LEFT JOIN users u_resource ON u_resource.id = a.resource_id
-           LEFT JOIN channels c ON c.id = a.channel_id
+           CROSS JOIN LATERAL (
+               -- Edits and pins of messages keep their channel in the details.
+               SELECT COALESCE(
+                   a.channel_id,
+                   CASE
+                       WHEN a.action IN ('message_edit', 'message_pin', 'message_unpin')
+                            AND a.details->>'channel_id' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+                       THEN (a.details->>'channel_id')::uuid
+                   END
+               ) AS channel_id
+           ) place
+           LEFT JOIN channels c ON c.id = place.channel_id
            WHERE a.server_id = "#,
     );
     builder.push_bind(server_id);
@@ -227,7 +238,9 @@ pub(super) async fn get_audit_log(
         builder.push(" AND a.resource_id = ").push_bind(target_id);
     }
     if let Some(channel_id) = query.channel_id {
-        builder.push(" AND a.channel_id = ").push_bind(channel_id);
+        builder
+            .push(" AND place.channel_id = ")
+            .push_bind(channel_id);
     }
     if let Some(before) = query.before {
         builder.push(

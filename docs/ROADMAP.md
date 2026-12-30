@@ -43,6 +43,7 @@ The app should feel calm and dependable during normal use:
 
 ## Recently Completed
 
+- 1.3.0: lines in group conversations for who was added, left or was removed, a lost connection that is always noticed, wider message buttons on phones, and fixes from testing the released app.
 - 1.2.0: pictures that zoom, shared servers and friends on the profile card, reading messages with the arrow keys, a clear notice when a call is lost, deleted messages in the audit log, and more than thirty fixes from testing the released app.
 - 1.1.0: one look for menus, settings and server settings, a chat in every voice channel, search across a whole server, invites that expire, notification choices per server, blocking, videos that play in the chat, streams in their own window, voice on half the internet, and much less load on an idle server.
 - 1.0.0: a calmer look for voice, channels, members and profiles, joining a call from anywhere, replies that lead to their message, link previews, desktop updates that download by themselves, and prebuilt images that work with your own domain.

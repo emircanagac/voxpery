@@ -66,6 +66,9 @@ export const ESTIMATED_REACTION_LINE_PX = 30
 /** A card of a linked page with the gap above it; its height does not follow its text. */
 export const LINK_PREVIEW_CARD_PX = 100
 
+/** A one-line .group-event-line with its padding (chat.css). */
+export const GROUP_LINE_PX = 34
+
 export function extractEmbeddedMediaMarkdown(content: string): { text: string; gifUrls: string[]; stickerUrls: string[] } {
     const gifUrls: string[] = []
     const stickerUrls: string[] = []

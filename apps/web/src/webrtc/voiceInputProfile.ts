@@ -68,8 +68,13 @@ export function getVoiceProfileSummary(profile: VoiceInputProfile): string {
   return t('Default isolation profile optimized for keyboard and room-noise suppression.')
 }
 
+/** A phone or tablet: there is no key to hold or to press for a shortcut. */
+export function isTouchDevice(): boolean {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)')?.matches
+}
+
 export function getStoredVoiceMode(): VoiceInputProfileConfig['voiceMode'] {
-  if (typeof localStorage === 'undefined') return 'voice_activity'
+  if (typeof localStorage === 'undefined' || isTouchDevice()) return 'voice_activity'
 
   const profileRaw = localStorage.getItem(VOICE_INPUT_PROFILE_KEY)
   if (profileRaw === 'isolation' || profileRaw === 'studio') {
