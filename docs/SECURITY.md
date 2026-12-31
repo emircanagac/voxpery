@@ -135,7 +135,7 @@ pub fn validate_security_config(cors_origins: &[String], cookie_secure: bool) ->
 
 ### Endpoints
 
-- **Auth** (`/api/auth/login`, `/api/auth/register`): 10 requests per minute per username or email (`AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECS`), plus separate limits on failed sign-ins per address, per account from one address, and per account from all addresses together. One address cannot use up the attempts of somebody else's account.
+- **Auth** (`/api/auth/login`, `/api/auth/register`): 10 requests per minute per username or email (`AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECS`), plus separate limits on failed sign-ins per address, per account from one address, and per account from all addresses together. Successful sign-ins do not use up the limit on failures; all sign-ins from one address have a higher limit of their own. One address cannot use up the attempts of somebody else's account.
 - **Friend request** (`/api/friends/requests`): 5 requests per minute per user
 - **Blocking** (`/api/blocks/:user_id`): 30 changes per minute per user; the server enforces blocks for direct messages and friend requests, and never tells the blocked person
 - **DM create** (`/api/dm/channels/:peer_id`): 5 requests per minute per user

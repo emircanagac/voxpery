@@ -44,7 +44,8 @@ use crate::{
         DATA_EXPORT_REAUTH_MAX_AGE_SECS,
     },
     services::rate_limit::{
-        enforce_rate_limit, increment_fixed_window_counter, read_fixed_window_counter,
+        decrement_fixed_window_counter, enforce_rate_limit, increment_fixed_window_counter,
+        read_fixed_window_counter,
     },
     services::registration::{
         self, is_valid_email, validate_username, NewAccount, PasswordSignup, MAX_EMAIL_LEN,
@@ -254,6 +255,11 @@ fn redact_email_for_log(email: &str) -> String {
 /// cannot shut its owner out; guessing from many addresses is still slowed down.
 const LOGIN_FAILURE_SHARED_FACTOR: i64 = 10;
 
+/// Checking a password is expensive on purpose, so an address may not send any number of logins,
+/// right or wrong. The limit is this many times the failures it may cause: people who share an
+/// address (a school, an office, a mobile network) sign in without holding each other up.
+const LOGIN_REQUESTS_PER_IP_FACTOR: usize = 10;
+
 fn login_failure_user_key(identifier: &str) -> String {
     crate::services::rate_limit::bounded_redis_key("auth:login_fail:user", identifier)
 }
@@ -273,6 +279,8 @@ fn login_failure_ip_key(ip: &str) -> String {
     format!("auth:login_fail:ip:{ip}")
 }
 
+/// Refuses the login while a counter is full. Otherwise it counts as a failure of its address
+/// until `clear_login_failures` takes that back.
 async fn ensure_login_not_temporarily_locked(
     state: &Arc<AppState>,
     user_key: &str,
@@ -304,11 +312,12 @@ async fn ensure_login_not_temporarily_locked(
     }
 
     if let Some(ip) = client_ip {
-        let ip_key = login_failure_ip_key(ip);
-        let ip_failures = read_fixed_window_counter(&mut conn, &ip_key, window)
+        // Counted before the password is checked and given back when it was right, so guesses sent
+        // at the same moment cannot all pass before the first one is recorded.
+        let attempts = increment_fixed_window_counter(&mut conn, &login_failure_ip_key(ip), window)
             .await
-            .unwrap_or(0);
-        if ip_failures >= state.login_failure_ip_max_attempts as i64 {
+            .map_err(|e| AppError::Internal(format!("Redis increment failed: {e}")))?;
+        if attempts > state.login_failure_ip_max_attempts as i64 {
             return Err(AppError::TooManyRequests(
                 "Too many login attempts. Please wait and try again.".into(),
             ));
@@ -318,6 +327,7 @@ async fn ensure_login_not_temporarily_locked(
     Ok(())
 }
 
+/// The address was already counted by `ensure_login_not_temporarily_locked`.
 async fn record_login_failure(
     state: &Arc<AppState>,
     user_key: &str,
@@ -337,18 +347,13 @@ async fn record_login_failure(
             .map_err(|e| AppError::Internal(format!("Redis increment failed: {e}")))?;
     }
 
-    if let Some(ip) = client_ip {
-        let ip_key = login_failure_ip_key(ip);
-        increment_fixed_window_counter(&mut conn, &ip_key, window)
-            .await
-            .map_err(|e| AppError::Internal(format!("Redis increment failed: {e}")))?;
-    }
-
     Ok(())
 }
 
-/// Forgets the failures of the address that just signed in. The account's shared counter stays:
-/// its owner signing in must not give somebody else a fresh set of guesses.
+/// Forgets the failures against this account from the address that just signed in, and no longer
+/// counts this login as a failure of the address. The other failures of the address and the
+/// account's shared counter stay: signing in to one account must not give anybody a fresh set of
+/// guesses at the others.
 async fn clear_login_failures(
     state: &Arc<AppState>,
     user_key: &str,
@@ -366,11 +371,9 @@ async fn clear_login_failures(
         .map_err(|e| AppError::Internal(format!("Redis delete failed: {e}")))?;
 
     if let Some(ip) = client_ip {
-        let ip_key = login_failure_ip_key(ip);
-        let _: i64 = conn
-            .del(&ip_key)
+        decrement_fixed_window_counter(&mut conn, &login_failure_ip_key(ip))
             .await
-            .map_err(|e| AppError::Internal(format!("Redis delete failed: {e}")))?;
+            .map_err(|e| AppError::Internal(format!("Redis decrement failed: {e}")))?;
     }
 
     Ok(())
@@ -799,7 +802,9 @@ async fn login(
         enforce_rate_limit(
             &state.redis,
             format!("auth:login_ip:{ip}"),
-            state.login_failure_ip_max_attempts,
+            state
+                .login_failure_ip_max_attempts
+                .saturating_mul(LOGIN_REQUESTS_PER_IP_FACTOR),
             Duration::from_secs(state.login_failure_window_secs),
             "Too many login attempts. Please wait and try again.",
         )

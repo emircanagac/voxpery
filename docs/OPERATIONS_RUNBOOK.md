@@ -230,7 +230,11 @@ Behavior:
   address (`LOGIN_FAILURE_IP_MAX_ATTEMPTS`), and per account from all addresses together (ten
   times `LOGIN_FAILURE_MAX_ATTEMPTS`). A counter that is full refuses logins until it expires.
   Failures from elsewhere therefore do not lock an owner out until that last, higher limit.
-- A successful login clears the counter of that account and address only.
+- A successful login clears the counter of that account and address only, and does not count
+  towards the limit of the address.
+- All logins of one address, right or wrong, have a separate limit of ten times
+  `LOGIN_FAILURE_IP_MAX_ATTEMPTS` per `LOGIN_FAILURE_WINDOW_SECS`, because checking a password
+  uses the CPU.
 - IPv6 clients are counted by their /64 network.
 - Failure counters expire `LOGIN_FAILURE_WINDOW_SECS` after the first failure in a window;
   further failures do not extend it.
