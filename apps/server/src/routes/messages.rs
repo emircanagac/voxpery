@@ -1285,16 +1285,18 @@ async fn edit_message(
     .bind(links_changed)
     .fetch_optional(&mut *tx)
     .await?;
-    if let Some(created_at) = created_at {
-        crate::services::mentions::store_mentions(
-            &mut tx,
-            message_id,
-            channel_id,
-            created_at,
-            &mentioned_ids,
-        )
-        .await?;
-    }
+    // Deleted since it was read above.
+    let Some(created_at) = created_at else {
+        return Err(AppError::NotFound("Message not found".into()));
+    };
+    crate::services::mentions::store_mentions(
+        &mut tx,
+        message_id,
+        channel_id,
+        created_at,
+        &mentioned_ids,
+    )
+    .await?;
     tx.commit().await?;
 
     let (before_preview, before_truncated) = audit_content_preview(&previous_content);
@@ -1336,8 +1338,10 @@ async fn edit_message(
            WHERE m.id = $1"#,
     )
     .bind(message_id)
-    .fetch_one(&state.db)
-    .await?;
+    .fetch_optional(&state.db)
+    .await?
+    // Deleted right after the edit was stored.
+    .ok_or(AppError::NotFound("Message not found".into()))?;
 
     let mut msg_with_author: MessageWithAuthor = row.into();
     attach_message_details(

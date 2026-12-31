@@ -1849,8 +1849,10 @@ async fn edit_dm_message(
     .bind(content)
     .bind(message_id)
     .bind(links_changed)
-    .fetch_one(&state.db)
-    .await?;
+    .fetch_optional(&state.db)
+    .await?
+    // Deleted since it was read above.
+    .ok_or(AppError::NotFound("DM message not found".into()))?;
 
     let mut message: MessageWithAuthor = row.into();
     attach_dm_message_details(&state, std::slice::from_mut(&mut message), claims.sub).await?;

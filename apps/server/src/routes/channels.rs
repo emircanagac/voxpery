@@ -172,7 +172,8 @@ async fn create_channel(
     .bind(&category)
     .bind(max_pos + 1)
     .fetch_one(&mut *tx)
-    .await?;
+    .await
+    .map_err(channel_name_taken_meanwhile)?;
     tx.commit().await?;
 
     if let Err(e) = crate::services::audit::log(
@@ -354,7 +355,8 @@ async fn rename_channel(
     .bind(&next_category)
     .bind(channel_id)
     .fetch_one(&state.db)
-    .await?;
+    .await
+    .map_err(channel_name_taken_meanwhile)?;
 
     let changes: Vec<&str> = [
         ("name", updated.name != channel.name),
@@ -1803,12 +1805,25 @@ async fn ensure_channel_name_unique(
     .await?;
 
     if exists > 0 {
-        return Err(AppError::Validation(
-            "A channel with this name already exists in this category and channel type".into(),
-        ));
+        return Err(channel_name_taken());
     }
 
     Ok(())
+}
+
+fn channel_name_taken() -> AppError {
+    AppError::Validation(
+        "A channel with this name already exists in this category and channel type".into(),
+    )
+}
+
+/// Another request may take the name after `ensure_channel_name_unique` looked; the unique index
+/// refuses the second one then.
+fn channel_name_taken_meanwhile(error: sqlx::Error) -> AppError {
+    match error {
+        sqlx::Error::Database(database) if database.is_unique_violation() => channel_name_taken(),
+        other => other.into(),
+    }
 }
 
 /// Extended request that includes server_id.
