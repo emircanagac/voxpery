@@ -100,7 +100,12 @@ interface RemoteAudioPlaybackGraph {
   analyser: AnalyserNode | null
   silentChecks: number
   destination: MediaStreamAudioDestinationNode
+  /** Muted. Chromium decodes a received voice only while a media element plays it; alone, Web Audio gets silence. */
+  decoder: HTMLAudioElement
 }
+
+/** 0.68 s of sound, so that the checks every 0.5 s miss none of it. */
+const VOICE_BOOST_CHECK_SAMPLES = 32_768
 
 type RemoteAudioPlaybackStatus = 'pending' | 'playing' | 'retrying'
 
@@ -469,6 +474,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     graph.analyser?.disconnect()
     graph.destination.disconnect()
     graph.destination.stream.getTracks().forEach((track) => track.stop())
+    graph.decoder.srcObject = null
     remotePlaybackGraphsRef.current.delete(playbackKey)
     if (remotePlaybackGraphsRef.current.size === 0) {
       remotePlaybackHoldRef.current?.()
@@ -551,13 +557,18 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
         limiter.connect(destination)
         if (desktopRuntime) {
           analyser = context.createAnalyser()
-          analyser.fftSize = 2048
+          analyser.fftSize = VOICE_BOOST_CHECK_SAMPLES
           source.connect(analyser)
         }
       } else {
         gain.connect(destination)
       }
-      const graph = { trackIds, source, gain, limiter, analyser, silentChecks: 0, destination }
+      const decoder = new Audio()
+      decoder.muted = true
+      decoder.srcObject = playbackStream
+      void applyPreferredAudioOutputDevice(decoder)
+      void decoder.play()?.catch(() => {})
+      const graph = { trackIds, source, gain, limiter, analyser, silentChecks: 0, destination, decoder }
       remotePlaybackGraphsRef.current.set(playbackKey, graph)
       remotePlaybackHoldRef.current ??= holdSharedAudioContext().release
       element.srcObject = destination.stream
@@ -576,14 +587,16 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
   // plays directly again, at most at 100 %.
   useEffect(() => {
     if (!desktopRuntime || !state.joinedChannelId) return
-    const samples = new Float32Array(2048)
+    const samples = new Float32Array(VOICE_BOOST_CHECK_SAMPLES)
     const timer = window.setInterval(() => {
       for (const [playbackKey, graph] of remotePlaybackGraphsRef.current) {
         if (!graph.analyser) continue
         graph.analyser.getFloatTimeDomainData(samples)
         const silent = graph.source.context.state !== 'running' || samples.every((sample) => sample === 0)
         const { peerId } = parseRemoteAudioPlaybackKey(playbackKey)
-        graph.silentChecks = silent && isRemoteParticipantSpeaking(peerId) ? graph.silentChecks + 1 : 0
+        // Pauses between short phrases do not start the count over; only sound that arrives does.
+        if (!silent) graph.silentChecks = 0
+        else if (isRemoteParticipantSpeaking(peerId)) graph.silentChecks += 1
         if (graph.silentChecks < 3) continue
         reportVoiceBoostFailed()
         return
@@ -683,6 +696,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
     for (const el of remoteAudioRefsRef.current.values()) {
       void applyPreferredAudioOutputDevice(el)
     }
+    for (const { decoder } of remotePlaybackGraphsRef.current.values()) void applyPreferredAudioOutputDevice(decoder)
   }, [])
 
   // The call moves to the default speaker when the chosen one is unplugged, and back when it returns.
