@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - From December 1 to January 15 the top bar has New Year decorations: lights, snow on the search box and a hat for the fox. "Decorations" in Settings > Appearance turns them off.
 
 ### Changed
+- "Manage roles" of a member has a new look: the person at the top, and for each role its color, what it can do and a switch. The name shows the color it will get before you save, and a server without roles leads to creating one.
 - When the Terms, the Privacy Notice or the KVKK notice change, one button is enough instead of three boxes, and only the ones that changed are named. This time those are the Privacy Notice and the KVKK notice.
 
 ### Fixed
