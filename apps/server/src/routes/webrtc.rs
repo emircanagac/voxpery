@@ -24,7 +24,7 @@ use crate::{
     services::rate_limit::enforce_rate_limit,
     services::voice_moderation,
     services::voice_revoke::{
-        clear_local_voice_session, remove_livekit_participant,
+        clear_local_voice_session, lift_voice_removal, remove_livekit_participant,
         schedule_unclaimed_participant_check, update_livekit_voice_permissions,
     },
     ws::access::can_join_voice_channel,
@@ -398,6 +398,7 @@ async fn livekit_token(
         .livekit_api_secret
         .clone()
         .ok_or_else(|| AppError::FeatureDisabled("Voice service is not configured.".into()))?;
+    lift_voice_removal(&state, claims.sub, channel_id).await;
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)

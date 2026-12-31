@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A picture with the ending of another picture type, such as a PNG named `.jpg`, can be sent. For other files whose content does not match the name, the message says what to do.
 - The desktop download links no longer ask GitHub again and again while it cannot be reached.
 - A connection lost within the first seconds after opening the app is noticed too.
+- Voice: a call goes on after the network was away for 20 to 40 seconds, when the voice server can be reached again. If not, the notice with "Join again" comes as before.
+- Voice: someone a moderator removed from a call while their network was away does not come back into it by themselves.
 
 ### Security
 - Security updates.

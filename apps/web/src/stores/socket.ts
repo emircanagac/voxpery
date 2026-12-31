@@ -28,6 +28,15 @@ export const CONNECT_TIMEOUT_MS = 20_000
  */
 export const HEARTBEAT_TIMEOUT_MS = 40_000
 const LIVENESS_CHECK_MS = 5_000
+/** A pause longer than this between two messages means the network was away: a heartbeat is missing. */
+const SILENCE_MS = 20_000
+/**
+ * After an outage the browser may hold back what is sent on the old connection for this long, while
+ * the server's messages already arrive: TCP waits longer after every try that was lost.
+ */
+const STALLED_SENDING_MS = 30_000
+/** Closes the current connection when it was silent until just now. */
+let dropStalledConnection: () => boolean = () => false
 
 export function websocketReconnectDelayMs(
     attempt: number,
@@ -67,10 +76,17 @@ interface SocketState {
     wasConnectedBefore: boolean
     /** When the connection the app is trying to restore went down; null while connected or signed out. */
     disconnectedSince: number | null
+    /** When messages came again on an open connection that had gone silent during an outage. */
+    silenceEndedAt: number
 
     // Actions
     connect: (token: string | null) => void
     resumeConnection: () => void
+    /**
+     * Connects anew at once when the current connection went through an outage, so that the next
+     * message is not held back. Returns whether it does; reconnect listeners run when it is open.
+     */
+    replaceStalledConnection: () => boolean
     disconnect: () => void
     send: (type: string, data: unknown) => void
     subscribe: (listener: WsListener) => () => void
@@ -110,6 +126,7 @@ export const useSocketStore = create<SocketState>((set, get) => ({
     connectionId: 0,
     wasConnectedBefore: false,
     disconnectedSince: null,
+    silenceEndedAt: -Infinity,
 
     connect: (token) => {
         const state = get()
@@ -130,6 +147,7 @@ export const useSocketStore = create<SocketState>((set, get) => ({
         let opened = false
         let closed = false
         let lastMessageAt = 0
+        let silentUntil = -Infinity
         let livenessTimer: ReturnType<typeof setInterval> | null = null
 
         const giveUp = () => {
@@ -137,6 +155,13 @@ export const useSocketStore = create<SocketState>((set, get) => ({
             ws.close()
         }
         const connectTimer = setTimeout(giveUp, CONNECT_TIMEOUT_MS)
+        dropStalledConnection = () => {
+            const now = Date.now()
+            const silent = lastMessageAt > 0 && now - lastMessageAt > SILENCE_MS
+            if (closed || get().connectionId !== connectionId || !(silent || now - silentUntil < STALLED_SENDING_MS)) return false
+            giveUp()
+            return true
+        }
 
         // Starts with the first heartbeat: a server from before 1.3.0 sends none.
         const watchLiveness = () => {
@@ -256,7 +281,12 @@ export const useSocketStore = create<SocketState>((set, get) => ({
 
         ws.onmessage = (event) => {
             if (closed || get().connectionId !== connectionId) return
-            lastMessageAt = Date.now()
+            const now = Date.now()
+            if (lastMessageAt && now - lastMessageAt > SILENCE_MS) {
+                silentUntil = now
+                set({ silenceEndedAt: now })
+            }
+            lastMessageAt = now
 
             let data: WsEvent | { type: 'Heartbeat' }
             try {
@@ -287,6 +317,12 @@ export const useSocketStore = create<SocketState>((set, get) => ({
         if (!state.foregroundReconnectAllowed) return
         if (state.socket && (state.socket.readyState === WebSocket.OPEN || state.socket.readyState === WebSocket.CONNECTING)) return
         get().connect(state.token)
+    },
+
+    replaceStalledConnection: () => {
+        if (!dropStalledConnection()) return false
+        get().resumeConnection()
+        return true
     },
 
     disconnect: () => {

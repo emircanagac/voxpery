@@ -416,6 +416,53 @@ pub async fn clear_voice_claim(state: &AppState, user_id: Uuid, channel_id: Uuid
     }
 }
 
+/// How long a moderator's removal holds against a client that comes back from a network outage
+/// without having heard of it. LiveKit reconnects for less than a minute and its join token is
+/// valid for five.
+const VOICE_REMOVAL_HOLD_SECS: u64 = 5 * 60;
+
+fn voice_removed_key(user_id: Uuid, channel_id: Uuid) -> String {
+    format!("voice:removed:{user_id}:{channel_id}")
+}
+
+/// Records that a moderator removed the user from this call. Best effort.
+pub async fn hold_voice_removal(state: &AppState, user_id: Uuid, channel_id: Uuid) {
+    let result: Result<(), redis::RedisError> = async {
+        let mut conn = state.redis.connection().await?;
+        conn.set_ex(
+            voice_removed_key(user_id, channel_id),
+            1,
+            VOICE_REMOVAL_HOLD_SECS,
+        )
+        .await
+    }
+    .await;
+    if let Err(error) = result {
+        tracing::warn!("Voice removal could not be recorded: {}", error);
+    }
+}
+
+/// The user asked to join again, which a removal does not forbid.
+pub async fn lift_voice_removal(state: &AppState, user_id: Uuid, channel_id: Uuid) {
+    let result: Result<(), redis::RedisError> = async {
+        let mut conn = state.redis.connection().await?;
+        conn.del(voice_removed_key(user_id, channel_id)).await
+    }
+    .await;
+    if let Err(error) = result {
+        tracing::warn!("Voice removal could not be lifted: {}", error);
+    }
+}
+
+pub async fn voice_removal_holds(state: &AppState, user_id: Uuid, channel_id: Uuid) -> bool {
+    let result: Result<bool, redis::RedisError> = async {
+        let mut conn = state.redis.connection().await?;
+        conn.exists(voice_removed_key(user_id, channel_id)).await
+    }
+    .await;
+    result.unwrap_or(false)
+}
+
 /// How long after startup clients get to reconnect and rejoin voice before the leftovers of the
 /// previous process are cleaned up.
 const STARTUP_VOICE_RECONCILIATION_DELAY: Duration = Duration::from_secs(60);

@@ -2402,6 +2402,24 @@ async fn members_hear_about_pins_and_a_moderator_ending_their_call() {
     assert_eq!(notice["data"]["channel_id"], voice_channel_id.to_string());
     let left = receive_ws_event(&mut owner_ws, "VoiceStateUpdate").await;
     assert!(left["data"]["channel_id"].is_null());
+
+    // A client that lost its network at that moment never heard it and reports its call again.
+    let mut returned_ws = connect_ws(addr, &member_auth).await;
+    let report = json!({ "type": "JoinVoice", "data": { "channel_id": voice_channel_id } });
+    ws_send(&mut returned_ws, report.clone()).await;
+    let notice = receive_ws_event(&mut returned_ws, "VoiceMemberDisconnected").await;
+    assert_eq!(notice["data"]["channel_id"], voice_channel_id.to_string());
+    let left = receive_ws_event(&mut returned_ws, "VoiceStateUpdate").await;
+    assert_eq!(left["data"]["user_id"], member_id.to_string());
+    assert!(left["data"]["channel_id"].is_null());
+    assert!(!state.voice_sessions.contains_key(&member_id));
+
+    // Joining again on purpose works: the new LiveKit token lifts the removal.
+    voxpery_server::services::voice_revoke::lift_voice_removal(&state, member_id, voice_channel_id)
+        .await;
+    ws_send(&mut returned_ws, report).await;
+    ws_barrier(&mut returned_ws).await;
+    assert!(state.voice_sessions.contains_key(&member_id));
 }
 
 #[tokio::test]
