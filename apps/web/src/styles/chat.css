@@ -556,7 +556,7 @@
   background: var(--bg-input);
   color: var(--text);
   cursor: pointer;
-  font-family: var(--font-mono);
+  font-family: inherit;
   font-size: 11px;
 }
 
