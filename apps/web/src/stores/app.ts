@@ -132,6 +132,8 @@ interface AppState {
     // Voice speaking (for is-speaking halo)
     voiceSpeakingUserIds: string[]
     voiceLocalSpeaking: boolean
+    /** The call is reconnecting and carries no sound, so nobody is shown speaking. */
+    voiceMediaLost: boolean
     setVoiceSpeaking: (userIds: string[], local: boolean) => void
 
     // Voice channel we are currently in (stays set when navigating to Social so call does not drop)
@@ -418,6 +420,7 @@ export const useAppStore = create<AppState>()(
             // Voice speaking
             voiceSpeakingUserIds: [],
             voiceLocalSpeaking: false,
+            voiceMediaLost: false,
             setVoiceSpeaking: (userIds, local) =>
                 set({ voiceSpeakingUserIds: userIds, voiceLocalSpeaking: local }),
 

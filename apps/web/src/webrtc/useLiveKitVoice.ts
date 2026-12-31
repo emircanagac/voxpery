@@ -1893,7 +1893,10 @@ export function useLiveKitVoice() {
           syncParticipantMediaState(participant)
           updateRoomStats()
         })
-        .on(RoomEvent.SignalReconnecting, suspendParticipantCues)
+        .on(RoomEvent.SignalReconnecting, () => {
+          suspendParticipantCues()
+          updateRoomStats()
+        })
         .on(RoomEvent.Reconnecting, () => {
           if (roomRef.current === room) callHadOutageRef.current = true
           suspendParticipantCues()

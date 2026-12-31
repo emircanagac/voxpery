@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronRight, Wifi } from 'lucide-react'
+import { ChevronRight, RefreshCw, Wifi } from 'lucide-react'
 import { t } from '../i18n'
 import type { Server } from '../types'
 import { getVoicePingLevel } from '../webrtc/voiceDiagnostics'
@@ -13,8 +13,9 @@ const AFTER_HOLD_MS = 2000
  * The line under the channel name; it alone redraws when the ping changes (voiceNetworkStore.ts).
  * The server name and the ping lie on top of each other, so the box keeps its size.
  */
-function PlaceLine({ active, serverName, revealed, joinTimeText, descriptionId }: {
+function PlaceLine({ active, reconnecting, serverName, revealed, joinTimeText, descriptionId }: {
   active: boolean
+  reconnecting: boolean
   serverName: string
   revealed: boolean
   joinTimeText: string
@@ -23,6 +24,14 @@ function PlaceLine({ active, serverName, revealed, joinTimeText, descriptionId }
   const pingMs = useVoiceNetworkStore((state) => state.pingMs)
   const level = getVoicePingLevel(active, pingMs)
   const ping = pingMs === null ? '…' : `${Math.round(pingMs)} ms`
+  if (reconnecting) {
+    return (
+      <span className="voice-place-line is-reconnecting" id={descriptionId}>
+        <RefreshCw size={14} aria-hidden="true" />
+        {t('Reconnecting…')}
+      </span>
+    )
+  }
   const showPing = revealed || level === 'fair' || level === 'poor'
   return (
     <span className={`voice-place-line is-${level}`}>
@@ -37,10 +46,12 @@ function PlaceLine({ active, serverName, revealed, joinTimeText, descriptionId }
 }
 
 /** Where the user is talking: leads back to the channel, and shows the ping on hover, focus or a long press. */
-export default function VoicePlaceButton({ server, channelName, active, joinTimeText, onOpen }: {
+export default function VoicePlaceButton({ server, channelName, active, reconnecting, joinTimeText, onOpen }: {
   server: Pick<Server, 'id' | 'name' | 'icon_url'> | null
   channelName: string
   active: boolean
+  /** The call lost its connection and is getting it back. */
+  reconnecting: boolean
   joinTimeText: string
   onOpen: () => void
 }) {
@@ -87,7 +98,7 @@ export default function VoicePlaceButton({ server, channelName, active, joinTime
       {server && <ServerPicture server={server} className="voice-room-picture" />}
       <span className="voice-place-copy">
         <span className="voice-place-name"><strong>{channelName}</strong><ChevronRight size={15} aria-hidden="true" /></span>
-        <PlaceLine active={active} serverName={server?.name ?? ''} revealed={pointed || focused || held}
+        <PlaceLine active={active} reconnecting={reconnecting} serverName={server?.name ?? ''} revealed={pointed || focused || held}
           joinTimeText={joinTimeText} descriptionId={descriptionId} />
       </span>
     </button>

@@ -1945,6 +1945,8 @@
   "Recommended channels must belong to this server": "Önerilen kanallar bu sunucuya ait olmalı",
   "Recommended default for most setups.": "Çoğu kurulum için önerilen varsayılan.",
   "Reconnecting to activity...": "Etkinliğe yeniden bağlanılıyor...",
+  "Reconnecting… Others cannot hear you right now.": "Yeniden bağlanıyor… Diğerleri seni şu anda duyamaz.",
+  "Reconnecting…": "Yeniden bağlanıyor…",
   "Redirecting you back to Voxpery...": "Voxpery'ye geri yönlendiriliyorsun...",
   "Redirecting you to login...": "Giriş sayfasına yönlendiriliyorsun...",
   "Registration expired. Return to Voxpery and sign in again.": "Kaydın süresi doldu. Voxpery'ye dönüp yeniden giriş yap.",

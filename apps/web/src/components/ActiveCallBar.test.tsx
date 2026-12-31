@@ -882,6 +882,25 @@ describe('ActiveCallBar regressions', () => {
     expect(container.querySelectorAll('.voice-stage-tile')).toHaveLength(1)
   })
 
+  it('says that the call is reconnecting until it is connected again', () => {
+    const { container, voice, rerender } = renderActiveCallBar()
+    const show = (roomState: string) => {
+      voice.state = voiceState({ livekit: { roomState, participants: 2, remoteStreams: 0 } }) as typeof voice.state
+      rerender(<MemoryRouter><ActiveCallBar selectedVoiceChannelId={voiceChannel.id} activeChannelId={voiceChannel.id} /></MemoryRouter>)
+    }
+    expect(container.querySelector('.voice-stage-reconnecting')).toBeNull()
+
+    show('reconnecting')
+    expect(container.querySelector('.voice-stage-reconnecting')).toHaveTextContent('Others cannot hear you right now.')
+    expect(screen.getByRole('button', { name: /Return to/ })).toHaveAccessibleDescription('Reconnecting…')
+    expect(container.querySelector('.active-call-bar')).toHaveClass('active-call-bar--reconnecting')
+    expect(container.querySelectorAll('.voice-stage-tile')).toHaveLength(2)
+
+    show('connected')
+    expect(container.querySelector('.voice-stage-reconnecting')).toBeNull()
+    expect(container.querySelector('.active-call-bar')).not.toHaveClass('active-call-bar--reconnecting')
+  })
+
   it('restores the remote avatar when the last media track stops', () => {
     const { container, voice, rerender } = renderActiveCallBar({
       remoteStreams: new Map([['peer-1', new MediaStream([mediaTrack('video', 'screen-track')])]]),

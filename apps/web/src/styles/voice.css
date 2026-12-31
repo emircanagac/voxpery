@@ -2015,3 +2015,49 @@
   color: var(--text-secondary);
   font-size: 13px;
 }
+
+/* The connection of the call is away: said in the call box and on the stage until it is back. */
+.active-call-bar.active-call-bar--reconnecting {
+  border-color: var(--text-warning);
+}
+
+.voice-place-line.is-reconnecting {
+  --voice-quality: var(--text-warning);
+  color: var(--text-warning);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Out of the grid, so the tiles keep their places; twice the class to win over `stage > *`. */
+.screen-share-stage > .voice-stage-reconnecting.voice-stage-reconnecting {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  box-sizing: border-box;
+  padding: 9px 16px;
+  border: 1px solid color-mix(in srgb, var(--text-warning) 60%, transparent);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+.voice-stage-reconnecting svg {
+  flex: none;
+  color: var(--text-warning);
+}
+
+.screen-share-stage[data-reconnecting='media'] :is(.voice-stage-tile, .voice-stage-share-tile, .voice-stage-hidden-media-tile) {
+  opacity: 0.55;
+}

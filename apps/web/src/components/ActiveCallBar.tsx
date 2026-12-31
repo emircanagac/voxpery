@@ -33,6 +33,7 @@ import {
 import { classifyVoiceError } from '../webrtc/voiceDiagnostics'
 import VoiceNetworkProbe from '../webrtc/VoiceNetworkProbe'
 import VoicePlaceButton from './VoicePlaceButton'
+import { useCallReconnecting } from '../hooks/useCallReconnecting'
 import type { VoiceJoinOptions } from './voiceChannelNavigation'
 import { rememberLastVoiceChannelId } from '../voiceRooms'
 import { screenShareAudioSupported, screenShareSupported } from '../webrtc/screenShareAudioSupport'
@@ -1764,6 +1765,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
       && !child.classList.contains('screen-share-strip-toggle')
       && !child.classList.contains('screen-share-strip-more')
       && !child.classList.contains('voice-stage-pending-camera')
+      && !child.classList.contains('voice-stage-reconnecting')
     ))
     tiles.forEach((tile, index) => tile.toggleAttribute('data-strip-overflow', showTheaterStrip && index >= stripShownCount))
     // Streams and cameras are shown first (`order: -1` in voice.css).
@@ -1777,6 +1779,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
   const roomState = state.livekit.roomState
   const roomConnected = roomState === 'connected'
   const roomReconnecting = roomState === 'reconnecting'
+  const callReconnecting = useCallReconnecting(roomState)
   const hasActiveVoiceSession = !!state.joinedChannelId || state.isJoining
   // How long the join took stays readable for the call, so slow joins can be reported.
   const joinTimeText = state.joinedChannelId && state.lastJoinMs !== null
@@ -1992,6 +1995,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             onCloseStreamWindow={() => streamWindow.close()}
             setStageElement={setStageElement}
             setTheaterStreamKey={setTheaterStreamKey}
+            reconnecting={callReconnecting}
             setTheaterStripVisible={setTheaterStripVisible}
             showLocalFallbackTile={showLocalFallbackTile}
             showStreamOffers={showStreamOffers}
@@ -2013,7 +2017,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
             voiceControls={voiceControls}
             watchedRemoteScreenPeerIds={watchedRemoteScreenPeerIds}
           />
-            <div className={`callbar-frame active-call-bar${largeControls ? ' active-call-bar--large' : ''}`} role="group" aria-label={t('Voice call')}>
+            <div className={`callbar-frame active-call-bar${largeControls ? ' active-call-bar--large' : ''}${callReconnecting ? ' active-call-bar--reconnecting' : ''}`} role="group" aria-label={t('Voice call')}>
               <RemoteAudioPlaybackLayer
                 remoteStreams={state.remoteStreams}
                 watchedScreenPeerIds={watchedRemoteScreenPeerIds}
@@ -2024,6 +2028,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
                   server={callServer}
                   channelName={callChannel?.name ?? t('Voice')}
                   active={hasActiveVoiceSession}
+                  reconnecting={callReconnecting !== null}
                   joinTimeText={joinTimeText}
                   onOpen={goToVoiceChannel}
                 />

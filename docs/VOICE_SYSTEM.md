@@ -66,6 +66,7 @@ Screen-share tiles carry an explicit `screen` media kind and use `object-fit: co
 - `ParticipantConnected`: A new participant identity plays a rising join cue; the initial room snapshot and reconnect snapshot stay silent.
 - `ParticipantDisconnected`: An explicit leave or removal plays a descending leave cue immediately. A network-related or unknown departure waits three seconds; returning with the same identity cancels both transition cues. Media and presence cleanup still happen immediately.
 - `Reconnecting`/`Reconnected`: Suspend pending participant cues, re-subscribe tracks, refresh stats, and silently hydrate the current membership snapshot.
+- While the room is `reconnecting`, or `signalReconnecting` for more than two seconds, the call box and the stage say "Reconnecting…" until it is `connected` again (`useCallReconnecting`). Only a lost media connection says that others cannot hear the user, dims the tiles and hides every speaking light.
 - `Disconnected`: Final media disconnect -> clear local voice state; rejoining requires an explicit user action (never automatically bypass revocation).
 
 ### Channel Membership and Departures
