@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   stop: vi.fn(),
   audio: { state: 'running' },
   noop: vi.fn(),
+  monitor: vi.fn(),
   mic: vi.fn(),
   token: vi.fn(),
   connect: vi.fn(),
@@ -47,7 +48,7 @@ vi.mock('./hooks/useLocalMedia', () => ({
   }),
 }))
 vi.mock('./hooks/useVoiceActivity', () => ({
-  useVoiceActivity: () => ({ voiceMode: 'voice_activity', startLocalSpeakingMonitor: mocks.noop, stopLocalSpeakingMonitor: mocks.noop }),
+  useVoiceActivity: () => ({ voiceMode: 'voice_activity', startLocalSpeakingMonitor: mocks.monitor, stopLocalSpeakingMonitor: mocks.noop }),
 }))
 vi.mock('./hooks/useWebrtcDiagnostics', () => ({ useWebrtcDiagnostics: () => ({}) }))
 vi.mock('./hooks/useVoiceForegroundRecovery', () => ({ useVoiceForegroundRecovery: () => mocks.noop }))
@@ -580,6 +581,63 @@ describe('watched screen shares', () => {
     expect(remoteScreenPicture({ track: track(false), isEnabled: true }, true)).toBe('playing')
     expect(remoteScreenPicture({ track: undefined, isEnabled: true }, false)).toBe('paused')
     expect(remoteScreenPicture(undefined, true)).toBe('paused')
+  })
+})
+
+describe('the microphone after LiveKit published it again', () => {
+  // The order of the SDK after a longer outage (LocalParticipant.republishAllTracks): out of the
+  // room, `LocalTrackUnpublished`, then the same track back in and `LocalTrackPublished`.
+  async function outage(during?: (voice: ReturnType<typeof useLiveKitVoice>) => void) {
+    const raw = { kind: 'audio', enabled: true, readyState: 'live', stop: mocks.stop } as unknown as MediaStreamTrack
+    mocks.mic.mockImplementation(async (stream: MediaStream, _volume, _muted, rawRef: { current: unknown }) => {
+      rawRef.current = raw
+      return { track: raw, vadStream: stream, source: 'raw', cancelGate: mocks.noop }
+    })
+    const hook = renderHook(() => useLiveKitVoice())
+    await act(async () => { await hook.result.current.joinVoice('cue-channel', { preflightStream: new MediaStream([raw]) }) })
+    const track = { kind: 'audio', mediaStreamTrack: raw, stop: mocks.stop, mute: vi.fn(), unmute: vi.fn() }
+    let current: unknown
+    vi.spyOn(room.localParticipant, 'getTrackPublication').mockImplementation(
+      (source) => (source === Track.Source.Microphone ? current : undefined) as never)
+    const publication = { source: Track.Source.Microphone, track }
+    mocks.monitor.mockClear()
+    await act(async () => {
+      room.state = ConnectionState.Reconnecting
+      room.emit(RoomEvent.LocalTrackUnpublished, publication as never, room.localParticipant)
+    })
+    expect(raw.enabled).toBe(false)
+    act(() => during?.(hook.result.current))
+    vi.mocked(room.localParticipant.publishTrack).mockClear()
+    await act(async () => {
+      current = { ...publication }
+      room.emit(RoomEvent.LocalTrackPublished, current as never, room.localParticipant)
+      room.state = ConnectionState.Connected
+      room.emit(RoomEvent.Reconnected)
+    })
+    expect(room.localParticipant.publishTrack).not.toHaveBeenCalled()
+    return { hook, raw, track }
+  }
+
+  it('is heard again, and the speaking light works', async () => {
+    const { hook, raw, track } = await outage()
+    expect(raw.enabled).toBe(true)
+    expect(track.unmute).toHaveBeenCalled()
+    expect(mocks.monitor).toHaveBeenCalled()
+    expect(hook.result.current.state.localStream).not.toBeNull()
+  })
+
+  it('stays silent for someone a moderator muted meanwhile', async () => {
+    const { raw, track } = await outage(() => {
+      useAppStore.setState({ voiceControls: { 'cue-local': { muted: false, deafened: false, screenSharing: false, serverMuted: true } } as never })
+    })
+    expect(raw.enabled).toBe(false)
+    expect(track.unmute).not.toHaveBeenCalled()
+  })
+
+  it('stays silent for someone who muted themselves', async () => {
+    const { raw, track } = await outage((voice) => { void voice.setVoiceControls(true, false, false) })
+    expect(raw.enabled).toBe(false)
+    expect(track.unmute).not.toHaveBeenCalled()
   })
 })
 

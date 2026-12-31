@@ -1089,6 +1089,8 @@ export function useLiveKitVoice() {
     const control = useAppStore.getState().voiceControls[userId]
     if (control?.serverMuted || control?.serverDeafened || !room.localParticipant.permissions?.canPublish) return
     if (room.localParticipant.getTrackPublication(Track.Source.Microphone)) return
+    // LiveKit is about to publish it again by itself; `Reconnected` asks once more.
+    if (room.state !== ConnectionState.Connected) return
 
     micPublishInFlightRef.current = true
     try {
@@ -1762,11 +1764,22 @@ export function useLiveKitVoice() {
         syncParticipantMediaState(participant)
       })
 
+      // After a longer outage LiveKit takes the local tracks out of the room and publishes the
+      // same ones again by itself, which looks like the end of each track first.
+      const unpublishedLocalTracks = new WeakSet<object>()
       room
         .on(RoomEvent.ParticipantPermissionsChanged, () => {
           void publishModeratedMicrophone()
         })
+        .on(RoomEvent.LocalTrackPublished, (publication) => {
+          if (roomRef.current !== room || !publication.track || !unpublishedLocalTracks.delete(publication.track)) return
+          refreshLocalStreams()
+          if (publication.source !== Track.Source.Microphone) return
+          startLocalSpeakingMonitor(vadStreamRef.current)
+          void setLocalMicMuted(desiredMicMutedRef.current)
+        })
         .on(RoomEvent.LocalTrackUnpublished, (publication) => {
+          if (publication.track) unpublishedLocalTracks.add(publication.track)
           if (roomRef.current !== room || publication.source !== Track.Source.Microphone) return
           const track = publication.track?.mediaStreamTrack
           if (track?.readyState === 'live') unpublishedMicTrackRef.current = track
@@ -1911,6 +1924,7 @@ export function useLiveKitVoice() {
           mediaReconnectedHandlerRef.current()
           updateRoomStats()
           refreshLocalStreams()
+          void publishModeratedMicrophone()
           void recoverForegroundVoice()
           // Re-subscribe to all existing remote participants' tracks
           const currentRoom = roomRef.current
