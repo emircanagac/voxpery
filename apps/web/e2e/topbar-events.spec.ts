@@ -67,6 +67,8 @@ test.describe('decorations of the top bar', () => {
   test('light both sides of the search box or neither', async ({ page }) => {
     await openAppOn(page, '2026-12-31T12:00:00')
     await expect(drawings(page)).toHaveCount(4)
+    // The version of a release; the name of a development build is longer than the logo's space.
+    await page.locator('.shell-brand-release').evaluate((badge) => { badge.textContent = 'v1.10.0' })
     for (const app of ['browser', 'desktop']) {
       // The header of the desktop app, with its three window buttons.
       if (app === 'desktop') await page.locator('.shell-topbar').evaluate((topbar) => {
