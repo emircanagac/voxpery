@@ -34,6 +34,17 @@ Record real desktop smoke results, two-user voice/screen-share and moderation/re
 
 For the final tag build, verify Docker images `voxpery/voxpery-server:v1.2.0` and `voxpery/voxpery-web:v1.2.0`, the embedded web badge/build tag, desktop version `1.2.0`, the `Voxpery_1.2.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
 
+### v1.5.0 checks
+
+This release has no database migration and no new setting.
+
+- [ ] voxpery.com `/version.json` reports `v1.5.0`, the header badge shows `v1.5.0`, and signed-in users stay signed in.
+- [ ] In a call of two people, turn the network of one off for about 30 seconds: the call goes on, both hear each other without touching the microphone button, and a screen share that was watched comes back. Somebody who was muted stays muted.
+- [ ] The installed desktop app updates from 1.4.0, and the links to the Terms, the Privacy Notice and the KVKK notice (sign-up form and Settings) open the website.
+- [ ] Sign-up on the website and in the desktop app passes the CAPTCHA (its package was updated).
+- [ ] "Edit channel" in the menu of a channel opens its settings, for a text and a voice channel.
+- [ ] On the first Friday after the merge, Dependabot opens one pull request with the updates of every ecosystem.
+
 ### v1.4.0 checks
 
 This release adds database migrations `080_user_sessions.sql` and `081_two_step_sign_in.sql`. Take a fresh database backup before the deploy; the release workflow also takes one. `TWO_STEP_SECRET_KEY` is a new optional setting: without it the server uses `JWT_SECRET` (see `docs/DEPLOYMENT.md`).
