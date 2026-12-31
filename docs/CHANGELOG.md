@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voice: while a call is reconnecting, the call box and the call screen say so until it is back, and nobody is shown speaking.
 - On phones, the back button first closes an open menu, emoji window, profile card or dialog. The page behind it stays.
 - Without a live connection, the list of direct messages, the quick switcher and the member list of a group say "Status unknown" instead of "Offline" too.
+- The buttons on the screens for a new version of the legal texts, for verifying an email address and for a failed start look like the other buttons again.
 
 ### Security
 - Security updates.

@@ -249,8 +249,8 @@ function App() {
           <h1 id="session-error-title">{t('Your session could not be checked')}</h1>
           <p>{sessionError && t(sessionError)}</p>
           <div className="legal-consent-actions">
-            <button type="button" className="pw-button pw-button-primary" onClick={() => void restoreSession()}>{t('Try again')}</button>
-            <button type="button" className="pw-button pw-button-ghost" onClick={logout}>{t('Log out')}</button>
+            <button type="button" className="btn btn-secondary" onClick={logout}>{t('Log out')}</button>
+            <button type="button" className="btn btn-primary" onClick={() => void restoreSession()}>{t('Try again')}</button>
           </div>
         </section>
       </main>

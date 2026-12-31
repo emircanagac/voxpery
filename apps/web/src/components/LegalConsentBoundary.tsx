@@ -88,10 +88,10 @@ function LegalConsentGate() {
           <h1 id="legal-consent-error-title">{t('Legal documents could not be checked')}</h1>
           <p>{error || t('The server did not return a legal-document status.')}</p>
           <div className="legal-consent-actions">
-            <button type="button" className="pw-button pw-button-primary" onClick={() => void loadStatus()}>
+            <button type="button" className="btn btn-primary" onClick={() => void loadStatus()}>
               {t('Try again')}
             </button>
-            <button type="button" className="pw-button pw-button-ghost" onClick={logout}>
+            <button type="button" className="btn btn-secondary" onClick={logout}>
               <LogOut aria-hidden="true" size={16} />
               {t('Log out')}
             </button>
@@ -154,13 +154,13 @@ function LegalConsentGate() {
         <div className="legal-consent-actions">
           <button
             type="button"
-            className="pw-button pw-button-primary"
+            className="btn btn-primary"
             disabled={!termsAccepted || !privacyAcknowledged || !kvkkAcknowledged || submitting}
             onClick={() => void submit()}
           >
             {submitting ? t('Saving...') : t('Accept and continue')}
           </button>
-          <button type="button" className="pw-button pw-button-ghost" onClick={logout} disabled={submitting}>
+          <button type="button" className="btn btn-secondary" onClick={logout} disabled={submitting}>
             <LogOut aria-hidden="true" size={16} />
             {t('Log out')}
           </button>
