@@ -100,7 +100,7 @@ interface RemoteAudioPlaybackGraph {
   analyser: AnalyserNode | null
   silentChecks: number
   destination: MediaStreamAudioDestinationNode
-  /** Muted. Chromium decodes a received voice only while a media element plays it; alone, Web Audio gets silence. */
+  /** Muted. Chromium decodes received voices only while a media element plays one of them; alone, Web Audio gets silence. */
   decoder: HTMLAudioElement
 }
 
