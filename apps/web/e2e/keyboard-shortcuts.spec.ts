@@ -85,7 +85,25 @@ test.describe('keyboard shortcuts', () => {
     // Shortcuts do not act while the list is open.
     await page.keyboard.press('Alt+ArrowDown')
     await expect(page.locator('.chat-header .channel-title')).toHaveText('general')
+    // Every shortcut is in sight without scrolling, in both languages.
+    const hiddenIn = (window: typeof dialog) => window.locator('.keyboard-shortcuts-columns')
+      .evaluate((element) => [element.scrollHeight - element.clientHeight, element.scrollWidth - element.clientWidth])
+    await page.setViewportSize({ width: 1280, height: 800 })
+    expect(await hiddenIn(dialog)).toEqual([0, 0])
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
+
+    await page.evaluate(() => localStorage.setItem('voxpery-settings-language', 'tr'))
+    await page.reload()
+    await expect(page.locator('.chat-header .channel-title')).toHaveText('general')
+    await page.keyboard.press('Control+/')
+    const turkish = page.getByRole('dialog', { name: 'Klavye kısayolları' })
+    await expect(turkish).toBeVisible()
+    expect(await hiddenIn(turkish)).toEqual([0, 0])
+    // One column on a phone.
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect((await hiddenIn(turkish))[1]).toBe(0)
+    await turkish.getByRole('button', { name: 'Kapat' }).click()
+    await expect(turkish).toHaveCount(0)
   })
 })
