@@ -43,6 +43,7 @@ The app should feel calm and dependable during normal use:
 
 ## Recently Completed
 
+- 1.5.1: people with a volume above 100% are heard from the first call after opening the app, and pictures that stay in place when somebody mutes.
 - 1.5.0: a microphone and a watched screen share that come back after a network outage, the channel settings from "Edit channel", every keyboard shortcut at a glance, and fixes from testing the released app.
 - 1.4.0: optional two-step sign-in, a list of the places an account is signed in, a clearer window for the roles of a member, New Year decorations, calls that survive a short network outage, and fixes from testing the released app.
 - 1.3.0: lines in group conversations for who was added, left or was removed, a lost connection that is always noticed, wider message buttons on phones, and fixes from testing the released app.

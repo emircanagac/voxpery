@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2027-01-01
+
+### Fixed
+- Voice: people whose volume you set above 100% are heard from their first word. After opening the desktop app they stayed silent in the first voice channel, and in browsers in every channel.
+- Voice: if noise suppression takes long to load, your microphone is heard without it until it is ready.
+- Voice: the picture and the name of a person stay in place when they mute or deafen.
+
 ## [1.5.0] - 2026-12-31
 
 ### Changed
