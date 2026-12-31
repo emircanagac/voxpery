@@ -8,10 +8,11 @@ use crate::errors::AppError;
 use crate::services::sessions::{active_session_sql, SessionKey};
 
 /// Documents the official hosted service publishes; they must match the web app's
-/// `PUBLISHED_LEGAL_VERSION`.
+/// `PUBLISHED_LEGAL_VERSIONS`. Each has its own version: raise only the one whose text changed,
+/// because everybody is asked to read that one again.
 pub const HOSTED_TERMS_VERSION: &str = "2026-12-24";
-pub const HOSTED_PRIVACY_NOTICE_VERSION: &str = "2026-12-24";
-pub const HOSTED_KVKK_NOTICE_VERSION: &str = "2026-12-24";
+pub const HOSTED_PRIVACY_NOTICE_VERSION: &str = "2026-12-31";
+pub const HOSTED_KVKK_NOTICE_VERSION: &str = "2026-12-31";
 /// What a self-hosted server that names no version of its own asks people to acknowledge. It
 /// stays fixed: a new hosted document says nothing about that server's operator.
 pub const SELF_HOSTED_DEFAULT_LEGAL_VERSION: &str = "2026-10-23";
@@ -176,27 +177,53 @@ pub fn validate_current_legal_documents(
     Ok(())
 }
 
-pub async fn has_current_legal_consent(db: &PgPool, user_id: Uuid) -> Result<bool, AppError> {
-    let current = sqlx::query_scalar::<_, bool>(
-        r#"SELECT EXISTS (
-               SELECT 1
-               FROM users
-               WHERE id = $1
-                 AND terms_version = $2
-                 AND terms_accepted_at IS NOT NULL
-                 AND privacy_notice_version = $3
-                 AND privacy_notice_acknowledged_at IS NOT NULL
-                 AND kvkk_notice_version = $4
-                 AND kvkk_notice_acknowledged_at IS NOT NULL
-           )"#,
-    )
+/// The documents an account has not accepted or read in their current version.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, sqlx::FromRow)]
+pub struct OutdatedLegalDocuments {
+    pub terms_required: bool,
+    pub privacy_notice_required: bool,
+    pub kvkk_notice_required: bool,
+}
+
+impl OutdatedLegalDocuments {
+    pub fn any(self) -> bool {
+        self.terms_required || self.privacy_notice_required || self.kvkk_notice_required
+    }
+}
+
+/// The columns of [`OutdatedLegalDocuments`] from `users`; `$2`, `$3` and `$4` are the current
+/// versions of the Terms, the Privacy Notice and the KVKK notice.
+macro_rules! outdated_legal_documents_sql {
+    () => {
+        "(terms_version IS DISTINCT FROM $2 OR terms_accepted_at IS NULL) AS terms_required,
+         (privacy_notice_version IS DISTINCT FROM $3 OR privacy_notice_acknowledged_at IS NULL)
+             AS privacy_notice_required,
+         (kvkk_notice_version IS DISTINCT FROM $4 OR kvkk_notice_acknowledged_at IS NULL)
+             AS kvkk_notice_required"
+    };
+}
+pub(crate) use outdated_legal_documents_sql;
+
+pub async fn outdated_legal_documents(
+    db: &PgPool,
+    user_id: Uuid,
+) -> Result<OutdatedLegalDocuments, AppError> {
+    sqlx::query_as::<_, OutdatedLegalDocuments>(concat!(
+        "SELECT ",
+        outdated_legal_documents_sql!(),
+        " FROM users WHERE id = $1"
+    ))
     .bind(user_id)
     .bind(current_terms_version())
     .bind(current_privacy_notice_version())
     .bind(current_kvkk_notice_version())
-    .fetch_one(db)
-    .await?;
-    Ok(current)
+    .fetch_optional(db)
+    .await?
+    .ok_or(AppError::Unauthorized)
+}
+
+pub async fn has_current_legal_consent(db: &PgPool, user_id: Uuid) -> Result<bool, AppError> {
+    Ok(!outdated_legal_documents(db, user_id).await?.any())
 }
 
 /// What a session check needs from the account, read in one query.

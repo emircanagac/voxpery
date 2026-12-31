@@ -39,9 +39,9 @@ use crate::{
     services::html_text::escape_html,
     services::privacy::{
         current_kvkk_notice_version, current_privacy_notice_version, current_terms_version,
-        has_current_legal_consent, legal_documents, record_privacy_event,
-        validate_current_legal_documents, DATA_EXPORT_MAX_ARCHIVE_BYTES, DATA_EXPORT_MESSAGE_LIMIT,
-        DATA_EXPORT_REAUTH_MAX_AGE_SECS,
+        legal_documents, outdated_legal_documents, outdated_legal_documents_sql,
+        record_privacy_event, validate_current_legal_documents, OutdatedLegalDocuments,
+        DATA_EXPORT_MAX_ARCHIVE_BYTES, DATA_EXPORT_MESSAGE_LIMIT, DATA_EXPORT_REAUTH_MAX_AGE_SECS,
     },
     services::rate_limit::{
         decrement_fixed_window_counter, enforce_rate_limit, increment_fixed_window_counter,
@@ -953,7 +953,11 @@ async fn get_me(
 
 #[derive(Debug, serde::Serialize)]
 struct LegalConsentStatus {
+    /// Any of the three below: the app stays closed until they are accepted or read.
     required: bool,
+    terms_required: bool,
+    privacy_notice_required: bool,
+    kvkk_notice_required: bool,
     current_terms_version: &'static str,
     current_privacy_notice_version: &'static str,
     current_kvkk_notice_version: &'static str,
@@ -967,7 +971,8 @@ struct LegalConsentStatus {
 struct SessionRow {
     #[sqlx(flatten)]
     user: User,
-    legal_current: bool,
+    #[sqlx(flatten)]
+    outdated: OutdatedLegalDocuments,
 }
 
 #[derive(serde::Serialize)]
@@ -986,25 +991,21 @@ async fn get_session(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
 ) -> Result<Response, AppError> {
-    let row = sqlx::query_as::<_, SessionRow>(
-        r#"SELECT u.*, COALESCE(
-            terms_version = $3 AND terms_accepted_at IS NOT NULL
-            AND privacy_notice_version = $4 AND privacy_notice_acknowledged_at IS NOT NULL
-            AND kvkk_notice_version = $5 AND kvkk_notice_acknowledged_at IS NOT NULL,
-            FALSE
-        ) AS legal_current FROM users u
-        WHERE id = $1 AND token_version = $2 AND disabled_at IS NULL"#,
-    )
+    let row = sqlx::query_as::<_, SessionRow>(concat!(
+        "SELECT u.*, ",
+        outdated_legal_documents_sql!(),
+        " FROM users u WHERE id = $1 AND token_version = $5 AND disabled_at IS NULL"
+    ))
     .bind(claims.sub)
-    .bind(claims.ver)
     .bind(current_terms_version())
     .bind(current_privacy_notice_version())
     .bind(current_kvkk_notice_version())
+    .bind(claims.ver)
     .fetch_optional(&state.db)
     .await?
     .ok_or(AppError::Unauthorized)?;
     let may_use_app =
-        row.legal_current && (row.user.email_verified || !state.email_verification_required);
+        !row.outdated.any() && (row.user.email_verified || !state.email_verification_required);
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         Json(SessionResponse {
@@ -1013,17 +1014,20 @@ async fn get_session(
             }),
             session_id: sessions::session_id(&claims),
             user: UserPublic::from(row.user),
-            legal_consent: LegalConsentStatus::new(!row.legal_current),
+            legal_consent: LegalConsentStatus::new(row.outdated),
         }),
     )
         .into_response())
 }
 
 impl LegalConsentStatus {
-    fn new(required: bool) -> Self {
+    fn new(outdated: OutdatedLegalDocuments) -> Self {
         let documents = legal_documents();
         Self {
-            required,
+            required: outdated.any(),
+            terms_required: outdated.terms_required,
+            privacy_notice_required: outdated.privacy_notice_required,
+            kvkk_notice_required: outdated.kvkk_notice_required,
             current_terms_version: current_terms_version(),
             current_privacy_notice_version: current_privacy_notice_version(),
             current_kvkk_notice_version: current_kvkk_notice_version(),
@@ -1040,7 +1044,7 @@ impl LegalConsentStatus {
 }
 
 async fn public_legal_documents() -> Json<LegalConsentStatus> {
-    Json(LegalConsentStatus::new(false))
+    Json(LegalConsentStatus::new(OutdatedLegalDocuments::default()))
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -1058,11 +1062,12 @@ async fn get_legal_consent(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<LegalConsentStatus>, AppError> {
-    let current = has_current_legal_consent(&state.db, claims.sub).await?;
-    Ok(Json(LegalConsentStatus::new(!current)))
+    let outdated = outdated_legal_documents(&state.db, claims.sub).await?;
+    Ok(Json(LegalConsentStatus::new(outdated)))
 }
 
-/// POST /api/auth/legal-consent — atomically persist all current legal-document versions.
+/// POST /api/auth/legal-consent — atomically persist all current legal-document versions. The time
+/// of a document that did not change stays: it says when that version was accepted.
 async fn acknowledge_legal_consent(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
@@ -1081,11 +1086,14 @@ async fn acknowledge_legal_consent(
     let updated = sqlx::query_scalar::<_, Uuid>(
         r#"UPDATE users
            SET terms_version = $2,
-               terms_accepted_at = NOW(),
+               terms_accepted_at = CASE WHEN terms_version = $2
+                   THEN COALESCE(terms_accepted_at, NOW()) ELSE NOW() END,
                privacy_notice_version = $3,
-               privacy_notice_acknowledged_at = NOW(),
+               privacy_notice_acknowledged_at = CASE WHEN privacy_notice_version = $3
+                   THEN COALESCE(privacy_notice_acknowledged_at, NOW()) ELSE NOW() END,
                kvkk_notice_version = $4,
-               kvkk_notice_acknowledged_at = NOW()
+               kvkk_notice_acknowledged_at = CASE WHEN kvkk_notice_version = $4
+                   THEN COALESCE(kvkk_notice_acknowledged_at, NOW()) ELSE NOW() END
            WHERE id = $1
              AND (
                  terms_version IS DISTINCT FROM $2
@@ -1117,5 +1125,7 @@ async fn acknowledge_legal_consent(
     }
     tx.commit().await?;
 
-    Ok(Json(LegalConsentStatus::new(false)))
+    Ok(Json(LegalConsentStatus::new(
+        OutdatedLegalDocuments::default(),
+    )))
 }

@@ -449,6 +449,83 @@ async fn register_login_me_flow() {
 }
 
 #[tokio::test]
+async fn only_the_changed_legal_document_is_asked_for_again() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let uid = Uuid::new_v4();
+    let (token, user_id) = register_user(
+        &mut app,
+        &format!("legal-one-{uid}@example.com"),
+        &format!("legal_one_{}", uid.as_u128() % 1_000_000),
+        test_credential("legal-one"),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE users SET privacy_notice_version = 'outdated',
+             terms_accepted_at = NOW() - INTERVAL '1 day',
+             privacy_notice_acknowledged_at = NOW() - INTERVAL '1 day',
+             kvkk_notice_acknowledged_at = NOW() - INTERVAL '1 day'
+         WHERE id = $1",
+    )
+    .bind(user_id)
+    .execute(&state.db)
+    .await
+    .unwrap();
+
+    for uri in ["/api/auth/legal-consent", "/api/auth/session"] {
+        let request = Request::builder()
+            .uri(uri)
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        let (status, body) = oneshot(&mut app, request).await;
+        assert_eq!(status, StatusCode::OK);
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let legal = body.get("legal_consent").unwrap_or(&body);
+        assert_eq!(legal["required"], true, "{uri}");
+        assert_eq!(legal["terms_required"], false, "{uri}");
+        assert_eq!(legal["privacy_notice_required"], true, "{uri}");
+        assert_eq!(legal["kvkk_notice_required"], false, "{uri}");
+    }
+
+    let acceptance = json!({
+        "terms_accepted": true,
+        "terms_version": CURRENT_TERMS_VERSION,
+        "privacy_notice_acknowledged": true,
+        "privacy_notice_version": CURRENT_PRIVACY_NOTICE_VERSION,
+        "kvkk_notice_acknowledged": true,
+        "kvkk_notice_version": CURRENT_KVKK_NOTICE_VERSION
+    });
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/auth/legal-consent")
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::to_vec(&acceptance).unwrap()))
+        .unwrap();
+    let (status, body) = oneshot(&mut app, request).await;
+    assert_eq!(status, StatusCode::OK);
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["privacy_notice_required"], false);
+
+    // The unchanged documents keep the time at which they were really accepted.
+    let recent: (bool, bool, bool) = sqlx::query_as(
+        "SELECT terms_accepted_at > NOW() - INTERVAL '1 hour',
+                privacy_notice_acknowledged_at > NOW() - INTERVAL '1 hour',
+                kvkk_notice_acknowledged_at > NOW() - INTERVAL '1 hour'
+         FROM users WHERE id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(recent, (false, true, false));
+}
+
+#[tokio::test]
 async fn stale_legal_consent_blocks_protected_routes_until_atomic_acknowledgement() {
     let Some(_) = test_db_url() else {
         eprintln!("SKIP: DATABASE_URL not set");

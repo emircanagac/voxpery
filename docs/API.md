@@ -60,7 +60,7 @@ Important behavior:
 - `GET /api/auth/me`
   - The authenticated user includes `created_at` for the own-profile membership date. This field is not added to the WebSocket broadcast profile.
 - `GET /api/auth/session`
-  - Authenticated startup snapshot: `{ user: UserPublic, legal_consent: { required, current_terms_version, current_privacy_notice_version, current_kvkk_notice_version }, image_proxy: { grant, expires_at } }`. `image_proxy` is the grant the client appends to image proxy URLs (see Image Proxy Endpoint). Supports the web cookie and desktop Bearer token, returns `Cache-Control: no-store`, and never records acknowledgement.
+  - Authenticated startup snapshot: `{ user: UserPublic, legal_consent: { required, terms_required, privacy_notice_required, kvkk_notice_required, current_terms_version, current_privacy_notice_version, current_kvkk_notice_version }, image_proxy: { grant, expires_at } }`. `image_proxy` is the grant the client appends to image proxy URLs (see Image Proxy Endpoint). Supports the web cookie and desktop Bearer token, returns `Cache-Control: no-store`, and never records acknowledgement.
   - Available even when acknowledgement is missing so the client can display the form. Missing/revoked credentials return `401`; protected application routes retain their independent legal gate. `/me` keeps its existing response for compatibility.
   - `session_id` names this sign-in in the list below; it opens nothing.
 - `GET /api/auth/sessions`
@@ -83,10 +83,10 @@ Important behavior:
   - Public current Terms, Privacy Notice, and KVKK version metadata; no account status or invented acceptance.
   - `operator` is `hosted` on the official service and `self_hosted` elsewhere; `terms_url`, `privacy_url` and `kvkk_url` are the documents a self-hosted operator published, or `null`. `GET /api/auth/session` and `/api/auth/legal-consent` return the same fields.
 - `GET /api/auth/legal-consent`
-  - Returns whether the authenticated account must acknowledge newer legal documents and the current Terms, Privacy Notice, and KVKK versions.
+  - Returns whether the authenticated account must acknowledge newer legal documents (`required`), which of them changed since (`terms_required`, `privacy_notice_required`, `kvkk_notice_required`), and the current Terms, Privacy Notice, and KVKK versions.
 - `POST /api/auth/legal-consent`
   - Requires explicit acknowledgement of all three current document versions.
-  - Updates the account and inserts the privacy-safe audit event in one database transaction; repeating the same current acknowledgement is idempotent.
+  - Updates the account and inserts the privacy-safe audit event in one database transaction; repeating the same current acknowledgement is idempotent. A document whose version did not change keeps its earlier time.
 - `PATCH /api/auth/status` (`status` values: `online`, `dnd`, `invisible`)
   - Limited to 10 requests per minute per account (`429`). Sending the status the account already has changes nothing and broadcasts no `PresenceUpdate`.
 - `PATCH /api/auth/profile`

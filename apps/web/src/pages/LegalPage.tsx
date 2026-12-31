@@ -1,21 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { authApi, type LegalConsentStatus } from '../api'
-import { isSelfHostedServer, legalWebUrl, PUBLISHED_LEGAL_VERSION } from '../legal'
+import { isSelfHostedServer, legalWebUrl, PUBLISHED_LEGAL_VERSIONS } from '../legal'
 import { ROUTES } from '../routes'
 import { usePublicPageMetadata } from './publicPageMetadata'
 
 // Keep these texts identical to docs/PRIVACY_NOTICE.md, docs/TERMS_OF_SERVICE.md and
-// docs/KVKK_AYDINLATMA_METNI.md. A content change needs a new PUBLISHED_LEGAL_VERSION (and the
-// server's HOSTED_*_VERSION), which asks every user to acknowledge it again.
-const UPDATED_AT = '24 December 2026'
-const UPDATED_AT_TR = '24 Aralık 2026'
+// docs/KVKK_AYDINLATMA_METNI.md. A content change needs a new version of that document in
+// PUBLISHED_LEGAL_VERSIONS (and the server's HOSTED_*_VERSION), which asks every user about it again.
 const CONTACT = 'voxpery@gmail.com'
 
 function EnglishPrivacyNotice() {
   return <>
     <h1>Privacy Notice</h1>
-    <p><strong>Version:</strong> {PUBLISHED_LEGAL_VERSION} · <strong>Last updated:</strong> {UPDATED_AT}</p>
+    <p><strong>Version:</strong> {PUBLISHED_LEGAL_VERSIONS.privacy} · <strong>Last updated:</strong> 31 December 2026</p>
     <p>This notice applies only to the official hosted service at voxpery.com, on the web and in the desktop apps. Anyone who runs their own Voxpery server is a separate controller and must publish their own notice.</p>
     <p>We apply the EU General Data Protection Regulation (GDPR) as the standard for this notice, for every user wherever they live. People in Türkiye also get the <Link to={ROUTES.kvkk}>KVKK notice</Link>.</p>
     <h2>Controller and contact</h2>
@@ -73,7 +71,7 @@ function EnglishPrivacyNotice() {
 function TermsOfService() {
   return <>
     <h1>Terms of Service</h1>
-    <p><strong>Version:</strong> {PUBLISHED_LEGAL_VERSION} · <strong>Last updated:</strong> {UPDATED_AT}</p>
+    <p><strong>Version:</strong> {PUBLISHED_LEGAL_VERSIONS.terms} · <strong>Last updated:</strong> 24 December 2026</p>
     <p>These Terms govern the official hosted Voxpery service at voxpery.com, on the web and in the desktop apps. The source code is licensed separately under AGPL-3.0-only.</p>
     <h2>Eligibility and accounts</h2>
     <p>You must be at least 13 years old, or older where your country requires a higher age for online services, and able to accept these Terms. Provide accurate account information. You are responsible for your credentials and for activity on your account.</p>
@@ -95,7 +93,7 @@ function TermsOfService() {
 function KvkkNotice() {
   return <>
     <h1>KVKK Aydınlatma Metni</h1>
-    <p><strong>Sürüm:</strong> {PUBLISHED_LEGAL_VERSION} · <strong>Son güncelleme:</strong> {UPDATED_AT_TR}</p>
+    <p><strong>Sürüm:</strong> {PUBLISHED_LEGAL_VERSIONS.kvkk} · <strong>Son güncelleme:</strong> 31 Aralık 2026</p>
     <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun (KVKK) 10. maddesi uyarınca hazırlanmıştır ve yalnızca voxpery.com adresindeki resmî barındırılan hizmet (web ve masaüstü uygulamaları) için geçerlidir. Kendi Voxpery sunucusunu işletenler, kendi veri işleme faaliyetlerinin ayrı veri sorumlusudur.</p>
     <h2>Veri sorumlusu</h2>
     <p>Barındırılan hizmetin veri sorumlusu, Türkiye'de bireysel açık kaynak proje işletmecisi olarak Emircan Agac'tır. İletişim: <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>
