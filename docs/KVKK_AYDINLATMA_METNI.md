@@ -17,7 +17,7 @@ Barındırılan hizmetin veri sorumlusu, Türkiye'de bireysel açık kaynak proj
 - **Hesap ve profil:** parola özeti (hash), profil resmi, isteğe bağlı kapak resmi, "hakkımda" metni ve durum mesajı, çevrim içi durumu, tercihler, e-postanın doğrulanıp doğrulanmadığı, kabul edilen metinlerin sürümleri ve kabul zamanları.
 - **Topluluk ve iletişim içeriği:** sunucular, üyelikler ve roller, arkadaşlıklar ve istekler, mesajlar ve doğrudan mesajlar, tepkiler, sabitlemeler, yüklenen dosyalar, şikâyetler, yasaklar, susturmalar ve sunucu denetim kayıtları. Yüklenen JPEG, PNG, WebP, TIFF, AVIF ve HEIC resimlerdeki ve MP4 ile MOV videolardaki konum ve kamera bilgileri silinir; M4A ses kayıtlarından yalnız konum silinir. MKV, AVI ve MPEG videolarda ve sonuna kadar okunamayan dosyalarda bu bilgiler kalabilir; uygulama bunu mesaj gönderilmeden önce söyler. 1.3.0 sürümünden (31 Aralık 2026) önce yüklenen dosyalar sonradan değiştirilmedi: o güne kadar yalnız JPEG ve PNG resimler temizleniyordu.
 - **Kişisel notlar:** başka kullanıcılar hakkında yazdığınız notlar. Notun konusu olan kişi dahil diğer kullanıcılar göremez.
-- **İşlem güvenliği:** oturum bilgisi, IP adresini içeren kısa ömürlü istek sınırı sayaçları, sunucu kayıtları (log), hesabın oluşturulma ve veri dışa aktarma zamanları. IP adresleri veri tabanında saklanmaz.
+- **İşlem güvenliği:** girişinizin açık olduğu yerlerin listesi (tarayıcı ve işletim sisteminin adı, giriş ve son kullanım zamanı; IP adresi ya da konum içermez), IP adresini içeren kısa ömürlü istek sınırı sayaçları, sunucu kayıtları (log), hesabın oluşturulma ve veri dışa aktarma zamanları. IP adresleri veri tabanında saklanmaz.
 - **Ses, görüntü ve ekran paylaşımı:** işletmecinin hizmetle birlikte çalıştırdığı LiveKit medya sunucusu üzerinden anlık iletilir; görüşmeler kaydedilmez.
 
 Mesajlar, doğrudan mesajlar, kişisel notlar ve dosyalar uçtan uca şifreli değildir; sunucu bunları saklar ve teknik olarak erişebilir.
@@ -51,7 +51,8 @@ Bu nedenle kişisel verileriniz yurt dışına (Almanya'ya ve bu sağlayıcılar
 - Hesap verileri ve içerik, siz ya da hesabınız silinene kadar saklanır.
 - Hesap silindiğinde profil, mesajlar, doğrudan mesajlar, tepkiler, arkadaşlıklar, üyelikler, yüklenen dosyalar ve başkalarının sizin hakkınızda yazdıkları dahil kişisel notlar hemen silinir. Oluşturduğunuz moderasyon ve denetim kayıtları bir yer tutucu hesaba aktarılarak kalır; sahibi olduğunuz sunucular en yüksek rütbeli üyeye, grup doğrudan mesajları en eski üyeye geçer.
 - Sunucu denetim kayıtları 180 gün saklanır, sonra silinir. Düzenlenen ya da otomatik moderasyonun engellediği bir mesaja ait kayıt, mesaj metninin en çok 160 karakterini içerir; mesaj ya da hesabınız silindiğinde bu alıntı da silinir, bir kanal ya da sunucu tümüyle silindiğinde en geç 10 dakika içinde kaldırılır.
-- Voxpery kapalıyken bildirim almak için bir tarayıcının aboneliği, ayarı kapatana, o tarayıcıda çıkış yapana ya da hesabınızı silene kadar saklanır; bildirim servisi aboneliğin sona erdiğini bildirince silinir.
+- Girişinizin açık olduğu yerler listesindeki bir kayıt, o girişin süresi dolunca (en geç girişten 30 gün sonra) ya da şifrenizi değiştirdiğinizde veya hesabınızı sildiğinizde silinir.
+- Voxpery kapalıyken bildirim almak için bir tarayıcının aboneliği, ayarı kapatana, o tarayıcıda çıkış yapana, o tarayıcıdan başka bir cihazdan çıkış yapana, şifrenizi değiştirene ya da hesabınızı silene kadar saklanır; bildirim servisi aboneliğin sona erdiğini bildirince silinir.
 - Sunucu kayıtları ve veri tabanı yedekleri en fazla 14 gün tutulur; silinen veriler yedeklerden de 14 gün içinde çıkar.
 - İstek sınırı sayaçları ve tamamlanmayan kayıtlar dakikalar ile saatler içinde kendiliğinden silinir.
 

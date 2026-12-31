@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import type { Dispatch, MouseEvent as ReactMouseEvent, RefObject, SetStateAction } from 'react'
-import { Info, LogOut, MessageSquare, MessageSquareText, Mic, Monitor, Palette, Shield, User } from 'lucide-react'
+import { Info, Lock, LogOut, MessageSquare, MessageSquareText, Mic, Monitor, Palette, Shield, User } from 'lucide-react'
 import type { StatusValue } from './StatusIcon'
 import type { UserPublic } from '../api'
 import AvatarImage from './AvatarImage'
@@ -11,6 +11,7 @@ import CommunicationSection from './settings/CommunicationSection'
 import DesktopSection from './settings/DesktopSection'
 import PrivacySection from './settings/PrivacySection'
 import ProfileSection from './settings/ProfileSection'
+import SecuritySection from './settings/SecuritySection'
 import VoiceSection from './settings/VoiceSection'
 import type { SpeakingPreset } from '../webrtc/sensitivityThreshold'
 import type { UpdateResult } from '../updater'
@@ -168,6 +169,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
   const status = (user?.status ?? 'online') as StatusValue
   const sections: SettingsSectionInfo<SettingsSection>[] = [
     { id: 'profile', label: t('Profile'), description: t('This is how other people see you.'), icon: <User size={18} /> },
+    { id: 'security', label: t('Security'), description: t('How you sign in, and where you are signed in.'), icon: <Lock size={18} /> },
     {
       id: 'appearance', label: t('Appearance'), description: t('Theme, colors, text size and language.'), icon: <Palette size={18} />,
       detail: section === null ? themeName() : undefined,
@@ -236,6 +238,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
       )}
     >
       {section === 'profile' && <ProfileSection {...props} />}
+      {section === 'security' && <SecuritySection {...props} />}
       {section === 'appearance' && <ThemeSettings />}
       {section === 'communication' && <CommunicationSection {...props} />}
       {section === 'voice' && <VoiceSection {...props} />}

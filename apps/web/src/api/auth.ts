@@ -9,6 +9,7 @@ import type {
     EmailVerificationConfirmResponse,
     LegalConsentStatus,
     SessionResponse,
+    SignedInDevice,
     UserPublic,
 } from './contracts'
 import type { RegistrationLegalAcceptance } from '../legal'
@@ -147,6 +148,17 @@ export const authApi = {
 
     getSession: (token: string | null) =>
         apiFetch<SessionResponse>('/api/auth/session', { token: token ?? undefined }),
+
+    /** Where the account is signed in, this device first. */
+    listSessions: (token: string | null) =>
+        apiFetch<{ sessions: SignedInDevice[] }>('/api/auth/sessions', { token: token ?? undefined }),
+
+    endSession: (id: string, token: string | null) =>
+        apiFetch<void>(`/api/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE', token: token ?? undefined }),
+
+    /** Signs out every device but this one. */
+    endOtherSessions: (token: string | null) =>
+        apiFetch<{ signed_out: number }>('/api/auth/sessions', { method: 'DELETE', token: token ?? undefined }),
 
     getLegalConsent: (token: string | null) =>
         apiFetch<LegalConsentStatus>('/api/auth/legal-consent', {

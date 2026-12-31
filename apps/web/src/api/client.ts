@@ -248,7 +248,8 @@ async function apiFetchWithin<T>(path: string, options: FetchOptions, signal: Ab
         throw new Error(message)
     }
 
-    return res.json()
+    // 204: done, and nothing to read.
+    return res.status === 204 ? undefined as T : res.json()
 }
 
 export async function apiDownload(path: string, options: FetchOptions = {}): Promise<DownloadResult> {

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Settings > Security shows where you are signed in: the browser or app, the system and when it was last used. You can sign out one device or all others, and they close at once. No address or location is stored. The password setting moved there from Profile.
 - From December 1 to January 15 the top bar has New Year decorations: lights, snow on the search box and a hat for the fox. "Decorations" in Settings > Appearance turns them off.
 
 ### Fixed

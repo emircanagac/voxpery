@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { markStartup } from '../startupTiming'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { disableBrowserPush } from '../webPush'
+import { disableBrowserPush, syncBrowserPush } from '../webPush'
 import { authApi } from '../api/auth'
 import { getApiBase, getAuthErrorMessage, isAuthError, markAuthSessionChanged } from '../api/client'
 import type { LegalConsentStatus, UserPublic } from '../api/contracts'
@@ -125,6 +125,7 @@ const authSlice = (set: SetState, get: GetState): AuthState => {
                         token, user: session.user, legalConsent: session.legal_consent,
                         sessionState: 'ready', sessionError: null,
                     })
+                    if (!session.legal_consent.required) void syncBrowserPush(session.user.id, session.session_id, token)
                 } catch (error) {
                     if (request !== generation) return
                     if (isAuthError(error)) {

@@ -5,6 +5,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::errors::AppError;
+use crate::services::sessions::{active_session_sql, SessionKey};
 
 /// Documents the official hosted service publishes; they must match the web app's
 /// `PUBLISHED_LEGAL_VERSION`.
@@ -207,35 +208,31 @@ pub struct SessionAccount {
     pub status: String,
     pub status_text: Option<String>,
     pub status_expires_at: Option<crate::timestamp::Timestamp>,
+    /// `None` for a sign-in that is not in the list of sign-ins yet.
+    pub session_last_used_at: Option<crate::timestamp::Timestamp>,
 }
 
-/// The account behind a token; `None` when it is gone, disabled, or the token's version is
-/// stale.
+/// The account behind a token; `None` when it is gone or disabled, or the sign-in was ended.
 pub async fn session_account(
     db: &PgPool,
-    user_id: Uuid,
-    token_version: i64,
+    session: &SessionKey,
 ) -> Result<Option<SessionAccount>, sqlx::Error> {
-    sqlx::query_as::<_, SessionAccount>(
-        r#"SELECT COALESCE(
-                   terms_version = $3
-                   AND terms_accepted_at IS NOT NULL
-                   AND privacy_notice_version = $4
-                   AND privacy_notice_acknowledged_at IS NOT NULL
-                   AND kvkk_notice_version = $5
-                   AND kvkk_notice_acknowledged_at IS NOT NULL,
-                   FALSE
-               ) AS legal_consent_current,
-               email_verified,
-               username,
-               status,
-               status_text,
-               status_expires_at
-           FROM users
-           WHERE id = $1 AND token_version = $2 AND disabled_at IS NULL"#,
-    )
-    .bind(user_id)
-    .bind(token_version)
+    sqlx::query_as::<_, SessionAccount>(active_session_sql!(
+        "COALESCE(
+             u.terms_version = $5
+             AND u.terms_accepted_at IS NOT NULL
+             AND u.privacy_notice_version = $6
+             AND u.privacy_notice_acknowledged_at IS NOT NULL
+             AND u.kvkk_notice_version = $7
+             AND u.kvkk_notice_acknowledged_at IS NOT NULL,
+             FALSE
+         ) AS legal_consent_current,
+         u.email_verified, u.username, u.status, u.status_text, u.status_expires_at"
+    ))
+    .bind(session.user_id)
+    .bind(session.token_version)
+    .bind(session.id)
+    .bind(session.issued_at as f64)
     .bind(current_terms_version())
     .bind(current_privacy_notice_version())
     .bind(current_kvkk_notice_version())

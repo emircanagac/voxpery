@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { AtSign, Camera, ImagePlus, KeyRound, Mail, Smile, Trash2, Upload } from 'lucide-react'
+import { AtSign, Camera, ImagePlus, Mail, Smile, Trash2, Upload } from 'lucide-react'
 import { t } from '../../i18n'
 import { buttonAnchor } from '../../menuAnchor'
 import AvatarDrawingPicker from '../AvatarDrawingPicker'
@@ -18,7 +18,6 @@ export default function ProfileSection({
   aboutMe, setAboutMe, saveProfileDetails, profileDetailsSaving,
   setUsernameEdit, setUsernameError, setUsernameAvailable, setUsernameChecking, setUsernameCheckFailed, setShowUsernameModal,
   emailVerificationEnabled, resendEmailVerification, emailVerificationSending, setEmailEdit, setEmailError, setShowEmailModal,
-  isGoogleOnlyAccount, openPasswordModal,
 }: UserSettingsWindowProps) {
   const [drawingsOpen, setDrawingsOpen] = useState(false)
   const [photoMenu, setPhotoMenu] = useState<MenuAnchor | null>(null)
@@ -209,17 +208,6 @@ export default function ProfileSection({
               {t('Change')}
             </SettingsButton>
           </>}
-        </SettingsRow>
-        <SettingsRow
-          icon={<KeyRound size={18} />}
-          title={t('Password')}
-          description={isGoogleOnlyAccount
-            ? t('Add a local password to sign in with email and password.')
-            : t('Used to sign in with your email or username.')}
-        >
-          <SettingsButton onClick={() => void openPasswordModal()}>
-            {isGoogleOnlyAccount ? t('Set password') : t('Change')}
-          </SettingsButton>
         </SettingsRow>
       </SettingsBox>
     </div>

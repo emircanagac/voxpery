@@ -58,6 +58,7 @@ pub async fn link_google_identity(
         > 0;
     if linked {
         revoke_pending_account_tokens(&mut tx, user_id).await?;
+        crate::services::sessions::forget_all(&mut tx, user_id, None).await?;
     }
     tx.commit().await?;
     Ok(linked)
@@ -145,7 +146,7 @@ pub fn verify_password(password: &str, hash: &str) -> Result<bool, AppError> {
         .is_ok())
 }
 
-/// Generate a JWT token for a user.
+/// Generate a JWT token for a user. A sign-in also needs its row: see `sessions::start`.
 pub fn generate_token(
     user_id: Uuid,
     username: &str,
@@ -153,6 +154,17 @@ pub fn generate_token(
     secret: &str,
     expiration_secs: i64,
 ) -> Result<String, AppError> {
+    issue_token(user_id, username, token_version, secret, expiration_secs).map(|(token, _)| token)
+}
+
+/// A new token and what it says.
+pub(crate) fn issue_token(
+    user_id: Uuid,
+    username: &str,
+    token_version: i64,
+    secret: &str,
+    expiration_secs: i64,
+) -> Result<(String, Claims), AppError> {
     let now = crate::timestamp::Timestamp::now();
     let claims = Claims {
         sub: user_id,
@@ -165,6 +177,7 @@ pub fn generate_token(
 
     EncodingKey::from_secret(secret.as_bytes())
         .and_then(|key| encode(&Header::default(), &claims, &key))
+        .map(|token| (token, claims))
         .map_err(|e| AppError::Internal(format!("Failed to generate token: {}", e)))
 }
 

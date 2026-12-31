@@ -2300,14 +2300,22 @@ async fn desktop_exchange_rejects_wrong_pkce_and_expired_codes() {
     let (mut app, state) = setup_app().await;
     let email = format!("{}@example.test", Uuid::new_v4());
     let username = format!("exchange_{}", &Uuid::new_v4().simple().to_string()[..20]);
-    let (token, _) = register_user(&mut app, &email, &username, test_credential("exchange")).await;
+    let (_, user_id) =
+        register_user(&mut app, &email, &username, test_credential("exchange")).await;
+    let payload = |challenge: &str| {
+        json!({
+            "sign_in": {"user_id": user_id, "token_version": 0},
+            "code_challenge": challenge,
+        })
+        .to_string()
+    };
     let verifier = "a".repeat(64);
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     let code = Uuid::new_v4().simple().to_string();
     let mut redis = state.redis.connection().await.unwrap();
     redis::cmd("SET")
         .arg(format!("auth:oauth:desktop_code:{code}"))
-        .arg(json!({"token": token, "code_challenge": challenge}).to_string())
+        .arg(payload(&challenge))
         .arg("EX")
         .arg(90)
         .query_async::<()>(&mut redis)
@@ -2329,7 +2337,7 @@ async fn desktop_exchange_rejects_wrong_pkce_and_expired_codes() {
     let key = format!("auth:oauth:desktop_code:{expired}");
     redis::cmd("SET")
         .arg(&key)
-        .arg(json!({"token": token, "code_challenge": challenge}).to_string())
+        .arg(payload(&challenge))
         .query_async::<()>(&mut redis)
         .await
         .unwrap();

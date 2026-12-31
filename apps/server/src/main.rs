@@ -255,6 +255,11 @@ async fn main() {
             {
                 tracing::warn!("Expired invite link cleanup failed: {error}");
             }
+            if let Err(error) =
+                voxpery_server::services::sessions::purge_ended(&release_state.db).await
+            {
+                tracing::warn!("Expired sign-in cleanup failed: {error}");
+            }
             match voxpery_server::services::audit::purge_stale(&release_state.db).await {
                 Ok((0, 0)) => {}
                 Ok((cleared, deleted)) => tracing::info!(

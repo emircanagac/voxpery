@@ -13,6 +13,7 @@ use sha2::Sha256;
 use uuid::Uuid;
 
 use crate::middleware::auth::Claims;
+use crate::services::sessions::{self, SessionKey};
 use crate::services::shared_redis::SharedRedis;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -51,6 +52,18 @@ impl GrantSession {
             user_id: claims.sub,
             token_version: claims.ver,
             sign_in: sign_in_id(claims),
+        }
+    }
+}
+
+impl GrantSession {
+    /// A grant does not say when its sign-in began, so one that has no row counts as the oldest.
+    fn key(&self) -> SessionKey {
+        SessionKey {
+            user_id: self.user_id,
+            token_version: self.token_version,
+            id: Uuid::try_parse(&self.sign_in).unwrap_or_default(),
+            issued_at: 0,
         }
     }
 }
@@ -197,23 +210,18 @@ pub async fn revoke_session(redis: &SharedRedis, claims: &Claims) -> Result<(), 
     .await
 }
 
-/// True while the grant's session is signed in: not logged out, and the account still exists
-/// with the same token version (a password change or account deletion ends every grant). Fails
+/// True while the grant's session is signed in: not logged out or ended from the list of
+/// sign-ins, and the account still exists with the same token version (a password change or
+/// account deletion ends every grant). Fails
 /// closed when the database or Redis cannot answer.
 pub async fn session_is_active(
     db: &sqlx::PgPool,
     redis: &SharedRedis,
     session: &GrantSession,
 ) -> bool {
-    match crate::middleware::auth::claims_match_current_token_version(
-        db,
-        session.user_id,
-        session.token_version,
-    )
-    .await
-    {
-        Ok(true) => {}
-        Ok(false) => return false,
+    match sessions::active_session(db, &session.key()).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return false,
         Err(e) => {
             tracing::warn!("Image grant session check failed: {}", e);
             return false;

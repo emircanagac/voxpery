@@ -38,3 +38,18 @@ export function formatDay(value: Date | string | number): string {
   if (date.toDateString() === yesterday.toDateString()) return t('Yesterday')
   return date.toLocaleDateString(getLocaleTag(), { day: 'numeric', month: 'long', year: 'numeric' })
 }
+
+const TIME_AGO = new Intl.RelativeTimeFormat(getLocaleTag(), { numeric: 'auto' })
+
+/** "5 minutes ago", "2 hours ago" or "yesterday"; `null` for longer ago, where a date says more. */
+export function formatTimeAgo(value: Date | string | number, now = Date.now()): string | null {
+  const date = toValidDate(value)
+  if (!date) return null
+  const minutes = Math.max(1, Math.round((now - date.getTime()) / 60_000))
+  if (minutes < 60) return TIME_AGO.format(-minutes, 'minute')
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return TIME_AGO.format(-hours, 'hour')
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  return date.toDateString() === yesterday.toDateString() ? TIME_AGO.format(-1, 'day') : null
+}

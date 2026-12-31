@@ -37,6 +37,7 @@ pub mod registration;
 pub mod replies;
 pub mod server_invites;
 pub mod server_membership;
+pub mod sessions;
 pub mod shared_redis;
 pub mod shutdown;
 pub mod text_language;

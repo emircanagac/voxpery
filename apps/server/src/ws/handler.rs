@@ -26,6 +26,7 @@ use crate::models::StatusMessage;
 use crate::services::permissions::{get_user_channel_permissions, Permissions};
 use crate::services::privacy::SessionAccount;
 use crate::services::redact::ShortId;
+use crate::services::sessions::{self, SessionKey};
 use crate::services::voice_revoke;
 use crate::ws::access::{
     can_join_voice_channel, can_subscribe_to_channel, subscribable_channel_candidates,
@@ -308,21 +309,32 @@ pub async fn ws_handler(
         }
     };
 
-    let account =
-        match crate::services::privacy::session_account(&state.db, claims.sub, claims.ver).await {
-            Ok(Some(account)) => account,
-            Ok(None) => {
-                return (axum::http::StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
-            }
-            Err(error) => {
-                tracing::warn!("WebSocket session check failed: {}", error);
-                return (
-                    axum::http::StatusCode::SERVICE_UNAVAILABLE,
-                    "Session validation unavailable",
-                )
-                    .into_response();
-            }
-        };
+    let account = match crate::services::privacy::session_account(
+        &state.db,
+        &SessionKey::from_claims(&claims),
+    )
+    .await
+    {
+        Ok(Some(account)) => account,
+        Ok(None) => {
+            return (axum::http::StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
+        }
+        Err(error) => {
+            tracing::warn!("WebSocket session check failed: {}", error);
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "Session validation unavailable",
+            )
+                .into_response();
+        }
+    };
+    sessions::note_use(
+        &state.db,
+        &claims,
+        account.session_last_used_at,
+        Some(req.headers()),
+    )
+    .await;
     if !account.legal_consent_current {
         return (
             axum::http::StatusCode::PRECONDITION_REQUIRED,
@@ -411,8 +423,13 @@ async fn check_ws_session(state: &AppState, token: &str, claims: &Claims) -> WsS
         }
     }
 
-    match crate::services::privacy::session_account(&state.db, claims.sub, claims.ver).await {
-        Ok(Some(account)) if account.legal_consent_current => WsSessionCheck::Valid,
+    let session = SessionKey::from_claims(claims);
+    match crate::services::privacy::session_account(&state.db, &session).await {
+        Ok(Some(account)) if account.legal_consent_current => {
+            // An open connection is a use of the sign-in, also while nothing is requested.
+            sessions::note_use(&state.db, claims, account.session_last_used_at, None).await;
+            WsSessionCheck::Valid
+        }
         Ok(_) => WsSessionCheck::Invalid,
         Err(e) => {
             tracing::warn!("WS session account check failed: {}", e);

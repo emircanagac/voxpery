@@ -553,6 +553,7 @@
   background: #fff;
 }
 
+.settings-badge,
 .settings-cards__badge {
   margin-left: 9px;
   padding: 2px 8px;

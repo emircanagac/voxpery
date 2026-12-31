@@ -22,7 +22,9 @@ These notes are written for users who want a short answer before reading the ful
 - **Claims**: `sub` (user ID), `username`, `exp` (expiration time), `iat` (issue time), `ver` (token version), `jti` (random sign-in id; tokens issued before v0.4.6 have none)
 - **Sensitive comparisons**: OAuth state and desktop PKCE checks use constant-time comparison helpers.
 
-**Session lifetime**: one signed token per sign-in, with no refresh token. Decision (November 2026): keep it this way. A token can be ended on the server at any time: signing out blacklists it, and a password change or reset raises `token_version`, which ends every session of the account. Short-lived access tokens with rotating refresh tokens would shorten the window for a stolen token, but the refresh token would sit in the same keyring or cookie, and a rotation failure signs real users out. Operators who want a shorter window can lower `JWT_EXPIRATION`. Revisit this if a token theft is reported or when device and session management is added.
+**Session lifetime**: one signed token per sign-in, with no refresh token. Decision (November 2026): keep it this way. A token can be ended on the server at any time: signing out blacklists it, and a password change or reset raises `token_version`, which ends every session of the account. Short-lived access tokens with rotating refresh tokens would shorten the window for a stolen token, but the refresh token would sit in the same keyring or cookie, and a rotation failure signs real users out. Operators who want a shorter window can lower `JWT_EXPIRATION`. Since v1.4.0 one sign-in can also be ended alone (next paragraph), which covers a lost device without ending the others.
+
+**Sign-ins list**: every sign-in has a row in `user_sessions` named by the token's `jti`, so the account can see where it is signed in and end one sign-in or all others (Settings > Security). A row holds a coarse browser and system name derived from the request (`chrome`, `windows`), when it began and when it was last used; the full user agent, IP address and location are neither stored nor shown. Every check of a token (REST, WebSocket upgrade, every 30 seconds and before each frame on an open WebSocket, image proxy grants) reads the row and refuses a revoked one; other devices close at once instead of at the next check. Tokens issued before v1.4.0 get their row on first use; "Sign out all others" also refuses those that were not used yet (`users.unlisted_sessions_ended_at`). Ending a sign-in removes the push subscription of its browser.
 
 **Token storage**:
 - **Web**: httpOnly cookie (`Secure` flag in production)
@@ -469,13 +471,13 @@ Review development dependencies with the full `npm audit` too; CI audits only th
 
 ## Compliance
 
-- **GDPR/KVKK**: Implemented self-service account data export (`POST /api/auth/data-export`) and permanent account delete (`DELETE /api/auth/account`). Data exports are ZIP archives of at most 256 MB with a manifest in the `voxpery-user-data-v3` format and intentionally omit internal database IDs, tokens, sessions, password hashes, raw avatar URLs, signed attachment URLs, and storage identifiers.
+- **GDPR/KVKK**: Implemented self-service account data export (`POST /api/auth/data-export`) and permanent account delete (`DELETE /api/auth/account`). Data exports are ZIP archives of at most 256 MB with a manifest in the `voxpery-user-data-v3` format and intentionally omit internal database IDs, tokens, password hashes, raw avatar URLs, signed attachment URLs, and storage identifiers.
 - **COPPA**: No age verification (assume 13+)
 - **Privacy**: No biometrics, no hidden telemetry
 
 The official hosted-service legal documents are [PRIVACY_NOTICE.md](PRIVACY_NOTICE.md), [KVKK_AYDINLATMA_METNI.md](KVKK_AYDINLATMA_METNI.md), and [TERMS_OF_SERVICE.md](TERMS_OF_SERVICE.md). Authenticated accounts with missing or stale document versions are blocked server-side until all current versions are acknowledged and recorded atomically in the privacy audit log. They do not cover third-party self-hosted deployments.
 
-Self-service exports require recent identity verification, are generated in memory without persistent temporary archives, use `Cache-Control: no-store`, and exclude credentials, sessions, internal IDs, storage keys, and signed URLs. The downloaded ZIP is not encrypted; the UI warns the user before generation.
+Self-service exports require recent identity verification, are generated in memory without persistent temporary archives, use `Cache-Control: no-store`, and exclude credentials, tokens, internal IDs, storage keys, and signed URLs. The downloaded ZIP is not encrypted; the UI warns the user before generation.
 
 Unsent message text is stored only in browser/desktop local storage, scoped by
 user and channel/DM identity. Drafts are never sent to the backend, do not retain

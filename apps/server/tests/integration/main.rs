@@ -21,6 +21,7 @@ mod registration;
 mod request_limits;
 mod security;
 mod servers;
+mod sessions;
 mod user_mutuals;
 mod user_notes;
 

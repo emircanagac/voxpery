@@ -62,6 +62,7 @@ pub(super) struct ConfirmEmailVerificationResponse {
 pub(super) async fn set_password(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
+    headers: HeaderMap,
     Json(body): Json<SetPasswordRequest>,
 ) -> Result<(HeaderMap, Json<AuthResponse>), AppError> {
     enforce_rate_limit(
@@ -108,45 +109,39 @@ pub(super) async fn set_password(
     let password_hash = hash_password_async(&body.new_password).await?;
     // Only replaces the Google-only marker, so two concurrent requests cannot both set one.
     let mut tx = state.db.begin().await?;
-    let updated = sqlx::query(
+    let updated = sqlx::query_as::<_, User>(
         r#"UPDATE users
            SET password_hash = $1, token_version = token_version + 1
-           WHERE id = $2 AND password_hash = 'oauth'"#,
+           WHERE id = $2 AND password_hash = 'oauth'
+           RETURNING *"#,
     )
     .bind(&password_hash)
     .bind(claims.sub)
-    .execute(&mut *tx)
-    .await?;
-    if updated.rows_affected() == 0 {
-        return Err(AppError::Validation(
-            "Password is already set. Use change password.".into(),
-        ));
-    }
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::Validation(
+        "Password is already set. Use change password.".into(),
+    ))?;
     revoke_pending_account_tokens(&mut tx, claims.sub).await?;
+    // This device goes on in a new session; the others are signed out.
+    let (token, session) = sessions::start(
+        &mut tx,
+        &updated,
+        Device::from_headers(&headers),
+        &state.jwt_secret,
+        state.jwt_expiration,
+    )
+    .await?;
+    sqlx::query("UPDATE push_subscriptions SET session_id = $1 WHERE session_id = $2")
+        .bind(session)
+        .bind(sessions::session_id(&claims))
+        .execute(&mut *tx)
+        .await?;
+    sessions::forget_all(&mut tx, claims.sub, Some(session)).await?;
     tx.commit().await?;
     crate::ws::recheck_user_sessions(&state, claims.sub);
 
-    let updated = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1")
-        .bind(claims.sub)
-        .fetch_one(&state.db)
-        .await?;
-
-    let token = generate_token(
-        updated.id,
-        &updated.username,
-        updated.token_version,
-        &state.jwt_secret,
-        state.jwt_expiration,
-    )?;
-    let headers = auth_cookie_header(&state, &token);
-
-    Ok((
-        headers,
-        Json(AuthResponse {
-            token,
-            user: UserPublic::from(updated),
-        }),
-    ))
+    Ok(signed_in(&state, token, updated))
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -777,6 +772,7 @@ pub(super) async fn confirm_email_verification(
 
     if email_changed {
         revoke_pending_account_tokens(&mut tx, row.user_id).await?;
+        sessions::forget_all(&mut tx, row.user_id, None).await?;
     }
 
     tx.commit().await?;
@@ -837,6 +833,7 @@ pub(super) async fn change_password(
     .execute(&mut *tx)
     .await?;
     revoke_pending_account_tokens(&mut tx, claims.sub).await?;
+    sessions::forget_all(&mut tx, claims.sub, None).await?;
     tx.commit().await?;
     crate::ws::recheck_user_sessions(&state, claims.sub);
 

@@ -32,6 +32,8 @@ const ALL_PERMISSIONS = (1 << 13) - 1
 export interface MockCoreState {
   authenticated: boolean
   legalConsentRequired: boolean
+  /** Where the account is signed in (Settings > Security). */
+  sessions: Array<Record<string, unknown> & { id: string, current: boolean }>
   legalConsentAcknowledgementCount: number
   logoutRequestCount: number
   user: UserPublic
@@ -359,6 +361,10 @@ export function createMockCoreState(overrides: Partial<MockCoreState> = {}): Moc
   return {
     authenticated: true,
     legalConsentRequired: false,
+    sessions: [{
+      id: '00000000-0000-4000-8000-00000000a001', client: 'chrome', platform: 'windows', current: true, active: true,
+      created_at: '2026-09-28T09:00:00Z', last_used_at: '2026-10-20T09:00:00Z',
+    }],
     legalConsentAcknowledgementCount: 0,
     logoutRequestCount: 0,
     user,
@@ -620,6 +626,19 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
       },
       body: 'mock protected ZIP archive',
     })
+    return
+  }
+
+  if (pathname === '/api/auth/sessions' && method === 'GET') {
+    await json(route, { sessions: state.sessions })
+    return
+  }
+
+  if (pathname.startsWith('/api/auth/sessions') && method === 'DELETE') {
+    const id = pathname.split('/')[4]
+    const before = state.sessions.length
+    state.sessions = state.sessions.filter((session) => session.current || (!!id && session.id !== id))
+    await (id ? route.fulfill({ status: 204 }) : json(route, { signed_out: before - state.sessions.length }))
     return
   }
 

@@ -222,6 +222,14 @@ fn is_local_origin(origin: &str) -> bool {
         || origin.starts_with("voxpery://auth")
 }
 
+/// Whether a request comes from the window of the desktop app.
+pub(crate) fn is_desktop_app_origin(origin: &str) -> bool {
+    matches!(
+        origin,
+        "http://tauri.localhost" | "https://tauri.localhost" | "tauri://localhost"
+    )
+}
+
 fn is_dev_web_origin(origin: &str) -> bool {
     origin.starts_with("http://localhost")
         || origin.starts_with("https://localhost")

@@ -43,6 +43,7 @@ Key columns:
 - `id`, `username` (case-preserving and case-insensitively unique), `email` (unique), `password_hash`
 - `email_verified` (`BOOLEAN`)
 - `token_version` (session invalidation counter)
+- `unlisted_sessions_ended_at` (sign-ins without a `user_sessions` row issued up to this moment are refused; set by "Sign out all others")
 - `about_me` (at most 190 characters, empty by default)
 - `avatar_url`
 - `avatar_file_backend`, `avatar_file_key`: where an uploaded avatar is stored (migration `064`). Uploaded avatars are files in the attachment storage and `avatar_url` holds `file:<version>` (`file:<version>-gif` for a GIF that moves); a background job moves older data URLs there and keeps their version.
@@ -180,10 +181,15 @@ Uniqueness (case-insensitive):
 - `message_id`, `user_id`, `channel_id`, `created_at`; primary key `(message_id, user_id)`
 - Mentions by name in server messages, at most 20 per message, only members who can see the channel. `channel_id` and `created_at` copy the message's values so mention counts read one index (`idx_message_mentions_user_channel`). Rewritten in the transaction that edits the message; all references cascade. `@everyone`/`@here` are the boolean `messages.mention_everyone` instead (partial index `idx_messages_channel_mention_everyone`). Added in migration `066`.
 
+### `user_sessions`
+
+- `id` (the `jti` of the sign-in's token), `user_id`, `token_version`, `client`, `platform`, `created_at`, `last_used_at`, `expires_at`, `revoked_at`
+- One row per sign-in, written when a token is issued. `client` and `platform` are coarse names; no user agent or IP address is stored. A signed-out row keeps `revoked_at` until its token has expired, so the token stays refused. Expired rows, and rows of an earlier `token_version`, are deleted every 10 minutes; a password change deletes them at once. Cascades with the account. Added in migration `080`.
+
 ### `push_subscriptions`
 
-- `id`, `user_id`, `endpoint` (unique, at most 2048 characters), `p256dh`, `auth`, `created_at`, `last_used_at`
-- One row per browser (Web Push). An endpoint subscribed again by another account moves to it; the application keeps an account's newest 10. Rows are deleted by turning the setting off, signing out, a `404`/`410` from the push service, or account deletion (cascade). The endpoint is a capability URL of the push service and is never logged or exported. Added in migration `067`.
+- `id`, `user_id`, `endpoint` (unique, at most 2048 characters), `p256dh`, `auth`, `created_at`, `last_used_at`, `session_id` (the sign-in of the browser, migration `080`)
+- One row per browser (Web Push). An endpoint subscribed again by another account moves to it; the application keeps an account's newest 10. Rows are deleted by turning the setting off, signing out there or from another device, a changed password, a `404`/`410` from the push service, or account deletion (cascade). The endpoint is a capability URL of the push service and is never logged or exported. Added in migration `067`.
 
 ### `notification_mutes`
 

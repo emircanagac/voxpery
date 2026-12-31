@@ -31,6 +31,34 @@ export async function activeRegistration(): Promise<ServiceWorkerRegistration | 
     }
 }
 
+/** Whose sign-in the server keeps this browser's subscription for: `<user id>:<session id>`. */
+const REGISTERED_FOR_KEY = 'voxpery-push-registered-for'
+
+/**
+ * Ties the subscription this browser already has to the current sign-in. The server drops it when
+ * that sign-in ends elsewhere, so a later sign-in of the same account registers it again; another
+ * account does not take it over.
+ */
+export async function syncBrowserPush(userId: string, sessionId: string | undefined, token: AuthToken): Promise<void> {
+    if (!sessionId || !webPushSupported()) return
+    try {
+        const registeredFor = localStorage.getItem(REGISTERED_FOR_KEY)
+        const current = `${userId}:${sessionId}`
+        if (registeredFor === current) return
+        const registration = await activeRegistration()
+        const subscription = await registration?.pushManager.getSubscription()
+        if (!subscription) return
+        if (registeredFor && !registeredFor.startsWith(`${userId}:`)) {
+            await disableBrowserPush(token)
+            return
+        }
+        await pushApi.subscribe(subscription.toJSON(), token)
+        localStorage.setItem(REGISTERED_FOR_KEY, current)
+    } catch {
+        // Tried again the next time the app opens.
+    }
+}
+
 /**
  * Stops pushes to this browser: tells the server first (while still signed in), then drops the
  * browser subscription. Never throws; used on sign-out too.
@@ -46,6 +74,7 @@ export async function disableBrowserPush(token: AuthToken): Promise<void> {
             // server forgets it then.
         })
         await subscription.unsubscribe()
+        localStorage.removeItem(REGISTERED_FOR_KEY)
     } catch {
         // Nothing more to do in this browser.
     }

@@ -91,8 +91,24 @@ export interface LegalConsentStatus {
     kvkk_url?: string | null
 }
 
+/** One place where the account is signed in. */
+export interface SignedInDevice {
+    id: string
+    /** `app`, `chrome`, `firefox`, `safari`, …; `unknown` when the browser does not say. */
+    client: string
+    /** `windows`, `macos`, `iphone`, …; `unknown` when the browser does not say. */
+    platform: string
+    created_at: string
+    last_used_at: string
+    /** This very sign-in. */
+    current: boolean
+    active: boolean
+}
+
 export interface SessionResponse {
     user: UserPublic
+    /** Names this sign-in; absent on servers before 1.4.0. */
+    session_id?: string
     legal_consent: LegalConsentStatus
     image_proxy?: { grant: string, expires_at: number }
 }

@@ -9,7 +9,11 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::{errors::AppError, AppState};
+use crate::{
+    errors::AppError,
+    services::sessions::{self, SessionKey},
+    AppState,
+};
 
 /// JWT claims stored in the token.
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -56,21 +60,6 @@ pub(crate) fn token_from_request(
         .or_else(|| token_from_cookie(headers, cookie_name).map(ToString::to_string))
 }
 
-pub(crate) async fn claims_match_current_token_version(
-    db: &sqlx::PgPool,
-    user_id: Uuid,
-    token_version: i64,
-) -> Result<bool, sqlx::Error> {
-    // A disabled account has no valid session, whatever its token says.
-    let current = sqlx::query_scalar::<_, i64>(
-        "SELECT token_version FROM users WHERE id = $1 AND disabled_at IS NULL",
-    )
-    .bind(user_id)
-    .fetch_optional(db)
-    .await?;
-    Ok(matches!(current, Some(v) if v == token_version))
-}
-
 /// Checks the signature and the logout blacklist. A Redis failure is reported as
 /// `ServiceUnavailable`, never as `Unauthorized`: access is still refused, but the client
 /// must not take an outage for a signed-out session.
@@ -94,21 +83,21 @@ pub(crate) async fn authenticate_token(state: &AppState, token: &str) -> Result<
     Ok(claims)
 }
 
-/// [`authenticate_token`] plus the token-version check against the account.
-pub(crate) async fn authenticate_session_token(
+/// [`authenticate_token`] plus the check that the account still has this sign-in.
+async fn authenticate_session_token(
     state: &AppState,
     token: &str,
+    headers: &axum::http::HeaderMap,
 ) -> Result<Claims, AppError> {
     let claims = authenticate_token(state, token).await?;
-    let version_ok = claims_match_current_token_version(&state.db, claims.sub, claims.ver)
+    let session = sessions::active_session(&state.db, &SessionKey::from_claims(&claims))
         .await
         .map_err(|e| {
-            tracing::warn!("Token version check failed: {}", e);
+            tracing::warn!("Session check failed: {}", e);
             AppError::ServiceUnavailable
-        })?;
-    if !version_ok {
-        return Err(AppError::Unauthorized);
-    }
+        })?
+        .ok_or(AppError::Unauthorized)?;
+    sessions::note_use(&state.db, &claims, session.last_used_at, Some(headers)).await;
     Ok(claims)
 }
 
@@ -121,7 +110,7 @@ pub async fn require_auth(
 ) -> Result<Response, AppError> {
     let token =
         token_from_request(req.headers(), &state.cookie_name).ok_or(AppError::Unauthorized)?;
-    let claims = authenticate_session_token(&state, &token).await?;
+    let claims = authenticate_session_token(&state, &token, req.headers()).await?;
     req.extensions_mut().insert(claims);
     Ok(next.run(req).await)
 }
@@ -156,7 +145,7 @@ async fn authenticate_with_legal_consent(
         token_from_request(req.headers(), &state.cookie_name).ok_or(AppError::Unauthorized)?;
     let claims = authenticate_token(state, &token).await?;
     let Some(account) =
-        crate::services::privacy::session_account(&state.db, claims.sub, claims.ver)
+        crate::services::privacy::session_account(&state.db, &SessionKey::from_claims(&claims))
             .await
             .map_err(|e| {
                 tracing::warn!("Session account check failed: {}", e);
@@ -165,6 +154,13 @@ async fn authenticate_with_legal_consent(
     else {
         return Err(AppError::Unauthorized);
     };
+    sessions::note_use(
+        &state.db,
+        &claims,
+        account.session_last_used_at,
+        Some(req.headers()),
+    )
+    .await;
     if !account.legal_consent_current {
         return Err(AppError::LegalConsentRequired);
     }

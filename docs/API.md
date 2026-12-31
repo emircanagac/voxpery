@@ -58,6 +58,13 @@ Important behavior:
 - `GET /api/auth/session`
   - Authenticated startup snapshot: `{ user: UserPublic, legal_consent: { required, current_terms_version, current_privacy_notice_version, current_kvkk_notice_version }, image_proxy: { grant, expires_at } }`. `image_proxy` is the grant the client appends to image proxy URLs (see Image Proxy Endpoint). Supports the web cookie and desktop Bearer token, returns `Cache-Control: no-store`, and never records acknowledgement.
   - Available even when acknowledgement is missing so the client can display the form. Missing/revoked credentials return `401`; protected application routes retain their independent legal gate. `/me` keeps its existing response for compatibility.
+  - `session_id` names this sign-in in the list below; it opens nothing.
+- `GET /api/auth/sessions`
+  - `{ sessions: [{ id, client, platform, created_at, last_used_at, current, active }] }`: where the account is signed in, the asking sign-in (`current`) first. `client` is `app`, `chrome`, `edge`, `firefox`, `opera`, `safari`, `samsung` or `unknown`; `platform` is `android`, `chromeos`, `ipad`, `iphone`, `linux`, `macos`, `windows` or `unknown`. `last_used_at` is written at most every 5 minutes; `active` means in use within the last few minutes. No IP address, location or user agent is stored or returned.
+- `DELETE /api/auth/sessions/{id}`
+  - Signs one device out: `204`, or `404` when the account has no such open sign-in. Its token is refused from then on, its WebSocket closes at once with code `4001` and its browser's push subscription is removed.
+- `DELETE /api/auth/sessions`
+  - Signs every other device out and returns `{ signed_out }`, the number of listed sign-ins ended. All three share a limit of 60 requests per 5 minutes per account.
 - `GET /api/auth/legal-documents`
   - Public current Terms, Privacy Notice, and KVKK version metadata; no account status or invented acceptance.
   - `operator` is `hosted` on the official service and `self_hosted` elsewhere; `terms_url`, `privacy_url` and `kvkk_url` are the documents a self-hosted operator published, or `null`. `GET /api/auth/session` and `/api/auth/legal-consent` return the same fields.

@@ -31,7 +31,7 @@ use crate::{
         StatusMessage, User, UserBroadcastProfile, UserPublic,
     },
     services::auth::{
-        ensure_password_within_limit, generate_token, hash_password, hash_password_async,
+        ensure_password_within_limit, hash_password, hash_password_async,
         revoke_pending_account_tokens, run_password_work, verify_password, verify_password_async,
     },
     services::avatar_images::{validate_profile_avatar_url, validate_profile_banner},
@@ -52,6 +52,7 @@ use crate::{
         RESERVED_SYSTEM_EMAIL_DOMAIN,
     },
     services::server_membership,
+    services::sessions::{self, Device},
     services::text_language::TextLanguage,
     ws::WsEvent,
     AppState,
@@ -68,6 +69,12 @@ mod registration_page_texts;
 #[path = "registration_pages.rs"]
 mod registration_pages;
 
+#[path = "auth_sign_in.rs"]
+mod sign_in;
+use sign_in::*;
+#[path = "auth_sessions.rs"]
+mod account_sessions;
+use account_sessions::*;
 #[path = "auth_oauth.rs"]
 mod oauth;
 use oauth::*;
@@ -403,6 +410,8 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         )
         .route("/data-export", post(export_my_data))
         .route("/account", delete(delete_my_account))
+        .route("/sessions", get(list_sessions).delete(end_other_sessions))
+        .route("/sessions/{id}", delete(end_session))
         .route("/account/deletion-preview", get(account_deletion_preview))
         .layer(DefaultBodyLimit::max(PUBLIC_AUTH_BODY_LIMIT));
 
@@ -511,23 +520,8 @@ async fn register(
     // Auto-join default Voxpery server
     ensure_default_server_join(&state.db, user.id).await?;
 
-    // Generate JWT
-    let token = generate_token(
-        user.id,
-        &user.username,
-        user.token_version,
-        &state.jwt_secret,
-        state.jwt_expiration,
-    )?;
-
-    let headers = auth_cookie_header(&state, &token);
-    Ok((
-        headers,
-        Json(AuthResponse {
-            token,
-            user: UserPublic::from(user),
-        }),
-    ))
+    let token = open_session(&state, &user, Device::from_headers(&headers)).await?;
+    Ok(signed_in(&state, token, user))
 }
 
 /// Default Voxpery server invite code.
@@ -873,27 +867,13 @@ async fn login(
         return Err(AppError::AccountDisabled);
     }
 
-    // Ensure user is in official Voxpery community on login as well
-    ensure_default_server_join(&state.db, user.id).await?;
-
-    // Generate JWT
-    let token = generate_token(
-        user.id,
-        &user.username,
-        user.token_version,
-        &state.jwt_secret,
-        state.jwt_expiration,
-    )?;
-
-    let headers = auth_cookie_header(&state, &token);
-    let user_public = UserPublic::from(user);
-    Ok((
-        headers,
-        Json(AuthResponse {
-            token,
-            user: user_public,
-        }),
-    ))
+    let (token, user) = complete_sign_in(
+        &state,
+        &PendingSignIn::new(&user),
+        Device::from_headers(&headers),
+    )
+    .await?;
+    Ok(signed_in(&state, token, user))
 }
 
 /// POST /api/auth/logout — clears auth cookie (web) and revokes current token when provided.
@@ -928,6 +908,17 @@ async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> impl 
                     Json(serde_json::json!({ "error": "Could not revoke the session. Please try again." })),
                 )
                     .into_response();
+            }
+            // The token is refused from here on; this takes the sign-in out of the list and ends
+            // the notifications of its browser.
+            if let Err(error) = sessions::end_one(
+                &state.db,
+                data.claims.sub,
+                sessions::session_id(&data.claims),
+            )
+            .await
+            {
+                tracing::warn!("Taking a signed-out session off the list failed: {error}");
             }
             // Other tabs of this browser share the session that just ended.
             crate::ws::recheck_user_sessions(&state, data.claims.sub);
@@ -973,6 +964,8 @@ struct SessionRow {
 #[derive(serde::Serialize)]
 struct SessionResponse {
     user: UserPublic,
+    /// Names this sign-in in the list of sign-ins; it opens nothing.
+    session_id: Uuid,
     legal_consent: LegalConsentStatus,
     /// Absent until the account may use the app: see `require_auth_and_current_legal_consent`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1009,6 +1002,7 @@ async fn get_session(
             image_proxy: may_use_app.then(|| {
                 crate::services::image_proxy_grant::current_user_grant(&state.jwt_secret, &claims)
             }),
+            session_id: sessions::session_id(&claims),
             user: UserPublic::from(row.user),
             legal_consent: LegalConsentStatus::new(!row.legal_current),
         }),

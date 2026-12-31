@@ -211,13 +211,6 @@ pub(super) async fn complete(
         .bind(hash)
         .execute(&mut *tx)
         .await?;
-    let token = generate_token(
-        user.id,
-        &user.username,
-        user.token_version,
-        &state.jwt_secret,
-        state.jwt_expiration,
-    )?;
     let desktop = is_desktop_oauth_origin(&pending.return_origin);
     // Issue the PKCE handoff before committing, so a failure retains the pending registration.
     let mut response = if desktop {
@@ -226,7 +219,7 @@ pub(super) async fn complete(
             .as_deref()
             .filter(|v| is_valid_pkce_component(v))
             .ok_or(AppError::Unauthorized)?;
-        let code = issue_desktop_oauth_code(&state, &token, challenge).await?;
+        let code = issue_desktop_oauth_code(&state, PendingSignIn::new(user), challenge).await?;
         desktop_oauth_handoff_response(
             page_language(&headers),
             &format!(
@@ -237,7 +230,21 @@ pub(super) async fn complete(
         )
     } else {
         let origin = normalize_oauth_origin(&state, &pending.return_origin);
-        Redirect::to(&format!("{origin}{}", pending.redirect_path)).into_response()
+        let mut response =
+            Redirect::to(&format!("{origin}{}", pending.redirect_path)).into_response();
+        // Desktop signs in through the PKCE exchange only; the system browser stays signed out.
+        let (token, _) = sessions::start(
+            &mut tx,
+            user,
+            Device::from_headers(&headers),
+            &state.jwt_secret,
+            state.jwt_expiration,
+        )
+        .await?;
+        response
+            .headers_mut()
+            .extend(auth_cookie_header(&state, &token));
+        response
     };
     tx.commit().await?;
     announce_invited_join(&state, &account).await;
@@ -248,14 +255,6 @@ pub(super) async fn complete(
         header::SET_COOKIE,
         HeaderValue::from_str(&cookie(&state, "", 0)).unwrap(),
     );
-    // Desktop signs in through the PKCE exchange only; the system browser stays signed out.
-    if !desktop {
-        for value in auth_cookie_header(&state, &token).get_all(header::SET_COOKIE) {
-            response
-                .headers_mut()
-                .append(header::SET_COOKIE, value.clone());
-        }
-    }
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
