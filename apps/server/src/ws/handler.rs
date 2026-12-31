@@ -500,8 +500,8 @@ async fn handle_socket(
         ping_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut auth_refresh_interval = tokio::time::interval(Duration::from_secs(30));
         auth_refresh_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        // Skip the immediate first tick
-        ping_interval.tick().await;
+        // The first heartbeat goes out at once: the client watches for silence from then on, so a
+        // connection that breaks in its first seconds is noticed too. The session was just checked.
         auth_refresh_interval.tick().await;
         let mut unknown_session_checks: u8 = 0;
 

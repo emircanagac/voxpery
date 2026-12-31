@@ -3709,3 +3709,33 @@ async fn camera_viewers_are_kept_apart_from_screen_share_viewers() {
     assert!(!state.camera_viewers.contains_key(&pair));
     assert!(!state.screen_share_viewers.contains_key(&pair));
 }
+
+#[tokio::test]
+async fn a_new_connection_gets_its_first_heartbeat_at_once() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let suffix = Uuid::new_v4().simple().to_string();
+    let (auth, _) = register_user(
+        &mut app,
+        &format!("beat-{suffix}@example.com"),
+        &format!("beat_{}", &suffix[..10]),
+        test_credential("default"),
+    )
+    .await;
+    let ws_app = build_app(state.clone(), vec!["http://localhost:5173".to_string()]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server_handle = tokio::spawn(async move {
+        let _ = axum::serve(listener, ws_app).await;
+    });
+
+    // The client only starts watching for silence after the first heartbeat, so a connection that
+    // drops within the first interval would go unnoticed without this one.
+    let mut socket = connect_ws(addr, &auth).await;
+    receive_ws_event(&mut socket, "Heartbeat").await;
+
+    server_handle.abort();
+}

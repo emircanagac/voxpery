@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An AutoMod filter only accepts exemptions from its own server.
 - A picture with the ending of another picture type, such as a PNG named `.jpg`, can be sent. For other files whose content does not match the name, the message says what to do.
 - The desktop download links no longer ask GitHub again and again while it cannot be reached.
+- A connection lost within the first seconds after opening the app is noticed too.
 
 ### Security
 - Security updates.
