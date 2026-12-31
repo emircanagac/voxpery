@@ -674,8 +674,11 @@ pub(super) async fn update_member_roles(
     let requested_roles: Vec<(Uuid, i32, String)> = if requested_role_ids.is_empty() {
         Vec::new()
     } else {
+        // The lock waits for a deletion of a role that is under way; the member refers to the rows.
         sqlx::query_as(
-            "SELECT id, position, name FROM server_roles WHERE server_id = $1 AND id = ANY($2)",
+            r#"SELECT id, position, name FROM server_roles
+               WHERE server_id = $1 AND id = ANY($2)
+               ORDER BY id FOR KEY SHARE"#,
         )
         .bind(server_id)
         .bind(requested_role_ids.as_slice())
@@ -684,7 +687,7 @@ pub(super) async fn update_member_roles(
     };
     if requested_roles.len() != requested_role_ids.len() {
         return Err(AppError::Validation(
-            "One or more role_ids are invalid".into(),
+            "One of these roles no longer exists. Check the roles and save again.".into(),
         ));
     }
     for (_, pos, name) in &requested_roles {
