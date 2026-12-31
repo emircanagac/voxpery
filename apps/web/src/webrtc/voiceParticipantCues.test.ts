@@ -7,7 +7,7 @@ import { useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
 import { useFeatureStore } from '../stores/features'
 import type { SystemFeatures } from '../api'
-import { remoteScreenPicture, SCREEN_REPUBLISH_GRACE_MS, useLiveKitVoice } from './useLiveKitVoice'
+import { remoteScreenPicture, SCREEN_REPUBLISH_GRACE_MS, SCREEN_RETURN_GRACE_MS, useLiveKitVoice } from './useLiveKitVoice'
 import { SCREEN_PICTURE_TIMEOUT_MS, SCREEN_RENEWED_PICTURE_TIMEOUT_MS } from './remoteScreenWatchdog'
 
 const mocks = vi.hoisted(() => ({
@@ -571,6 +571,83 @@ describe('watched screen shares', () => {
     const later = screenPublication('TR_3')
     await publish(later)
     expect(later.isDesired).toBe(false)
+  })
+
+  const publisherLeaves = (reason?: DisconnectReason) => act(async () => {
+    const publisher = room.remoteParticipants.get('existing-peer')!
+    room.remoteParticipants.delete('existing-peer')
+    room.emit(RoomEvent.ParticipantDisconnected, publisher, reason)
+  })
+  const publisherReturns = () => act(async () => {
+    const publisher = peer('existing-peer')
+    room.remoteParticipants.set('existing-peer', publisher)
+    room.emit(RoomEvent.ParticipantConnected, publisher)
+  })
+  async function watch() {
+    const hook = await join()
+    await publish(screenPublication('TR_1'))
+    vi.useFakeTimers()
+    act(() => hook.result.current.setRemoteMediaSubscribed('existing-peer', 'screen', true))
+    return () => hook.result.current.state.watchedRemoteScreenPeerIds.has('existing-peer')
+  }
+
+  it('goes on after the network of the person sharing was away', async () => {
+    const watched = await watch()
+    await publisherLeaves()
+    act(() => vi.advanceTimersByTime(SCREEN_RETURN_GRACE_MS - 1000))
+    await publisherReturns()
+    const again = screenPublication('TR_2')
+    await publish(again)
+    act(() => vi.advanceTimersByTime(SCREEN_RETURN_GRACE_MS))
+    expect(again.isDesired).toBe(true)
+    expect(watched()).toBe(true)
+  })
+
+  it('goes on after an outage of this user, however long it was', async () => {
+    const watched = await watch()
+    await publisherLeaves()
+    room.state = ConnectionState.Reconnecting
+    act(() => vi.advanceTimersByTime(SCREEN_RETURN_GRACE_MS * 2.5))
+    expect(watched()).toBe(true)
+    room.state = ConnectionState.Connected
+    await publisherReturns()
+    const again = screenPublication('TR_2')
+    await publish(again)
+    act(() => vi.advanceTimersByTime(SCREEN_RETURN_GRACE_MS))
+    expect(again.isDesired).toBe(true)
+    expect(watched()).toBe(true)
+  })
+
+  it('ends when the person sharing leaves, or does not come back', async () => {
+    for (const reason of [DisconnectReason.CLIENT_INITIATED, DisconnectReason.PARTICIPANT_REMOVED]) {
+      const watched = await watch()
+      await publisherLeaves(reason)
+      expect(watched()).toBe(false)
+      vi.useRealTimers()
+      cleanup()
+    }
+    const watched = await watch()
+    await publisherLeaves()
+    act(() => vi.advanceTimersByTime(SCREEN_RETURN_GRACE_MS))
+    expect(watched()).toBe(false)
+  })
+
+  it('tells the server again who watches when the person sharing dropped out of voice', async () => {
+    const send = vi.fn()
+    const realSend = useSocketStore.getState().send
+    useSocketStore.setState({ send })
+    await watch()
+    const receive = (type: string, data: object) => act(async () => {
+      useSocketStore.getState().listeners.forEach((listener) => listener({ type, data } as never))
+    })
+    const watching = ['SetScreenShareWatching', { publisher_user_id: 'existing-peer', watching: true }]
+    send.mockClear()
+    await receive('VoiceControlUpdate', { user_id: 'existing-peer', screen_sharing: true })
+    expect(send.mock.calls).not.toContainEqual(watching)
+    await receive('VoiceStateUpdate', { user_id: 'existing-peer', channel_id: null })
+    await receive('VoiceControlUpdate', { user_id: 'existing-peer', screen_sharing: true })
+    expect(send.mock.calls.filter(([type]) => type === 'SetScreenShareWatching')).toEqual([watching])
+    act(() => useSocketStore.setState({ send: realSend }))
   })
 
   it('tells a picture that is late from one that is not asked for', () => {
