@@ -1,5 +1,6 @@
 import type { UserPublic } from './api/contracts'
-import { googleOAuthErrorMessage, resolvePostAuthRoute, safeRedirectPath } from './authRedirect'
+import { TwoStepRequiredError } from './api/client'
+import { googleOAuthErrorMessage, resolvePostAuthRoute, safeRedirectPath, twoStepRoute } from './authRedirect'
 import { ROUTES } from './routes'
 import type { ObservabilityEventCode } from './observability'
 
@@ -121,6 +122,11 @@ export function createDesktopOAuthDeepLinkHandler(deps: DesktopOAuthHandlerDepen
       deps.navigate(deepLink.redirectTo)
     } catch (error) {
       deps.clearCodeVerifier()
+      if (error instanceof TwoStepRequiredError) {
+        deps.onObservabilityEvent?.('desktop_oauth_return_succeeded')
+        deps.navigate(twoStepRoute(error.challenge, deepLink.redirectTo))
+        return true
+      }
       deps.onObservabilityEvent?.('desktop_oauth_return_failed')
       deps.onError?.(error)
       deps.navigate(oauthFailureRoute(deepLink.redirectTo))

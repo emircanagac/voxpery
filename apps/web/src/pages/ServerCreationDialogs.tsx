@@ -3,6 +3,7 @@ import { t } from '../i18n'
 import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import InviteRules from '../components/InviteRules'
 import ModalSurface from '../components/ModalSurface'
+import CloseOnBack from '../components/CloseOnBack'
 import type { ServerRule } from '../api/contracts'
 import { CHANNEL_NAME_MAX, CATEGORY_NAME_MAX, CHANNEL_DESCRIPTION_MAX, parseInviteInput } from './appLayoutModel'
 
@@ -81,6 +82,7 @@ export default function ServerCreationDialogs({
             {/* Join Server Modal */}
             {showJoinServer && (
                 <div className={`modal-overlay${isMobileViewport ? ' modal-overlay--compact' : ''}`} onClick={() => { setShowJoinServer(false); setJoinServerError(null); }}>
+                    <CloseOnBack onClose={() => { setShowJoinServer(false); setJoinServerError(null); }} />
                     <form ref={serverDialogRef} className={`modal${isMobileViewport ? ' modal-compact-mobile' : ''}`} role="dialog" aria-modal="true" aria-labelledby="join-server-dialog-title" tabIndex={-1} onClick={(e) => e.stopPropagation()} onSubmit={handleJoinServer}>
                         <h2 id="join-server-dialog-title">{t('Join a Server')}</h2>
                         {joinServerError && (
@@ -116,6 +118,7 @@ export default function ServerCreationDialogs({
             {/* Create Category Modal */}
             {showCreateCategory && activeServerId && (
                 <div className="modal-overlay" onClick={() => { setShowCreateCategory(false); setCreateCategoryError(null) }}>
+                    <CloseOnBack onClose={() => { setShowCreateCategory(false); setCreateCategoryError(null) }} />
                     <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name={t('Create Category')} className="modal modal-create-channel" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateCategory}>
                         <h2>{t('Create Category')}</h2>
                         {createCategoryError && (
@@ -147,6 +150,7 @@ export default function ServerCreationDialogs({
             {/* Rename Channel Modal */}
             {showRenameChannel && (
                 <div className="modal-overlay" onClick={() => { setShowRenameChannel(false); setRenameChannelError(null); setRenameChannelId(null); setRenameChannelDescription('') }}>
+                    <CloseOnBack onClose={() => { setShowRenameChannel(false); setRenameChannelError(null); setRenameChannelId(null); setRenameChannelDescription('') }} />
                     <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name={t('Edit Channel')} className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleRenameChannel}>
                         <h2>{t('Edit Channel')}</h2>
                         {renameChannelError && (

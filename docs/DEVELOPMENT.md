@@ -109,7 +109,7 @@ Open `http://localhost:5173/register`. Backend health is `http://localhost:3001/
 
 The S3 storage test runs when `TEST_S3_ENDPOINT`, `TEST_S3_ACCESS_KEY` and `TEST_S3_SECRET_KEY` point at an S3 compatible server, as they do in CI; otherwise it is skipped. `measure_broadcast_event_cost` is an ignored test that reports what one realtime event costs the database; its comment shows how to run it.
 
-Backend tests default to a separate database named `<POSTGRES_DB>_tests` (create it before `node scripts/dev/local-qa.mjs backend-test -- --test-threads=1`) and Redis database 1; explicit `TEST_DATABASE_URL/TEST_REDIS_URL` override these defaults. Never point tests at the application or production database. The Compose PostgreSQL bootstrap role is development-only; use separately provisioned, least-privilege database roles for deployment.
+Backend tests default to a separate database named `<POSTGRES_DB>_tests` (create it before `node scripts/dev/local-qa.mjs backend-test -- --test-threads=1`) and Redis database 1, with `REDIS_PASSWORD` when `REDIS_URL` carries no password; explicit `TEST_DATABASE_URL/TEST_REDIS_URL` override these defaults. Never point tests at the application or production database. The Compose PostgreSQL bootstrap role is development-only; use separately provisioned, least-privilege database roles for deployment.
 
 The voice moderation/move fixtures retain their two-second WebSocket deadlines. Loopback IPv4 forwarding avoids Windows + WSL IPv6 fallback delays without increasing those deadlines. Fake release-metadata HTTP clients bypass environment proxies, and a timeout reports only expected/observed event types, not event bodies or credentials. Run `node --test scripts/dev/local-qa-config.test.mjs` to validate the loopback-only mapping contract.
 
@@ -141,7 +141,7 @@ for the actual server-hosted script's timeout and stale-callback regressions.
 Important keys:
 
 - `DATABASE_URL`, `REDIS_URL`
-- `JWT_SECRET`, `JWT_EXPIRATION`
+- `JWT_SECRET`, `JWT_EXPIRATION`, `TWO_STEP_SECRET_KEY`
 - `CORS_ORIGINS`
 - `COOKIE_SECURE`, `AUTH_COOKIE_NAME`
 - `TRUSTED_PROXY_CIDRS` (leave empty unless requests arrive through a known proxy)

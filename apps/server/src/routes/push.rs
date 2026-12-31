@@ -6,7 +6,7 @@ use std::{sync::Arc, time::Duration};
 use crate::{
     errors::AppError,
     middleware::auth::{require_auth_and_current_legal_consent, Claims},
-    services::{rate_limit::enforce_rate_limit, web_push},
+    services::{rate_limit::enforce_rate_limit, sessions, web_push},
     AppState,
 };
 
@@ -69,12 +69,13 @@ async fn subscribe(
 
     let mut tx = state.db.begin().await?;
     sqlx::query(
-        r#"INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth)
-           VALUES ($1, $2, $3, $4)
+        r#"INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, session_id)
+           VALUES ($1, $2, $3, $4, (SELECT id FROM user_sessions WHERE id = $5))
            ON CONFLICT (endpoint) DO UPDATE
                SET user_id = EXCLUDED.user_id,
                    p256dh = EXCLUDED.p256dh,
                    auth = EXCLUDED.auth,
+                   session_id = EXCLUDED.session_id,
                    created_at = NOW(),
                    last_used_at = NULL"#,
     )
@@ -82,6 +83,7 @@ async fn subscribe(
     .bind(&body.endpoint)
     .bind(&body.keys.p256dh)
     .bind(&body.keys.auth)
+    .bind(sessions::session_id(&claims))
     .execute(&mut *tx)
     .await?;
     sqlx::query(

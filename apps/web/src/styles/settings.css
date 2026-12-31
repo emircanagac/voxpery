@@ -223,6 +223,11 @@
   padding: 6px 16px 0;
 }
 
+.settings-box__note {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
 .settings-box__title {
   display: flex;
   align-items: center;
@@ -548,6 +553,7 @@
   background: #fff;
 }
 
+.settings-badge,
 .settings-cards__badge {
   margin-left: 9px;
   padding: 2px 8px;

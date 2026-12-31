@@ -29,9 +29,17 @@ import type { GroupDmEvent } from '../src/api/groupDms'
 const AUTH_STORAGE_KEY = 'voxpery-auth'
 const ALL_PERMISSIONS = (1 << 13) - 1
 
+export const TWO_STEP_APP_CODE = '482913'
+export const TWO_STEP_CHALLENGE = 'a'.repeat(32)
+const TWO_STEP_KEY = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+
 export interface MockCoreState {
   authenticated: boolean
   legalConsentRequired: boolean
+  /** Where the account is signed in (Settings > Security). */
+  sessions: Array<Record<string, unknown> & { id: string, current: boolean }>
+  /** Two-step sign-in: the app always shows `TWO_STEP_APP_CODE`. `recoveryCodes` holds the unused ones. */
+  twoStep: { enabled: boolean, recoveryCodes: string[] }
   legalConsentAcknowledgementCount: number
   logoutRequestCount: number
   user: UserPublic
@@ -359,6 +367,11 @@ export function createMockCoreState(overrides: Partial<MockCoreState> = {}): Moc
   return {
     authenticated: true,
     legalConsentRequired: false,
+    sessions: [{
+      id: '00000000-0000-4000-8000-00000000a001', client: 'chrome', platform: 'windows', current: true, active: true,
+      created_at: '2026-09-28T09:00:00Z', last_used_at: '2026-10-20T09:00:00Z',
+    }],
+    twoStep: { enabled: false, recoveryCodes: [] },
     legalConsentAcknowledgementCount: 0,
     logoutRequestCount: 0,
     user,
@@ -559,6 +572,9 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
       user: state.user,
       legal_consent: {
         required: state.legalConsentRequired,
+        terms_required: false,
+        privacy_notice_required: state.legalConsentRequired,
+        kvkk_notice_required: state.legalConsentRequired,
         current_terms_version: '2026-10-23',
         current_privacy_notice_version: '2026-10-23',
         current_kvkk_notice_version: '2026-10-23',
@@ -570,6 +586,9 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
   if ((pathname === '/api/auth/legal-consent' || pathname === '/api/auth/legal-documents') && method === 'GET') {
     await json(route, {
       required: state.legalConsentRequired,
+      terms_required: false,
+      privacy_notice_required: state.legalConsentRequired,
+      kvkk_notice_required: state.legalConsentRequired,
       current_terms_version: '2026-10-23',
       current_privacy_notice_version: '2026-10-23',
       current_kvkk_notice_version: '2026-10-23',
@@ -620,6 +639,70 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
       },
       body: 'mock protected ZIP archive',
     })
+    return
+  }
+
+  if (pathname === '/api/auth/login' && method === 'POST') {
+    if (state.twoStep.enabled) {
+      await json(route, { error: 'This account uses two-step sign-in. Update Voxpery to enter your code.', code: 'TWO_STEP_REQUIRED', challenge: TWO_STEP_CHALLENGE }, 403)
+      return
+    }
+    state.authenticated = true
+    await json(route, { token: 'token', user: state.user })
+    return
+  }
+
+  if (pathname === '/api/auth/login/two-step' && method === 'POST') {
+    const { challenge, code } = parseJsonBody<{ challenge: string, code: string }>(request)
+    if (challenge !== TWO_STEP_CHALLENGE) {
+      await json(route, { error: 'This sign-in is no longer valid. Please sign in again.', code: 'TWO_STEP_EXPIRED' }, 403)
+    } else if (code !== TWO_STEP_APP_CODE && !state.twoStep.recoveryCodes.includes(code)) {
+      await json(route, { error: 'This code is wrong or was already used. Enter the newest one from your app.' }, 403)
+    } else {
+      state.twoStep.recoveryCodes = state.twoStep.recoveryCodes.filter((unused) => unused !== code)
+      state.authenticated = true
+      await json(route, { token: 'token', user: state.user })
+    }
+    return
+  }
+
+  if (pathname === '/api/auth/two-step' && method === 'GET') {
+    await json(route, { enabled: state.twoStep.enabled, recovery_codes_left: state.twoStep.recoveryCodes.length })
+    return
+  }
+
+  if (pathname === '/api/auth/two-step/setup' && method === 'POST') {
+    await json(route, { key: TWO_STEP_KEY, uri: `otpauth://totp/Voxpery:${state.user.username}?secret=${TWO_STEP_KEY}&issuer=Voxpery&algorithm=SHA1&digits=6&period=30` })
+    return
+  }
+
+  if (pathname.startsWith('/api/auth/two-step/') && method === 'POST') {
+    const { code, password } = parseJsonBody<{ code: string, password?: string }>(request)
+    if (password !== 'correct-password') {
+      await json(route, { error: 'Current password is incorrect' }, 403)
+    } else if (code !== TWO_STEP_APP_CODE) {
+      await json(route, { error: 'This code is wrong or was already used. Enter the newest one from your app.' }, 403)
+    } else if (pathname.endsWith('/disable')) {
+      state.twoStep = { enabled: false, recoveryCodes: [] }
+      await route.fulfill({ status: 204 })
+    } else {
+      const round = state.twoStep.enabled ? 'n' : 'a'
+      state.twoStep = { enabled: true, recoveryCodes: Array.from({ length: 10 }, (_, index) => `4kf7-m2${round}${'bcdefghjkm'[index]}`) }
+      await json(route, { recovery_codes: state.twoStep.recoveryCodes })
+    }
+    return
+  }
+
+  if (pathname === '/api/auth/sessions' && method === 'GET') {
+    await json(route, { sessions: state.sessions })
+    return
+  }
+
+  if (pathname.startsWith('/api/auth/sessions') && method === 'DELETE') {
+    const id = pathname.split('/')[4]
+    const before = state.sessions.length
+    state.sessions = state.sessions.filter((session) => session.current || (!!id && session.id !== id))
+    await (id ? route.fulfill({ status: 204 }) : json(route, { signed_out: before - state.sessions.length }))
     return
   }
 

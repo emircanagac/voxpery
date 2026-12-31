@@ -371,6 +371,8 @@ test.describe('mocked release and settings regressions', () => {
       await expressions.click()
       await expect(picker.getByRole('tab', { name: 'GIF', exact: true })).toHaveAttribute('aria-selected', 'true')
       await page.keyboard.press('Escape')
+      // On phones the picker had its own step for the back button; a reload in the same moment would meet its end.
+      await expect.poll(() => page.evaluate(() => !!(history.state as { voxperyOverlay?: boolean } | null)?.voxperyOverlay)).toBe(false)
       await page.reload()
       await expressions.click()
       await expect(picker.getByRole('tab', { name: 'GIF', exact: true })).toHaveAttribute('aria-selected', 'true')
@@ -417,7 +419,7 @@ test.describe('mocked release and settings regressions', () => {
       await expect(firstControl).toBeFocused()
       await page.keyboard.press('Shift+Tab')
       await expect(lastControl).toBeFocused()
-      for (const [row, dialog] of [['Username', 'Change username'], ['Email address', 'Change email'], ['Password', 'Change password']]) {
+      for (const [row, dialog] of [['Username', 'Change username'], ['Email address', 'Change email']]) {
         const opener = settings.locator('.settings-row').filter({ has: page.getByText(row, { exact: true }) }).getByRole('button', { name: 'Change', exact: true })
         for (const dismissal of ['cancel', 'escape', 'backdrop']) {
           await opener.click()
@@ -1574,7 +1576,8 @@ test.describe('mocked release and settings regressions', () => {
 
     const profileActionHeights = await page.locator('.settings-window__content .settings-button')
       .evaluateAll((elements) => elements.map((element) => getComputedStyle(element).height))
-    expect(profileActionHeights.length).toBeGreaterThan(2)
+    // The password button is in the Security section.
+    expect(profileActionHeights.length).toBeGreaterThan(1)
     expect(new Set(profileActionHeights)).toEqual(new Set(['34px']))
 
     const profileCard = page.locator('.settings-profile__card')
@@ -1589,6 +1592,7 @@ test.describe('mocked release and settings regressions', () => {
     await aboutMe.fill('a'.repeat(190))
     await expect(profileCard.getByText('190/190')).toBeVisible()
 
+    await openSettingsSection(page.locator('.user-settings-modal'), 'Security')
     await page.locator('.settings-row', { hasText: 'Password' }).getByRole('button', { name: 'Change' }).click()
     const passwordModal = page.locator('.pw-modal', { hasText: 'Change password' })
     await expect(passwordModal).toBeVisible()

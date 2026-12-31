@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import { tRich } from '../i18nRich'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LogOut, ShieldCheck } from 'lucide-react'
 import {
@@ -7,10 +8,43 @@ import {
   LEGAL_CONSENT_REQUIRED_EVENT,
   type LegalConsentStatus,
 } from '../api'
+import { currentLegalAcceptance, legalDocumentHref } from '../legal'
 import { useAuthStore } from '../stores/auth'
 import EmailVerificationGate from './EmailVerificationGate'
 import AppLoading from './AppLoading'
-import LegalAcknowledgements from './LegalAcknowledgements'
+import { DocumentLink } from './LegalAcknowledgements'
+
+/**
+ * What the screen says about the documents that changed. The Terms are accepted; the two notices
+ * are only read, so nothing here may ask to accept those.
+ */
+function changedDocuments(status: LegalConsentStatus) {
+  // A server before v1.4.0 does not say which document changed: then it may be any of them.
+  const terms = status.terms_required ?? true
+  const link = (document: 'terms' | 'privacy' | 'kvkk', name: string) =>
+    <DocumentLink href={legalDocumentHref(status, document)}>{name}</DocumentLink>
+  const notices = [
+    ...(status.privacy_notice_required ?? true ? [link('privacy', t('Privacy Notice'))] : []),
+    ...(status.kvkk_notice_required ?? true ? [link('kvkk', t('KVKK Aydınlatma Metni'))] : []),
+  ]
+  const [first, second] = notices
+  if (terms) {
+    const parts = { terms: link('terms', t('Terms of Service')), first, second }
+    return {
+      title: t('Our Terms of Service have changed'),
+      text: second ? tRich('By continuing you accept the {{terms}} and confirm that you have read the {{first}} and the {{second}}.', parts)
+        : first ? tRich('By continuing you accept the {{terms}} and confirm that you have read the {{first}}.', parts)
+          : tRich('By continuing you accept the {{terms}}.', parts),
+      button: t('Accept and continue'),
+    }
+  }
+  return {
+    title: t('Our privacy texts have changed'),
+    text: second ? tRich('The {{first}} and the {{second}} have changed. Please read them before you continue.', { first, second })
+      : tRich('The {{first}} has changed. Please read it before you continue.', { first }),
+    button: second ? t('I have read them, continue') : t('I have read it, continue'),
+  }
+}
 
 export default function LegalConsentBoundary() {
   const identity = useAuthStore((state) => `${state.user?.id}:${state.token}`)
@@ -29,10 +63,6 @@ function LegalConsentGate() {
   const [error, setError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const requestId = useRef(0)
-  const currentDocuments = useRef('')
-  const [termsAccepted, setTermsAccepted] = useState(false)
-  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false)
-  const [kvkkAcknowledged, setKvkkAcknowledged] = useState(false)
 
   const loadStatus = useCallback(async () => {
     const request = ++requestId.current
@@ -44,13 +74,6 @@ function LegalConsentGate() {
     try {
       const next = await authApi.getLegalConsent(token)
       if (request !== requestId.current) return
-      const versions = `${next.current_terms_version}:${next.current_privacy_notice_version}:${next.current_kvkk_notice_version}`
-      if (versions !== currentDocuments.current) {
-        setTermsAccepted(false)
-        setPrivacyAcknowledged(false)
-        setKvkkAcknowledged(false)
-        currentDocuments.current = versions
-      }
       setStatus(next)
       if (userId) useAuthStore.getState().setLegalConsent(next, userId, token)
     } catch (requestError) {
@@ -88,12 +111,12 @@ function LegalConsentGate() {
           <h1 id="legal-consent-error-title">{t('Legal documents could not be checked')}</h1>
           <p>{error || t('The server did not return a legal-document status.')}</p>
           <div className="legal-consent-actions">
-            <button type="button" className="pw-button pw-button-primary" onClick={() => void loadStatus()}>
-              {t('Try again')}
-            </button>
-            <button type="button" className="pw-button pw-button-ghost" onClick={logout}>
+            <button type="button" className="btn btn-secondary" onClick={logout}>
               <LogOut aria-hidden="true" size={16} />
               {t('Log out')}
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => void loadStatus()}>
+              {t('Try again')}
             </button>
           </div>
         </section>
@@ -104,19 +127,12 @@ function LegalConsentGate() {
   if (!status.required) return <EmailVerificationGate />
 
   const submit = async () => {
-    if (!termsAccepted || !privacyAcknowledged || !kvkkAcknowledged || submitting) return
+    if (submitting) return
     const request = requestId.current
     setSubmitting(true)
     setSubmitError(null)
     try {
-      const nextStatus = await authApi.acknowledgeLegalConsent({
-        terms_accepted: true,
-        terms_version: status.current_terms_version,
-        privacy_notice_acknowledged: true,
-        privacy_notice_version: status.current_privacy_notice_version,
-        kvkk_notice_acknowledged: true,
-        kvkk_notice_version: status.current_kvkk_notice_version,
-      }, token)
+      const nextStatus = await authApi.acknowledgeLegalConsent(currentLegalAcceptance(status), token)
       if (request === requestId.current) {
         setStatus(nextStatus)
         if (userId) useAuthStore.getState().setLegalConsent(nextStatus, userId, token)
@@ -127,6 +143,8 @@ function LegalConsentGate() {
       if (request === requestId.current) setSubmitting(false)
     }
   }
+
+  const { title, text, button } = changedDocuments(status)
 
   return (
     <main className="legal-consent-page">
@@ -140,29 +158,18 @@ function LegalConsentGate() {
         <div className="legal-consent-heading-icon" aria-hidden="true">
           <ShieldCheck size={24} />
         </div>
-        <p className="legal-consent-eyebrow">{t('Action required')}</p>
-        <h1 id="legal-consent-title" ref={headingRef} tabIndex={-1}>{t('Review Voxpery\'s legal documents')}</h1>
-        <p id="legal-consent-description">
-          {t('Please review the current documents before continuing to your account.')}
-        </p>
-
-        <LegalAcknowledgements documents={status} terms={termsAccepted} privacy={privacyAcknowledged} kvkk={kvkkAcknowledged}
-          onTerms={setTermsAccepted} onPrivacy={setPrivacyAcknowledged} onKvkk={setKvkkAcknowledged} disabled={submitting} />
+        <h1 id="legal-consent-title" ref={headingRef} tabIndex={-1}>{title}</h1>
+        <p id="legal-consent-description">{text}</p>
 
         {submitError && <div className="pw-hint pw-hint-warn" role="alert">{submitError && t(submitError)}</div>}
 
         <div className="legal-consent-actions">
-          <button
-            type="button"
-            className="pw-button pw-button-primary"
-            disabled={!termsAccepted || !privacyAcknowledged || !kvkkAcknowledged || submitting}
-            onClick={() => void submit()}
-          >
-            {submitting ? t('Saving...') : t('Accept and continue')}
-          </button>
-          <button type="button" className="pw-button pw-button-ghost" onClick={logout} disabled={submitting}>
+          <button type="button" className="btn btn-secondary" onClick={logout} disabled={submitting}>
             <LogOut aria-hidden="true" size={16} />
             {t('Log out')}
+          </button>
+          <button type="button" className="btn btn-primary" disabled={submitting} onClick={() => void submit()}>
+            {submitting ? t('Saving...') : button}
           </button>
         </div>
       </section>

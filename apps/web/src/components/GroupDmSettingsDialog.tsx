@@ -55,12 +55,7 @@ export default function GroupDmSettingsDialog({
         className="modal dm-group-settings-modal"
         returnFocusRef={returnFocusRef}
         onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && !busy) {
-            event.stopPropagation()
-            onClose()
-          }
-        }}
+        onEscape={() => { if (!busy) onClose() }}
         onSubmit={handleSubmit}
       >
         <h2>{t('Group settings')}</h2>

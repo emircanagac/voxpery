@@ -26,6 +26,7 @@ use crate::{
             enforce_group_change_rate_limit, enforce_message_delete_rate_limit,
             enforce_pin_rate_limit, enforce_rate_limit, enforce_reaction_rate_limit,
         },
+        reactions::{reaction_to_add, reaction_to_remove},
         replies::{attach_replies, reply_preview},
     },
     ws::WsEvent,
@@ -35,6 +36,11 @@ use crate::{
 /// Members of a group DM, the creator included.
 pub const MAX_GROUP_DM_MEMBERS: usize = 8;
 const MAX_GROUP_DM_NAME_CHARS: usize = 64;
+/// New one-to-one conversations per user.
+const DM_CREATES_PER_MINUTE: usize = 5;
+/// One-to-one conversations opened per user, new or not. Going through friends with "Message" is
+/// normal use, so this only stops floods.
+const DM_OPENS_PER_MINUTE: usize = 60;
 
 #[derive(Debug, serde::Serialize, sqlx::FromRow)]
 pub struct DmChannelInfo {
@@ -256,21 +262,6 @@ struct DmMessageReactionRow {
     count: i64,
     reacted: bool,
     usernames: Vec<String>,
-}
-
-fn normalize_reaction_emoji(raw: &str) -> Result<String, AppError> {
-    let emoji = raw.trim();
-    if emoji.is_empty() {
-        return Err(AppError::Validation("Emoji is required".into()));
-    }
-    let char_count = emoji.chars().count();
-    if char_count > 16 {
-        return Err(AppError::Validation("Emoji is too long".into()));
-    }
-    if emoji.chars().any(char::is_whitespace) {
-        return Err(AppError::Validation("Emoji cannot include spaces".into()));
-    }
-    Ok(emoji.to_string())
 }
 
 /// Fills in what is stored beside the messages: their reactions, the messages they answer and the
@@ -753,6 +744,26 @@ pub(crate) async fn ensure_can_reach_dm_peer(
     check_can_dm_peer(state, user_id, peer_id).await
 }
 
+/// The one-to-one conversation of two people, if they have one.
+async fn find_direct_channel(
+    db: impl sqlx::PgExecutor<'_>,
+    user_id: Uuid,
+    peer_id: Uuid,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar::<_, Uuid>(
+        r#"SELECT c.id
+           FROM dm_channels c
+           INNER JOIN dm_channel_members m1 ON m1.channel_id = c.id AND m1.user_id = $1
+           INNER JOIN dm_channel_members m2 ON m2.channel_id = c.id AND m2.user_id = $2
+           WHERE NOT c.is_group
+           LIMIT 1"#,
+    )
+    .bind(user_id)
+    .bind(peer_id)
+    .fetch_optional(db)
+    .await
+}
+
 async fn get_or_create_dm_channel(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
@@ -766,15 +777,31 @@ async fn get_or_create_dm_channel(
 
     enforce_rate_limit(
         &state.redis,
-        format!("dm_create:{}", claims.sub),
-        5,
+        format!("dm_open:{}", claims.sub),
+        DM_OPENS_PER_MINUTE,
         Duration::from_secs(60),
-        "Too many DM channels created recently. Please slow down.",
+        "Too many conversations opened recently. Please slow down.",
     )
     .await?;
 
     // Always enforce peer's DM privacy (open and create). So if they unfriend you, you can't open the channel either.
     check_can_dm_peer(&state, claims.sub, peer_id).await?;
+
+    // Only a new conversation counts against the low limit. Asked before the transaction, so it
+    // holds no lock while it waits for Redis; two requests at once may both count, which is fine.
+    if find_direct_channel(&state.db, claims.sub, peer_id)
+        .await?
+        .is_none()
+    {
+        enforce_rate_limit(
+            &state.redis,
+            format!("dm_create:{}", claims.sub),
+            DM_CREATES_PER_MINUTE,
+            Duration::from_secs(60),
+            "Too many DM channels created recently. Please slow down.",
+        )
+        .await?;
+    }
 
     let (pair_low, pair_high) = if claims.sub < peer_id {
         (claims.sub, peer_id)
@@ -791,18 +818,7 @@ async fn get_or_create_dm_channel(
         .execute(&mut *tx)
         .await?;
 
-    let existing = sqlx::query_scalar::<_, Uuid>(
-        r#"SELECT c.id
-           FROM dm_channels c
-           INNER JOIN dm_channel_members m1 ON m1.channel_id = c.id AND m1.user_id = $1
-           INNER JOIN dm_channel_members m2 ON m2.channel_id = c.id AND m2.user_id = $2
-           WHERE NOT c.is_group
-           LIMIT 1"#,
-    )
-    .bind(claims.sub)
-    .bind(peer_id)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let existing = find_direct_channel(&mut *tx, claims.sub, peer_id).await?;
 
     let channel_id = if let Some(id) = existing {
         id
@@ -1833,8 +1849,10 @@ async fn edit_dm_message(
     .bind(content)
     .bind(message_id)
     .bind(links_changed)
-    .fetch_one(&state.db)
-    .await?;
+    .fetch_optional(&state.db)
+    .await?
+    // Deleted since it was read above.
+    .ok_or(AppError::NotFound("DM message not found".into()))?;
 
     let mut message: MessageWithAuthor = row.into();
     attach_dm_message_details(&state, std::slice::from_mut(&mut message), claims.sub).await?;
@@ -1985,7 +2003,7 @@ async fn add_dm_reaction(
     Path(message_id): Path<Uuid>,
     Json(body): Json<AddDmReactionRequest>,
 ) -> Result<Json<MessageWithAuthor>, AppError> {
-    let emoji = normalize_reaction_emoji(&body.emoji)?;
+    let emoji = reaction_to_add(&body.emoji)?;
     enforce_reaction_rate_limit(&state.redis, claims.sub).await?;
     let channel_id: Uuid = sqlx::query_scalar("SELECT channel_id FROM dm_messages WHERE id = $1")
         .bind(message_id)
@@ -2068,7 +2086,7 @@ async fn remove_dm_reaction(
     Path(message_id): Path<Uuid>,
     Query(query): Query<RemoveDmReactionQuery>,
 ) -> Result<Json<MessageWithAuthor>, AppError> {
-    let emoji = normalize_reaction_emoji(&query.emoji)?;
+    let emoji = reaction_to_remove(&query.emoji)?;
     enforce_reaction_rate_limit(&state.redis, claims.sub).await?;
     let channel_id: Uuid = sqlx::query_scalar("SELECT channel_id FROM dm_messages WHERE id = $1")
         .bind(message_id)

@@ -348,12 +348,112 @@ describe('a departure reported by the server', () => {
   }
   afterEach(() => useToastStore.setState({ toasts: [] }))
 
-  it('offers to join again when the call was still reconnecting', async () => {
+  const send = vi.fn()
+  const realSend = useSocketStore.getState().send
+  afterEach(() => act(() => useSocketStore.setState({ send: realSend, silenceEndedAt: -Infinity })))
+  const sent = (type: string) => send.mock.calls.filter(([name]) => name === type)
+  const joinedChannel = () => useAppStore.getState().joinedVoiceChannelId
+  const reconnected = () => act(async () => {
+    room.state = ConnectionState.Connected
+    room.emit(RoomEvent.Reconnected)
+  })
+  const serverSays = (channelId: string | null) => act(async () => {
+    useAppStore.setState((state) => ({ voiceStates: { ...state.voiceStates, 'cue-local': channelId } }))
+  })
+  const joinWatched = async () => {
+    useSocketStore.setState({ send })
     await joinCall()
+    await serverSays(null)
+    send.mockClear()
+  }
+
+  it('waits while LiveKit reconnects, then takes the call back', async () => {
+    await joinWatched()
+    vi.useFakeTimers()
     room.state = ConnectionState.Reconnecting
     await depart()
+    expect(joinedChannel()).toBe('cue-channel')
+    expect(sent('LeaveVoice')).toEqual([])
+    expect(sent('JoinVoice')).toEqual([])
+
+    await reconnected()
+    expect(sent('JoinVoice')).toHaveLength(1)
+    expect(sent('SetVoiceControl')).toHaveLength(1)
+    await serverSays('cue-channel')
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(joinedChannel()).toBe('cue-channel')
+    expect(titles()).toEqual([])
+    expect(mocks.cue).not.toHaveBeenCalled()
+  })
+
+  it('offers to join again when LiveKit cannot reconnect', async () => {
+    await joinWatched()
+    room.state = ConnectionState.Reconnecting
+    await depart()
+    await act(async () => {
+      room.state = ConnectionState.Disconnected
+      room.emit(RoomEvent.Disconnected, DisconnectReason.UNKNOWN_REASON)
+    })
+    expect(joinedChannel()).toBeNull()
     expect(titles()).toEqual(['Your voice call ended'])
     expect(mocks.cue.mock.calls).toEqual([['leave']])
+  })
+
+  it('takes the call back when the departure comes after LiveKit, but only once', async () => {
+    await joinWatched()
+    vi.useFakeTimers()
+    await reconnected()
+    act(() => vi.advanceTimersByTime(1000))
+    await depart()
+    expect(joinedChannel()).toBe('cue-channel')
+    expect(sent('JoinVoice')).toHaveLength(1)
+
+    act(() => vi.advanceTimersByTime(1000))
+    await depart()
+    expect(joinedChannel()).toBeNull()
+    expect(titles()).toEqual(['Your voice call ended'])
+  })
+
+  it('takes the call back when only the messages of the server had stopped', async () => {
+    await joinWatched()
+    act(() => useSocketStore.setState({ silenceEndedAt: Date.now() }))
+    await depart()
+    expect(sent('JoinVoice')).toHaveLength(1)
+    expect(joinedChannel()).toBe('cue-channel')
+  })
+
+  it('gives up when the server does not list the user again', async () => {
+    await joinWatched()
+    vi.useFakeTimers()
+    room.state = ConnectionState.Reconnecting
+    await depart()
+    await reconnected()
+    act(() => vi.advanceTimersByTime(9_000))
+    expect(joinedChannel()).toBe('cue-channel')
+    act(() => vi.advanceTimersByTime(2_000))
+    expect(joinedChannel()).toBeNull()
+    expect(titles()).toEqual(['Your voice call ended'])
+  })
+
+  it('reports a new LiveKit participant at once', async () => {
+    await joinWatched()
+    await reconnected()
+    expect(sent('JoinVoice')).toEqual([])
+    vi.spyOn(room.localParticipant, 'sid', 'get').mockReturnValue('PA_new')
+    await reconnected()
+    expect(sent('JoinVoice')).toEqual([['JoinVoice', { channel_id: 'cue-channel', participant_sid: 'PA_new' }]])
+  })
+
+  it('says so when LiveKit turns away someone who was removed during the outage', async () => {
+    const removed = () => act(async () => { room.emit(RoomEvent.Disconnected, DisconnectReason.PARTICIPANT_REMOVED) })
+    await joinCall()
+    await removed()
+    expect(titles()).toEqual([])
+
+    await joinCall()
+    await act(async () => { room.emit(RoomEvent.Reconnecting) })
+    await removed()
+    expect(titles()).toEqual(['Removed from voice'])
   })
 
   it('stays silent in a working call and when a moderator ended it', async () => {

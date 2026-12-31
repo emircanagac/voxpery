@@ -1,8 +1,8 @@
 import type { LegalConsentStatus } from './api/contracts'
 import { ROUTES } from './routes'
 
-/** Published hosted-service document version; must match the server's HOSTED_*_VERSION. */
-export const PUBLISHED_LEGAL_VERSION = '2026-12-24'
+/** Published hosted-service document versions; each must match the server's HOSTED_*_VERSION. */
+export const PUBLISHED_LEGAL_VERSIONS = { terms: '2026-12-24', privacy: '2026-12-31', kvkk: '2026-12-31' }
 
 export interface RegistrationLegalAcceptance {
   terms_accepted: boolean

@@ -104,7 +104,7 @@ test.describe('public landing and comparison', () => {
     await installMockCoreApi(page, createMockCoreState({ legalConsentRequired: true }))
     await page.goto('/')
 
-    await expect(page.getByRole('heading', { name: "Review Voxpery's legal documents" })).toBeVisible()
+    await expect(page.getByRole('heading', { name: "Our privacy texts have changed" })).toBeVisible()
     await expect(page).toHaveURL(/\/$/)
 
     await page.goto('/about')
@@ -115,7 +115,7 @@ test.describe('public landing and comparison', () => {
     await expect(page.getByRole('heading', { name: 'Voxpery', exact: true, level: 1 })).toBeVisible()
     await page.getByRole('link', { name: 'Voxpery', exact: true }).click()
     await page.getByRole('link', { name: 'Open Voxpery' }).click()
-    await expect(page.getByRole('heading', { name: "Review Voxpery's legal documents" })).toBeVisible()
+    await expect(page.getByRole('heading', { name: "Our privacy texts have changed" })).toBeVisible()
   })
 
   test('keeps comparison readable without page overflow on mobile', async ({ page }) => {
@@ -170,30 +170,26 @@ test.describe('hosted legal pages', () => {
 })
 
 test.describe('versioned legal consent gate', () => {
-  test('blocks app data until all documents are acknowledged and preserves logout', async ({ page }) => {
+  test('blocks app data until the changed documents are read and preserves logout', async ({ page }) => {
     const state = createMockCoreState({ legalConsentRequired: true })
     await installMockCoreApi(page, state)
     await page.goto('/social')
 
-    const heading = page.getByRole('heading', { name: "Review Voxpery's legal documents" })
+    const heading = page.getByRole('heading', { name: "Our privacy texts have changed" })
     await expect(heading).toBeFocused()
     await expect(page.getByText('Protected application')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Accept and continue' })).toBeDisabled()
-    await expect(page.getByRole('link', { name: /Terms of Service/ })).toHaveAttribute('href', '/terms')
+    await expect(page.getByRole('link', { name: /Terms of Service/ })).toHaveCount(0)
     await expect(page.getByRole('link', { name: /Privacy Notice/ })).toHaveAttribute('href', '/privacy')
     await expect(page.getByRole('link', { name: /KVKK Aydınlatma Metni/ })).toHaveAttribute('href', '/kvkk')
 
-    await page.getByLabel(/I accept the/).check()
-    await page.getByLabel(/I have read the Privacy Notice/).check()
-    await page.getByLabel(/I have read the KVKK/).check()
-    await page.getByRole('button', { name: 'Accept and continue' }).click()
+    await page.getByRole('button', { name: 'I have read them, continue' }).click()
 
     await expect(heading).toHaveCount(0)
     expect(state.legalConsentAcknowledgementCount).toBe(1)
 
     state.legalConsentRequired = true
     await page.reload()
-    await expect(page.getByRole('heading', { name: "Review Voxpery's legal documents" })).toBeVisible()
+    await expect(page.getByRole('heading', { name: "Our privacy texts have changed" })).toBeVisible()
     await page.getByRole('button', { name: 'Log out' }).click()
     await expect(page).toHaveURL(/\/login$/)
     await expect(page.getByRole('heading', { name: 'Voxpery' })).toBeVisible()
@@ -206,7 +202,7 @@ test.describe('versioned legal consent gate', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/social')
 
-    await expect(page.getByRole('button', { name: 'Accept and continue' })).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'I have read them, continue' })).toBeInViewport()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 })

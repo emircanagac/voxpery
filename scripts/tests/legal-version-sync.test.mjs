@@ -7,11 +7,16 @@ const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'ut
 test('published legal pages show the version the server enforces', () => {
   const server = read('apps/server/src/services/privacy.rs')
   const web = read('apps/web/src/legal.ts')
-  const published = web.match(/PUBLISHED_LEGAL_VERSION = '([^']+)'/)?.[1]
-  assert.ok(published, 'PUBLISHED_LEGAL_VERSION is missing')
-  for (const name of ['HOSTED_TERMS_VERSION', 'HOSTED_PRIVACY_NOTICE_VERSION', 'HOSTED_KVKK_NOTICE_VERSION']) {
+  for (const [key, name, doc] of [
+    ['terms', 'HOSTED_TERMS_VERSION', 'docs/TERMS_OF_SERVICE.md'],
+    ['privacy', 'HOSTED_PRIVACY_NOTICE_VERSION', 'docs/PRIVACY_NOTICE.md'],
+    ['kvkk', 'HOSTED_KVKK_NOTICE_VERSION', 'docs/KVKK_AYDINLATMA_METNI.md'],
+  ]) {
+    const published = web.match(new RegExp(`PUBLISHED_LEGAL_VERSIONS = \\{[^}]*\\b${key}: '([^']+)'`))?.[1]
+    assert.ok(published, `PUBLISHED_LEGAL_VERSIONS.${key} is missing`)
     const version = server.match(new RegExp(`${name}: &str = "([^"]+)"`))?.[1]
-    assert.equal(version, published, `${name} must match the published legal pages`)
+    assert.equal(version, published, `${name} must match the published legal page`)
+    assert.ok(read(doc).includes(`\`${published}\``), `${doc} must name version ${published}`)
   }
 })
 
@@ -46,7 +51,7 @@ test('docs copies of the legal pages match the published text', () => {
     const docText = plain(read(doc))
     const blocks = [...body.matchAll(/<(h1|h2|p|li)>([\s\S]*?)<\/\1>/g)]
       .map(match => plain(match[2]))
-      .filter(text => !text.includes('PUBLISHED_LEGAL_VERSION'))
+      .filter(text => !text.includes('PUBLISHED_LEGAL_VERSIONS'))
     assert.ok(blocks.length > 5, `${fn} has no text blocks`)
     for (const block of blocks) assert.ok(docText.includes(block), `${doc} is missing: ${block.slice(0, 80)}`)
   }

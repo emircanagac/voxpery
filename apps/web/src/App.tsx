@@ -19,7 +19,7 @@ import { useSocketStore } from './stores/socket'
 import { useFeatureStore } from './stores/features'
 import { configureObservability, reportObservabilityEvent } from './observability'
 import { THEME_CHANGED_EVENT, applyThemeForPath } from './theme'
-import { rememberExpiredSession, safeRedirectPath } from './authRedirect'
+import { rememberExpiredSession, safeRedirectPath, twoStepChallenge } from './authRedirect'
 import { setPersistedSocialView } from './socialView'
 import { AboutPage, ComparePage } from './pages/publicPageModules'
 import { lazyPage } from './staleBuild'
@@ -45,6 +45,8 @@ function RedirectAuthenticatedAuthPage() {
   const location = useLocation()
   const params = new URLSearchParams(location.search)
   const redirectTo = safeRedirectPath(params.get('redirect'))
+  // Somebody signing in again (before deleting the account, for example) still has to enter the code.
+  if (twoStepChallenge(location.hash)) return <LoginPage />
   return <Navigate to={redirectTo || ROUTES.home} replace />
 }
 
@@ -247,8 +249,8 @@ function App() {
           <h1 id="session-error-title">{t('Your session could not be checked')}</h1>
           <p>{sessionError && t(sessionError)}</p>
           <div className="legal-consent-actions">
-            <button type="button" className="pw-button pw-button-primary" onClick={() => void restoreSession()}>{t('Try again')}</button>
-            <button type="button" className="pw-button pw-button-ghost" onClick={logout}>{t('Log out')}</button>
+            <button type="button" className="btn btn-secondary" onClick={logout}>{t('Log out')}</button>
+            <button type="button" className="btn btn-primary" onClick={() => void restoreSession()}>{t('Try again')}</button>
           </div>
         </section>
       </main>

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
+import { useCloseOnBack } from '../hooks/useCloseOnBack'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import { focusMenuAction, handleMenuKeyboardNavigation, isMenuNavigationKey } from '../menuKeyboardNavigation'
 import useViewportMenu, { type MenuAnchor } from '../useViewportMenu'
@@ -50,6 +51,7 @@ export default function Menu({ anchor, label, id, className, listbox = false, on
   const submenuTimer = useRef(0)
   const onCloseRef = useRef(onClose)
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
+  useCloseOnBack(onClose)
   const { trigger, keyboard, toggles } = anchor
   const placed = style.visibility !== 'hidden'
 

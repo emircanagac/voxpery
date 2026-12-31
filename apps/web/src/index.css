@@ -19,6 +19,7 @@
 @import './styles/animations.css';
 @import './styles/server-settings.css';
 @import './styles/appearance.css';
+@import './styles/topbar-events.css';
 @import './styles/menu.css';
 @import './styles/settings.css';
 @import './styles/responsive.css';

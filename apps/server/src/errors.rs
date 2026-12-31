@@ -52,6 +52,15 @@ pub enum AppError {
     #[error("This account has been disabled")]
     AccountDisabled,
 
+    /// The password or Google sign-in was right, and the account also asks for a code. The text is
+    /// for clients from before two-step sign-in; the others show their own page.
+    #[error("This account uses two-step sign-in. Update Voxpery to enter your code.")]
+    TwoStepRequired { challenge: String },
+
+    /// The code step took too long or had too many wrong codes, or the account changed meanwhile.
+    #[error("This sign-in is no longer valid. Please sign in again.")]
+    TwoStepExpired,
+
     /// A dependency (database, Redis) could not answer. Unlike `Unauthorized`, it says nothing
     /// about the caller's session: clients keep it and try again.
     #[error("Service temporarily unavailable")]
@@ -103,6 +112,16 @@ impl IntoResponse for AppError {
                 self.to_string(),
                 Some("ACCOUNT_DISABLED"),
             ),
+            AppError::TwoStepRequired { .. } => (
+                StatusCode::FORBIDDEN,
+                self.to_string(),
+                Some("TWO_STEP_REQUIRED"),
+            ),
+            AppError::TwoStepExpired => (
+                StatusCode::FORBIDDEN,
+                self.to_string(),
+                Some("TWO_STEP_EXPIRED"),
+            ),
             AppError::ServiceUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 self.to_string(),
@@ -126,7 +145,13 @@ impl IntoResponse for AppError {
             }
         };
 
-        let body = if let Some(code) = code {
+        let body = if let AppError::TwoStepRequired { challenge } = &self {
+            Json(json!({
+                "error": message,
+                "code": code,
+                "challenge": challenge,
+            }))
+        } else if let Some(code) = code {
             Json(json!({
                 "error": message,
                 "code": code,
@@ -182,6 +207,13 @@ mod tests {
                 StatusCode::PRECONDITION_REQUIRED,
             ),
             (AppError::EmailVerificationRequired, StatusCode::FORBIDDEN),
+            (
+                AppError::TwoStepRequired {
+                    challenge: "x".into(),
+                },
+                StatusCode::FORBIDDEN,
+            ),
+            (AppError::TwoStepExpired, StatusCode::FORBIDDEN),
             (
                 AppError::ServiceUnavailable,
                 StatusCode::SERVICE_UNAVAILABLE,

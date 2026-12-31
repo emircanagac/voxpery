@@ -1,21 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { authApi, type LegalConsentStatus } from '../api'
-import { isSelfHostedServer, legalWebUrl, PUBLISHED_LEGAL_VERSION } from '../legal'
+import { isSelfHostedServer, legalWebUrl, PUBLISHED_LEGAL_VERSIONS } from '../legal'
 import { ROUTES } from '../routes'
 import { usePublicPageMetadata } from './publicPageMetadata'
 
 // Keep these texts identical to docs/PRIVACY_NOTICE.md, docs/TERMS_OF_SERVICE.md and
-// docs/KVKK_AYDINLATMA_METNI.md. A content change needs a new PUBLISHED_LEGAL_VERSION (and the
-// server's HOSTED_*_VERSION), which asks every user to acknowledge it again.
-const UPDATED_AT = '24 December 2026'
-const UPDATED_AT_TR = '24 Aralık 2026'
+// docs/KVKK_AYDINLATMA_METNI.md. A content change needs a new version of that document in
+// PUBLISHED_LEGAL_VERSIONS (and the server's HOSTED_*_VERSION), which asks every user about it again.
 const CONTACT = 'voxpery@gmail.com'
 
 function EnglishPrivacyNotice() {
   return <>
     <h1>Privacy Notice</h1>
-    <p><strong>Version:</strong> {PUBLISHED_LEGAL_VERSION} · <strong>Last updated:</strong> {UPDATED_AT}</p>
+    <p><strong>Version:</strong> {PUBLISHED_LEGAL_VERSIONS.privacy} · <strong>Last updated:</strong> 31 December 2026</p>
     <p>This notice applies only to the official hosted service at voxpery.com, on the web and in the desktop apps. Anyone who runs their own Voxpery server is a separate controller and must publish their own notice.</p>
     <p>We apply the EU General Data Protection Regulation (GDPR) as the standard for this notice, for every user wherever they live. People in Türkiye also get the <Link to={ROUTES.kvkk}>KVKK notice</Link>.</p>
     <h2>Controller and contact</h2>
@@ -23,9 +21,9 @@ function EnglishPrivacyNotice() {
     <h2>Data we process</h2>
     <ul>
       <li><strong>Account and profile:</strong> username, email address, password hash, profile picture, optional profile banner, about-me text and status message, online status, preferences such as who can send you direct messages, your Google account identifier if you sign in with Google, whether your email is verified, and which versions of these documents you accepted and when.</li>
-      <li><strong>Communities and messages:</strong> servers, memberships and roles, friends and friend requests, messages and direct messages, reactions, pins, uploaded files, reports, bans, timeouts and server audit log entries. Location and camera metadata is removed from uploaded JPEG and PNG images.</li>
+      <li><strong>Communities and messages:</strong> servers, memberships and roles, friends and friend requests, messages and direct messages, reactions, pins, uploaded files, reports, bans, timeouts and server audit log entries. Location and camera details are removed from uploaded JPEG, PNG, WebP, TIFF, AVIF and HEIC images and from MP4 and MOV videos; M4A recordings lose only their location. MKV, AVI and MPEG videos, and files that cannot be read to the end, may keep these details; the app says so before the message is sent. Files uploaded before version 1.3.0 (31 December 2026) were not changed afterwards: until then only JPEG and PNG images were cleaned.</li>
       <li><strong>Personal notes:</strong> notes you write about other users. Other users, including the person a note is about, cannot see them.</li>
-      <li><strong>Security and operations:</strong> your sign-in session, short-lived rate-limit counters that include your IP address, server logs, and a record of when your account was registered and when you exported your data. IP addresses are not stored in the database.</li>
+      <li><strong>Security and operations:</strong> the list of places where you are signed in (browser and operating system by name, when you signed in and when that sign-in was last used, never an IP address or a location), if you turn on two-step sign-in, the encrypted key of your authenticator app and hashes of your unused recovery codes, short-lived rate-limit counters that include your IP address, server logs, and a record of when your account was registered and when you exported your data. IP addresses are not stored in the database.</li>
       <li><strong>Voice, video and screen sharing:</strong> carried in real time through the LiveKit media server that the operator runs with the service. Calls, cameras and screen shares are not recorded.</li>
     </ul>
     <h2>Messages are not end-to-end encrypted</h2>
@@ -55,7 +53,9 @@ function EnglishPrivacyNotice() {
       <li>Account data and content are kept until you delete them or your account.</li>
       <li>Deleting your account immediately deletes your profile, messages, direct messages, reactions, friendships, memberships, uploaded files and personal notes, including notes other people wrote about you. Moderation and audit records you created are reassigned to a placeholder account, servers you own pass to their highest-ranked member, and group direct messages you own pass to their longest-standing member.</li>
       <li>Server audit log entries are kept for 180 days and then deleted. An entry about an edited message, or about a message AutoMod blocked, quotes up to 160 characters of its text; the quote is removed when the message or your account is deleted, and within 10 minutes when a whole channel or server is deleted.</li>
-      <li>A browser's notification subscription for when Voxpery is closed is kept until you turn the setting off, sign out in that browser or delete your account, and is removed when the push service reports it expired.</li>
+      <li>An entry in the list of places where you are signed in is deleted when that sign-in runs out, at most 30 days after you signed in, or when you change your password or delete your account.</li>
+      <li>The two-step sign-in key and recovery codes are kept until you turn two-step sign-in off or delete your account; a recovery code is deleted when it is used.</li>
+      <li>A browser's notification subscription for when Voxpery is closed is kept until you turn the setting off, sign out in that browser, sign it out from another device, change your password or delete your account, and is removed when the push service reports it expired.</li>
       <li>Server logs and database backups are kept for at most 14 days, so deleted data also leaves backups within 14 days.</li>
       <li>Rate-limit counters and unfinished sign-ups expire on their own, within minutes to hours.</li>
     </ul>
@@ -71,7 +71,7 @@ function EnglishPrivacyNotice() {
 function TermsOfService() {
   return <>
     <h1>Terms of Service</h1>
-    <p><strong>Version:</strong> {PUBLISHED_LEGAL_VERSION} · <strong>Last updated:</strong> {UPDATED_AT}</p>
+    <p><strong>Version:</strong> {PUBLISHED_LEGAL_VERSIONS.terms} · <strong>Last updated:</strong> 24 December 2026</p>
     <p>These Terms govern the official hosted Voxpery service at voxpery.com, on the web and in the desktop apps. The source code is licensed separately under AGPL-3.0-only.</p>
     <h2>Eligibility and accounts</h2>
     <p>You must be at least 13 years old, or older where your country requires a higher age for online services, and able to accept these Terms. Provide accurate account information. You are responsible for your credentials and for activity on your account.</p>
@@ -93,7 +93,7 @@ function TermsOfService() {
 function KvkkNotice() {
   return <>
     <h1>KVKK Aydınlatma Metni</h1>
-    <p><strong>Sürüm:</strong> {PUBLISHED_LEGAL_VERSION} · <strong>Son güncelleme:</strong> {UPDATED_AT_TR}</p>
+    <p><strong>Sürüm:</strong> {PUBLISHED_LEGAL_VERSIONS.kvkk} · <strong>Son güncelleme:</strong> 31 Aralık 2026</p>
     <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun (KVKK) 10. maddesi uyarınca hazırlanmıştır ve yalnızca voxpery.com adresindeki resmî barındırılan hizmet (web ve masaüstü uygulamaları) için geçerlidir. Kendi Voxpery sunucusunu işletenler, kendi veri işleme faaliyetlerinin ayrı veri sorumlusudur.</p>
     <h2>Veri sorumlusu</h2>
     <p>Barındırılan hizmetin veri sorumlusu, Türkiye'de bireysel açık kaynak proje işletmecisi olarak Emircan Agac'tır. İletişim: <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>
@@ -101,9 +101,9 @@ function KvkkNotice() {
     <ul>
       <li><strong>Kimlik ve iletişim:</strong> kullanıcı adı, e-posta adresi, Google ile giriş yapılırsa Google hesap kimliği.</li>
       <li><strong>Hesap ve profil:</strong> parola özeti (hash), profil resmi, isteğe bağlı kapak resmi, "hakkımda" metni ve durum mesajı, çevrim içi durumu, tercihler, e-postanın doğrulanıp doğrulanmadığı, kabul edilen metinlerin sürümleri ve kabul zamanları.</li>
-      <li><strong>Topluluk ve iletişim içeriği:</strong> sunucular, üyelikler ve roller, arkadaşlıklar ve istekler, mesajlar ve doğrudan mesajlar, tepkiler, sabitlemeler, yüklenen dosyalar, şikâyetler, yasaklar, susturmalar ve sunucu denetim kayıtları. Yüklenen JPEG ve PNG resimlerdeki konum ve kamera bilgileri silinir.</li>
+      <li><strong>Topluluk ve iletişim içeriği:</strong> sunucular, üyelikler ve roller, arkadaşlıklar ve istekler, mesajlar ve doğrudan mesajlar, tepkiler, sabitlemeler, yüklenen dosyalar, şikâyetler, yasaklar, susturmalar ve sunucu denetim kayıtları. Yüklenen JPEG, PNG, WebP, TIFF, AVIF ve HEIC resimlerdeki ve MP4 ile MOV videolardaki konum ve kamera bilgileri silinir; M4A ses kayıtlarından yalnız konum silinir. MKV, AVI ve MPEG videolarda ve sonuna kadar okunamayan dosyalarda bu bilgiler kalabilir; uygulama bunu mesaj gönderilmeden önce söyler. 1.3.0 sürümünden (31 Aralık 2026) önce yüklenen dosyalar sonradan değiştirilmedi: o güne kadar yalnız JPEG ve PNG resimler temizleniyordu.</li>
       <li><strong>Kişisel notlar:</strong> başka kullanıcılar hakkında yazdığınız notlar. Notun konusu olan kişi dahil diğer kullanıcılar göremez.</li>
-      <li><strong>İşlem güvenliği:</strong> oturum bilgisi, IP adresini içeren kısa ömürlü istek sınırı sayaçları, sunucu kayıtları (log), hesabın oluşturulma ve veri dışa aktarma zamanları. IP adresleri veri tabanında saklanmaz.</li>
+      <li><strong>İşlem güvenliği:</strong> girişinizin açık olduğu yerlerin listesi (tarayıcı ve işletim sisteminin adı, giriş ve son kullanım zamanı; IP adresi ya da konum içermez), iki adımlı girişi açarsanız doğrulama uygulamanızın şifrelenmiş anahtarı ve kullanılmamış kurtarma kodlarınızın özetleri (hash), IP adresini içeren kısa ömürlü istek sınırı sayaçları, sunucu kayıtları (log), hesabın oluşturulma ve veri dışa aktarma zamanları. IP adresleri veri tabanında saklanmaz.</li>
       <li><strong>Ses, görüntü ve ekran paylaşımı:</strong> işletmecinin hizmetle birlikte çalıştırdığı LiveKit medya sunucusu üzerinden anlık iletilir; görüşmeler kaydedilmez.</li>
     </ul>
     <p>Mesajlar, doğrudan mesajlar, kişisel notlar ve dosyalar uçtan uca şifreli değildir; sunucu bunları saklar ve teknik olarak erişebilir.</p>
@@ -129,7 +129,9 @@ function KvkkNotice() {
       <li>Hesap verileri ve içerik, siz ya da hesabınız silinene kadar saklanır.</li>
       <li>Hesap silindiğinde profil, mesajlar, doğrudan mesajlar, tepkiler, arkadaşlıklar, üyelikler, yüklenen dosyalar ve başkalarının sizin hakkınızda yazdıkları dahil kişisel notlar hemen silinir. Oluşturduğunuz moderasyon ve denetim kayıtları bir yer tutucu hesaba aktarılarak kalır; sahibi olduğunuz sunucular en yüksek rütbeli üyeye, grup doğrudan mesajları en eski üyeye geçer.</li>
       <li>Sunucu denetim kayıtları 180 gün saklanır, sonra silinir. Düzenlenen ya da otomatik moderasyonun engellediği bir mesaja ait kayıt, mesaj metninin en çok 160 karakterini içerir; mesaj ya da hesabınız silindiğinde bu alıntı da silinir, bir kanal ya da sunucu tümüyle silindiğinde en geç 10 dakika içinde kaldırılır.</li>
-      <li>Voxpery kapalıyken bildirim almak için bir tarayıcının aboneliği, ayarı kapatana, o tarayıcıda çıkış yapana ya da hesabınızı silene kadar saklanır; bildirim servisi aboneliğin sona erdiğini bildirince silinir.</li>
+      <li>Girişinizin açık olduğu yerler listesindeki bir kayıt, o girişin süresi dolunca (en geç girişten 30 gün sonra) ya da şifrenizi değiştirdiğinizde veya hesabınızı sildiğinizde silinir.</li>
+      <li>İki adımlı girişin anahtarı ve kurtarma kodları, iki adımlı girişi kapatana ya da hesabınızı silene kadar saklanır; bir kurtarma kodu kullanılınca silinir.</li>
+      <li>Voxpery kapalıyken bildirim almak için bir tarayıcının aboneliği, ayarı kapatana, o tarayıcıda çıkış yapana, o tarayıcıdan başka bir cihazdan çıkış yapana, şifrenizi değiştirene ya da hesabınızı silene kadar saklanır; bildirim servisi aboneliğin sona erdiğini bildirince silinir.</li>
       <li>Sunucu kayıtları ve veri tabanı yedekleri en fazla 14 gün tutulur; silinen veriler yedeklerden de 14 gün içinde çıkar.</li>
       <li>İstek sınırı sayaçları ve tamamlanmayan kayıtlar dakikalar ile saatler içinde kendiliğinden silinir.</li>
     </ul>

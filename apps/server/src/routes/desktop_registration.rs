@@ -433,14 +433,8 @@ pub(super) async fn complete(
     let user = account.user;
 
     // Issue the single-use code only for a committed account.
-    let token = generate_token(
-        user.id,
-        &user.username,
-        user.token_version,
-        &state.jwt_secret,
-        state.jwt_expiration,
-    )?;
-    let code = match issue_desktop_oauth_code(&state, &token, &pending.code_challenge).await {
+    let sign_in = PendingSignIn::new(&user);
+    let code = match issue_desktop_oauth_code(&state, sign_in, &pending.code_challenge).await {
         Ok(code) => code,
         Err(error) => {
             // The account is committed and the pending context consumed: do not invite a retry
@@ -465,7 +459,7 @@ pub(super) async fn complete(
         pending.return_origin,
         append_query_param(&pending.redirect_path, "code", &code)
     );
-    let mut response = desktop_oauth_handoff_response(language, &redirect, true);
+    let mut response = desktop_oauth_handoff_response(language, &redirect, Handoff::SignedIn);
     response.headers_mut().append(
         header::SET_COOKIE,
         HeaderValue::from_str(&cookie(&state, "", 0)).unwrap(),

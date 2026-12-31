@@ -65,6 +65,7 @@ export function useDesktopTrayVoice(voice: TrayVoiceState | null, actions: TrayV
     }
   }, [desktop])
 
+  const speaks = (state: { voiceLocalSpeaking: boolean; voiceMediaLost: boolean }) => state.voiceLocalSpeaking && !state.voiceMediaLost
   // The object is new on every render; its content decides whether the tray changes.
   const key = voice && JSON.stringify(voice)
   useEffect(() => {
@@ -75,9 +76,9 @@ export function useDesktopTrayVoice(voice: TrayVoiceState | null, actions: TrayV
       return
     }
     const current = JSON.parse(key) as TrayVoiceState
-    updateTray(trayVoicePayload(current, useAppStore.getState().voiceLocalSpeaking))
+    updateTray(trayVoicePayload(current, speaks(useAppStore.getState())))
     return useAppStore.subscribe((state, previous) => {
-      if (state.voiceLocalSpeaking !== previous.voiceLocalSpeaking) updateTray(trayVoicePayload(current, state.voiceLocalSpeaking))
+      if (speaks(state) !== speaks(previous)) updateTray(trayVoicePayload(current, speaks(state)))
     })
   }, [desktop, key])
   useEffect(() => (desktop ? () => updateTray(null) : undefined), [desktop])

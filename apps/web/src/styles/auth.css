@@ -934,3 +934,8 @@
     padding: 20px;
   }
 }
+
+.form-group .two-step-code {
+  font-size: 18px;
+  letter-spacing: 2px;
+}

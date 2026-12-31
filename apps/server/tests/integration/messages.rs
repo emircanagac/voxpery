@@ -701,8 +701,8 @@ async fn concurrent_pin_and_reaction_requests_preserve_message_limits() {
             .unwrap()
     };
     let (reaction_a, reaction_b) = tokio::join!(
-        app.clone().oneshot(reaction_request("new-a")),
-        app.clone().oneshot(reaction_request("new-b"))
+        app.clone().oneshot(reaction_request("🅰️")),
+        app.clone().oneshot(reaction_request("🅱️"))
     );
     let reaction_statuses = [
         reaction_a

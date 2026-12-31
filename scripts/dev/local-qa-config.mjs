@@ -6,3 +6,11 @@ export function nativeUrl(value) {
   }
   return url.toString()
 }
+
+/** Adds `REDIS_PASSWORD` to an address without one, as the server does (`redis_connection_info`). */
+export function withRedisPassword(value, password) {
+  const url = new URL(value)
+  // The setter percent-encodes most characters but leaves "%" alone, so encode the password first.
+  if (password && !url.password) url.password = encodeURIComponent(password)
+  return url.toString()
+}

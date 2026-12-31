@@ -222,6 +222,7 @@ pub(super) async fn reset_password(
     .execute(&mut *tx)
     .await?;
     revoke_pending_account_tokens(&mut tx, row.user_id).await?;
+    sessions::forget_all(&mut tx, row.user_id, None).await?;
     tx.commit().await?;
     crate::ws::recheck_user_sessions(&state, row.user_id);
 

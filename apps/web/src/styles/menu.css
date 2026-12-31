@@ -276,28 +276,6 @@
   color: var(--text-secondary);
 }
 
-.modal.person-roles {
-  max-width: 380px;
-}
-
-.person-roles-list {
-  display: grid;
-  gap: 4px;
-  max-height: 50dvh;
-  margin-bottom: 16px;
-  overflow-y: auto;
-}
-
-.person-roles-list label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
 .status-dot {
   width: 10px;
   height: 10px;

@@ -5,7 +5,7 @@ import { t } from '../i18n'
 import ModalSurface from './ModalSurface'
 
 /** A small window that asks for a few things: a title, the fields, and one button that acts. */
-export default function FormDialog({ title, subtitle, submitLabel, submitIcon, cancelLabel = t('Cancel'), tone = 'primary', disabled, busy, error, footer, width, className = '', returnFocusRef, onSubmit, onClose, onEscape, children }: {
+export default function FormDialog({ title, subtitle, submitLabel, submitIcon, cancelLabel = t('Cancel'), tone = 'primary', disabled, busy, mustAnswer, error, footer, width, className = '', returnFocusRef, onSubmit, onClose, onEscape, children }: {
   title: string
   subtitle?: ReactNode
   submitLabel: string
@@ -15,6 +15,8 @@ export default function FormDialog({ title, subtitle, submitLabel, submitIcon, c
   disabled?: boolean
   /** While the answer is being sent the window stays as it is. */
   busy?: boolean
+  /** Only the button at the end closes the window, because what it shows cannot be shown again. */
+  mustAnswer?: boolean
   error?: string | null
   /** A further button at the start of the bottom row. */
   footer?: ReactNode
@@ -28,7 +30,7 @@ export default function FormDialog({ title, subtitle, submitLabel, submitIcon, c
   onEscape?: () => void
   children: ReactNode
 }) {
-  const close = () => { if (!busy) onClose() }
+  const close = () => { if (!busy && !mustAnswer) onClose() }
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!busy && !disabled) onSubmit()
@@ -51,7 +53,7 @@ export default function FormDialog({ title, subtitle, submitLabel, submitIcon, c
             <h2>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <button type="button" className="settings-window__close" aria-label={t('Close')} disabled={busy} onClick={close}><X size={18} aria-hidden="true" /></button>
+          {!mustAnswer && <button type="button" className="settings-window__close" aria-label={t('Close')} disabled={busy} onClick={close}><X size={18} aria-hidden="true" /></button>}
         </header>
         <div className="form-dialog__body" data-first-focus>
           {children}
@@ -59,7 +61,7 @@ export default function FormDialog({ title, subtitle, submitLabel, submitIcon, c
         </div>
         <footer className="form-dialog__footer">
           {footer}
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={close}>{cancelLabel}</button>
+          {!mustAnswer && <button type="button" className="btn btn-secondary" disabled={busy} onClick={close}>{cancelLabel}</button>}
           <button type="submit" className={`btn btn-${tone}`} disabled={disabled || busy}>{submitIcon}{submitLabel}</button>
         </footer>
       </ModalSurface>

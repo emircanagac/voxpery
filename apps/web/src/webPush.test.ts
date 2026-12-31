@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiFetch } from './api/client'
-import { disableBrowserPush, webPushSupported } from './webPush'
+import { disableBrowserPush, syncBrowserPush, webPushSupported } from './webPush'
 import { applicationServerKey, browserPushEnabled, enableBrowserPush } from './webPushSubscribe'
 
 vi.mock('./api/client', () => ({ apiFetch: vi.fn() }))
@@ -59,6 +59,37 @@ describe('web push', () => {
 
     expect(pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: applicationServerKey(SERVER_KEY) })
     expect(apiFetch).toHaveBeenCalledWith('/api/push/subscriptions', { method: 'POST', body: created.toJSON(), token: 'token-1' })
+  })
+
+  it('ties an existing subscription to each new sign-in of the same account once', async () => {
+    localStorage.clear()
+    const existing = fakeSubscription('https://fcm.googleapis.com/fcm/send/old', applicationServerKey(SERVER_KEY))
+    stubBrowser(existing)
+
+    await syncBrowserPush('user-1', 'session-1', null)
+    await syncBrowserPush('user-1', 'session-1', null)
+    expect(apiFetch).toHaveBeenCalledTimes(1)
+    expect(apiFetch).toHaveBeenCalledWith('/api/push/subscriptions', { method: 'POST', body: existing.toJSON(), token: null })
+    await syncBrowserPush('user-1', 'session-2', null)
+    expect(apiFetch).toHaveBeenCalledTimes(2)
+
+    // Another account never asked for notifications in this browser.
+    await syncBrowserPush('user-2', 'session-3', null)
+    expect(apiFetch).toHaveBeenLastCalledWith('/api/push/subscriptions', { method: 'DELETE', body: { endpoint: existing.endpoint }, token: null })
+    expect(existing.unsubscribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('tries again later when tying the subscription fails, and leaves a browser without one alone', async () => {
+    localStorage.clear()
+    stubBrowser(null)
+    await syncBrowserPush('user-1', 'session-1', null)
+    await syncBrowserPush('user-1', undefined, null)
+    expect(apiFetch).not.toHaveBeenCalled()
+    stubBrowser(fakeSubscription('https://fcm.googleapis.com/fcm/send/old', applicationServerKey(SERVER_KEY)))
+    vi.mocked(apiFetch).mockRejectedValueOnce(new Error('offline'))
+    await syncBrowserPush('user-1', 'session-1', null)
+    await syncBrowserPush('user-1', 'session-1', null)
+    expect(apiFetch).toHaveBeenCalledTimes(2)
   })
 
   it('explains a refusal of the browser in its own words', async () => {

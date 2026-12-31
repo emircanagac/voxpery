@@ -47,6 +47,8 @@ pub struct AppState {
     pub db: sqlx::PgPool,
     pub redis: services::shared_redis::SharedRedis,
     pub jwt_secret: String,
+    /// Encrypts the stored keys of two-step sign-in: `TWO_STEP_SECRET_KEY`, or the JWT secret.
+    pub two_step_secret: String,
     pub jwt_expiration: i64,
     /// Broadcast channel for real-time events (messages, presence, etc.)
     pub tx: broadcast::Sender<ws::BroadcastEvent>,
@@ -117,19 +119,13 @@ pub struct AppState {
     pub registration_mode: services::registration::RegistrationMode,
     pub attachment_service: Arc<services::attachments::AttachmentService>,
     pub release_http_client: reqwest::Client,
-    pub latest_release_cache: tokio::sync::RwLock<Option<LatestReleaseCacheEntry>>,
+    pub latest_release: routes::releases::LatestRelease,
     /// Set once the process was told to stop; see `services::shutdown`.
     pub shutdown: services::shutdown::Shutdown,
     /// VAPID identity for Web Push; `None` turns push notifications off.
     pub web_push: Option<Arc<services::web_push::WebPushConfig>>,
     /// Whether the server reads linked pages for the cards below messages.
     pub link_previews_enabled: bool,
-}
-
-#[derive(Clone, Debug)]
-pub struct LatestReleaseCacheEntry {
-    pub response: routes::releases::LatestReleaseResponse,
-    pub fetched_at: Instant,
 }
 
 impl AppState {
@@ -226,6 +222,14 @@ fn is_local_origin(origin: &str) -> bool {
         || origin.starts_with("tauri://localhost")
         || origin.starts_with("tauri://127.0.0.1")
         || origin.starts_with("voxpery://auth")
+}
+
+/// Whether a request comes from the window of the desktop app.
+pub(crate) fn is_desktop_app_origin(origin: &str) -> bool {
+    matches!(
+        origin,
+        "http://tauri.localhost" | "https://tauri.localhost" | "tauri://localhost"
+    )
 }
 
 fn is_dev_web_origin(origin: &str) -> bool {
@@ -461,6 +465,9 @@ pub fn build_app(state: Arc<AppState>, cors_origins: Vec<String>) -> Router {
         .nest("/api/webrtc", routes::webrtc::router(state.clone()))
         .route("/ws", axum::routing::get(ws::handler::ws_handler))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(axum::middleware::from_fn(
+            middleware::nul_text::refuse_nul_text,
+        ))
         .layer(map_response(sanitize_verbose_client_errors))
         .layer(from_fn_with_state(
             cookie_csrf,
@@ -638,6 +645,7 @@ mod tests {
             redis_url: "redis://localhost:6379".into(),
             redis_password: None,
             jwt_secret: "test-secret".into(),
+            two_step_secret_key: None,
             jwt_expiration: 3600,
             server_host: "127.0.0.1".into(),
             server_port: 3001,

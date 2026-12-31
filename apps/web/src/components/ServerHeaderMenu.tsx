@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import CloseOnBack from './CloseOnBack'
 import { ChevronDown, Copy, Settings2, Timer, UserPlus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { buttonAnchor } from '../menuAnchor'
@@ -111,6 +112,7 @@ export default function ServerHeaderMenu({
 
             {view === 'invite' && inviteLink && (
                 <div className="server-invite-panel" role="dialog" aria-label={t('Invite people')}>
+                    <CloseOnBack onClose={close} />
                     <div className="server-invite-panel-head">
                         <span>{t('Invite people to {{name}}', { name: serverName })}</span>
                         <button type="button" className="server-invite-panel-close" onClick={close} aria-label={t('Close invite panel')}>

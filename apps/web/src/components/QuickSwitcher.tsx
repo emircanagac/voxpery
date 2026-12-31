@@ -2,6 +2,7 @@ import { t } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Hash, Search, Server as ServerIcon, Users, Volume2, X } from 'lucide-react'
+import { useCloseOnBack } from '../hooks/useCloseOnBack'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { foldSearchText } from '../textSearch'
 import type { Server } from '../types'
@@ -68,6 +69,7 @@ export default function QuickSwitcher({
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const scrollSelectionRef = useRef(false)
   useDialogFocus(dialogRef, true)
+  useCloseOnBack(onClose)
 
   const filteredItems = useMemo(() => {
     const normalizedQuery = foldSearchText(query.trim())

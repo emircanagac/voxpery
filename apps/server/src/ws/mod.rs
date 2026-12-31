@@ -14,7 +14,8 @@ use crate::models::{MessageWithAuthor, StatusMessage};
 pub use audience::BroadcastEvent;
 pub(crate) use bus::publish_deleted_channel_event;
 pub use bus::{
-    publish_cluster_update, publish_event, publish_user_event, recheck_user_sessions, SessionQueue,
+    publish_cluster_update, publish_event, publish_user_event, recheck_user_sessions,
+    recheck_user_sessions_now, SessionQueue,
 };
 pub(crate) use voice_commands::{
     sync_voice_moderation_after_out_of_voice_change, voice_channel_in_server,

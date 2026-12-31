@@ -1973,6 +1973,33 @@ async fn failed_livekit_revocations_are_retried_until_the_participant_is_gone() 
         "a failed webhook removal must be retried"
     );
 
+    // A member a moderator removed comes back after an outage with the token of the old call.
+    voxpery_server::services::voice_revoke::hold_voice_removal(&state, member_id, voice_channel_id)
+        .await;
+    let joined = json!({
+        "event": "participant_joined",
+        "room": { "name": voice_channel_id.to_string() },
+        "participant": { "identity": member_id.to_string(), "sid": "PA_returned" },
+    })
+    .to_string();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/webrtc/livekit-webhook")
+        .header(
+            "Authorization",
+            signed_livekit_webhook(&state, joined.as_bytes()),
+        )
+        .header("content-type", "application/webhook+json")
+        .body(Body::from(joined))
+        .unwrap();
+    let (status, _) = oneshot(&mut app, request).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(
+        removed_identity(member_id).await,
+        "a removal must hold against the old token"
+    );
+    removed.lock().await.clear();
+
     // A member connected straight to LiveKit loses voice access while listing the room fails.
     room_participants.lock().await.push(member_id.to_string());
     failing_lists.store(1, Ordering::SeqCst);
@@ -2402,6 +2429,24 @@ async fn members_hear_about_pins_and_a_moderator_ending_their_call() {
     assert_eq!(notice["data"]["channel_id"], voice_channel_id.to_string());
     let left = receive_ws_event(&mut owner_ws, "VoiceStateUpdate").await;
     assert!(left["data"]["channel_id"].is_null());
+
+    // A client that lost its network at that moment never heard it and reports its call again.
+    let mut returned_ws = connect_ws(addr, &member_auth).await;
+    let report = json!({ "type": "JoinVoice", "data": { "channel_id": voice_channel_id } });
+    ws_send(&mut returned_ws, report.clone()).await;
+    let notice = receive_ws_event(&mut returned_ws, "VoiceMemberDisconnected").await;
+    assert_eq!(notice["data"]["channel_id"], voice_channel_id.to_string());
+    let left = receive_ws_event(&mut returned_ws, "VoiceStateUpdate").await;
+    assert_eq!(left["data"]["user_id"], member_id.to_string());
+    assert!(left["data"]["channel_id"].is_null());
+    assert!(!state.voice_sessions.contains_key(&member_id));
+
+    // Joining again on purpose works: the new LiveKit token lifts the removal.
+    voxpery_server::services::voice_revoke::lift_voice_removal(&state, member_id, voice_channel_id)
+        .await;
+    ws_send(&mut returned_ws, report).await;
+    ws_barrier(&mut returned_ws).await;
+    assert!(state.voice_sessions.contains_key(&member_id));
 }
 
 #[tokio::test]
@@ -3708,4 +3753,34 @@ async fn camera_viewers_are_kept_apart_from_screen_share_viewers() {
     ws_barrier(&mut viewer).await;
     assert!(!state.camera_viewers.contains_key(&pair));
     assert!(!state.screen_share_viewers.contains_key(&pair));
+}
+
+#[tokio::test]
+async fn a_new_connection_gets_its_first_heartbeat_at_once() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let suffix = Uuid::new_v4().simple().to_string();
+    let (auth, _) = register_user(
+        &mut app,
+        &format!("beat-{suffix}@example.com"),
+        &format!("beat_{}", &suffix[..10]),
+        test_credential("default"),
+    )
+    .await;
+    let ws_app = build_app(state.clone(), vec!["http://localhost:5173".to_string()]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server_handle = tokio::spawn(async move {
+        let _ = axum::serve(listener, ws_app).await;
+    });
+
+    // The client only starts watching for silence after the first heartbeat, so a connection that
+    // drops within the first interval would go unnoticed without this one.
+    let mut socket = connect_ws(addr, &auth).await;
+    receive_ws_event(&mut socket, "Heartbeat").await;
+
+    server_handle.abort();
 }

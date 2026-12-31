@@ -9,6 +9,7 @@ mod attachments;
 mod auth;
 mod blocks;
 mod direct_messages;
+mod input_checks;
 mod invites;
 mod messages;
 mod moderation;
@@ -20,6 +21,8 @@ mod registration;
 mod request_limits;
 mod security;
 mod servers;
+mod sessions;
+mod two_step;
 mod user_mutuals;
 mod user_notes;
 
@@ -415,6 +418,7 @@ async fn build_test_app_with_registration_mode(
         db,
         redis,
         jwt_secret: jwt_secret(),
+        two_step_secret: jwt_secret(),
         jwt_expiration: 86400,
         tx,
         sessions: DashMap::new(),
@@ -470,7 +474,7 @@ async fn build_test_app_with_registration_mode(
         registration_mode,
         attachment_service: Arc::new(attachment_service),
         release_http_client,
-        latest_release_cache: tokio::sync::RwLock::new(None),
+        latest_release: Default::default(),
         shutdown: Default::default(),
         web_push: WEB_PUSH_ENABLED
             .try_with(|enabled| *enabled)

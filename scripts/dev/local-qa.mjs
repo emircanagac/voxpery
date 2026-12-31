@@ -3,7 +3,7 @@ import { parseEnv } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
-import { nativeUrl } from './local-qa-config.mjs'
+import { nativeUrl, withRedisPassword } from './local-qa-config.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const env = { ...process.env, ...parseEnv(readFileSync(join(root, '.env'), 'utf8')) }
@@ -27,7 +27,7 @@ if (command === 'init') {
   const testDb = new URL(env.DATABASE_URL)
   testDb.pathname = `${testDb.pathname}_tests`
   env.TEST_DATABASE_URL = nativeUrl(env.TEST_DATABASE_URL || testDb.toString())
-  const testRedis = new URL(env.REDIS_URL)
+  const testRedis = new URL(withRedisPassword(env.REDIS_URL, env.REDIS_PASSWORD))
   testRedis.pathname = '/1'
   env.TEST_REDIS_URL = nativeUrl(env.TEST_REDIS_URL || testRedis.toString())
   if (decodeURIComponent(new URL(env.TEST_DATABASE_URL).pathname) === decodeURIComponent(new URL(env.DATABASE_URL).pathname)) {

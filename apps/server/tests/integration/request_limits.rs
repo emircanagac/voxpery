@@ -91,6 +91,101 @@ async fn guessing_one_password_from_many_addresses_is_still_stopped() {
 }
 
 #[tokio::test]
+async fn right_passwords_do_not_use_up_the_failures_of_an_address() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let mut accounts = Vec::new();
+    for label in ["shared1", "shared2", "shared3"] {
+        let (_, user_id, password) = register_named_user(&mut app, label).await;
+        let username: String = sqlx::query_scalar("SELECT username FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        accounts.push((username, password));
+    }
+    let address = fresh_address();
+    let limit = state.login_failure_ip_max_attempts;
+
+    for attempt in 0..limit + 1 {
+        let (username, password) = &accounts[attempt % accounts.len()];
+        assert_eq!(
+            sign_in_from(&mut app, &address, username, password).await,
+            StatusCode::OK,
+            "sign-in {attempt}"
+        );
+    }
+
+    // Signing in between the guesses gives nobody a fresh set of them, and guesses sent together
+    // are counted before the first one is answered.
+    let guesser = app.clone();
+    let guess = |index: usize| {
+        let (mut app, address) = (guesser.clone(), address.clone());
+        async move { sign_in_from(&mut app, &address, &format!("nobody-{index}"), "wrong").await }
+    };
+    let early = futures::future::join_all((0..limit / 2).map(guess)).await;
+    assert!(early
+        .iter()
+        .all(|status| *status == StatusCode::UNAUTHORIZED));
+    let (username, password) = &accounts[0];
+    assert_eq!(
+        sign_in_from(&mut app, &address, username, password).await,
+        StatusCode::OK
+    );
+    let late = futures::future::join_all((limit..limit * 2).map(guess)).await;
+    let accepted = late
+        .iter()
+        .filter(|status| **status == StatusCode::UNAUTHORIZED)
+        .count();
+    assert_eq!(accepted, limit - limit / 2);
+    assert_eq!(
+        sign_in_from(&mut app, &address, username, password).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        sign_in_from(&mut app, &fresh_address(), username, password).await,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn opening_conversations_that_exist_does_not_use_up_new_ones() {
+    let Some(_) = test_db_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
+    let (mut app, state) = setup_app().await;
+    let (alice, alice_id, _) = register_named_user(&mut app, "opener").await;
+    let mut peers = Vec::new();
+    for index in 0..6 {
+        let (_, peer_id, _) = register_named_user(&mut app, &format!("peer{index}")).await;
+        befriend(&state, alice_id, peer_id).await;
+        peers.push(peer_id);
+    }
+    let mut open = async |peer: Uuid| {
+        let path = format!("/api/dm/channels/{peer}");
+        api_json(&mut app, "POST", &path, &alice, None).await.0
+    };
+    for peer in &peers[..5] {
+        assert_eq!(open(*peer).await, StatusCode::OK);
+    }
+    for _ in 0..3 {
+        for peer in &peers[..5] {
+            assert_eq!(open(*peer).await, StatusCode::OK);
+        }
+    }
+    assert_eq!(open(peers[5]).await, StatusCode::TOO_MANY_REQUESTS);
+    let mut limited = false;
+    for _ in 0..60 {
+        limited |= open(peers[0]).await == StatusCode::TOO_MANY_REQUESTS;
+    }
+    assert!(limited, "opening has a limit of its own");
+}
+
+#[tokio::test]
 async fn sign_ups_from_one_ipv6_network_share_a_limit() {
     let Some(_) = test_db_url() else {
         eprintln!("SKIP: DATABASE_URL not set");

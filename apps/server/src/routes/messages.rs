@@ -30,6 +30,7 @@ use crate::{
             enforce_message_delete_rate_limit, enforce_pin_rate_limit, enforce_rate_limit,
             enforce_reaction_rate_limit,
         },
+        reactions::{reaction_to_add, reaction_to_remove},
         replies::attach_replies,
     },
     ws::WsEvent,
@@ -297,21 +298,6 @@ struct MessageReactionRow {
     count: i64,
     reacted: bool,
     usernames: Vec<String>,
-}
-
-fn normalize_reaction_emoji(raw: &str) -> Result<String, AppError> {
-    let emoji = raw.trim();
-    if emoji.is_empty() {
-        return Err(AppError::Validation("Emoji is required".into()));
-    }
-    let char_count = emoji.chars().count();
-    if char_count > 16 {
-        return Err(AppError::Validation("Emoji is too long".into()));
-    }
-    if emoji.chars().any(char::is_whitespace) {
-        return Err(AppError::Validation("Emoji cannot include spaces".into()));
-    }
-    Ok(emoji.to_string())
 }
 
 /// Fills in what is stored beside the messages: their reactions, the messages they answer and the
@@ -1299,16 +1285,18 @@ async fn edit_message(
     .bind(links_changed)
     .fetch_optional(&mut *tx)
     .await?;
-    if let Some(created_at) = created_at {
-        crate::services::mentions::store_mentions(
-            &mut tx,
-            message_id,
-            channel_id,
-            created_at,
-            &mentioned_ids,
-        )
-        .await?;
-    }
+    // Deleted since it was read above.
+    let Some(created_at) = created_at else {
+        return Err(AppError::NotFound("Message not found".into()));
+    };
+    crate::services::mentions::store_mentions(
+        &mut tx,
+        message_id,
+        channel_id,
+        created_at,
+        &mentioned_ids,
+    )
+    .await?;
     tx.commit().await?;
 
     let (before_preview, before_truncated) = audit_content_preview(&previous_content);
@@ -1350,8 +1338,10 @@ async fn edit_message(
            WHERE m.id = $1"#,
     )
     .bind(message_id)
-    .fetch_one(&state.db)
-    .await?;
+    .fetch_optional(&state.db)
+    .await?
+    // Deleted right after the edit was stored.
+    .ok_or(AppError::NotFound("Message not found".into()))?;
 
     let mut msg_with_author: MessageWithAuthor = row.into();
     attach_message_details(
@@ -1485,7 +1475,7 @@ async fn add_message_reaction(
     Path(message_id): Path<Uuid>,
     Json(body): Json<AddReactionRequest>,
 ) -> Result<Json<MessageWithAuthor>, AppError> {
-    let emoji = normalize_reaction_emoji(&body.emoji)?;
+    let emoji = reaction_to_add(&body.emoji)?;
     enforce_reaction_rate_limit(&state.redis, claims.sub).await?;
     let channel_id: Uuid = sqlx::query_scalar("SELECT channel_id FROM messages WHERE id = $1")
         .bind(message_id)
@@ -1589,7 +1579,7 @@ async fn remove_message_reaction(
     Path(message_id): Path<Uuid>,
     Query(query): Query<RemoveReactionQuery>,
 ) -> Result<Json<MessageWithAuthor>, AppError> {
-    let emoji = normalize_reaction_emoji(&query.emoji)?;
+    let emoji = reaction_to_remove(&query.emoji)?;
     enforce_reaction_rate_limit(&state.redis, claims.sub).await?;
     let channel_id: Uuid = sqlx::query_scalar("SELECT channel_id FROM messages WHERE id = $1")
         .bind(message_id)

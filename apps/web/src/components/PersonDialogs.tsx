@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { friendApi, serverApi, type Friend, type ServerRole } from '../api'
+import { friendApi, serverApi, type Friend } from '../api'
 import { t } from '../i18n'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { blockPerson } from '../stores/blocks'
 import { useToastStore } from '../stores/toast'
 import ConfirmDialog from './ConfirmDialog'
+import ManageRolesDialog from './ManageRolesDialog'
 import ModalSurface from './ModalSurface'
 import ModerationDialog, { type ModerationKind } from './ModerationDialog'
 
@@ -24,7 +25,7 @@ export default function PersonDialogs({ dialog, onClose }: DialogProps<PersonDia
   return createPortal(
     dialog.kind === 'remove-friend' ? <RemoveFriend dialog={dialog} onClose={onClose} />
       : dialog.kind === 'block' ? <BlockPerson dialog={dialog} onClose={onClose} />
-        : dialog.kind === 'roles' ? <ManageRoles dialog={dialog} onClose={onClose} />
+        : dialog.kind === 'roles' ? <ManageRolesDialog serverId={dialog.serverId} userId={dialog.userId} username={dialog.username} onSaved={() => refreshMembers(dialog.serverId)} onClose={onClose} />
           : <Moderate dialog={dialog} onClose={onClose} />,
     document.body,
   )
@@ -105,74 +106,6 @@ function Moderate({ dialog, onClose }: DialogProps<MemberDialog>) {
   }
 
   return <ModerationDialog kind={kind} serverId={serverId} member={{ userId, username }} onConfirm={confirm} onClose={onClose} />
-}
-
-function ManageRoles({ dialog, onClose }: DialogProps<MemberDialog>) {
-  const { serverId, userId, username } = dialog
-  const token = useAuthStore((state) => state.token)
-  const [roles, setRoles] = useState<ServerRole[] | null>(null)
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const [failed, setFailed] = useState(false)
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    let active = true
-    Promise.all([serverApi.listRoles(serverId, token), serverApi.listMemberRoles(serverId, userId, token)])
-      .then(([serverRoles, memberRoles]) => {
-        if (!active) return
-        setRoles(serverRoles)
-        setSelected(new Set(memberRoles))
-      })
-      .catch(() => { if (active) setFailed(true) })
-    return () => { active = false }
-  }, [serverId, token, userId])
-
-  const save = async () => {
-    setSaving(true)
-    try {
-      await serverApi.updateMemberRoles(serverId, userId, [...selected], token)
-      await refreshMembers(serverId)
-      onClose()
-    } catch (error) {
-      toastError(t('Could not save the roles'), error, t('Try again.'))
-      setSaving(false)
-    }
-  }
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <ModalSurface name={t('Manage roles for {{username}}', { username })} className="modal person-roles" onClick={(event) => event.stopPropagation()} onEscape={onClose}>
-        <h2>{t('Manage roles')}</h2>
-        <p className="person-dialog-text">{username}</p>
-        {failed ? <p className="person-dialog-text" role="alert">{t('Could not load the roles. Try again.')}</p>
-          : !roles ? <p className="person-dialog-text">{t('Loading roles…')}</p>
-            : roles.length === 0 ? <p className="person-dialog-text">{t('No roles in this server yet. Create roles in Server Settings > Roles.')}</p>
-              : (
-                <div className="person-roles-list">
-                  {roles.map((role) => (
-                    <label key={role.id}>
-                      <input
-                        type="checkbox"
-                        checked={selected.has(role.id)}
-                        onChange={(event) => {
-                          const next = new Set(selected)
-                          if (event.target.checked) next.add(role.id)
-                          else next.delete(role.id)
-                          setSelected(next)
-                        }}
-                      />
-                      <span>{role.name}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-        <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>{t('Cancel')}</button>
-          <button type="button" className="btn btn-primary" disabled={!roles || saving} onClick={() => void save()}>{t('Save')}</button>
-        </div>
-      </ModalSurface>
-    </div>
-  )
 }
 
 function RemoveFriend({ dialog, onClose }: DialogProps<{ kind: 'remove-friend'; friend: Friend }>) {

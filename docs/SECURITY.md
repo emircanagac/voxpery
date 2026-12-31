@@ -22,7 +22,15 @@ These notes are written for users who want a short answer before reading the ful
 - **Claims**: `sub` (user ID), `username`, `exp` (expiration time), `iat` (issue time), `ver` (token version), `jti` (random sign-in id; tokens issued before v0.4.6 have none)
 - **Sensitive comparisons**: OAuth state and desktop PKCE checks use constant-time comparison helpers.
 
-**Session lifetime**: one signed token per sign-in, with no refresh token. Decision (November 2026): keep it this way. A token can be ended on the server at any time: signing out blacklists it, and a password change or reset raises `token_version`, which ends every session of the account. Short-lived access tokens with rotating refresh tokens would shorten the window for a stolen token, but the refresh token would sit in the same keyring or cookie, and a rotation failure signs real users out. Operators who want a shorter window can lower `JWT_EXPIRATION`. Revisit this if a token theft is reported or when device and session management is added.
+**Session lifetime**: one signed token per sign-in, with no refresh token. Decision (November 2026): keep it this way. A token can be ended on the server at any time: signing out blacklists it, and a password change or reset raises `token_version`, which ends every session of the account. Short-lived access tokens with rotating refresh tokens would shorten the window for a stolen token, but the refresh token would sit in the same keyring or cookie, and a rotation failure signs real users out. Operators who want a shorter window can lower `JWT_EXPIRATION`. Since v1.4.0 one sign-in can also be ended alone (next paragraph), which covers a lost device without ending the others.
+
+**Sign-ins list**: every sign-in has a row in `user_sessions` named by the token's `jti`, so the account can see where it is signed in and end one sign-in or all others (Settings > Security). A row holds a coarse browser and system name derived from the request (`chrome`, `windows`), when it began and when it was last used; the full user agent, IP address and location are neither stored nor shown. Every check of a token (REST, WebSocket upgrade, every 30 seconds and before each frame on an open WebSocket, image proxy grants) reads the row and refuses a revoked one; other devices close at once instead of at the next check. Tokens issued before v1.4.0 get their row on first use; "Sign out all others" also refuses those that were not used yet (`users.unlisted_sessions_ended_at`). Ending a sign-in removes the push subscription of its browser.
+
+**Two-step sign-in** (optional, since v1.4.0): an account can ask for a code from an authenticator app (TOTP, RFC 6238: SHA-1, 6 digits, 30 seconds, one step of clock difference either way) after the password or the Google sign-in. Until the code is right nothing changes: no token, no sign-in in the list, and no Google identity linked to the account. The first step returns a random challenge that lives 10 minutes in Redis and ends with the first success, five wrong codes, or a changed password; resetting the password does not skip the code.
+- *Stored data*: the app's key encrypted with AES-256-GCM (key derived from `TWO_STEP_SECRET_KEY`, bound to the account), the time step of the last used code so no code works twice, and ten single-use recovery codes as Argon2 hashes.
+- *Guessing*: 10 wrong codes per 15 minutes and 50 per day for each account, counted apart for app and recovery codes, so somebody who knows the password and guesses cannot use up the owner's recovery codes.
+- *Changes*: turning it on needs the password (or a Google sign-in from the last 10 minutes) and a code of the new key, and a verified email address where the server verifies addresses. Turning it off and getting new recovery codes need the password and a code together.
+- *Limits*: like every code that is typed, it does not protect against a fake sign-in page that passes the code on at once. Sign-ins that were open before it was turned on stay open; they can be ended in the list above.
 
 **Token storage**:
 - **Web**: httpOnly cookie (`Secure` flag in production)
@@ -135,7 +143,7 @@ pub fn validate_security_config(cors_origins: &[String], cookie_secure: bool) ->
 
 ### Endpoints
 
-- **Auth** (`/api/auth/login`, `/api/auth/register`): 10 requests per minute per username or email (`AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECS`), plus separate limits on failed sign-ins per address, per account from one address, and per account from all addresses together. One address cannot use up the attempts of somebody else's account.
+- **Auth** (`/api/auth/login`, `/api/auth/register`): 10 requests per minute per username or email (`AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECS`), plus separate limits on failed sign-ins per address, per account from one address, and per account from all addresses together. Successful sign-ins do not use up the limit on failures; all sign-ins from one address have a higher limit of their own. One address cannot use up the attempts of somebody else's account.
 - **Friend request** (`/api/friends/requests`): 5 requests per minute per user
 - **Blocking** (`/api/blocks/:user_id`): 30 changes per minute per user; the server enforces blocks for direct messages and friend requests, and never tells the blocked person
 - **DM create** (`/api/dm/channels/:peer_id`): 5 requests per minute per user
@@ -281,7 +289,8 @@ let query = format!("SELECT * FROM users WHERE username = '{}'", username); // S
   - an arriving file over 1 MB waits on disk, and at most 3 files are checked and stored at a time, so slow or parallel uploads do not fill the memory
   - per-request file count limit (`ATTACHMENTS_MAX_FILES_PER_REQUEST`)
   - declared MIME allowlist (`ATTACHMENTS_ALLOWED_MIME_PREFIXES`) followed by server-side magic-byte detection
-  - declared/detected MIME mismatches, unidentified binary data, executable signatures/installers/scripts, and active HTML/XML/SVG content are rejected
+  - a picture declared as another picture type is accepted under its detected type; every other declared/detected MIME mismatch, unidentified binary data, executable signatures/installers/scripts, and active HTML/XML/SVG content are rejected
+  - control characters and invisible or direction-changing characters are removed from file names when a file arrives and when a message is shown, so a name cannot hide its real ending (`services/file_names.rs`)
   - Office documents and text files such as CSS or JSON are accepted for download only: the text is stored and served as `text/plain`
   - generic `application/octet-stream` declarations are accepted only when the actual content resolves to a supported allowlisted type; the canonical detected MIME is persisted and served
   - JPEG and PNG uploads are decoded with dimension/allocation limits and re-encoded before scanning and storage to remove metadata and appended payloads
@@ -356,7 +365,7 @@ CI validates the nginx and Tauri policy files statically. Release smoke validate
 
 - Store in `.env` file (never commit)
 - Use strong random values (`openssl rand -base64 32`)
-- Rotate regularly (JWT_SECRET, LIVEKIT_API_SECRET)
+- Rotate regularly (JWT_SECRET, LIVEKIT_API_SECRET). `TWO_STEP_SECRET_KEY` stays as it is; see [DEPLOYMENT.md](DEPLOYMENT.md) before changing `JWT_SECRET` without it
 
 ### Production
 
@@ -468,13 +477,13 @@ Review development dependencies with the full `npm audit` too; CI audits only th
 
 ## Compliance
 
-- **GDPR/KVKK**: Implemented self-service account data export (`POST /api/auth/data-export`) and permanent account delete (`DELETE /api/auth/account`). Data exports are ZIP archives of at most 256 MB with a manifest in the `voxpery-user-data-v3` format and intentionally omit internal database IDs, tokens, sessions, password hashes, raw avatar URLs, signed attachment URLs, and storage identifiers.
+- **GDPR/KVKK**: Implemented self-service account data export (`POST /api/auth/data-export`) and permanent account delete (`DELETE /api/auth/account`). Data exports are ZIP archives of at most 256 MB with a manifest in the `voxpery-user-data-v3` format and intentionally omit internal database IDs, tokens, password hashes, raw avatar URLs, signed attachment URLs, and storage identifiers.
 - **COPPA**: No age verification (assume 13+)
 - **Privacy**: No biometrics, no hidden telemetry
 
 The official hosted-service legal documents are [PRIVACY_NOTICE.md](PRIVACY_NOTICE.md), [KVKK_AYDINLATMA_METNI.md](KVKK_AYDINLATMA_METNI.md), and [TERMS_OF_SERVICE.md](TERMS_OF_SERVICE.md). Authenticated accounts with missing or stale document versions are blocked server-side until all current versions are acknowledged and recorded atomically in the privacy audit log. They do not cover third-party self-hosted deployments.
 
-Self-service exports require recent identity verification, are generated in memory without persistent temporary archives, use `Cache-Control: no-store`, and exclude credentials, sessions, internal IDs, storage keys, and signed URLs. The downloaded ZIP is not encrypted; the UI warns the user before generation.
+Self-service exports require recent identity verification, are generated in memory without persistent temporary archives, use `Cache-Control: no-store`, and exclude credentials, tokens, internal IDs, storage keys, and signed URLs. The downloaded ZIP is not encrypted; the UI warns the user before generation.
 
 Unsent message text is stored only in browser/desktop local storage, scoped by
 user and channel/DM identity. Drafts are never sent to the backend, do not retain

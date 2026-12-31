@@ -1,6 +1,6 @@
 [package]
 name = "voxpery-server"
-version = "1.3.0"
+version = "1.4.0"
 edition = "2021"
 description = "Voxpery - Privacy-first communication server"
 license = "AGPL-3.0-only"
@@ -26,6 +26,8 @@ jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 web-push-native = { version = "=0.6.0", default-features = false }
 p256 = { version = "0.14", features = ["ecdh", "getrandom", "pkcs8"] }
 argon2 = "0.6"
+# Encrypts the stored keys of two-step sign-in; the version web-push-native already uses.
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 rand = "0.10"
 
 # Utils
@@ -50,6 +52,8 @@ bitflags = "2"
 lettre = { version = "0.11.24", features = ["tokio1", "tokio1-native-tls", "builder"] }
 sha2 = "0.11"
 unicode-normalization = "0.1"
+# Which characters are emoji (reactions); already used by sqlx.
+unicode-properties = { version = "0.1", default-features = false, features = ["emoji"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 ipnet = "=2.12.3"
 zip = { version = "9", default-features = false, features = ["deflate"] }

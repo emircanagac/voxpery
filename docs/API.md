@@ -51,21 +51,42 @@ Important behavior:
   - Subject to the server's registration mode (`REGISTRATION_MODE`, reported by `GET /api/system/features`). `closed`: `403`. `invite`: the body must carry `invite_code`, the invite code of a server on this instance; a missing or unknown code (and the default community code) returns `400`, and the new account joins that server. The same rule applies to desktop registration and to a first Google sign-in, which read the invite from the `/invite/<code>` return path. Signing in to an existing account is never affected.
 - `POST /api/auth/login`
   - A disabled account (see `docs/DEPLOYMENT.md`) returns `403` with code `ACCOUNT_DISABLED`, but only after the password matched; a wrong password still returns `401`. Google sign-in for a disabled account returns to the sign-in page with `error=account_disabled`.
+  - An account with two-step sign-in on gets `403` with code `TWO_STEP_REQUIRED` and `challenge` instead of a token, after the password matched. `desktop-exchange` answers the same way, and the web Google callback returns to `/login?redirect=...#two_step=<challenge>`. Nothing changes on the account until the code is right.
+- `POST /api/auth/login/two-step`
+  - `{ "challenge", "code" }`: the second step of any sign-in; answers like `login`. `code` is the 6-digit code of the authenticator app or an unused recovery code (`xxxx-xxxx`); spaces, dashes and case do not matter. Each code works once.
+  - `403` with code `TWO_STEP_EXPIRED` means the sign-in has to start again: 10 minutes passed, five codes were wrong, the password changed, or it was already finished. Any other wrong code is a `403` without a code. After 10 wrong codes in 15 minutes or 50 in a day (app and recovery codes counted apart) the account gets `429`; requests are also limited to 60 a minute per client IP.
 - `POST /api/auth/logout`
   - Idempotent and available without authentication. A presented valid token is blacklisted in Redis until it can no longer validate (its expiry plus the validation leeway); if revocation cannot be stored the endpoint returns `503` but still clears the session cookie, so a reload cannot restore the browser session. Desktop clients complete sign-out and sign-in regardless; a token whose revocation failed is kept only in the OS keyring revocation list and retried on later starts.
 - `GET /api/auth/me`
   - The authenticated user includes `created_at` for the own-profile membership date. This field is not added to the WebSocket broadcast profile.
 - `GET /api/auth/session`
-  - Authenticated startup snapshot: `{ user: UserPublic, legal_consent: { required, current_terms_version, current_privacy_notice_version, current_kvkk_notice_version }, image_proxy: { grant, expires_at } }`. `image_proxy` is the grant the client appends to image proxy URLs (see Image Proxy Endpoint). Supports the web cookie and desktop Bearer token, returns `Cache-Control: no-store`, and never records acknowledgement.
+  - Authenticated startup snapshot: `{ user: UserPublic, legal_consent: { required, terms_required, privacy_notice_required, kvkk_notice_required, current_terms_version, current_privacy_notice_version, current_kvkk_notice_version }, image_proxy: { grant, expires_at } }`. `image_proxy` is the grant the client appends to image proxy URLs (see Image Proxy Endpoint). Supports the web cookie and desktop Bearer token, returns `Cache-Control: no-store`, and never records acknowledgement.
   - Available even when acknowledgement is missing so the client can display the form. Missing/revoked credentials return `401`; protected application routes retain their independent legal gate. `/me` keeps its existing response for compatibility.
+  - `session_id` names this sign-in in the list below; it opens nothing.
+- `GET /api/auth/sessions`
+  - `{ sessions: [{ id, client, platform, created_at, last_used_at, current, active }] }`: where the account is signed in, the asking sign-in (`current`) first. `client` is `app`, `chrome`, `edge`, `firefox`, `opera`, `safari`, `samsung` or `unknown`; `platform` is `android`, `chromeos`, `ipad`, `iphone`, `linux`, `macos`, `windows` or `unknown`. `last_used_at` is written at most every 5 minutes; `active` means in use within the last few minutes. No IP address, location or user agent is stored or returned.
+- `DELETE /api/auth/sessions/{id}`
+  - Signs one device out: `204`, or `404` when the account has no such open sign-in. Its token is refused from then on, its WebSocket closes at once with code `4001` and its browser's push subscription is removed.
+- `DELETE /api/auth/sessions`
+  - Signs every other device out and returns `{ signed_out }`, the number of listed sign-ins ended. All three share a limit of 60 requests per 5 minutes per account.
+- `GET /api/auth/two-step`
+  - `{ enabled, recovery_codes_left }`.
+- `POST /api/auth/two-step/setup`
+  - `{ key, uri }`: a new key for an authenticator app, as text and as the `otpauth://` address for a QR code. It waits 10 minutes for `enable`; nothing changes before. `400` while the email address is not verified (on servers that verify addresses), `409` when two-step sign-in is on. An account without a password needs a Google sign-in within the last 10 minutes here and for `enable` (`REAUTH_REQUIRED` otherwise).
+- `POST /api/auth/two-step/enable`
+  - `{ "code", "password"? }`, the code made with the new key. Returns `{ recovery_codes }`: ten codes, shown only here.
+- `POST /api/auth/two-step/recovery-codes`
+  - `{ "code", "password"? }`. Returns ten new `recovery_codes`; the earlier ones stop working.
+- `POST /api/auth/two-step/disable`
+  - `{ "code", "password"? }`, `204`. This and the previous one take an app or a recovery code. The four `POST` routes share a limit of 10 requests per 15 minutes per account, and their answers are not cacheable.
 - `GET /api/auth/legal-documents`
   - Public current Terms, Privacy Notice, and KVKK version metadata; no account status or invented acceptance.
   - `operator` is `hosted` on the official service and `self_hosted` elsewhere; `terms_url`, `privacy_url` and `kvkk_url` are the documents a self-hosted operator published, or `null`. `GET /api/auth/session` and `/api/auth/legal-consent` return the same fields.
 - `GET /api/auth/legal-consent`
-  - Returns whether the authenticated account must acknowledge newer legal documents and the current Terms, Privacy Notice, and KVKK versions.
+  - Returns whether the authenticated account must acknowledge newer legal documents (`required`), which of them changed since (`terms_required`, `privacy_notice_required`, `kvkk_notice_required`), and the current Terms, Privacy Notice, and KVKK versions.
 - `POST /api/auth/legal-consent`
   - Requires explicit acknowledgement of all three current document versions.
-  - Updates the account and inserts the privacy-safe audit event in one database transaction; repeating the same current acknowledgement is idempotent.
+  - Updates the account and inserts the privacy-safe audit event in one database transaction; repeating the same current acknowledgement is idempotent. A document whose version did not change keeps its earlier time.
 - `PATCH /api/auth/status` (`status` values: `online`, `dnd`, `invisible`)
   - Limited to 10 requests per minute per account (`429`). Sending the status the account already has changes nothing and broadcasts no `PresenceUpdate`.
 - `PATCH /api/auth/profile`
@@ -76,6 +97,7 @@ Important behavior:
   - Usernames may contain ASCII letters in either case, digits, underscores, and periods. Display casing is preserved, while uniqueness, login, search, mentions, and friend lookup remain case-insensitive.
   - A username can be changed once every 7 days; the API is the authority for the cooldown.
 - `GET /api/auth/check-username?username=...`
+  - `everyone`, `here`, `admin` and `system` are reserved in any case: they are never available, and registration and profile updates refuse them with `400`. Accounts that already have one keep it. A Google registration whose name leads to one gets a random suffix.
 - `POST /api/auth/change-password`
 - `POST /api/auth/set-password` (auth required)
   - Lets an account that signs in only with Google add its first local password. Rate limited per account.
@@ -153,6 +175,7 @@ Notes:
   - Returns an empty `204` when accepted, disabled, or unavailable so event delivery never affects product behavior.
   - Disabled by default; see [OBSERVABILITY.md](OBSERVABILITY.md) for the event list and privacy contract.
 - `GET /api/releases/latest`
+  - While GitHub cannot be reached, the last answer is returned, or `503` when there is none; it is asked again after a minute.
   - Public. The latest GitHub release with its download links, used by the landing page and by the desktop app button that browser users see above their user panel; cached on the server for 15 minutes so visitors' browsers never call GitHub.
 
 ## Server Endpoints
@@ -260,6 +283,7 @@ Notes:
   - Permission and structure changes are recorded in the same transaction as the change, so a change whose entry cannot be written is rolled back: `role_create`, `role_update` (old and new name and color, permission flags `added`/`removed`), `role_reorder`, `role_delete`, `member_role_change`, `channel_override_update`/`channel_override_delete` and `category_override_update`/`category_override_delete` (role, old and new `allow`/`deny` flag names), `category_create`, `category_delete`, `channel_reorder` (moved channels with old and new positions), `category_reorder` and `server_rule_update` (new position and whether the text changed). Unchanged saves and reorders write no entry.
 - `GET /api/servers/:server_id/automod-rules` (requires `MANAGE_MESSAGES`)
 - `POST /api/servers/:server_id/automod-rules` (requires `MANAGE_MESSAGES`; at most 100 filters per server)
+  - `exempt_role_ids` and `exempt_channel_ids` must belong to the server (`400` otherwise). When a filter is edited, exemptions whose role or channel was deleted since are dropped.
 - `PATCH /api/servers/:server_id/automod-rules/:rule_id` (requires `MANAGE_MESSAGES`)
 - `DELETE /api/servers/:server_id/automod-rules/:rule_id` (requires `MANAGE_MESSAGES`)
   - `trigger_type` values: `blocked_keyword`, `invite_filter`, `link_filter`, `mention_spam`.
@@ -312,7 +336,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
   - `multipart/form-data` with one or more `files` fields.
   - Default per-file limit is 50 MB (`ATTACHMENTS_MAX_FILE_BYTES=52428800`). A request may be that large plus 1 MB for the form, so the apps send one file per request; every other route takes at most 10 MB. At most 60 upload requests per user per minute.
   - A file the server does not take (type, content, size, malware scan) returns `400` with the code `ATTACHMENT_REFUSED`; sending it again changes nothing.
-  - The client MIME value must be allowlisted, but it is not trusted as proof of content. The server checks magic bytes, rejects MIME mismatches, active markup, executable formats, and unidentified binary data, then stores the canonical detected MIME. Text files under any `text/*` type or a known text type such as `application/json` (HTML, XML and scripts excepted) follow the `text/plain` allowlist entry and are stored and served as `text/plain`. Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`, `.doc`, `.xls`, `.ppt`) follow the `application/zip` entry.
+  - The client MIME value must be allowlisted, but it is not trusted as proof of content. The server checks magic bytes, rejects MIME mismatches (except one picture type declared as another, which is stored under its detected type), active markup, executable formats, and unidentified binary data, then stores the canonical detected MIME. Text files under any `text/*` type or a known text type such as `application/json` (HTML, XML and scripts excepted) follow the `text/plain` allowlist entry and are stored and served as `text/plain`. Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`, `.doc`, `.xls`, `.ppt`) follow the `application/zip` entry.
   - Generic `application/octet-stream` declarations remain compatible with files whose actual type is safely detected, including ZIP uploads from browsers that do not report a specific ZIP MIME.
   - Returns uploaded attachment objects with `id`, signed `url`, `type`, `name`, `size`, `sha256`, and `metadata_remains: true` when the file may still say where or with what it was made (Matroska, AVI and MPEG videos, and files whose structure cannot be read). Such a file can be sent; the app tells the sender. The field is missing otherwise.
   - Upload pipeline: size/allowlist validation -> magic-byte content validation -> bounded JPEG/PNG decode, and removal of place and device details from pictures and videos -> optional ClamAV scan (a refused file returns `400` "This file did not pass the security scan"; the signature is logged for operators only) -> atomic local storage write -> quota and metadata transaction -> short-lived signed URL.
@@ -392,6 +416,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
 - `POST /api/messages/item/:message_id/reactions`
 - `DELETE /api/messages/item/:message_id/reactions?emoji=...`
 - Reaction add/remove requires effective `SEND_MESSAGES`.
+- A new reaction must be exactly one emoji (flags, keycaps, skin tones and joined emoji included); other text gets `400`. Older reactions with other text can still be removed.
 - Server and direct messages accept at most 20 distinct reaction emoji. Concurrent additions are serialized against the parent message.
 - Adding and removing reactions share one budget per account across server channels and DMs: 30 changes per 10 seconds (`429`).
 
@@ -553,7 +578,7 @@ Current key limits (Redis-backed):
 
 - Register: per-email + per-IP protection
 - Login: per-identifier + per-IP protection
-- Login brute-force lock: temporary lockout per identifier and per IP after repeated failed attempts
+- Login brute-force lock: temporary lockout per identifier and per IP after repeated failed attempts; successful logins do not count, and all logins from one IP have a higher limit of their own
 - Forgot password: 10/min per IP and 3/hour per email; malformed emails get the generic response without being stored
 - Reset password: 10/min per IP and 5/hour per token; tokens that are not UUIDs are rejected with `400`
 - Public auth endpoints (`/api/auth/*` without a session) accept request bodies up to 64 KiB (`413` above)
@@ -561,7 +586,7 @@ Current key limits (Redis-backed):
 - Change password: 5/hour per user
 - Friend request: 5/min per user
 - Block and unblock: 30/min per user, together
-- DM channel create: 5/min per user
+- DM channel create: 5/min per user, for new conversations only; opening one, new or not: 60/min per user
 - Server and DM message search: 30/min per user/channel, and 30/min per user and server for a whole server
 - Message send: `MESSAGE_RATE_LIMIT_MAX` / `MESSAGE_RATE_LIMIT_WINDOW_SECS`
 - TURN credentials: 30/min per user
@@ -580,7 +605,7 @@ Errors are JSON:
 
 Common statuses:
 
-- `400` validation/invalid request
+- `400` validation/invalid request; also any address, JSON body or form with a NUL character in its text
 - `401` unauthorized
 - `403` forbidden
 - `404` not found

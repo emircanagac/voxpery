@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { CalendarDays, CircleSlash, LogIn, MessageCircle, Settings, UserCheck, UserPlus, X } from 'lucide-react'
 import AvatarImage from './AvatarImage'
 import { useConnectionLost } from '../hooks/useConnectionLost'
+import { useCloseOnBack } from '../hooks/useCloseOnBack'
 import { useReadableTextColor } from '../hooks/useReadableTextColor'
 import { formatDate } from '../dateFormat'
 import { useAppStore } from '../stores/app'
@@ -75,6 +76,7 @@ export default function MemberProfileDialog({ member, isServerOwner, onClose, ac
     : listedStatusMessage === undefined ? member.status_message : listedStatusMessage)
   const roleColor = readableTextColor(member.role_color)
   const dialogRef = useRef<HTMLElement>(null)
+  useCloseOnBack(onClose)
   const onCloseRef = useRef(onClose)
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
   useEffect(() => {

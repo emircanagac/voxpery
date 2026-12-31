@@ -24,8 +24,9 @@ use crate::{
     services::rate_limit::enforce_rate_limit,
     services::voice_moderation,
     services::voice_revoke::{
-        clear_local_voice_session, remove_livekit_participant,
+        clear_local_voice_session, lift_voice_removal, remove_livekit_participant,
         schedule_unclaimed_participant_check, update_livekit_voice_permissions,
+        voice_removal_holds,
     },
     ws::access::can_join_voice_channel,
     AppState,
@@ -303,6 +304,18 @@ async fn livekit_webhook(
             .await;
             return Ok(StatusCode::NO_CONTENT);
         }
+        // LiveKit lets a removed participant back in with the token it already has. Joining on
+        // purpose asks for a new token first, which lifts the removal.
+        if voice_removal_holds(&state, user_id, channel_id).await {
+            remove_livekit_participant(
+                &state,
+                channel_id,
+                user_id,
+                "removed by a moderator before",
+            )
+            .await;
+            return Ok(StatusCode::NO_CONTENT);
+        }
         schedule_unclaimed_participant_check(
             state.clone(),
             channel_id,
@@ -398,6 +411,7 @@ async fn livekit_token(
         .livekit_api_secret
         .clone()
         .ok_or_else(|| AppError::FeatureDisabled("Voice service is not configured.".into()))?;
+    lift_voice_removal(&state, claims.sub, channel_id).await;
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)

@@ -85,15 +85,15 @@ export default function EmailVerificationGate() {
         {error && <div className="pw-hint pw-hint-warn" role="alert">{error && t(error)}</div>}
 
         <div className="legal-consent-actions">
-          <button type="button" className="pw-button pw-button-primary" onClick={() => void checkAgain()} disabled={busy !== null}>
-            {busy === 'check' ? t('Checking...') : t('I\'ve verified it')}
-          </button>
-          <button type="button" className="pw-button pw-button-ghost" onClick={() => void resend()} disabled={busy !== null}>
-            {busy === 'resend' ? t('Sending...') : t('Send a new link')}
-          </button>
-          <button type="button" className="pw-button pw-button-ghost" onClick={logout} disabled={busy !== null}>
+          <button type="button" className="btn btn-secondary" onClick={logout} disabled={busy !== null}>
             <LogOut aria-hidden="true" size={16} />
             {t('Log out')}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => void resend()} disabled={busy !== null}>
+            {busy === 'resend' ? t('Sending...') : t('Send a new link')}
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => void checkAgain()} disabled={busy !== null}>
+            {busy === 'check' ? t('Checking...') : t('I\'ve verified it')}
           </button>
         </div>
       </section>

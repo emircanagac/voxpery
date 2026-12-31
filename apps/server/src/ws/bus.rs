@@ -103,10 +103,19 @@ const SESSION_CHECK_DELAY: Duration = Duration::from_secs(2);
 /// Makes every connection of the user check its session after sign-ins were ended (a changed
 /// password, for example), instead of waiting for the periodic check.
 pub fn recheck_user_sessions(state: &Arc<AppState>, user_id: Uuid) {
+    recheck_user_sessions_after(state, user_id, SESSION_CHECK_DELAY);
+}
+
+/// [`recheck_user_sessions`] for sign-ins ended from another device, which need no time to end.
+pub fn recheck_user_sessions_now(state: &Arc<AppState>, user_id: Uuid) {
+    recheck_user_sessions_after(state, user_id, Duration::ZERO);
+}
+
+fn recheck_user_sessions_after(state: &Arc<AppState>, user_id: Uuid, delay: Duration) {
     // The wait alone does not keep the state of a server that is going away.
     let state = Arc::downgrade(state);
     tokio::spawn(async move {
-        tokio::time::sleep(SESSION_CHECK_DELAY).await;
+        tokio::time::sleep(delay).await;
         let Some(state) = state.upgrade() else {
             return;
         };

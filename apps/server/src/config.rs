@@ -11,6 +11,9 @@ pub struct Config {
     /// `REDIS_PASSWORD`: added to `redis_url` when the URL carries no password.
     pub redis_password: Option<String>,
     pub jwt_secret: String,
+    /// Encrypts the stored keys of two-step sign-in (`TWO_STEP_SECRET_KEY`); unset uses
+    /// `JWT_SECRET`.
+    pub two_step_secret_key: Option<String>,
     pub jwt_expiration: i64,
     pub server_host: String,
     pub server_port: u16,
@@ -175,6 +178,9 @@ impl Config {
                 .ok()
                 .filter(|password| !password.is_empty()),
             jwt_secret: std::env::var("JWT_SECRET").expect("JWT_SECRET must be set"),
+            two_step_secret_key: std::env::var("TWO_STEP_SECRET_KEY")
+                .ok()
+                .filter(|key| !key.trim().is_empty()),
             jwt_expiration: std::env::var("JWT_EXPIRATION")
                 .unwrap_or_else(|_| "2592000".into())
                 .parse()

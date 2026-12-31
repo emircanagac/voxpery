@@ -68,6 +68,7 @@ import {
 } from './hardwareVideoCodec'
 import { createVoiceJoinTiming, type VoiceJoinStage } from './voiceJoinTiming'
 import { rememberLivekitUrl } from './voiceConnectionPrewarm'
+import { answerVoiceDeparture, RETURN_TO_CALL_TIMEOUT_MS } from './voiceDeparture'
 import {
   getRemoteMicrophoneAudioTracks,
   isScreenShareAudioTrack,
@@ -518,8 +519,6 @@ export function isLostCall(reason: DisconnectReason | undefined): boolean {
 }
 
 const LOST_CALL_TOAST = 'voice-call-lost'
-/** A departure the server reports this soon after the live connection came back is about the outage. */
-const DEPARTURE_AFTER_OUTAGE_MS = 15_000
 
 /** The call ended because the network was away too long: say so and offer the way back. */
 function announceLostCall(channelId: string): void {
@@ -649,7 +648,7 @@ export interface UseLiveKitVoiceState {
 export function useLiveKitVoice() {
   const { user, token } = useAuthStore()
   const syncedJoinedVoiceChannelId = useAppStore((s) => s.joinedVoiceChannelId)
-  const { send, subscribe, isConnected, onReconnect } = useSocketStore()
+  const { send, subscribe, isConnected, onReconnect, replaceStalledConnection } = useSocketStore()
   const userId = user?.id ?? null
   const mobileOptimizedVoice = useMemo(() => shouldUseLightweightMobileVoicePipeline(), [])
 
@@ -690,7 +689,16 @@ export function useLiveKitVoice() {
   const voiceSessionMovedHandlerRef = useRef<() => void>(() => {})
   /** The channel a moderator just removed this user from, until the departure arrives. */
   const moderatorRemovalRef = useRef<string | null>(null)
-  const reconnectedAtRef = useRef(-Infinity)
+  /** When LiveKit or the live connection last came back after an outage (voiceDeparture.ts). */
+  const outageEndedAtRef = useRef(-Infinity)
+  /** Whether this call has gone through an outage, in which the server's messages were lost. */
+  const callHadOutageRef = useRef(false)
+  const returnedAtRef = useRef(-Infinity)
+  /** The call the server ended during an outage and this client wants to keep. */
+  const callToReturnToRef = useRef<string | null>(null)
+  const returnTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const reportedParticipantSidRef = useRef<string | null>(null)
+  const mediaReconnectedHandlerRef = useRef<() => void>(() => undefined)
   const finalMediaDisconnectHandlerRef = useRef<(isCurrentRoom: boolean, reason?: DisconnectReason) => void>(() => undefined)
   const desiredMicMutedRef = useRef(false)
   const selfMutedRef = useRef(false)
@@ -1885,8 +1893,12 @@ export function useLiveKitVoice() {
           syncParticipantMediaState(participant)
           updateRoomStats()
         })
-        .on(RoomEvent.SignalReconnecting, suspendParticipantCues)
+        .on(RoomEvent.SignalReconnecting, () => {
+          suspendParticipantCues()
+          updateRoomStats()
+        })
         .on(RoomEvent.Reconnecting, () => {
+          if (roomRef.current === room) callHadOutageRef.current = true
           suspendParticipantCues()
           reportObservabilityEvent('livekit_reconnect_started')
           console.warn('[useLiveKitVoice] LiveKit Room reconnecting...')
@@ -1896,6 +1908,7 @@ export function useLiveKitVoice() {
           if (roomRef.current !== room) return
           hydrateParticipantCues()
           reportObservabilityEvent('livekit_reconnect_succeeded')
+          mediaReconnectedHandlerRef.current()
           updateRoomStats()
           refreshLocalStreams()
           void recoverForegroundVoice()
@@ -2012,6 +2025,7 @@ export function useLiveKitVoice() {
         channel_id: channelId,
         participant_sid: room.localParticipant.sid,
       })
+      reportedParticipantSidRef.current = room.localParticipant.sid
       setJoinedChannelId(channelId)
       useAppStore.getState().setJoinedVoiceChannelId(channelId)
       if (!micPublished && !listenOnly) void publishModeratedMicrophone()
@@ -2269,7 +2283,18 @@ export function useLiveKitVoice() {
       })
       if (!reconciled) return
       finalMediaDisconnectReconciledRef.current = true
-      if (!channelId || !isLostCall(reason)) return
+      if (!channelId) return
+      // Removed during the outage: LiveKit says so before the server's own notice can arrive.
+      if (reason === DisconnectReason.PARTICIPANT_REMOVED && callHadOutageRef.current) {
+        playVoiceCue('leave')
+        useToastStore.getState().pushToast({
+          level: 'info',
+          title: t('Removed from voice'),
+          message: t('You were removed from the voice channel while your connection was away.'),
+        })
+        return
+      }
+      if (!isLostCall(reason)) return
       playVoiceCue('leave')
       announceLostCall(channelId)
     }
@@ -2277,6 +2302,9 @@ export function useLiveKitVoice() {
 
   useEffect(() => {
     moderatorRemovalRef.current = null
+    callToReturnToRef.current = null
+    callHadOutageRef.current = false
+    clearTimeout(returnTimerRef.current)
     if (joinedChannelId) useToastStore.getState().dismissToast(LOST_CALL_TOAST)
   }, [joinedChannelId])
 
@@ -2848,20 +2876,104 @@ export function useLiveKitVoice() {
     leaveVoice()
   }, [leaveVoice, userId])
 
+  /** Reports the running call to the server again, which may have forgotten it. */
+  const reportCallToServer = useCallback(() => {
+    const room = roomRef.current
+    const control = userId ? useAppStore.getState().voiceControls[userId] : null
+    const participantSid = room?.localParticipant.sid ?? null
+    reportedParticipantSidRef.current = participantSid
+    resyncVoiceStateAfterReconnect({
+      channelId: joinedChannelIdRef.current,
+      roomState: room ? String(room.state) : null,
+      participantSid,
+      control: {
+        muted: selfMutedRef.current,
+        deafened: selfDeafenedRef.current,
+        // A departure clears the store's controls, while the share and the camera go on.
+        screenSharing: !!control?.screenSharing || localScreenTracksRef.current.length > 0,
+        cameraOn: !!control?.cameraOn || localCameraTrackRef.current !== null,
+      },
+      send,
+    })
+    watchedRemoteScreenPeerIdsRef.current.forEach((publisherUserId) => {
+      send('SetScreenShareWatching', {
+        publisher_user_id: publisherUserId,
+        watching: true,
+      })
+    })
+    if (enlargedCameraPeerIdRef.current) {
+      send('SetCameraWatching', { publisher_user_id: enlargedCameraPeerIdRef.current, watching: true })
+    }
+  }, [send, userId])
+
+  const endLostCall = useCallback((channelId: string) => {
+    leaveVoice({ skipLeaveSound: true })
+    playVoiceCue('leave')
+    announceLostCall(channelId)
+  }, [leaveVoice, playVoiceCue])
+  const endLostCallRef = useRef(endLostCall)
+  useEffect(() => {
+    endLostCallRef.current = endLostCall
+  }, [endLostCall])
+
+  /** Asks the server to list the user in the call again and ends the call when it does not. */
+  const returnToCall = useCallback((channelId: string) => {
+    returnedAtRef.current = Date.now()
+    reportCallToServer()
+    clearTimeout(returnTimerRef.current)
+    returnTimerRef.current = setTimeout(() => {
+      if (joinedChannelIdRef.current !== channelId || callToReturnToRef.current !== channelId) return
+      // Without a live connection nobody could answer; the next one asks again.
+      if (!useSocketStore.getState().isConnected) return
+      callToReturnToRef.current = null
+      if (userId && useAppStore.getState().voiceStates[userId] === channelId) return
+      endLostCallRef.current(channelId)
+    }, RETURN_TO_CALL_TIMEOUT_MS)
+  }, [reportCallToServer, userId])
+
+  useEffect(() => () => clearTimeout(returnTimerRef.current), [])
+
+  useEffect(() => {
+    mediaReconnectedHandlerRef.current = () => {
+      outageEndedAtRef.current = Date.now()
+      const channelId = joinedChannelIdRef.current
+      if (!channelId) return
+      const returning = callToReturnToRef.current === channelId
+      // LiveKit joined again as a new participant. The end of the old one must not end the call.
+      const newParticipant = roomRef.current?.localParticipant.sid !== reportedParticipantSidRef.current
+      // A new live connection reports the call itself.
+      if (!(returning || newParticipant) || replaceStalledConnection()) return
+      if (returning) returnToCall(channelId)
+      else reportCallToServer()
+    }
+  }, [replaceStalledConnection, reportCallToServer, returnToCall])
+
   useEffect(() => {
     const channelId = joinedChannelIdRef.current
     if (!channelId) return
     if (syncedJoinedVoiceChannelId !== null) return
-    // After a long outage the server's word that the call is over can come before LiveKit's own.
-    const lostConnection = roomRef.current?.state !== ConnectionState.Connected
-      || Date.now() - reconnectedAtRef.current < DEPARTURE_AFTER_OUTAGE_MS
     const removedByModerator = moderatorRemovalRef.current === channelId
     moderatorRemovalRef.current = null
-    leaveVoice({ skipLeaveSound: true })
-    if (!lostConnection || removedByModerator) return
-    playVoiceCue('leave')
-    announceLostCall(channelId)
-  }, [leaveVoice, playVoiceCue, syncedJoinedVoiceChannelId])
+    const answer = answerVoiceDeparture({
+      removedByModerator,
+      roomState: roomRef.current ? String(roomRef.current.state) : null,
+      outageEndedAt: Math.max(outageEndedAtRef.current, useSocketStore.getState().silenceEndedAt),
+      returnedAt: returnedAtRef.current,
+      now: Date.now(),
+    })
+    if (answer === 'leave') {
+      leaveVoice({ skipLeaveSound: true })
+      return
+    }
+    if (answer === 'lost') {
+      endLostCall(channelId)
+      return
+    }
+    // The call goes on for this user, so the app keeps showing it.
+    callToReturnToRef.current = channelId
+    useAppStore.getState().setJoinedVoiceChannelId(channelId)
+    if (answer === 'return' && !replaceStalledConnection()) returnToCall(channelId)
+  }, [endLostCall, leaveVoice, replaceStalledConnection, returnToCall, syncedJoinedVoiceChannelId])
 
   // Another tab or device of the same account joined voice; the server tells only this one.
   useEffect(() => {
@@ -2905,35 +3017,16 @@ export function useLiveKitVoice() {
   // re-send JoinVoice + SetVoiceControl so other users see us again.
   useEffect(() => {
     const unsub = onReconnect(() => {
-      reconnectedAtRef.current = Date.now()
+      outageEndedAtRef.current = Date.now()
       const channelId = joinedChannelIdRef.current
-      const room = roomRef.current
-
-      const control = userId ? useAppStore.getState().voiceControls[userId] : null
-      resyncVoiceStateAfterReconnect({
-        channelId,
-        roomState: room ? String(room.state) : null,
-        participantSid: room?.localParticipant.sid ?? null,
-        control: {
-          muted: selfMutedRef.current,
-          deafened: selfDeafenedRef.current,
-          screenSharing: !!control?.screenSharing,
-          cameraOn: !!control?.cameraOn,
-        },
-        send,
-      })
-      watchedRemoteScreenPeerIdsRef.current.forEach((publisherUserId) => {
-        send('SetScreenShareWatching', {
-          publisher_user_id: publisherUserId,
-          watching: true,
-        })
-      })
-      if (enlargedCameraPeerIdRef.current) {
-        send('SetCameraWatching', { publisher_user_id: enlargedCameraPeerIdRef.current, watching: true })
+      if (channelId && callToReturnToRef.current === channelId && roomRef.current?.state === ConnectionState.Connected) {
+        returnToCall(channelId)
+      } else {
+        reportCallToServer()
       }
     })
     return unsub
-  }, [onReconnect, send, userId])
+  }, [onReconnect, reportCallToServer, returnToCall])
 
   const state: UseLiveKitVoiceState = {
     joinedChannelId,

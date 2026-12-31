@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-31
+
+### Added
+- Two-step sign-in, if you want it: turn it on in Settings > Security, and signing in, with Google too, also asks for a code from an authenticator app on your phone. You get ten recovery codes in case you lose it.
+- Settings > Security shows where you are signed in: the browser or app, the system and when it was last used. You can sign out one device or all others, and they close at once. No address or location is stored. The password setting moved there from Profile.
+- From December 1 to January 15 the top bar has New Year decorations: lights, snow on the search box and a hat for the fox. "Decorations" in Settings > Appearance turns them off.
+
+### Changed
+- "Manage roles" of a member has a new look: the person at the top, and for each role its color, what it can do and a switch. The name shows the color it will get before you save, and a server without roles leads to creating one.
+- When the Terms, the Privacy Notice or the KVKK notice change, one button is enough instead of three boxes, and only the ones that changed are named. This time those are the Privacy Notice and the KVKK notice.
+
+### Fixed
+- Several people behind one address can sign in one after another: right passwords no longer use up the limit that stops password guessing.
+- "Message" no longer stops after five people in a minute. Only new conversations count against that limit.
+- Text with an unusable hidden character gets a clear message instead of "Internal server error".
+- Only emoji can be added as reactions. Older ones with other text can still be removed.
+- `everyone`, `here`, `admin` and `system` can no longer be chosen as usernames. Accounts that already have one keep it.
+- Creating a channel with the same name at the same moment, or editing a message that is being deleted, gives a clear answer instead of an error.
+- An AutoMod filter only accepts exemptions from its own server.
+- A picture with the ending of another picture type, such as a PNG named `.jpg`, can be sent. For other files whose content does not match the name, the message says what to do.
+- The desktop download links no longer ask GitHub again and again while it cannot be reached.
+- A connection lost within the first seconds after opening the app is noticed too.
+- Voice: a call goes on after the network was away for 20 to 40 seconds, when the voice server can be reached again. If not, the notice with "Join again" comes as before.
+- Voice: someone a moderator removed from a call while their network was away does not come back into it by themselves.
+- Voice: while a call is reconnecting, the call box and the call screen say so until it is back, and nobody is shown speaking.
+- On phones, the back button first closes an open menu, emoji window, profile card or dialog. The page behind it stays.
+- Without a live connection, the list of direct messages, the quick switcher and the member list of a group say "Status unknown" instead of "Offline" too.
+- The buttons on the screens for a new version of the legal texts, for verifying an email address and for a failed start look like the other buttons again.
+
+### Security
+- Security updates.
+
 ## [1.3.0] - 2026-12-31
 
 ### Added

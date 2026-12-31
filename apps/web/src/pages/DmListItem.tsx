@@ -5,15 +5,11 @@ import AvatarImage from '../components/AvatarImage'
 import StatusMessageText from '../components/StatusMessageText'
 import { lastMessageLine, lastMessageTime } from '../dmLastMessage'
 import { formatDateTime } from '../dateFormat'
-import { normalizePresence } from '../friendsList'
+import { useConnectionLost } from '../hooks/useConnectionLost'
 import { t } from '../i18n'
 import { formatBadgeCount } from '../formatUnreadBadgeCount'
 import { useBlocksStore } from '../stores/blocks'
-
-function presenceText(channel: DmChannel): string {
-  const presence = normalizePresence(channel.peer_status)
-  return presence === 'online' ? t('Online') : presence === 'dnd' ? t('Do Not Disturb') : t('Offline')
-}
+import { presenceLabel } from './homeSocialModel'
 
 /** One conversation in the list: who it is with, its newest message and when that was written. */
 export default function DmListItem({ channel, active, unread, muted, myUserId, onOpen, onPrefetch, onMenu, onHide }: {
@@ -30,6 +26,7 @@ export default function DmListItem({ channel, active, unread, muted, myUserId, o
   const name = channel.peer_username
   const blocked = useBlocksStore((state) => state.ids)
   const line = lastMessageLine(channel, myUserId, blocked)
+  const presence = presenceLabel(channel.peer_status, useConnectionLost())
   return (
     <div
       className={`social-dm-item${active ? ' active' : ''}${unread > 0 && !muted ? ' is-unread' : ''}`}
@@ -45,7 +42,7 @@ export default function DmListItem({ channel, active, unread, muted, myUserId, o
           onOpen()
         }}
         aria-label={channel.is_group ? t('Open group {{peer_username}}', { peer_username: name }) : t('Open DM with {{peer_username}}', { peer_username: name })}
-        aria-description={[channel.is_group ? null : presenceText(channel), line].filter(Boolean).join(', ')}
+        aria-description={[channel.is_group ? null : presence, line].filter(Boolean).join(', ')}
         aria-current={active ? 'page' : undefined}
       >
         <span className={channel.is_group ? 'home-member-avatar social-dm-group-avatar' : `home-member-avatar avatar-status-${channel.peer_status ?? 'offline'}`}>
@@ -68,7 +65,7 @@ export default function DmListItem({ channel, active, unread, muted, myUserId, o
             <span className="social-dm-line">
               {line ?? (channel.is_group
                 ? t('{{count}} members', { count: channel.members?.length ?? 0 })
-                : <StatusMessageText message={channel.peer_status_message} fallback={presenceText(channel)} />)}
+                : <StatusMessageText message={channel.peer_status_message} fallback={presence} />)}
             </span>
             {muted && <span className="social-dm-muted" role="img" aria-label={t('Muted conversation')} title={t('Muted conversation')}><BellOff size={13} aria-hidden="true" /></span>}
             {unread > 0 && <span className="social-dm-unread">{formatBadgeCount(unread)}</span>}

@@ -84,17 +84,26 @@ pub(super) fn desktop_handoff_code(redirect_url: &str) -> Option<String> {
     (code.len() == 32 && code.bytes().all(|b| b.is_ascii_hexdigit())).then_some(code)
 }
 
+/// How the browser part of a desktop sign-in ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Handoff {
+    SignedIn,
+    /// The app still asks for the code of two-step sign-in.
+    CodeNeeded,
+    Failed,
+}
+
 pub(super) fn desktop_oauth_handoff_html(
     language: TextLanguage,
     redirect_url: &str,
-    succeeded: bool,
+    outcome: Handoff,
     csp_nonce: &str,
 ) -> String {
     let t = |english| text(language, english);
     // The code only works together with the PKCE verifier held by the app that started the
     // sign-in, once, within a few minutes, so showing it for manual entry is safe.
     let manual_code = desktop_handoff_code(redirect_url)
-        .filter(|_| succeeded)
+        .filter(|_| outcome != Handoff::Failed)
         .map(|code| {
             format!(
                 r#"<details class="manual"><summary>{question}</summary><p>{explanation}</p><div class="code-row"><code id="sign-in-code">{code}</code><button type="button" id="copy-code" class="quiet">{copy}</button></div></details>"#,
@@ -104,18 +113,22 @@ pub(super) fn desktop_oauth_handoff_html(
             )
         })
         .unwrap_or_default();
-    let (title, lead, action) = if succeeded {
-        (
+    let (title, lead, action) = match outcome {
+        Handoff::SignedIn => (
             "You are signed in",
             "Voxpery should open by itself. Keep this page open until it does.",
             "Open Voxpery",
-        )
-    } else {
-        (
+        ),
+        Handoff::CodeNeeded => (
+            "One more step",
+            "Voxpery should open by itself and ask for your code.",
+            "Open Voxpery",
+        ),
+        Handoff::Failed => (
             "Sign-in could not be completed",
             "Return to Voxpery to see what went wrong and try again.",
             "Return to Voxpery",
-        )
+        ),
     };
     let content = format!(
         r#"<a id="open-voxpery" href="{href}" class="button">{action}</a>
@@ -165,7 +178,7 @@ pub(super) fn desktop_oauth_handoff_html(
 pub(super) fn desktop_oauth_handoff_response(
     language: TextLanguage,
     redirect_url: &str,
-    succeeded: bool,
+    outcome: Handoff,
 ) -> Response {
     let csp_nonce = Uuid::new_v4().as_simple().to_string();
     let csp = format!(
@@ -174,7 +187,7 @@ pub(super) fn desktop_oauth_handoff_response(
     let mut response = Html(desktop_oauth_handoff_html(
         language,
         redirect_url,
-        succeeded,
+        outcome,
         &csp_nonce,
     ))
     .into_response();
@@ -208,7 +221,12 @@ pub(super) fn oauth_callback_response(
     };
     let redirect_url = format!("{}{}", origin, path);
     if is_desktop_oauth_origin(origin) {
-        desktop_oauth_handoff_response(language, &redirect_url, error.is_none())
+        let outcome = if error.is_none() {
+            Handoff::SignedIn
+        } else {
+            Handoff::Failed
+        };
+        desktop_oauth_handoff_response(language, &redirect_url, outcome)
     } else {
         Redirect::temporary(&redirect_url).into_response()
     }
@@ -237,20 +255,22 @@ pub(super) fn desktop_oauth_code_key(code: &str) -> String {
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct DesktopOAuthCodePayload {
-    pub(super) token: String,
-    pub(super) code_challenge: Option<String>,
+    pub(super) sign_in: PendingSignIn,
+    pub(super) code_challenge: String,
 }
 
+/// The app gets its session only when it exchanges the code, so the code stands for a proven
+/// account and never for a token.
 pub(super) async fn issue_desktop_oauth_code(
     state: &Arc<AppState>,
-    token: &str,
+    sign_in: PendingSignIn,
     code_challenge: &str,
 ) -> Result<String, AppError> {
     let code = Uuid::new_v4().simple().to_string();
     let key = desktop_oauth_code_key(&code);
     let payload = serde_json::to_string(&DesktopOAuthCodePayload {
-        token: token.to_string(),
-        code_challenge: Some(code_challenge.to_string()),
+        sign_in,
+        code_challenge: code_challenge.to_string(),
     })
     .map_err(|e| AppError::Internal(format!("Failed to encode desktop OAuth payload: {e}")))?;
     let mut conn = state
@@ -276,7 +296,7 @@ pub(super) async fn consume_desktop_oauth_code(
         .await
         .map_err(|e| AppError::Internal(format!("Redis connection failed: {e}")))?;
 
-    let token = match redis::cmd("GETDEL")
+    let payload = match redis::cmd("GETDEL")
         .arg(&key)
         .query_async::<Option<String>>(&mut conn)
         .await
@@ -290,12 +310,7 @@ pub(super) async fn consume_desktop_oauth_code(
         .await
         .map_err(|e| AppError::Internal(format!("Redis code consumption failed: {e}")))?,
     };
-    Ok(token.map(|raw| {
-        serde_json::from_str::<DesktopOAuthCodePayload>(&raw).unwrap_or(DesktopOAuthCodePayload {
-            token: raw,
-            code_challenge: None,
-        })
-    }))
+    Ok(payload.and_then(|raw| serde_json::from_str(&raw).ok()))
 }
 
 /// Keeps the post-sign-in destination an in-app path. Browsers drop tabs and newlines while
@@ -320,7 +335,7 @@ mod oauth_pkce_tests {
     use super::{
         constant_time_eq, desktop_oauth_handoff_html, is_valid_pkce_component,
         normalize_oauth_username_seed, oauth_callback_response, pkce_s256_challenge,
-        safe_oauth_redirect_path, TextLanguage,
+        safe_oauth_redirect_path, Handoff, TextLanguage,
     };
 
     #[test]
@@ -398,7 +413,7 @@ mod oauth_pkce_tests {
         let html = desktop_oauth_handoff_html(
             TextLanguage::English,
             "voxpery://auth/servers?next=\"</script><script>alert(1)</script>&code=abc",
-            true,
+            Handoff::SignedIn,
             "test-nonce",
         );
 
@@ -422,7 +437,7 @@ mod oauth_pkce_tests {
         let html = desktop_oauth_handoff_html(
             TextLanguage::English,
             &format!("voxpery://auth/servers?code={code}"),
-            true,
+            Handoff::SignedIn,
             "test-nonce",
         );
         assert!(html.contains(&format!("<code id=\"sign-in-code\">{code}</code>")));
@@ -431,7 +446,7 @@ mod oauth_pkce_tests {
         let failed = desktop_oauth_handoff_html(
             TextLanguage::English,
             &format!("voxpery://auth/servers?code={code}"),
-            false,
+            Handoff::Failed,
             "test-nonce",
         );
         assert!(!failed.contains("<code id=\"sign-in-code\">"));
@@ -442,7 +457,7 @@ mod oauth_pkce_tests {
         let html = desktop_oauth_handoff_html(
             TextLanguage::Turkish,
             "voxpery://auth/servers?code=0123456789abcdef0123456789abcdef",
-            true,
+            Handoff::SignedIn,
             "test-nonce",
         );
         assert!(html.contains("Giriş yapıldı") && html.contains("Giriş kodu kullan"));
@@ -779,25 +794,14 @@ pub(super) async fn desktop_auth_exchange(
     let payload = consume_desktop_oauth_code(&state, code)
         .await?
         .ok_or(AppError::Unauthorized)?;
-    let expected_challenge = payload
-        .code_challenge
-        .filter(|c| is_valid_pkce_component(c))
-        .ok_or(AppError::Unauthorized)?;
     let computed_challenge = pkce_s256_challenge(code_verifier);
-    if !constant_time_eq(&computed_challenge, &expected_challenge) {
+    if !constant_time_eq(&computed_challenge, &payload.code_challenge) {
         tracing::warn!("Desktop OAuth PKCE challenge mismatch");
         return Err(AppError::Unauthorized);
     }
-    let token = payload.token;
 
-    let claims = crate::middleware::auth::authenticate_session_token(&state, &token).await?;
-
-    let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1")
-        .bind(claims.sub)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(AppError::Unauthorized)?;
-
+    let (token, user) =
+        sign_in_or_ask_for_code(&state, &payload.sign_in, Device::from_headers(&headers)).await?;
     Ok(Json(AuthResponse {
         token,
         user: UserPublic::from(user),
@@ -1063,31 +1067,15 @@ pub(super) async fn google_oauth_callback(
 
     let user = crate::services::auth::find_google_account(&state.db, &google_id, &email).await;
 
-    let user = match user {
+    let sign_in = match user {
         Ok(Some(u)) if u.disabled_at.is_some() => return failure("account_disabled"),
-        Ok(Some(mut u)) => {
-            if u.google_id.is_none() {
-                match crate::services::auth::link_google_identity(
-                    &state.db, u.id, &google_id, &email,
-                )
-                .await
-                {
-                    Ok(true) => crate::ws::recheck_user_sessions(&state, u.id),
-                    Ok(false) => return failure("oauth_failed"),
-                    Err(error) => {
-                        tracing::warn!("Google OAuth account link failed: {}", error);
-                        return failure("oauth_failed");
-                    }
-                }
-                if !u.email_verified {
-                    u.password_hash = "oauth".to_string();
-                }
-                u.google_id = Some(google_id.clone());
-                u.email_verified = true;
-                u.token_version += 1;
-            }
-            u
-        }
+        Ok(Some(u)) => PendingSignIn {
+            google_link: u
+                .google_id
+                .is_none()
+                .then_some(GoogleLink { google_id, email }),
+            ..PendingSignIn::new(&u)
+        },
         Ok(None) => {
             // New user: the registration mode decides before anything is stored.
             let admission = match registration::admit(
@@ -1168,7 +1156,7 @@ pub(super) async fn google_oauth_callback(
                 return failure("oauth_failed");
             }
             announce_invited_join(&state, &account).await;
-            account.user
+            PendingSignIn::new(&account.user)
         }
         Err(e) => {
             tracing::warn!("Google OAuth db lookup failed: {}", e);
@@ -1176,28 +1164,9 @@ pub(super) async fn google_oauth_callback(
         }
     };
 
-    if let Err(e) = ensure_default_server_join(&state.db, user.id).await {
-        tracing::warn!("Default server join failed for OAuth user: {}", e);
-        return failure("oauth_failed");
-    }
-
-    let token = match generate_token(
-        user.id,
-        &user.username,
-        user.token_version,
-        &state.jwt_secret,
-        state.jwt_expiration,
-    ) {
-        Ok(t) => t,
-        Err(e) => {
-            tracing::warn!("JWT generate failed: {}", e);
-            return failure("oauth_failed");
-        }
-    };
-
-    let cookie_headers = auth_cookie_header(&state, &token);
-    let is_desktop = is_desktop_oauth_origin(&origin);
-    let redirect_url = if is_desktop {
+    let mut response = if is_desktop_oauth_origin(&origin) {
+        // The app opens the session through the PKCE exchange; the system browser that completed
+        // the Google sign-in stays signed out.
         let challenge = match code_challenge
             .as_deref()
             .map(str::trim)
@@ -1209,7 +1178,14 @@ pub(super) async fn google_oauth_callback(
                 return failure("oauth_failed");
             }
         };
-        let exchange_code = match issue_desktop_oauth_code(&state, &token, challenge).await {
+        let code_needed = match crate::services::two_step::is_on(&state.db, sign_in.user_id).await {
+            Ok(on) => on,
+            Err(e) => {
+                tracing::warn!("Two-step check failed: {}", e);
+                return failure("oauth_failed");
+            }
+        };
+        let exchange_code = match issue_desktop_oauth_code(&state, sign_in, challenge).await {
             Ok(code) => code,
             Err(e) => {
                 tracing::warn!("Failed to issue desktop OAuth code: {}", e);
@@ -1217,33 +1193,41 @@ pub(super) async fn google_oauth_callback(
             }
         };
         let path_with_code = append_query_param(&redirect_path, "code", &exchange_code);
-        format!("{}{}", DESKTOP_OAUTH_ORIGIN, path_with_code)
+        desktop_oauth_handoff_response(
+            language,
+            &format!("{DESKTOP_OAUTH_ORIGIN}{path_with_code}"),
+            if code_needed {
+                Handoff::CodeNeeded
+            } else {
+                Handoff::SignedIn
+            },
+        )
     } else {
-        format!("{}{}", origin, redirect_path)
-    };
-
-    let mut response = if is_desktop {
-        desktop_oauth_handoff_response(language, &redirect_url, true)
-    } else {
-        Redirect::temporary(&redirect_url).into_response()
-    };
-
-    let clear_oauth_state = clear_oauth_state_cookie_header(&state);
-    if let Ok(v) = HeaderValue::from_str(&clear_oauth_state) {
-        response.headers_mut().append(header::SET_COOKIE, v);
-    }
-
-    // Desktop receives its session only through the PKCE exchange; do not also sign in the
-    // system browser that completed the OAuth flow.
-    if !is_desktop {
-        for (k, v) in cookie_headers.iter() {
-            if let Ok(v) = v.to_str() {
-                response.headers_mut().append(
-                    k.clone(),
-                    HeaderValue::from_str(v).unwrap_or(HeaderValue::from_static("")),
-                );
+        let device = Device::from_headers(&headers);
+        match sign_in_or_ask_for_code(&state, &sign_in, device).await {
+            Ok((token, _)) => {
+                let mut response =
+                    Redirect::temporary(&format!("{origin}{redirect_path}")).into_response();
+                response
+                    .headers_mut()
+                    .extend(auth_cookie_header(&state, &token));
+                response
+            }
+            // Behind `#`, so it reaches neither server logs nor other sites.
+            Err(AppError::TwoStepRequired { challenge }) => {
+                let login = append_query_param("/login", "redirect", &redirect_path);
+                Redirect::temporary(&format!("{origin}{login}#two_step={challenge}"))
+                    .into_response()
+            }
+            Err(e) => {
+                tracing::warn!("Google OAuth sign-in failed: {}", e);
+                return failure("oauth_failed");
             }
         }
+    };
+
+    if let Ok(v) = HeaderValue::from_str(&clear_oauth_state_cookie_header(&state)) {
+        response.headers_mut().append(header::SET_COOKIE, v);
     }
     response
 }

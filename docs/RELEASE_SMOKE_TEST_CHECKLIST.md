@@ -34,6 +34,21 @@ Record real desktop smoke results, two-user voice/screen-share and moderation/re
 
 For the final tag build, verify Docker images `voxpery/voxpery-server:v1.2.0` and `voxpery/voxpery-web:v1.2.0`, the embedded web badge/build tag, desktop version `1.2.0`, the `Voxpery_1.2.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
 
+### v1.4.0 checks
+
+This release adds database migrations `080_user_sessions.sql` and `081_two_step_sign_in.sql`. Take a fresh database backup before the deploy; the release workflow also takes one. `TWO_STEP_SECRET_KEY` is a new optional setting: without it the server uses `JWT_SECRET` (see `docs/DEPLOYMENT.md`).
+
+- [ ] Before the deploy: decide about `TWO_STEP_SECRET_KEY` while nobody uses two-step sign-in. Set now, it needs no care later; left out, set it to the old `JWT_SECRET` before that one is ever changed.
+- [ ] voxpery.com `/version.json` reports `v1.4.0`, the header badge shows `v1.4.0`, and signed-in users stay signed in.
+- [ ] Settings > Security lists this browser and the installed app by name. Signing one out closes it at once, and "Sign out all others" leaves only this device.
+- [ ] Turn two-step sign-in on with a real authenticator app (Google Authenticator or 2FAS) by scanning the code. Sign in with the password, with Google in a browser, and with Google in the installed Windows app: each asks for the code. A recovery code works once.
+- [ ] After the deploy, a signed-in account is asked once about the Privacy Notice and the KVKK notice of `2026-12-31`, not about the Terms (still `2026-12-24`), and not again after a reload or a new sign-in.
+- [ ] An installed app of version 1.3.0 that signs in to an account with two-step sign-in says to update.
+- [ ] In a call on a real phone, switch from Wi-Fi to mobile data, and turn the network off for about 30 seconds: the call box says "Reconnecting…" and the call goes on without joining again.
+- [ ] A person removed from a call while their network is away does not come back into it.
+- [ ] Real phones (Safari on iOS, Chrome on Android): the back button or gesture closes an open menu, emoji window or dialog first; "Add reaction" from the message menu opens the emoji window and keeps it open.
+- [ ] From December 1 to January 15 the top bar has its decorations, and "Decorations" in Settings > Appearance turns them off.
+
 ### v1.3.0 checks
 
 This release adds database migrations `078_role_color_format.sql` and `079_dm_group_events.sql`. Take a fresh database backup before the deploy; the release workflow also takes one.
@@ -232,7 +247,7 @@ Server migrations `065`, `066` and `067` run on the first start. Take a fresh da
 ### v0.5.0 checks
 
 - [ ] Take a database backup right before tagging: migration `061_group_dm_owner_backfill.sql` changes data and `062_user_notes.sql` adds a table; both run on the first server start after the deploy.
-- [ ] On the hosted service, `PUBLIC_API_URL` is `https://api.voxpery.com` or `FRONTEND_URL` is `https://voxpery.com`, and `GET /api/auth/legal-documents` returns `operator: hosted` with version `2026-12-24`. Existing accounts are asked to acknowledge the new documents once.
+- [ ] On the hosted service, `PUBLIC_API_URL` is `https://api.voxpery.com` or `FRONTEND_URL` is `https://voxpery.com`, and `GET /api/auth/legal-documents` returns `operator: hosted` with the versions that `/terms`, `/privacy` and `/kvkk` show. Existing accounts are asked to acknowledge the new documents once.
 - [ ] On a self-hosted server, registration links the documents named by `LEGAL_*_URL`, the legal pages say the server is independent of voxpery.com, and existing accounts are not asked to acknowledge anything until `LEGAL_DOCUMENTS_VERSION` changes.
 - [ ] Desktop app connected to a custom server: the CAPTCHA frame opens during registration and legal links open in the system browser.
 - [ ] Two users on a real LiveKit server: pausing the sharer's preview keeps the stream running for the viewer, the sharer's tile says it is still running, and resuming brings the preview back.

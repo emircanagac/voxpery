@@ -31,7 +31,7 @@ use crate::{
         StatusMessage, User, UserBroadcastProfile, UserPublic,
     },
     services::auth::{
-        ensure_password_within_limit, generate_token, hash_password, hash_password_async,
+        ensure_password_within_limit, hash_password, hash_password_async,
         revoke_pending_account_tokens, run_password_work, verify_password, verify_password_async,
     },
     services::avatar_images::{validate_profile_avatar_url, validate_profile_banner},
@@ -39,18 +39,20 @@ use crate::{
     services::html_text::escape_html,
     services::privacy::{
         current_kvkk_notice_version, current_privacy_notice_version, current_terms_version,
-        has_current_legal_consent, legal_documents, record_privacy_event,
-        validate_current_legal_documents, DATA_EXPORT_MAX_ARCHIVE_BYTES, DATA_EXPORT_MESSAGE_LIMIT,
-        DATA_EXPORT_REAUTH_MAX_AGE_SECS,
+        legal_documents, outdated_legal_documents, outdated_legal_documents_sql,
+        record_privacy_event, validate_current_legal_documents, OutdatedLegalDocuments,
+        DATA_EXPORT_MAX_ARCHIVE_BYTES, DATA_EXPORT_MESSAGE_LIMIT, DATA_EXPORT_REAUTH_MAX_AGE_SECS,
     },
     services::rate_limit::{
-        enforce_rate_limit, increment_fixed_window_counter, read_fixed_window_counter,
+        decrement_fixed_window_counter, enforce_rate_limit, increment_fixed_window_counter,
+        read_fixed_window_counter,
     },
     services::registration::{
         self, is_valid_email, validate_username, NewAccount, PasswordSignup, MAX_EMAIL_LEN,
         RESERVED_SYSTEM_EMAIL_DOMAIN,
     },
     services::server_membership,
+    services::sessions::{self, Device},
     services::text_language::TextLanguage,
     ws::WsEvent,
     AppState,
@@ -67,6 +69,15 @@ mod registration_page_texts;
 #[path = "registration_pages.rs"]
 mod registration_pages;
 
+#[path = "auth_sign_in.rs"]
+mod sign_in;
+use sign_in::*;
+#[path = "auth_two_step.rs"]
+mod two_step;
+use two_step::*;
+#[path = "auth_sessions.rs"]
+mod account_sessions;
+use account_sessions::*;
 #[path = "auth_oauth.rs"]
 mod oauth;
 use oauth::*;
@@ -254,6 +265,11 @@ fn redact_email_for_log(email: &str) -> String {
 /// cannot shut its owner out; guessing from many addresses is still slowed down.
 const LOGIN_FAILURE_SHARED_FACTOR: i64 = 10;
 
+/// Checking a password is expensive on purpose, so an address may not send any number of logins,
+/// right or wrong. The limit is this many times the failures it may cause: people who share an
+/// address (a school, an office, a mobile network) sign in without holding each other up.
+const LOGIN_REQUESTS_PER_IP_FACTOR: usize = 10;
+
 fn login_failure_user_key(identifier: &str) -> String {
     crate::services::rate_limit::bounded_redis_key("auth:login_fail:user", identifier)
 }
@@ -273,6 +289,8 @@ fn login_failure_ip_key(ip: &str) -> String {
     format!("auth:login_fail:ip:{ip}")
 }
 
+/// Refuses the login while a counter is full. Otherwise it counts as a failure of its address
+/// until `clear_login_failures` takes that back.
 async fn ensure_login_not_temporarily_locked(
     state: &Arc<AppState>,
     user_key: &str,
@@ -304,11 +322,12 @@ async fn ensure_login_not_temporarily_locked(
     }
 
     if let Some(ip) = client_ip {
-        let ip_key = login_failure_ip_key(ip);
-        let ip_failures = read_fixed_window_counter(&mut conn, &ip_key, window)
+        // Counted before the password is checked and given back when it was right, so guesses sent
+        // at the same moment cannot all pass before the first one is recorded.
+        let attempts = increment_fixed_window_counter(&mut conn, &login_failure_ip_key(ip), window)
             .await
-            .unwrap_or(0);
-        if ip_failures >= state.login_failure_ip_max_attempts as i64 {
+            .map_err(|e| AppError::Internal(format!("Redis increment failed: {e}")))?;
+        if attempts > state.login_failure_ip_max_attempts as i64 {
             return Err(AppError::TooManyRequests(
                 "Too many login attempts. Please wait and try again.".into(),
             ));
@@ -318,6 +337,7 @@ async fn ensure_login_not_temporarily_locked(
     Ok(())
 }
 
+/// The address was already counted by `ensure_login_not_temporarily_locked`.
 async fn record_login_failure(
     state: &Arc<AppState>,
     user_key: &str,
@@ -337,18 +357,13 @@ async fn record_login_failure(
             .map_err(|e| AppError::Internal(format!("Redis increment failed: {e}")))?;
     }
 
-    if let Some(ip) = client_ip {
-        let ip_key = login_failure_ip_key(ip);
-        increment_fixed_window_counter(&mut conn, &ip_key, window)
-            .await
-            .map_err(|e| AppError::Internal(format!("Redis increment failed: {e}")))?;
-    }
-
     Ok(())
 }
 
-/// Forgets the failures of the address that just signed in. The account's shared counter stays:
-/// its owner signing in must not give somebody else a fresh set of guesses.
+/// Forgets the failures against this account from the address that just signed in, and no longer
+/// counts this login as a failure of the address. The other failures of the address and the
+/// account's shared counter stay: signing in to one account must not give anybody a fresh set of
+/// guesses at the others.
 async fn clear_login_failures(
     state: &Arc<AppState>,
     user_key: &str,
@@ -366,11 +381,9 @@ async fn clear_login_failures(
         .map_err(|e| AppError::Internal(format!("Redis delete failed: {e}")))?;
 
     if let Some(ip) = client_ip {
-        let ip_key = login_failure_ip_key(ip);
-        let _: i64 = conn
-            .del(&ip_key)
+        decrement_fixed_window_counter(&mut conn, &login_failure_ip_key(ip))
             .await
-            .map_err(|e| AppError::Internal(format!("Redis delete failed: {e}")))?;
+            .map_err(|e| AppError::Internal(format!("Redis decrement failed: {e}")))?;
     }
 
     Ok(())
@@ -400,6 +413,13 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         )
         .route("/data-export", post(export_my_data))
         .route("/account", delete(delete_my_account))
+        .route("/two-step", get(two_step_status))
+        .route("/two-step/setup", post(set_up_two_step))
+        .route("/two-step/enable", post(turn_on_two_step))
+        .route("/two-step/disable", post(turn_off_two_step))
+        .route("/two-step/recovery-codes", post(renew_recovery_codes))
+        .route("/sessions", get(list_sessions).delete(end_other_sessions))
+        .route("/sessions/{id}", delete(end_session))
         .route("/account/deletion-preview", get(account_deletion_preview))
         .layer(DefaultBodyLimit::max(PUBLIC_AUTH_BODY_LIMIT));
 
@@ -413,6 +433,7 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
     Router::new()
         .route("/register", post(register))
         .route("/login", post(login))
+        .route("/login/two-step", post(finish_two_step_sign_in))
         .route("/logout", post(logout))
         .route("/forgot-password", post(forgot_password))
         .route("/reset-password", post(reset_password))
@@ -508,23 +529,8 @@ async fn register(
     // Auto-join default Voxpery server
     ensure_default_server_join(&state.db, user.id).await?;
 
-    // Generate JWT
-    let token = generate_token(
-        user.id,
-        &user.username,
-        user.token_version,
-        &state.jwt_secret,
-        state.jwt_expiration,
-    )?;
-
-    let headers = auth_cookie_header(&state, &token);
-    Ok((
-        headers,
-        Json(AuthResponse {
-            token,
-            user: UserPublic::from(user),
-        }),
-    ))
+    let token = open_session(&state, &user, Device::from_headers(&headers)).await?;
+    Ok(signed_in(&state, token, user))
 }
 
 /// Default Voxpery server invite code.
@@ -799,7 +805,9 @@ async fn login(
         enforce_rate_limit(
             &state.redis,
             format!("auth:login_ip:{ip}"),
-            state.login_failure_ip_max_attempts,
+            state
+                .login_failure_ip_max_attempts
+                .saturating_mul(LOGIN_REQUESTS_PER_IP_FACTOR),
             Duration::from_secs(state.login_failure_window_secs),
             "Too many login attempts. Please wait and try again.",
         )
@@ -868,27 +876,13 @@ async fn login(
         return Err(AppError::AccountDisabled);
     }
 
-    // Ensure user is in official Voxpery community on login as well
-    ensure_default_server_join(&state.db, user.id).await?;
-
-    // Generate JWT
-    let token = generate_token(
-        user.id,
-        &user.username,
-        user.token_version,
-        &state.jwt_secret,
-        state.jwt_expiration,
-    )?;
-
-    let headers = auth_cookie_header(&state, &token);
-    let user_public = UserPublic::from(user);
-    Ok((
-        headers,
-        Json(AuthResponse {
-            token,
-            user: user_public,
-        }),
-    ))
+    let (token, user) = sign_in_or_ask_for_code(
+        &state,
+        &PendingSignIn::new(&user),
+        Device::from_headers(&headers),
+    )
+    .await?;
+    Ok(signed_in(&state, token, user))
 }
 
 /// POST /api/auth/logout — clears auth cookie (web) and revokes current token when provided.
@@ -924,6 +918,17 @@ async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> impl 
                 )
                     .into_response();
             }
+            // The token is refused from here on; this takes the sign-in out of the list and ends
+            // the notifications of its browser.
+            if let Err(error) = sessions::end_one(
+                &state.db,
+                data.claims.sub,
+                sessions::session_id(&data.claims),
+            )
+            .await
+            {
+                tracing::warn!("Taking a signed-out session off the list failed: {error}");
+            }
             // Other tabs of this browser share the session that just ended.
             crate::ws::recheck_user_sessions(&state, data.claims.sub);
         }
@@ -948,7 +953,11 @@ async fn get_me(
 
 #[derive(Debug, serde::Serialize)]
 struct LegalConsentStatus {
+    /// Any of the three below: the app stays closed until they are accepted or read.
     required: bool,
+    terms_required: bool,
+    privacy_notice_required: bool,
+    kvkk_notice_required: bool,
     current_terms_version: &'static str,
     current_privacy_notice_version: &'static str,
     current_kvkk_notice_version: &'static str,
@@ -962,12 +971,15 @@ struct LegalConsentStatus {
 struct SessionRow {
     #[sqlx(flatten)]
     user: User,
-    legal_current: bool,
+    #[sqlx(flatten)]
+    outdated: OutdatedLegalDocuments,
 }
 
 #[derive(serde::Serialize)]
 struct SessionResponse {
     user: UserPublic,
+    /// Names this sign-in in the list of sign-ins; it opens nothing.
+    session_id: Uuid,
     legal_consent: LegalConsentStatus,
     /// Absent until the account may use the app: see `require_auth_and_current_legal_consent`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -979,43 +991,43 @@ async fn get_session(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
 ) -> Result<Response, AppError> {
-    let row = sqlx::query_as::<_, SessionRow>(
-        r#"SELECT u.*, COALESCE(
-            terms_version = $3 AND terms_accepted_at IS NOT NULL
-            AND privacy_notice_version = $4 AND privacy_notice_acknowledged_at IS NOT NULL
-            AND kvkk_notice_version = $5 AND kvkk_notice_acknowledged_at IS NOT NULL,
-            FALSE
-        ) AS legal_current FROM users u
-        WHERE id = $1 AND token_version = $2 AND disabled_at IS NULL"#,
-    )
+    let row = sqlx::query_as::<_, SessionRow>(concat!(
+        "SELECT u.*, ",
+        outdated_legal_documents_sql!(),
+        " FROM users u WHERE id = $1 AND token_version = $5 AND disabled_at IS NULL"
+    ))
     .bind(claims.sub)
-    .bind(claims.ver)
     .bind(current_terms_version())
     .bind(current_privacy_notice_version())
     .bind(current_kvkk_notice_version())
+    .bind(claims.ver)
     .fetch_optional(&state.db)
     .await?
     .ok_or(AppError::Unauthorized)?;
     let may_use_app =
-        row.legal_current && (row.user.email_verified || !state.email_verification_required);
+        !row.outdated.any() && (row.user.email_verified || !state.email_verification_required);
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         Json(SessionResponse {
             image_proxy: may_use_app.then(|| {
                 crate::services::image_proxy_grant::current_user_grant(&state.jwt_secret, &claims)
             }),
+            session_id: sessions::session_id(&claims),
             user: UserPublic::from(row.user),
-            legal_consent: LegalConsentStatus::new(!row.legal_current),
+            legal_consent: LegalConsentStatus::new(row.outdated),
         }),
     )
         .into_response())
 }
 
 impl LegalConsentStatus {
-    fn new(required: bool) -> Self {
+    fn new(outdated: OutdatedLegalDocuments) -> Self {
         let documents = legal_documents();
         Self {
-            required,
+            required: outdated.any(),
+            terms_required: outdated.terms_required,
+            privacy_notice_required: outdated.privacy_notice_required,
+            kvkk_notice_required: outdated.kvkk_notice_required,
             current_terms_version: current_terms_version(),
             current_privacy_notice_version: current_privacy_notice_version(),
             current_kvkk_notice_version: current_kvkk_notice_version(),
@@ -1032,7 +1044,7 @@ impl LegalConsentStatus {
 }
 
 async fn public_legal_documents() -> Json<LegalConsentStatus> {
-    Json(LegalConsentStatus::new(false))
+    Json(LegalConsentStatus::new(OutdatedLegalDocuments::default()))
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -1050,11 +1062,12 @@ async fn get_legal_consent(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<LegalConsentStatus>, AppError> {
-    let current = has_current_legal_consent(&state.db, claims.sub).await?;
-    Ok(Json(LegalConsentStatus::new(!current)))
+    let outdated = outdated_legal_documents(&state.db, claims.sub).await?;
+    Ok(Json(LegalConsentStatus::new(outdated)))
 }
 
-/// POST /api/auth/legal-consent — atomically persist all current legal-document versions.
+/// POST /api/auth/legal-consent — atomically persist all current legal-document versions. The time
+/// of a document that did not change stays: it says when that version was accepted.
 async fn acknowledge_legal_consent(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
@@ -1073,11 +1086,14 @@ async fn acknowledge_legal_consent(
     let updated = sqlx::query_scalar::<_, Uuid>(
         r#"UPDATE users
            SET terms_version = $2,
-               terms_accepted_at = NOW(),
+               terms_accepted_at = CASE WHEN terms_version = $2
+                   THEN COALESCE(terms_accepted_at, NOW()) ELSE NOW() END,
                privacy_notice_version = $3,
-               privacy_notice_acknowledged_at = NOW(),
+               privacy_notice_acknowledged_at = CASE WHEN privacy_notice_version = $3
+                   THEN COALESCE(privacy_notice_acknowledged_at, NOW()) ELSE NOW() END,
                kvkk_notice_version = $4,
-               kvkk_notice_acknowledged_at = NOW()
+               kvkk_notice_acknowledged_at = CASE WHEN kvkk_notice_version = $4
+                   THEN COALESCE(kvkk_notice_acknowledged_at, NOW()) ELSE NOW() END
            WHERE id = $1
              AND (
                  terms_version IS DISTINCT FROM $2
@@ -1109,5 +1125,7 @@ async fn acknowledge_legal_consent(
     }
     tx.commit().await?;
 
-    Ok(Json(LegalConsentStatus::new(false)))
+    Ok(Json(LegalConsentStatus::new(
+        OutdatedLegalDocuments::default(),
+    )))
 }

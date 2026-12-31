@@ -5,5 +5,5 @@ import { useAppStore } from './app'
  * starts or stops speaking, instead of the whole channel list or voice stage redrawing for anyone.
  */
 export function useIsSpeaking(userId: string | null | undefined, isLocal: boolean): boolean {
-  return useAppStore((s) => (isLocal ? s.voiceLocalSpeaking : !!userId && s.voiceSpeakingUserIds.includes(userId)))
+  return useAppStore((s) => !s.voiceMediaLost && (isLocal ? s.voiceLocalSpeaking : !!userId && s.voiceSpeakingUserIds.includes(userId)))
 }

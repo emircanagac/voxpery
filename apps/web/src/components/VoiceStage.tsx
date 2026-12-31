@@ -5,7 +5,7 @@ import type { User } from '../types'
 import type { MemberInfo } from '../api/contracts'
 import { isScreenShareAudioTrack, isWindowShareTrack, remoteVideoKey, type RemoteMediaKind } from '../webrtc/remoteMediaControls'
 import { useEffect, useRef, type CSSProperties, type Dispatch, type JSX, type MouseEvent as ReactMouseEvent, type SetStateAction, type SyntheticEvent } from 'react'
-import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, PictureInPicture2, Play, RotateCw, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
+import { ChevronDown, ChevronUp, Eye, EyeOff, HeadphoneOff, MicOff, Volume2, VolumeX, Maximize2, Minimize2, LayoutGrid, PanelsTopLeft, PictureInPicture2, Play, RefreshCw, RotateCw, SwitchCamera as SwitchCameraIcon } from 'lucide-react'
 import { voiceStageStatus, type VoiceStageStatus } from './voiceStageLayout'
 import VoiceAlone from './VoiceAlone'
 import VoiceMediaPreview from './VoiceMediaPreview'
@@ -197,6 +197,8 @@ interface VoiceStageProps {
   onCloseStreamWindow: () => void
   setStageElement: Dispatch<SetStateAction<HTMLDivElement | null>>
   setTheaterStreamKey: Dispatch<SetStateAction<string | null>>
+  /** The call lost its connection: all of it (`media`), or only the line to the voice server. */
+  reconnecting: 'media' | 'signal' | null
   setTheaterStripVisible: Dispatch<SetStateAction<boolean>>
   showLocalFallbackTile: boolean
   /** Streams nobody here watches yet stand large over the people. */
@@ -221,6 +223,17 @@ interface VoiceStageProps {
   user: User | null
   voiceControls: Record<string, { muted: boolean; deafened: boolean; serverMuted: boolean; serverDeafened: boolean; screenSharing: boolean; cameraOn: boolean; }>
   watchedRemoteScreenPeerIds: Set<string>
+}
+
+/** Stays over the stage for as long as the connection is away. */
+function ReconnectingNotice({ reconnecting }: Pick<VoiceStageProps, 'reconnecting'>) {
+  if (!reconnecting) return null
+  return (
+    <div className="voice-stage-reconnecting" role="status">
+      <RefreshCw size={16} aria-hidden="true" />
+      {reconnecting === 'media' ? t('Reconnecting… Others cannot hear you right now.') : t('Reconnecting…')}
+    </div>
+  )
 }
 
 export default function VoiceStage({
@@ -269,6 +282,7 @@ export default function VoiceStage({
   onCloseStreamWindow,
   setStageElement,
   setTheaterStreamKey,
+  reconnecting,
   setTheaterStripVisible,
   showLocalFallbackTile,
   showStreamOffers,
@@ -306,8 +320,10 @@ export default function VoiceStage({
         ref={setStageElement}
         className="screen-share-stage screen-share-stage--alone"
         data-participant-count={1}
+        data-reconnecting={reconnecting ?? undefined}
         onContextMenu={openTilePersonMenu}
       >
+        <ReconnectingNotice reconnecting={reconnecting} />
         <VoiceAlone channelId={aloneInChannelId}>
           <VoiceStageParticipantTile
             userId={user?.id}
@@ -336,9 +352,11 @@ export default function VoiceStage({
           data-participant-count={channelParticipants.length + (localParticipantMissing ? 1 : 0)}
           data-media-tile-count={totalStageTiles - avatarParticipants.length - localFallbackTileCount}
           data-theater-mode={hasTheaterFocus ? 'true' : undefined}
+          data-reconnecting={reconnecting ?? undefined}
           style={stageStyle}
           onContextMenu={openTilePersonMenu}
         >
+          <ReconnectingNotice reconnecting={reconnecting} />
           {avatarParticipants.map((p) => {
             const isLocal = p.user_id === user?.id
             const participantControl = voiceControls[p.user_id]

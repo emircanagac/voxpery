@@ -559,6 +559,28 @@ describe('WebSocket Store', () => {
       expect(useSocketStore.getState().isConnected).toBe(true)
     })
 
+    it('remembers when messages came again after a silence', async () => {
+      useSocketStore.setState({ silenceEndedAt: -Infinity })
+      await connectNow()
+      receive('Heartbeat')
+      await vi.advanceTimersByTimeAsync(15_000)
+      receive('Heartbeat')
+      expect(useSocketStore.getState().silenceEndedAt).toBe(-Infinity)
+      await vi.advanceTimersByTimeAsync(30_000)
+      receive('VoiceStateUpdate')
+      expect(useSocketStore.getState().silenceEndedAt).toBe(Date.now())
+      expect(MockWebSocket.instances).toHaveLength(1)
+
+      // What is sent now could wait for a long time, so a call takes a new connection.
+      expect(useSocketStore.getState().replaceStalledConnection()).toBe(true)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(MockWebSocket.instances).toHaveLength(2)
+      expect(useSocketStore.getState().isConnected).toBe(true)
+      receive('Heartbeat')
+      expect(useSocketStore.getState().replaceStalledConnection()).toBe(false)
+      expect(MockWebSocket.instances).toHaveLength(2)
+    })
+
     it('leaves a server alone that sends no heartbeat', async () => {
       await connectNow()
       receive('UserUpdated')

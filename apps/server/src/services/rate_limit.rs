@@ -58,6 +58,16 @@ end
 return count
 "#;
 
+/// Takes one back from a fixed-window counter that still exists. A window that ran out meanwhile
+/// is not started again, and the counter never drops below zero.
+const FIXED_WINDOW_DECREMENT_SCRIPT: &str = r#"
+local count = tonumber(redis.call('GET', KEYS[1]) or '0') or 0
+if count <= 0 then
+  return 0
+end
+return redis.call('DECR', KEYS[1])
+"#;
+
 /// Longest key part kept verbatim in Redis. Longer values (only possible from unvalidated
 /// client input) are stored as a fixed-length hash so request bodies cannot grow Redis memory.
 const MAX_VERBATIM_KEY_LEN: usize = 128;
@@ -271,6 +281,18 @@ pub async fn increment_fixed_window_counter(
         .await
 }
 
+/// Takes back one increment of the fixed-window counter at `key` and returns the new count. The
+/// window keeps its end.
+pub async fn decrement_fixed_window_counter(
+    conn: &mut ConnectionManager,
+    key: &str,
+) -> redis::RedisResult<i64> {
+    redis::Script::new(FIXED_WINDOW_DECREMENT_SCRIPT)
+        .key(key)
+        .invoke_async(conn)
+        .await
+}
+
 /// Returns the fixed-window counter at `key` (0 when absent) and restores its expiry if it lost it.
 pub async fn read_fixed_window_counter(
     conn: &mut ConnectionManager,
@@ -458,6 +480,39 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(count, 2);
+        let ttl: i64 = conn.ttl(&key).await.unwrap();
+        assert!((1..=30).contains(&ttl), "ttl {ttl}");
+        let _: () = conn.del(&key).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn taking_back_an_increment_keeps_the_window_and_never_goes_below_zero() {
+        let Some(client) = redis_test_client() else {
+            return;
+        };
+        let key = format!("test:fixed-window-decrement:{}", Uuid::new_v4());
+        let mut conn = client.connection().await.unwrap();
+        assert_eq!(
+            decrement_fixed_window_counter(&mut conn, &key)
+                .await
+                .unwrap(),
+            0
+        );
+        let exists: bool = conn.exists(&key).await.unwrap();
+        assert!(!exists, "taking back must not create the counter");
+
+        increment_fixed_window_counter(&mut conn, &key, Duration::from_secs(600))
+            .await
+            .unwrap();
+        let _: bool = conn.expire(&key, 30).await.unwrap();
+        for _ in 0..2 {
+            assert_eq!(
+                decrement_fixed_window_counter(&mut conn, &key)
+                    .await
+                    .unwrap(),
+                0
+            );
+        }
         let ttl: i64 = conn.ttl(&key).await.unwrap();
         assert!((1..=30).contains(&ttl), "ttl {ttl}");
         let _: () = conn.del(&key).await.unwrap();

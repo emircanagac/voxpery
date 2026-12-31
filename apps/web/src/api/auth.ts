@@ -9,6 +9,9 @@ import type {
     EmailVerificationConfirmResponse,
     LegalConsentStatus,
     SessionResponse,
+    SignedInDevice,
+    TwoStepSetup,
+    TwoStepStatus,
     UserPublic,
 } from './contracts'
 import type { RegistrationLegalAcceptance } from '../legal'
@@ -127,6 +130,42 @@ export const authApi = {
             body: { identifier, password },
         })),
 
+    /** The second step of any sign-in: a code from the app, or a recovery code. */
+    loginWithCode: (challenge: string, code: string) =>
+        apiFetch<AuthResponse>('/api/auth/login/two-step', {
+            method: 'POST',
+            body: { challenge, code },
+        }),
+
+    getTwoStep: (token: string | null) =>
+        apiFetch<TwoStepStatus>('/api/auth/two-step', { token: token ?? undefined }),
+
+    /** A new key for an authenticator app. Nothing changes until `turnOnTwoStep`. */
+    setUpTwoStep: (token: string | null) =>
+        apiFetch<TwoStepSetup>('/api/auth/two-step/setup', { method: 'POST', token: token ?? undefined }),
+
+    /** Accounts without a password leave it out in these three. */
+    turnOnTwoStep: (code: string, password: string | undefined, token: string | null) =>
+        apiFetch<{ recovery_codes: string[] }>('/api/auth/two-step/enable', {
+            method: 'POST',
+            body: { code, password },
+            token: token ?? undefined,
+        }),
+
+    turnOffTwoStep: (code: string, password: string | undefined, token: string | null) =>
+        apiFetch<void>('/api/auth/two-step/disable', {
+            method: 'POST',
+            body: { code, password },
+            token: token ?? undefined,
+        }),
+
+    renewRecoveryCodes: (code: string, password: string | undefined, token: string | null) =>
+        apiFetch<{ recovery_codes: string[] }>('/api/auth/two-step/recovery-codes', {
+            method: 'POST',
+            body: { code, password },
+            token: token ?? undefined,
+        }),
+
     /** Desktop-only: exchange short-lived OAuth code from deep-link into JWT + user payload. */
     exchangeDesktopOAuthCode: (code: string, codeVerifier: string) =>
         apiFetch<AuthResponse>('/api/auth/desktop-exchange', {
@@ -147,6 +186,17 @@ export const authApi = {
 
     getSession: (token: string | null) =>
         apiFetch<SessionResponse>('/api/auth/session', { token: token ?? undefined }),
+
+    /** Where the account is signed in, this device first. */
+    listSessions: (token: string | null) =>
+        apiFetch<{ sessions: SignedInDevice[] }>('/api/auth/sessions', { token: token ?? undefined }),
+
+    endSession: (id: string, token: string | null) =>
+        apiFetch<void>(`/api/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE', token: token ?? undefined }),
+
+    /** Signs out every device but this one. */
+    endOtherSessions: (token: string | null) =>
+        apiFetch<{ signed_out: number }>('/api/auth/sessions', { method: 'DELETE', token: token ?? undefined }),
 
     getLegalConsent: (token: string | null) =>
         apiFetch<LegalConsentStatus>('/api/auth/legal-consent', {

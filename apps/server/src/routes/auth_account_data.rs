@@ -639,6 +639,9 @@ pub(super) async fn export_my_data(
     .fetch_all(&state.db)
     .await?;
 
+    let two_step_sign_in = crate::services::two_step::is_on(&state.db, claims.sub).await?;
+    let sign_ins = sessions::list(&state.db, &claims).await?;
+
     let payload = serde_json::json!({
         "export": {
             "format": "voxpery-user-data-v3",
@@ -651,7 +654,7 @@ pub(super) async fn export_my_data(
                 "instructions": "See DATA_SUBJECT_REQUESTS.md or the hosted Privacy Notice to request all applicable personal data after identity verification."
             },
             "privacy_notes": [
-                "Internal database identifiers, password hashes, sessions, tokens, and infrastructure values are not included.",
+                "Internal database identifiers, password hashes, session tokens, and infrastructure values are not included.",
                 "Other users are represented with minimal display context needed to understand your relationships and conversations.",
                 "Message attachment entries contain no signed download URLs or storage identifiers.",
                 "This ZIP file is not encrypted. Store it securely and delete it when it is no longer needed."
@@ -668,8 +671,17 @@ pub(super) async fn export_my_data(
             "status": account.status,
             "dm_privacy": account.dm_privacy,
             "created_at": account.created_at,
-            "google_connected": account.google_connected
+            "google_connected": account.google_connected,
+            "two_step_sign_in": two_step_sign_in
         },
+        "sign_ins": sign_ins.iter().map(|session| {
+            serde_json::json!({
+                "client": session.client,
+                "platform": session.platform,
+                "signed_in_at": session.created_at,
+                "last_used_at": session.last_used_at,
+            })
+        }).collect::<Vec<_>>(),
         "profile": {
             "has_avatar": account.avatar_url.is_some(),
             "avatar_in_archive": avatar_in_archive,

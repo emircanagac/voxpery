@@ -434,6 +434,12 @@ pub(super) async fn join_voice(
             tracing::warn!("JoinVoice access check failed: {}", e);
         }
         Ok(true) => {
+            // Joining on purpose asks for a new LiveKit token first, which lifts the removal. This
+            // is a client that lost its network before it heard that a moderator removed it.
+            if voice_revoke::voice_removal_holds(state, user_id, channel_id).await {
+                refuse_removed_member(connection, channel_id).await;
+                return;
+            }
             let moderation =
                 match voice_moderation::for_channel(&state.db, user_id, channel_id).await {
                     Ok(Some(moderation)) => moderation,
@@ -580,6 +586,28 @@ pub(super) async fn join_voice(
     }
 }
 
+/// Tells the client that its call is over, and takes the participant LiveKit let back in out.
+async fn refuse_removed_member(connection: &VoiceConnection, channel_id: Uuid) {
+    let (state, user_id) = (&connection.state, connection.user_id);
+    let _ = connection
+        .client_tx
+        .try_send(WsEvent::VoiceMemberDisconnected { channel_id });
+    let _ = connection.client_tx.try_send(WsEvent::VoiceStateUpdate {
+        channel_id: None,
+        user_id,
+        server_id: server_id_for_channel(&state.db, channel_id).await,
+        channel_active_since_ms: None,
+        previous_channel_id: Some(channel_id),
+    });
+    voice_revoke::remove_livekit_participant(
+        state,
+        channel_id,
+        user_id,
+        "removed by a moderator before",
+    )
+    .await;
+}
+
 /// Whether `connection` is the one holding its user's voice session on this instance. Another
 /// tab or device of the same user must not change that call's media or watching state.
 fn connection_holds_voice(connection: &VoiceConnection) -> bool {
@@ -699,6 +727,7 @@ pub(super) async fn disconnect_voice_member(
         return;
     }
 
+    voice_revoke::hold_voice_removal(state, target_user_id, target_channel_id).await;
     // Before the session ends, so the member's client still knows which call this is about.
     super::publish_user_event(
         state,
