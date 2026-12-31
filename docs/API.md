@@ -580,7 +580,7 @@ Errors are JSON:
 
 Common statuses:
 
-- `400` validation/invalid request
+- `400` validation/invalid request; also any address, JSON body or form with a NUL character in its text
 - `401` unauthorized
 - `403` forbidden
 - `404` not found

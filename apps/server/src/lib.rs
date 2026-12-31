@@ -461,6 +461,9 @@ pub fn build_app(state: Arc<AppState>, cors_origins: Vec<String>) -> Router {
         .nest("/api/webrtc", routes::webrtc::router(state.clone()))
         .route("/ws", axum::routing::get(ws::handler::ws_handler))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(axum::middleware::from_fn(
+            middleware::nul_text::refuse_nul_text,
+        ))
         .layer(map_response(sanitize_verbose_client_errors))
         .layer(from_fn_with_state(
             cookie_csrf,

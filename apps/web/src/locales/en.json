@@ -646,6 +646,7 @@
   "Username cannot contain consecutive underscores or periods": "Username cannot contain consecutive underscores or periods",
   "Username cannot start or end with an underscore or period": "Username cannot start or end with an underscore or period",
   "Username may only contain letters, numbers, underscores, and periods": "Username may only contain letters, numbers, underscores, and periods",
+  "The text contains a character that cannot be used. Remove it and try again.": "The text contains a character that cannot be used. Remove it and try again.",
   "Verify Email | Voxpery": "Verify Email | Voxpery",
   "Video": "Video",
   "View channel": "View channel",
