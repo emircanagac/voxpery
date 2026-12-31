@@ -195,10 +195,13 @@ export const VOICE_STAGE_AVATAR_MAX_PX = 128
 const TILE_NAME_PX = 36
 /** More for the status line; avatar and name stay centered, so it counts above them too. */
 const TILE_STATUS_PX = 24
+/** In low tiles avatar and name sit a few pixels up, so that a status line would keep clear of the edge. */
+const TILE_STATUS_ROOM_PX = 10
 /** Tiles lower than this leave the status line out instead of shrinking the avatar for it. */
 const TILE_STATUS_MIN_HEIGHT_PX = 112
 
-export function voiceStageTileSizes(tileWidth: number, tileHeight: number): { avatar: number; name: number; status: boolean } {
+/** `statusRoom` is for every tile, with or without a status, so that muting moves nothing. */
+export function voiceStageTileSizes(tileWidth: number, tileHeight: number): { avatar: number; name: number; status: boolean; statusRoom: number } {
   const status = tileHeight >= TILE_STATUS_MIN_HEIGHT_PX
   const avatar = Math.round(Math.min(
     VOICE_STAGE_AVATAR_MAX_PX,
@@ -207,7 +210,8 @@ export function voiceStageTileSizes(tileWidth: number, tileHeight: number): { av
   ))
   // The name grows with the avatar, from 14 px next to a 56 px one to 18 px next to the largest.
   const growth = Math.max(0, (avatar - 56) / (VOICE_STAGE_AVATAR_MAX_PX - 56))
-  return { avatar, name: Math.round((14 + growth * 4) * 10) / 10, status }
+  const statusRoom = status && avatar > tileHeight - TILE_NAME_PX - TILE_STATUS_PX - TILE_STATUS_ROOM_PX ? TILE_STATUS_ROOM_PX : 0
+  return { avatar, name: Math.round((14 + growth * 4) * 10) / 10, status, statusRoom }
 }
 
 export type VoiceStageStatus = { label: string; kind: 'mute' | 'deafen' }

@@ -64,4 +64,21 @@ describe('loading RNNoise', () => {
     node.setEnabled(true)
     await vi.waitFor(() => expect(sent()).toEqual(['load-failed', 'set-enabled', 'load']))
   })
+
+  it('keeps the microphone audible when it takes too long, until it is ready', async () => {
+    const node = await rnnoise.createRnnoiseNode(context(), true)
+    const switches = () => WorkletNode.last.port.postMessage.mock.calls
+      .map(([command]) => command as { type: string; enabled?: boolean })
+      .filter(({ type }) => type === 'set-enabled').map(({ enabled }) => enabled)
+    expect(await node.waitUntilReady(1)).toBe('failed')
+    expect(switches()).toEqual([false])
+
+    // The microphone's setup applies the setting right after the wait.
+    node.setEnabled(true)
+    expect(switches()).toEqual([false, false])
+
+    WorkletNode.last.port.onmessage!({ data: { type: 'ready' } })
+    expect(switches()).toEqual([false, false, true])
+    expect(node.getStatus()).toBe('ready')
+  })
 })

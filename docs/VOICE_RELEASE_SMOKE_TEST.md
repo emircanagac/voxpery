@@ -20,7 +20,7 @@ The goal is to verify the real user path, not every implementation detail. Run t
 - [ ] User A joins a voice channel and User B sees A in the channel list.
 - [ ] User B joins the same voice channel and both users hear the join cue.
 - [ ] Repeat two-way microphone transmission with Firefox as the first participant and Chromium as the second, then reverse the join order and repeat with the desktop app. Every receiver hears every sender while the speaking indicator is active and RNNoise remains available on each browser.
-- [ ] At the default per-user voice level, Firefox-to-Chromium and Chromium-to-Firefox audio use stable native playback. Raising one user's voice above 100% enables amplification without changing screen-share volume or interrupting any other participant.
+- [ ] At the default per-user voice level, Firefox-to-Chromium and Chromium-to-Firefox audio use stable native playback. Raising one user's voice above 100% enables amplification without changing screen-share volume or interrupting any other participant. With that volume saved, close the browser or app, open it again and join: the person is heard from their first word in the first channel.
 - [ ] Mute/unmute changes local mic state and does not disconnect the room.
 - [ ] The configured mute shortcut toggles the microphone while the web tab is focused.
 - [ ] Assign different supported microphone shortcuts (for example F9, a single letter and a modifier combination). Each toggles the microphone during a call without being hardcoded, and does nothing outside one. Text-input typing, key repeat, push-to-talk conflicts, joining and deafen do not unmute unexpectedly. Desktop global events follow the same preference path; native registration still needs a real desktop check.

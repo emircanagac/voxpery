@@ -1970,6 +1970,11 @@ describe('ActiveCallBar regressions', () => {
       const output = container.querySelector('audio[data-remote-audio-kind="mic"]') as HTMLAudioElement
       const playsDirectly = () => (output.srcObject as MediaStream).getAudioTracks()[0] === remoteMic
       expect(playsDirectly()).toBe(false)
+      // Chromium gives Web Audio only silence unless an element plays the received voice too.
+      const decoder = vi.mocked(HTMLMediaElement.prototype.play).mock.instances.find((element) => (
+        element !== output && ((element as HTMLAudioElement).srcObject as MediaStream | null)?.getAudioTracks()[0] === remoteMic
+      )) as HTMLAudioElement | undefined
+      expect(decoder?.muted).toBe(true)
 
       await act(() => vi.advanceTimersByTimeAsync(3_000))
       expect(playsDirectly()).toBe(!staysAmplified)

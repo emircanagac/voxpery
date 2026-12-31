@@ -34,6 +34,14 @@ Record real desktop smoke results, two-user voice/screen-share and moderation/re
 
 For the final tag build, verify Docker images `voxpery/voxpery-server:v1.2.0` and `voxpery/voxpery-web:v1.2.0`, the embedded web badge/build tag, desktop version `1.2.0`, the `Voxpery_1.2.0_x86_64.flatpak` asset, the `aur-voxpery-bin` artifact (version, .deb SHA-256 and `.omarchy/package.json`) (name and bundled metainfo version), and the release-generated updater `latest.json` version all agree. Scan both images (Docker Hub or `docker scout`) and record any remaining critical or high findings with a reason. Do not publish a placeholder updater manifest or tag unvalidated images as a release. Leave sign-off fields unchecked until the final candidate is tested.
 
+### v1.5.1 checks
+
+This release has no database migration and no new setting.
+
+- [ ] voxpery.com `/version.json` reports `v1.5.1`, the header badge shows `v1.5.1`, and signed-in users stay signed in.
+- [ ] In the installed desktop app set the volume of a friend to 200%, close the app from the tray, open it again and join a voice channel with them: they are heard from their first word and louder than at 100%. The same in Chrome.
+- [ ] Mute and deafen in a call, alone and with others: pictures and names stay where they are.
+
 ### v1.5.0 checks
 
 This release has no database migration and no new setting.

@@ -130,16 +130,16 @@ describe('streamPictureMissing', () => {
 
 describe('voiceStageTileSizes', () => {
   it('grows the avatar with the tile: 55% of the short side, up to 128 px', () => {
-    expect(voiceStageTileSizes(231, 130)).toEqual({ avatar: 70, name: 14.8, status: true })
+    expect(voiceStageTileSizes(231, 130)).toEqual({ avatar: 70, name: 14.8, status: true, statusRoom: 10 })
     // Four people on a 1366 px desktop stage get tiles of about 600 x 338.
-    expect(voiceStageTileSizes(600, 338)).toEqual({ avatar: 128, name: 18, status: true })
-    expect(voiceStageTileSizes(1600, 900)).toEqual({ avatar: 128, name: 18, status: true })
+    expect(voiceStageTileSizes(600, 338)).toEqual({ avatar: 128, name: 18, status: true, statusRoom: 0 })
+    expect(voiceStageTileSizes(1600, 900)).toEqual({ avatar: 128, name: 18, status: true, statusRoom: 0 })
   })
 
   it('keeps the avatar, name and status line inside low tiles', () => {
-    expect(voiceStageTileSizes(200, 112)).toEqual({ avatar: 52, name: 14, status: true })
-    expect(voiceStageTileSizes(180, 101)).toEqual({ avatar: 56, name: 14, status: false })
-    expect(voiceStageTileSizes(140, 78)).toEqual({ avatar: 42, name: 14, status: false })
+    expect(voiceStageTileSizes(200, 112)).toEqual({ avatar: 52, name: 14, status: true, statusRoom: 10 })
+    expect(voiceStageTileSizes(180, 101)).toEqual({ avatar: 56, name: 14, status: false, statusRoom: 0 })
+    expect(voiceStageTileSizes(140, 78)).toEqual({ avatar: 42, name: 14, status: false, statusRoom: 0 })
   })
 })
 
