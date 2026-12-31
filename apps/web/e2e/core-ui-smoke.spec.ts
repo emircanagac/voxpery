@@ -224,6 +224,19 @@ test.describe('mocked core UI smoke', () => {
       const pingBox = (await ping.boundingBox())!
       expect(pingBox.x + pingBox.width).toBeLessThanOrEqual((await frame.getByRole('button', { name: 'Mute microphone' }).boundingBox())!.x)
       await frame.screenshot({ path: testInfo.outputPath(`connected-layout-fixture-${width}.png`) })
+      // While the call reconnects, the longer translation of that line is not cut off either.
+      if (width < 360) continue
+      const line = frame.locator('.voice-place-line')
+      const connected = await line.evaluate((element) => {
+        const before = [element.className, element.innerHTML]
+        element.className = 'voice-place-line is-reconnecting'
+        element.innerHTML = '<svg width="14" height="14"></svg>Yeniden bağlanıyor…'
+        return before
+      })
+      expect(await line.evaluate((element) => [element.scrollWidth - element.clientWidth, element.scrollHeight - element.clientHeight]), `at ${width}px`).toEqual([0, 0])
+      await expect(line).toBeInViewport({ ratio: 1 })
+      await frame.screenshot({ path: testInfo.outputPath(`reconnecting-layout-fixture-${width}.png`) })
+      await line.evaluate((element, [className, html]) => { element.className = className; element.innerHTML = html }, connected)
     }
   })
 

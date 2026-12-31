@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { extractServerMessages, extractTranslationKeys } from '../src/i18nKeys.ts'
+import { extractServerMessages, extractTranslationKeys, extractVoiceErrors, VOICE_ERROR_SOURCE } from '../src/i18nKeys.ts'
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const root = path.join(web, 'src')
@@ -19,7 +19,9 @@ function sources(dir, pattern) {
 
 const keys = new Set()
 for (const file of sources(root, /\.(ts|tsx)$/)) {
-  for (const key of extractTranslationKeys(readFileSync(file, 'utf8'))) keys.add(key)
+  const source = readFileSync(file, 'utf8')
+  for (const key of extractTranslationKeys(source)) keys.add(key)
+  if (VOICE_ERROR_SOURCE.test(file.replaceAll(path.sep, '/'))) for (const key of extractVoiceErrors(source)) keys.add(key)
 }
 for (const file of sources(server, /\.rs$/)) {
   for (const key of extractServerMessages(readFileSync(file, 'utf8'))) keys.add(key)

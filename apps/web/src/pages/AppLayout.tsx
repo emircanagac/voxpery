@@ -53,7 +53,7 @@ import { ROUTES } from '../routes'
 import { serverInviteLink } from '../serverInvites'
 import { handleAppLayoutEvent } from './appLayoutEvents'
 import type { UiMessage } from './appLayoutModel'
-import { MESSAGE_PAGE_SIZE, PERM_MANAGE_SERVER, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateChannelNameInput, validateCategoryNameInput, validateChannelDescriptionInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
+import { MESSAGE_PAGE_SIZE, PERM_MANAGE_SERVER, PERM_MANAGE_CHANNELS, PERM_KICK_MEMBERS, PERM_BAN_MEMBERS, PERM_SEND_MESSAGES, PERM_MANAGE_MESSAGES, PERM_MANAGE_PINS, PERM_MUTE_MEMBERS, PERM_DEAFEN_MEMBERS, PERM_MOVE_MEMBERS, validateCategoryNameInput, parseInviteInput, compareChannelsForSidebar, getStoredChannelId, setStoredChannelId, isWelcomeGuideDismissed, dismissWelcomeGuide } from './appLayoutModel'
 import { notificationApi } from '../api/notifications'
 import { useConversationUrl } from './useConversationUrl'
 import CreateChannelDialog from './CreateChannelDialog'
@@ -61,6 +61,7 @@ import CreateServerDialog from './CreateServerDialog'
 import ReportDialog, { type ReportTarget } from './ReportDialog'
 import ServerCreationDialogs from './ServerCreationDialogs'
 import ServerConfirmDialogs from './ServerConfirmDialogs'
+import type { ChannelSection, ChannelSettingsTarget } from '../components/settings/channel/ChannelSettingsWindow'
 
 export interface AppLayoutProps {
     /** When true, do not render ServerSidebar (used inside UnifiedLayout which has its own sidebar). */
@@ -210,15 +211,10 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     const [renameCategoryFrom, setRenameCategoryFrom] = useState<string | null>(null)
     const [renameCategoryName, setRenameCategoryName] = useState('')
     const [renameCategoryError, setRenameCategoryError] = useState<string | null>(null)
-    const [showRenameChannel, setShowRenameChannel] = useState(false)
-    const [renameChannelId, setRenameChannelId] = useState<string | null>(null)
-    const [renameChannelName, setRenameChannelName] = useState('')
-    const [renameChannelDescription, setRenameChannelDescription] = useState('')
-    const [renameChannelError, setRenameChannelError] = useState<string | null>(null)
     const [channelServerMap, setChannelServerMap] = useState<Record<string, string>>({})
     const [deleteMessageConfirm, setDeleteMessageConfirm] = useState<UiMessage | null>(null)
     const [deleteChannelConfirm, setDeleteChannelConfirm] = useState<Channel | null>(null)
-    const [channelSettingsTarget, setChannelSettingsTarget] = useState<Channel | null>(null)
+    const [channelSettingsTarget, setChannelSettingsTarget] = useState<ChannelSettingsTarget | null>(null)
     const [hasMoreOlder, setHasMoreOlder] = useState(true)
     const [loadingOlder, setLoadingOlder] = useState(false)
     const [olderMessagesReady, setOlderMessagesReady] = useState(false)
@@ -1483,7 +1479,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         if (
             !showCreateCategory
             && !showJoinServer
-            && !showRenameChannel
             && !showRenameCategory
             && !deleteChannelConfirm
             && !deleteCategoryConfirm
@@ -1506,12 +1501,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 setRenameCategoryFrom(null)
                 return
             }
-            if (showRenameChannel) {
-                setShowRenameChannel(false)
-                setRenameChannelError(null)
-                setRenameChannelId(null)
-                return
-            }
             if (showCreateCategory) {
                 setShowCreateCategory(false)
                 setCreateCategoryError(null)
@@ -1529,7 +1518,6 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
     }, [
         showCreateCategory,
         showJoinServer,
-        showRenameChannel,
         showRenameCategory,
         deleteChannelConfirm,
         deleteCategoryConfirm,
@@ -1688,54 +1676,9 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
         [channelCategories],
     )
 
-    const openRenameChannelModal = (channel: Channel) => {
+    const openChannelSettings = (channel: Channel, section: ChannelSection) => {
         returnFocusToServerMenu()
-        setRenameChannelError(null)
-        setRenameChannelId(channel.id)
-        setRenameChannelName(channel.name)
-        setRenameChannelDescription(channel.description ?? '')
-        setShowRenameChannel(true)
-    }
-
-    const handleRenameChannel = async (e: FormEvent) => {
-        e.preventDefault()
-        if (!isLoggedIn || !renameChannelId || !renameChannelName.trim()) return
-        const validationError = validateChannelNameInput(renameChannelName)
-        if (validationError) {
-            setRenameChannelError(validationError)
-            return
-        }
-        const descriptionValidation = validateChannelDescriptionInput(renameChannelDescription)
-        if (descriptionValidation) {
-            setRenameChannelError(descriptionValidation)
-            return
-        }
-        setRenameChannelError(null)
-        try {
-            await channelApi.rename(
-                renameChannelId,
-                renameChannelName.trim(),
-                token,
-                undefined,
-                renameChannelDescription.trim() || undefined,
-            )
-            if (!activeServerId) return
-            const chs = await serverApi.channels(activeServerId, token)
-            setChannels(chs)
-            setChannelsForServer(activeServerId, chs)
-            setChannelServerMap((prev) => {
-                const next = { ...prev }
-                for (const ch of chs) next[ch.id] = ch.server_id
-                return next
-            })
-            setShowRenameChannel(false)
-            setRenameChannelId(null)
-            setRenameChannelName('')
-            setRenameChannelDescription('')
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : t('Failed to rename channel.')
-            setRenameChannelError(message)
-        }
+        setChannelSettingsTarget({ channel, section })
     }
 
     const handleDeleteChannel = async (channel: Channel) => {
@@ -1957,8 +1900,8 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                 unreadByChannel={serverUnreadByChannel}
                 mentionByChannel={serverMentionsByChannel}
                 voiceControls={voiceControls}
-                onRenameChannel={openRenameChannelModal}
-                onOpenChannelPermissions={isActiveServerOwner ? (channel) => { returnFocusToServerMenu(); setChannelSettingsTarget(channel) } : undefined}
+                onEditChannel={(channel) => openChannelSettings(channel, 'overview')}
+                onOpenChannelPermissions={isActiveServerOwner ? (channel) => openChannelSettings(channel, 'permissions') : undefined}
                 onDeleteChannel={(channel) => setDeleteChannelConfirm(channel)}
                 onReorderChannels={handleReorderChannels}
             />
@@ -2143,31 +2086,21 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                       createCategoryName={createCategoryName}
                       handleCreateCategory={handleCreateCategory}
                       handleJoinServer={handleJoinServer}
-                      handleRenameChannel={handleRenameChannel}
                       inviteCode={inviteCode}
                       isJoiningServer={isJoiningServer}
                       isMobileViewport={isMobileViewport}
                       joinRules={joinRules}
                       joinServerError={joinServerError}
-                      renameChannelDescription={renameChannelDescription}
-                      renameChannelError={renameChannelError}
-                      renameChannelName={renameChannelName}
                       serverDialogRef={serverDialogRef}
                       setCreateCategoryError={setCreateCategoryError}
                       setCreateCategoryName={setCreateCategoryName}
                       setInviteCode={setInviteCode}
                       setJoinRules={setJoinRules}
                       setJoinServerError={setJoinServerError}
-                      setRenameChannelDescription={setRenameChannelDescription}
-                      setRenameChannelError={setRenameChannelError}
-                      setRenameChannelId={setRenameChannelId}
-                      setRenameChannelName={setRenameChannelName}
                       setShowCreateCategory={setShowCreateCategory}
                       setShowJoinServer={setShowJoinServer}
-                      setShowRenameChannel={setShowRenameChannel}
                       showCreateCategory={showCreateCategory}
                       showJoinServer={showJoinServer}
-                      showRenameChannel={showRenameChannel}
                     />
 
                     {showCreateServer && (

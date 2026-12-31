@@ -72,13 +72,26 @@ export default function ManageRolesDialog({ serverId, userId, username, onSaved,
     return () => { active = false }
   }, [serverId, token, userId, attempt])
 
+  /** After a refused save: takes roles that were deleted meanwhile off the list and says which. */
+  const dropDeletedRoles = async () => {
+    const current = await serverApi.listRoles(serverId, token).catch(() => null)
+    if (!loaded || !current) return null
+    const left = new Set(current.map((role) => role.id))
+    const deleted = loaded.roles.filter((role) => !left.has(role.id) && selected.has(role.id))
+    if (deleted.length === 0) return null
+    const keepLeft = (ids: ReadonlySet<string>) => new Set([...ids].filter((id) => left.has(id)))
+    setLoaded({ roles: current, held: keepLeft(loaded.held) })
+    setSelected(keepLeft(selected))
+    return t('No longer in this server: {{roles}}. Check the other roles and save again.', { roles: deleted.map((role) => role.name).join(', ') })
+  }
+
   const save = async () => {
     setSaving(true)
     setSaveError(null)
     try {
       await serverApi.updateMemberRoles(serverId, userId, [...selected], token)
     } catch (error) {
-      setSaveError(error instanceof Error ? t(error.message) : t('Could not save the roles'))
+      setSaveError(await dropDeletedRoles() ?? (error instanceof Error ? t(error.message) : t('Could not save the roles')))
       setSaving(false)
       return
     }

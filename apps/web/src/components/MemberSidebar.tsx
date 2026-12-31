@@ -322,9 +322,10 @@ export default function MemberSidebar({
             )}
             {memberGroups.map((group) => (
                 <section key={group.key} className="member-group" aria-label={`${group.label} — ${group.members.length}`}>
-                    <div className="member-category">
-                        {group.label} — {group.members.length}
-                    </div>
+                    <h3 className="member-category">
+                        <span className="member-category__name">{group.label}</span>{' '}
+                        <span className="friends-count">{group.members.length}</span>
+                    </h3>
                     {group.members.map((member) => (
                         <MemberItem
                             key={member.user_id}

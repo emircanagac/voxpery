@@ -7,7 +7,7 @@ import { useSocketStore } from '../stores/socket'
 import { useToastStore } from '../stores/toast'
 import { useFeatureStore } from '../stores/features'
 import type { SystemFeatures } from '../api'
-import { remoteScreenPicture, SCREEN_REPUBLISH_GRACE_MS, useLiveKitVoice } from './useLiveKitVoice'
+import { remoteScreenPicture, SCREEN_REPUBLISH_GRACE_MS, SCREEN_RETURN_GRACE_MS, useLiveKitVoice } from './useLiveKitVoice'
 import { SCREEN_PICTURE_TIMEOUT_MS, SCREEN_RENEWED_PICTURE_TIMEOUT_MS } from './remoteScreenWatchdog'
 
 const mocks = vi.hoisted(() => ({
@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   stop: vi.fn(),
   audio: { state: 'running' },
   noop: vi.fn(),
+  monitor: vi.fn(),
   mic: vi.fn(),
   token: vi.fn(),
   connect: vi.fn(),
@@ -47,7 +48,7 @@ vi.mock('./hooks/useLocalMedia', () => ({
   }),
 }))
 vi.mock('./hooks/useVoiceActivity', () => ({
-  useVoiceActivity: () => ({ voiceMode: 'voice_activity', startLocalSpeakingMonitor: mocks.noop, stopLocalSpeakingMonitor: mocks.noop }),
+  useVoiceActivity: () => ({ voiceMode: 'voice_activity', startLocalSpeakingMonitor: mocks.monitor, stopLocalSpeakingMonitor: mocks.noop }),
 }))
 vi.mock('./hooks/useWebrtcDiagnostics', () => ({ useWebrtcDiagnostics: () => ({}) }))
 vi.mock('./hooks/useVoiceForegroundRecovery', () => ({ useVoiceForegroundRecovery: () => mocks.noop }))
@@ -572,6 +573,83 @@ describe('watched screen shares', () => {
     expect(later.isDesired).toBe(false)
   })
 
+  const publisherLeaves = (reason?: DisconnectReason) => act(async () => {
+    const publisher = room.remoteParticipants.get('existing-peer')!
+    room.remoteParticipants.delete('existing-peer')
+    room.emit(RoomEvent.ParticipantDisconnected, publisher, reason)
+  })
+  const publisherReturns = () => act(async () => {
+    const publisher = peer('existing-peer')
+    room.remoteParticipants.set('existing-peer', publisher)
+    room.emit(RoomEvent.ParticipantConnected, publisher)
+  })
+  async function watch() {
+    const hook = await join()
+    await publish(screenPublication('TR_1'))
+    vi.useFakeTimers()
+    act(() => hook.result.current.setRemoteMediaSubscribed('existing-peer', 'screen', true))
+    return () => hook.result.current.state.watchedRemoteScreenPeerIds.has('existing-peer')
+  }
+
+  it('goes on after the network of the person sharing was away', async () => {
+    const watched = await watch()
+    await publisherLeaves()
+    act(() => vi.advanceTimersByTime(SCREEN_RETURN_GRACE_MS - 1000))
+    await publisherReturns()
+    const again = screenPublication('TR_2')
+    await publish(again)
+    act(() => vi.advanceTimersByTime(SCREEN_RETURN_GRACE_MS))
+    expect(again.isDesired).toBe(true)
+    expect(watched()).toBe(true)
+  })
+
+  it('goes on after an outage of this user, however long it was', async () => {
+    const watched = await watch()
+    await publisherLeaves()
+    room.state = ConnectionState.Reconnecting
+    act(() => vi.advanceTimersByTime(SCREEN_RETURN_GRACE_MS * 2.5))
+    expect(watched()).toBe(true)
+    room.state = ConnectionState.Connected
+    await publisherReturns()
+    const again = screenPublication('TR_2')
+    await publish(again)
+    act(() => vi.advanceTimersByTime(SCREEN_RETURN_GRACE_MS))
+    expect(again.isDesired).toBe(true)
+    expect(watched()).toBe(true)
+  })
+
+  it('ends when the person sharing leaves, or does not come back', async () => {
+    for (const reason of [DisconnectReason.CLIENT_INITIATED, DisconnectReason.PARTICIPANT_REMOVED]) {
+      const watched = await watch()
+      await publisherLeaves(reason)
+      expect(watched()).toBe(false)
+      vi.useRealTimers()
+      cleanup()
+    }
+    const watched = await watch()
+    await publisherLeaves()
+    act(() => vi.advanceTimersByTime(SCREEN_RETURN_GRACE_MS))
+    expect(watched()).toBe(false)
+  })
+
+  it('tells the server again who watches when the person sharing dropped out of voice', async () => {
+    const send = vi.fn()
+    const realSend = useSocketStore.getState().send
+    useSocketStore.setState({ send })
+    await watch()
+    const receive = (type: string, data: object) => act(async () => {
+      useSocketStore.getState().listeners.forEach((listener) => listener({ type, data } as never))
+    })
+    const watching = ['SetScreenShareWatching', { publisher_user_id: 'existing-peer', watching: true }]
+    send.mockClear()
+    await receive('VoiceControlUpdate', { user_id: 'existing-peer', screen_sharing: true })
+    expect(send.mock.calls).not.toContainEqual(watching)
+    await receive('VoiceStateUpdate', { user_id: 'existing-peer', channel_id: null })
+    await receive('VoiceControlUpdate', { user_id: 'existing-peer', screen_sharing: true })
+    expect(send.mock.calls.filter(([type]) => type === 'SetScreenShareWatching')).toEqual([watching])
+    act(() => useSocketStore.setState({ send: realSend }))
+  })
+
   it('tells a picture that is late from one that is not asked for', () => {
     const track = (muted: boolean) => ({ mediaStreamTrack: { muted } }) as never
     expect(remoteScreenPicture({ track: undefined, isEnabled: true }, true)).toBe('waiting')
@@ -580,6 +658,63 @@ describe('watched screen shares', () => {
     expect(remoteScreenPicture({ track: track(false), isEnabled: true }, true)).toBe('playing')
     expect(remoteScreenPicture({ track: undefined, isEnabled: true }, false)).toBe('paused')
     expect(remoteScreenPicture(undefined, true)).toBe('paused')
+  })
+})
+
+describe('the microphone after LiveKit published it again', () => {
+  // The order of the SDK after a longer outage (LocalParticipant.republishAllTracks): out of the
+  // room, `LocalTrackUnpublished`, then the same track back in and `LocalTrackPublished`.
+  async function outage(during?: (voice: ReturnType<typeof useLiveKitVoice>) => void) {
+    const raw = { kind: 'audio', enabled: true, readyState: 'live', stop: mocks.stop } as unknown as MediaStreamTrack
+    mocks.mic.mockImplementation(async (stream: MediaStream, _volume, _muted, rawRef: { current: unknown }) => {
+      rawRef.current = raw
+      return { track: raw, vadStream: stream, source: 'raw', cancelGate: mocks.noop }
+    })
+    const hook = renderHook(() => useLiveKitVoice())
+    await act(async () => { await hook.result.current.joinVoice('cue-channel', { preflightStream: new MediaStream([raw]) }) })
+    const track = { kind: 'audio', mediaStreamTrack: raw, stop: mocks.stop, mute: vi.fn(), unmute: vi.fn() }
+    let current: unknown
+    vi.spyOn(room.localParticipant, 'getTrackPublication').mockImplementation(
+      (source) => (source === Track.Source.Microphone ? current : undefined) as never)
+    const publication = { source: Track.Source.Microphone, track }
+    mocks.monitor.mockClear()
+    await act(async () => {
+      room.state = ConnectionState.Reconnecting
+      room.emit(RoomEvent.LocalTrackUnpublished, publication as never, room.localParticipant)
+    })
+    expect(raw.enabled).toBe(false)
+    act(() => during?.(hook.result.current))
+    vi.mocked(room.localParticipant.publishTrack).mockClear()
+    await act(async () => {
+      current = { ...publication }
+      room.emit(RoomEvent.LocalTrackPublished, current as never, room.localParticipant)
+      room.state = ConnectionState.Connected
+      room.emit(RoomEvent.Reconnected)
+    })
+    expect(room.localParticipant.publishTrack).not.toHaveBeenCalled()
+    return { hook, raw, track }
+  }
+
+  it('is heard again, and the speaking light works', async () => {
+    const { hook, raw, track } = await outage()
+    expect(raw.enabled).toBe(true)
+    expect(track.unmute).toHaveBeenCalled()
+    expect(mocks.monitor).toHaveBeenCalled()
+    expect(hook.result.current.state.localStream).not.toBeNull()
+  })
+
+  it('stays silent for someone a moderator muted meanwhile', async () => {
+    const { raw, track } = await outage(() => {
+      useAppStore.setState({ voiceControls: { 'cue-local': { muted: false, deafened: false, screenSharing: false, serverMuted: true } } as never })
+    })
+    expect(raw.enabled).toBe(false)
+    expect(track.unmute).not.toHaveBeenCalled()
+  })
+
+  it('stays silent for someone who muted themselves', async () => {
+    const { raw, track } = await outage((voice) => { void voice.setVoiceControls(true, false, false) })
+    expect(raw.enabled).toBe(false)
+    expect(track.unmute).not.toHaveBeenCalled()
   })
 })
 

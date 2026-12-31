@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-31
+
+### Changed
+- "Edit channel" opens the settings of the channel, with its category and everything else, instead of a small window of its own.
+- The member list writes its headings like the friends list: "Owner" with the number beside it, and role names the way they were written.
+- The list of keyboard shortcuts (Ctrl+/) has two columns, so all of them are in sight without scrolling.
+
+### Fixed
+- Voice: after a network outage of 20 seconds or more your microphone is heard again. It stayed silent although it was shown as on, until you muted and unmuted.
+- Voice: a screen share you were watching comes back by itself after a network outage.
+- Voice: "Reconnecting…" is no longer cut off in the call box of narrow phones.
+- In the desktop app the links to the Terms, the Privacy Notice and the KVKK notice open the website again.
+- Pinning a message that is being deleted, or giving a role that is being deleted, gets a clear answer instead of an error.
+- Saving the roles of a member after one of them was deleted names that role and keeps your other choices.
+- The New Year lights of the top bar are on both sides of the search box or on neither.
+- "From a person" and "With a file" in the message search have the same font as the rest of the app.
+- Voice errors, and the message after changing your email address, are translated in the Turkish interface.
+
+### Security
+- Security updates.
+
 ## [1.4.0] - 2026-12-31
 
 ### Added

@@ -56,6 +56,8 @@ function fakeDevices({ camera, screen }) {
   const matchMedia = window.matchMedia.bind(window)
   window.matchMedia = (query) => matchMedia(query === '(display-mode: standalone)' ? 'all' : query)
   localStorage.setItem('voxpery-settings-noise-suppression', '0')
+  // The picture stays for the whole year, so without the decorations of a season.
+  localStorage.setItem('voxpery-settings-topbar-event-new-year', '0')
   const picture = async (source, width, height) => {
     const image = new Image()
     image.src = source

@@ -149,10 +149,10 @@ describe('MemberSidebar search', () => {
 
   it('narrows the groups while typing and clears with Escape or another server', () => {
     renderWith(30)
-    expect(headings()).toEqual(['ONLINE — 15', 'OFFLINE — 15'])
+    expect(headings()).toEqual(['Online — 15', 'Offline — 15'])
     const box = screen.getByRole('searchbox')
     fireEvent.change(box, { target: { value: 'ISIL' } })
-    expect(headings()).toEqual(['OFFLINE — 1'])
+    expect(headings()).toEqual(['Offline — 1'])
     expect(screen.getByText('Işıl')).toBeVisible()
     fireEvent.change(box, { target: { value: 'nobody' } })
     expect(headings()).toEqual([])

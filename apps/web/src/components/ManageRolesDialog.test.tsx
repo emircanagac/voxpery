@@ -79,6 +79,23 @@ describe('ManageRolesDialog', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('names a role that was deleted meanwhile, takes it off the list and keeps the other choices', async () => {
+    api.updateMemberRoles.mockRejectedValueOnce(new Error('One of these roles no longer exists. Check the roles and save again.'))
+    const user = userEvent.setup()
+    open()
+    await user.click(await screen.findByRole('switch', { name: 'Mover' }))
+    await user.click(screen.getByRole('switch', { name: 'Admin' }))
+    api.listRoles.mockResolvedValue(ROLES.filter((item) => item.id !== 'Mover'))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No longer in this server: Mover. Check the other roles and save again.')
+    expect(screen.queryByRole('switch', { name: 'Mover' })).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Admin' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Regular' })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(api.updateMemberRoles.mock.lastCall?.[2].toSorted()).toEqual(['Admin', 'Regular'])
+  })
+
   it('loads the roles again after a failure', async () => {
     api.listRoles.mockRejectedValueOnce(new Error('offline'))
     const user = userEvent.setup()

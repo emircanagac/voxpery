@@ -385,5 +385,56 @@ async fn requests_at_the_same_moment_get_a_clear_answer() {
                 edited.1
             );
         }
+
+        // A pin refers to the message, so it waits for the deletion instead of failing on it.
+        for round in 0..4 {
+            let text = json!({ "content": format!("pinned {round}") });
+            let (_, message) = send("POST", list.clone(), Some(text)).await;
+            let pin = Some(json!({ "message_id": message["id"] }));
+            let (deleted, pinned) = futures::join!(
+                send(
+                    "DELETE",
+                    format!("{item}{}", message["id"].as_str().unwrap()),
+                    None
+                ),
+                send("POST", format!("{list}/pins"), pin)
+            );
+            assert_eq!(deleted.0, StatusCode::OK, "{}", deleted.1);
+            assert!(
+                matches!(pinned.0, StatusCode::OK | StatusCode::NOT_FOUND),
+                "{}: {}",
+                pinned.0,
+                pinned.1
+            );
+        }
+    }
+
+    sqlx::query("INSERT INTO server_members (server_id, user_id) VALUES ($1, $2)")
+        .bind(server_id)
+        .bind(peer_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    for round in 0..4 {
+        let roles = format!("/api/servers/{server_id}/roles");
+        let role = json!({ "name": format!("Role {round}"), "permissions": 0 });
+        let (status, role) = send("POST", roles.clone(), Some(role)).await;
+        assert_eq!(status, StatusCode::OK, "{role}");
+        let role_id = role["id"].as_str().unwrap();
+        let (deleted, given) = futures::join!(
+            send("DELETE", format!("{roles}/{role_id}"), None),
+            send(
+                "PUT",
+                format!("/api/servers/{server_id}/members/{peer_id}/roles"),
+                Some(json!({ "role_ids": [role_id] }))
+            )
+        );
+        assert_eq!(deleted.0, StatusCode::OK, "{}", deleted.1);
+        assert!(
+            matches!(given.0, StatusCode::OK | StatusCode::BAD_REQUEST),
+            "{}: {}",
+            given.0,
+            given.1
+        );
     }
 }

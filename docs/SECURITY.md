@@ -471,7 +471,7 @@ npm audit
 npm audit fix
 ```
 
-**Automated**: Dependabot + CI dependency audit workflow.
+**Automated**: Dependabot + CI dependency audit workflow. Dependabot puts the version updates of the week (GitHub Actions, server and desktop crates, web packages, Docker and Compose images) in one pull request, and security updates in one per ecosystem. Major versions, the Tauri packages and `cef` are raised by hand. GitHub opens no security updates for Docker images.
 
 Review development dependencies with the full `npm audit` too; CI audits only the production ones. Exceptions for the Rust audit, each with its reason, are in the `.cargo/audit.toml` of the crate it concerns.
 

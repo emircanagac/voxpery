@@ -64,6 +64,31 @@ test.describe('decorations of the top bar', () => {
     await expect(page.getByRole('switch', { name: 'Decorations' })).toHaveCount(0)
   })
 
+  test('light both sides of the search box or neither', async ({ page }) => {
+    await openAppOn(page, '2026-12-31T12:00:00')
+    await expect(drawings(page)).toHaveCount(4)
+    // The version of a release; the name of a development build is longer than the logo's space.
+    await page.locator('.shell-brand-release').evaluate((badge) => { badge.textContent = 'v1.10.0' })
+    for (const app of ['browser', 'desktop']) {
+      // The header of the desktop app, with its three window buttons.
+      if (app === 'desktop') await page.locator('.shell-topbar').evaluate((topbar) => {
+        topbar.classList.add('shell-topbar--desktop')
+        const controls = '<div class="window-controls">' + '<button class="window-control"></button>'.repeat(3) + '</div>'
+        topbar.querySelector('.shell-topbar-right')!.insertAdjacentHTML('beforeend', controls)
+      })
+      const lit = new Set<boolean>()
+      for (let width = 700; width <= 1440; width += 10) {
+        await page.setViewportSize({ width, height: 800 })
+        const [left, right] = await page.locator('.topbar-event--sides').evaluateAll((elements) => (
+          elements.map((element) => getComputedStyle(element, '::before').display !== 'none')
+        ))
+        expect(left, `${app} at ${width}px`).toBe(right)
+        lit.add(left)
+      }
+      expect(lit.size).toBe(2)
+    }
+  })
+
   test('leave the lights out on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await openAppOn(page, '2026-12-31T12:00:00')

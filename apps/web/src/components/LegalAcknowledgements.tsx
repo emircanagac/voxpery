@@ -3,6 +3,7 @@ import { tRich } from '../i18nRich'
 import type { ReactNode } from 'react'
 import type { LegalConsentStatus } from '../api/contracts'
 import { legalDocumentHref } from '../legal'
+import { resolveInviteBaseUrl } from '../inviteLinks'
 import { openExternalUrl } from '../openExternalUrl'
 import { isTauri } from '../secureStorage'
 
@@ -16,13 +17,14 @@ interface Props {
 }
 
 export function DocumentLink({ href, children }: { href: string, children: ReactNode }) {
-  // A server's own document is a website, which the desktop window must not navigate to.
-  const external = isTauri() && /^https?:/.test(href)
+  // The desktop window must not leave the app, and its own address opens nowhere else: a page of
+  // this app is read on the website of the active server.
+  const desktopUrl = isTauri() ? new URL(href, resolveInviteBaseUrl()).href : null
   return <a
-    href={href}
+    href={desktopUrl ?? href}
     target="_blank"
     rel="noreferrer"
-    onClick={external ? (event) => { event.preventDefault(); void openExternalUrl(href) } : undefined}
+    onClick={desktopUrl ? (event) => { event.preventDefault(); void openExternalUrl(desktopUrl) } : undefined}
   >{children}</a>
 }
 

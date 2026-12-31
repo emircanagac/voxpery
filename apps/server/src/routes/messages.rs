@@ -691,8 +691,9 @@ async fn pin_channel_message(
             .await?
             .ok_or_else(|| AppError::NotFound("Channel not found".into()))?;
 
+    // The lock waits for a deletion of the message that is under way; the pin refers to the row.
     let msg_channel: Option<Uuid> =
-        sqlx::query_scalar("SELECT channel_id FROM messages WHERE id = $1")
+        sqlx::query_scalar("SELECT channel_id FROM messages WHERE id = $1 FOR KEY SHARE")
             .bind(body.message_id)
             .fetch_optional(&mut *tx)
             .await?;

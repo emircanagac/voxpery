@@ -212,7 +212,7 @@ describe('ChannelSidebar voice media presence', () => {
 
     it('gives every member a channel menu and the managing part only with permission', () => {
         useAppStore.setState({ servers: [server], activeServerId: server.id, channels: [voiceChannel], activeChannelId: null })
-        const manage = { onRenameChannel: vi.fn(), onDeleteChannel: vi.fn() }
+        const manage = { onEditChannel: vi.fn(), onDeleteChannel: vi.fn() }
         const { rerender } = render(<ChannelSidebar channelCategories={['Voice']} canManageChannels={false} {...manage} />)
         const labels = () => {
             fireEvent.contextMenu(screen.getByText(voiceChannel.name))
