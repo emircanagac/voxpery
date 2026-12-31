@@ -21,6 +21,7 @@ import UserBar from '../components/UserBar'
 import SupportDock from '../components/SupportDock'
 import WindowControls from '../components/WindowControls'
 import { useToastStore } from '../stores/toast'
+import { useConnectionLost } from '../hooks/useConnectionLost'
 import { useBackgroundDesktopUpdate } from '../hooks/useBackgroundDesktopUpdate'
 import { useChannelSubscriptions } from '../hooks/useChannelSubscriptions'
 import { authApi, dmApi, friendApi, serverApi, type MessageWithAuthor, type User } from '../api'
@@ -163,6 +164,7 @@ export default function AppShell() {
   const activeChannelId = useAppStore((s) => s.activeChannelId)
   const joinedVoiceChannelId = useAppStore((s) => s.joinedVoiceChannelId)
   useBackgroundDesktopUpdate(joinedVoiceChannelId !== null)
+  const connectionLost = useConnectionLost()
   const previousUnreadCountRef = useRef(0)
   const desktopUnreadInitializedRef = useRef(false)
   const [showQuickSwitcher, setShowQuickSwitcher] = useState(false)
@@ -630,8 +632,8 @@ export default function AppShell() {
         servers.find((server) => server.id === channel.server_id)?.name ?? t('Server'),
       ))
 
-    return [...peopleSwitcherItems(dmChannels, friends), ...servers.map(serverSwitcherItem), ...channelItems]
-  }, [channelsByServerId, dmChannels, friends, servers])
+    return [...peopleSwitcherItems(dmChannels, friends, connectionLost), ...servers.map(serverSwitcherItem), ...channelItems]
+  }, [channelsByServerId, connectionLost, dmChannels, friends, servers])
 
   const handleQuickSwitchSelect = (item: QuickSwitcherItem) => {
     setShowQuickSwitcher(false)

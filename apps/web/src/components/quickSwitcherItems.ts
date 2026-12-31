@@ -1,17 +1,12 @@
 import type { DmChannel, Friend } from '../api'
-import { compareFriendsForList, normalizePresence } from '../friendsList'
+import { compareFriendsForList } from '../friendsList'
 import { t } from '../i18n'
+import { presenceLabel } from '../pages/homeSocialModel'
 import type { Channel, Server } from '../types'
 import type { QuickSwitcherItem } from './QuickSwitcher'
 
-function presenceText(status?: string | null): string {
-    const presence = normalizePresence(status)
-    if (presence === 'online') return t('Online')
-    return presence === 'dnd' ? t('Do Not Disturb') : t('Offline')
-}
-
 /** Every open conversation, then the friends who do not have one; nobody is listed twice. */
-export function peopleSwitcherItems(dmChannels: DmChannel[], friends: Friend[]): QuickSwitcherItem[] {
+export function peopleSwitcherItems(dmChannels: DmChannel[], friends: Friend[], connectionLost = false): QuickSwitcherItem[] {
     const peerIds = new Set(dmChannels.filter((channel) => !channel.is_group).map((channel) => channel.peer_id))
     return [
         ...dmChannels.map((channel): QuickSwitcherItem => ({
@@ -20,7 +15,7 @@ export function peopleSwitcherItems(dmChannels: DmChannel[], friends: Friend[]):
             label: channel.peer_username,
             subtitle: channel.is_group
                 ? t('{{count}} members', { count: channel.members?.length ?? 0 })
-                : presenceText(channel.peer_status),
+                : presenceLabel(channel.peer_status, connectionLost),
             searchText: `${channel.peer_username} direct message dm`,
             person: channel.is_group ? undefined : { avatarUrl: channel.peer_avatar_url, status: channel.peer_status },
         })),
@@ -28,7 +23,7 @@ export function peopleSwitcherItems(dmChannels: DmChannel[], friends: Friend[]):
             id: `friend:${friend.id}`,
             kind: 'friend',
             label: friend.username,
-            subtitle: t('{{status}} · no open chat', { status: presenceText(friend.status) }),
+            subtitle: t('{{status}} · no open chat', { status: presenceLabel(friend.status, connectionLost) }),
             searchText: friend.username,
             person: { avatarUrl: friend.avatar_url, status: friend.status },
         })),

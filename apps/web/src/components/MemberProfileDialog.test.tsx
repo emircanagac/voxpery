@@ -6,6 +6,7 @@ import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import { useSocketStore } from '../stores/socket'
 import type { User } from '../types'
+import DmListItem from '../pages/DmListItem'
 import DmPeerPanel from './DmPeerPanel'
 import FriendList from './friends/FriendList'
 import MemberProfileDialog from './MemberProfileDialog'
@@ -65,12 +66,14 @@ describe('MemberProfileDialog', () => {
       <DmPeerPanel channel={{ ...channel, peer_status: 'offline' }} />
       <MemberProfileDialog member={{ user_id: 'alice', username: 'alice', role: '', status: 'offline' }} isServerOwner={false} onClose={vi.fn()} />
       <FriendList friends={[{ id: 'alice', username: 'alice', status: 'offline' } as Friend]} openingPeerId={null} onMessage={vi.fn()} />
+      <DmListItem channel={{ ...channel, peer_status: 'offline' }} active={false} unread={0} muted={false} myUserId="me" onOpen={vi.fn()} onPrefetch={vi.fn()} onMenu={vi.fn()} onHide={vi.fn()} />
       <section aria-label="own card">
         <MemberProfileDialog member={{ user_id: 'me', username: 'me', role: '', status: 'offline' }} isServerOwner={false} onClose={vi.fn()} />
       </section>
     </>)
-    // The panel, the card, and the group and the row of the friends page.
-    await waitFor(() => expect(screen.getAllByText('Status unknown')).toHaveLength(4))
+    // The panel, the card, the group and the row of the friends page, and the conversation in the list.
+    await waitFor(() => expect(screen.getAllByText('Status unknown')).toHaveLength(5))
+    expect(screen.getByRole('button', { name: /^Open DM with/ })).toHaveAccessibleDescription(/^Status unknown/)
     expect(screen.getAllByText('Offline')).toHaveLength(1)
     expect(within(screen.getByRole('region', { name: 'own card' })).getByText('Offline')).toBeVisible()
   })

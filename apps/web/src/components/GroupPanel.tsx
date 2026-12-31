@@ -1,8 +1,10 @@
 import { Settings, UserPlus, Users } from 'lucide-react'
 import type { DmChannel, DmMember } from '../api/contracts'
 import { isActiveFriend } from '../friendsList'
+import { useConnectionLost } from '../hooks/useConnectionLost'
 import { t } from '../i18n'
 import { pointerAnchor } from '../menuAnchor'
+import { presenceLabel } from '../pages/homeSocialModel'
 import { FRIENDS_PLACE, openPersonMenu, openProfile } from '../stores/people'
 import { MAX_GROUP_DM_MEMBERS } from './DmFriendPicker'
 import PersonAvatar from './PersonAvatar'
@@ -64,7 +66,7 @@ export default function GroupPanel({ channel, onDialog }: {
         </button>
       </div>
       <MemberSection label={t('Online')} members={members.filter(isActiveFriend)} ownerId={channel.owner_id} />
-      <MemberSection label={t('Offline')} members={members.filter((member) => !isActiveFriend(member))} ownerId={channel.owner_id} />
+      <MemberSection label={presenceLabel('offline', useConnectionLost())} members={members.filter((member) => !isActiveFriend(member))} ownerId={channel.owner_id} />
     </section>
   )
 }
