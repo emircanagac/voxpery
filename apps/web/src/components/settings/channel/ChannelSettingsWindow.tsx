@@ -18,10 +18,12 @@ import { useUnsavedChanges } from '../settingsContext'
 import { categorySource } from './categorySource'
 import PermissionOverrides, { type OverrideSource } from './PermissionOverrides'
 
-type ChannelSection = 'overview' | 'permissions' | 'danger'
+export type ChannelSection = 'overview' | 'permissions' | 'danger'
+export type ChannelSettingsTarget = { channel: Channel; section: ChannelSection }
 
-export default function ChannelSettingsWindow({ channel, canManagePermissions, compact, returnFocusRef, onClose, onUpdated, onDeleted }: {
+export default function ChannelSettingsWindow({ channel, initialSection, canManagePermissions, compact, returnFocusRef, onClose, onUpdated, onDeleted }: {
   channel: Channel
+  initialSection: ChannelSection
   /** Only the owner sets what roles may do; channel managers get the other sections. */
   canManagePermissions: boolean
   compact: boolean
@@ -30,7 +32,7 @@ export default function ChannelSettingsWindow({ channel, canManagePermissions, c
   onUpdated: (channel: Channel) => void
   onDeleted: (channelId: string) => void
 }) {
-  const [section, setSection] = useState<ChannelSection | null>(canManagePermissions ? 'permissions' : 'overview')
+  const [section, setSection] = useState<ChannelSection | null>(initialSection)
   const sections: SettingsSectionInfo<ChannelSection>[] = [
     { id: 'overview', label: t('Overview'), description: t('Name, category and description of this channel.'), icon: <Settings size={18} /> },
     ...(canManagePermissions

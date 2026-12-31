@@ -45,7 +45,7 @@ interface ChannelSidebarProps {
     unreadByChannel?: Record<string, number>
     mentionByChannel?: Record<string, number>
     voiceControls?: Record<string, { muted: boolean; deafened: boolean; serverMuted?: boolean; serverDeafened?: boolean; screenSharing: boolean; cameraOn?: boolean }>
-    onRenameChannel?: (channel: Channel) => void
+    onEditChannel?: (channel: Channel) => void
     /** Owner-only: opens the channel permission overrides. */
     onOpenChannelPermissions?: (channel: Channel) => void
     onDeleteChannel?: (channel: Channel) => void
@@ -72,7 +72,7 @@ export default function ChannelSidebar({
     unreadByChannel = {},
     mentionByChannel = {},
     voiceControls = {},
-    onRenameChannel,
+    onEditChannel,
     onOpenChannelPermissions,
     onDeleteChannel,
     onReorderChannels,
@@ -577,7 +577,7 @@ export default function ChannelSidebar({
                         {canManageChannels && (
                             <>
                                 <MenuSeparator />
-                                <MenuItem icon={<Pencil size={16} />} onSelect={() => onRenameChannel?.(channel)}>{t('Edit channel')}</MenuItem>
+                                <MenuItem icon={<Pencil size={16} />} onSelect={() => onEditChannel?.(channel)}>{t('Edit channel')}</MenuItem>
                                 {onOpenChannelPermissions && (
                                     <MenuItem icon={<Lock size={16} />} onSelect={() => onOpenChannelPermissions(channel)}>{t('Permissions')}</MenuItem>
                                 )}

@@ -3,7 +3,7 @@ import { tRich } from '../i18nRich'
 import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import { serverApi, channelApi, type Channel } from '../api'
 import CategorySettingsWindow from '../components/settings/channel/CategorySettingsWindow'
-import ChannelSettingsWindow from '../components/settings/channel/ChannelSettingsWindow'
+import ChannelSettingsWindow, { type ChannelSettingsTarget } from '../components/settings/channel/ChannelSettingsWindow'
 import DeleteMessageDialog from '../components/DeleteMessageDialog'
 import ModalSurface from '../components/ModalSurface'
 import CloseOnBack from '../components/CloseOnBack'
@@ -14,7 +14,7 @@ export interface ServerConfirmDialogsProps {
     activeServerId: string | null
     categoryPermissionsTarget: string | null
     channelDialogReturnFocusRef: RefObject<HTMLElement | null>
-    channelSettingsTarget: Channel | null
+    channelSettingsTarget: ChannelSettingsTarget | null
     channels: Channel[]
     deleteCategoryConfirm: string | null
     deleteCategoryError: string | null
@@ -30,7 +30,7 @@ export interface ServerConfirmDialogsProps {
     resolveDeleteCategoryMoveTarget: (categoryName: string) => string | null
     setCategoryPermissionsTarget: Dispatch<SetStateAction<string | null>>
     setChannelCategoriesForServer: (serverId: string, categories: string[]) => void
-    setChannelSettingsTarget: Dispatch<SetStateAction<Channel | null>>
+    setChannelSettingsTarget: Dispatch<SetStateAction<ChannelSettingsTarget | null>>
     setChannels: (channels: Channel[]) => void
     setChannelsForServer: (serverId: string, channels: Channel[]) => void
     setDeleteCategoryConfirm: Dispatch<SetStateAction<string | null>>
@@ -107,21 +107,26 @@ export default function ServerConfirmDialogs({
             )}
             {channelSettingsTarget && (
                 <ChannelSettingsWindow
-                    channel={channels.find((channel) => channel.id === channelSettingsTarget.id) ?? channelSettingsTarget}
+                    channel={channels.find((channel) => channel.id === channelSettingsTarget.channel.id) ?? channelSettingsTarget.channel}
+                    initialSection={channelSettingsTarget.section}
                     compact={isMobileViewport}
                     returnFocusRef={channelDialogReturnFocusRef}
                     canManagePermissions={isActiveServerOwner}
                     onClose={() => setChannelSettingsTarget(null)}
                     onUpdated={async (updated: Channel) => {
-                        setChannels(channels.map(c => c.id === updated.id ? updated : c))
+                        const next = channels.map(c => c.id === updated.id ? updated : c)
+                        setChannels(next)
                         if (activeServerId) {
+                            setChannelsForServer(activeServerId, next)
                             const categories = await channelApi.listCategories(activeServerId, token).catch(() => [])
                             setChannelCategoriesForServer(activeServerId, categories.map((c) => c.name))
                         }
                     }}
                     onDeleted={async (id: string) => {
-                        setChannels(channels.filter(c => c.id !== id))
+                        const next = channels.filter(c => c.id !== id)
+                        setChannels(next)
                         if (activeServerId) {
+                            setChannelsForServer(activeServerId, next)
                             const categories = await channelApi.listCategories(activeServerId, token).catch(() => [])
                             setChannelCategoriesForServer(activeServerId, categories.map((c) => c.name))
                         }

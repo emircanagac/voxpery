@@ -1,11 +1,10 @@
-import AutoGrowTextarea from '../components/AutoGrowTextarea'
 import { t } from '../i18n'
 import { type FormEvent, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import InviteRules from '../components/InviteRules'
 import ModalSurface from '../components/ModalSurface'
 import CloseOnBack from '../components/CloseOnBack'
 import type { ServerRule } from '../api/contracts'
-import { CHANNEL_NAME_MAX, CATEGORY_NAME_MAX, CHANNEL_DESCRIPTION_MAX, parseInviteInput } from './appLayoutModel'
+import { CATEGORY_NAME_MAX, parseInviteInput } from './appLayoutModel'
 
 type JoinRules = { code: string; rules: ServerRule[]; accepted: boolean }
 
@@ -16,31 +15,21 @@ export interface ServerCreationDialogsProps {
     createCategoryName: string
     handleCreateCategory: (e: FormEvent) => Promise<void>
     handleJoinServer: (e: FormEvent) => Promise<void>
-    handleRenameChannel: (e: FormEvent) => Promise<void>
     inviteCode: string
     isJoiningServer: boolean
     isMobileViewport: boolean
     joinRules: JoinRules | null
     joinServerError: string | null
-    renameChannelDescription: string
-    renameChannelError: string | null
-    renameChannelName: string
     serverDialogRef: RefObject<HTMLFormElement | null>
     setCreateCategoryError: Dispatch<SetStateAction<string | null>>
     setCreateCategoryName: Dispatch<SetStateAction<string>>
     setInviteCode: Dispatch<SetStateAction<string>>
     setJoinRules: Dispatch<SetStateAction<JoinRules | null>>
     setJoinServerError: Dispatch<SetStateAction<string | null>>
-    setRenameChannelDescription: Dispatch<SetStateAction<string>>
-    setRenameChannelError: Dispatch<SetStateAction<string | null>>
-    setRenameChannelId: Dispatch<SetStateAction<string | null>>
-    setRenameChannelName: Dispatch<SetStateAction<string>>
     setShowCreateCategory: Dispatch<SetStateAction<boolean>>
     setShowJoinServer: (show: boolean) => void
-    setShowRenameChannel: Dispatch<SetStateAction<boolean>>
     showCreateCategory: boolean
     showJoinServer: boolean
-    showRenameChannel: boolean
 }
 
 /** Moved unchanged out of AppLayout.tsx. */
@@ -51,31 +40,21 @@ export default function ServerCreationDialogs({
     createCategoryName,
     handleCreateCategory,
     handleJoinServer,
-    handleRenameChannel,
     inviteCode,
     isJoiningServer,
     isMobileViewport,
     joinRules,
     joinServerError,
-    renameChannelDescription,
-    renameChannelError,
-    renameChannelName,
     serverDialogRef,
     setCreateCategoryError,
     setCreateCategoryName,
     setInviteCode,
     setJoinRules,
     setJoinServerError,
-    setRenameChannelDescription,
-    setRenameChannelError,
-    setRenameChannelId,
-    setRenameChannelName,
     setShowCreateCategory,
     setShowJoinServer,
-    setShowRenameChannel,
     showCreateCategory,
     showJoinServer,
-    showRenameChannel,
 }: ServerCreationDialogsProps) {
     return (
         <>
@@ -147,47 +126,6 @@ export default function ServerCreationDialogs({
                 </div>
             )}
 
-            {/* Rename Channel Modal */}
-            {showRenameChannel && (
-                <div className="modal-overlay" onClick={() => { setShowRenameChannel(false); setRenameChannelError(null); setRenameChannelId(null); setRenameChannelDescription('') }}>
-                    <CloseOnBack onClose={() => { setShowRenameChannel(false); setRenameChannelError(null); setRenameChannelId(null); setRenameChannelDescription('') }} />
-                    <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name={t('Edit Channel')} className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleRenameChannel}>
-                        <h2>{t('Edit Channel')}</h2>
-                        {renameChannelError && (
-                            <div className="auth-error" role="alert" style={{ marginBottom: 16 }}>{renameChannelError && t(renameChannelError)}</div>
-                        )}
-                        <div className="form-group">
-                            <div className="settings-field__head">
-                                <label htmlFor="server-creation-dialogs-channel-name-2">{t('Channel Name')}</label>
-                                <span id="rename-channel-name-count">{Array.from(renameChannelName).length}/{CHANNEL_NAME_MAX}</span>
-                            </div>
-                            <input id="server-creation-dialogs-channel-name-2"
-                                type="text"
-                                value={renameChannelName}
-                                onChange={(e) => setRenameChannelName(e.target.value)}
-                                placeholder="new-channel-name"
-                                required
-                                maxLength={CHANNEL_NAME_MAX}
-                                aria-describedby="rename-channel-name-count"
-                            />
-                        </div>
-                        <div className="form-group">
-                            <label htmlFor="server-creation-dialogs-description-3">{t('Description')}</label>
-                            <AutoGrowTextarea id="server-creation-dialogs-description-3"
-                                value={renameChannelDescription}
-                                onChange={(e) => setRenameChannelDescription(e.target.value)}
-                                placeholder={t('What is this channel for?')}
-                                rows={3}
-                                maxLength={CHANNEL_DESCRIPTION_MAX}
-                            />
-                        </div>
-                        <div className="modal-actions">
-                            <button type="button" className="btn btn-secondary" onClick={() => { setShowRenameChannel(false); setRenameChannelError(null); setRenameChannelId(null); setRenameChannelDescription('') }}>{t('Cancel')}</button>
-                            <button type="submit" className="btn btn-primary">{t('Save')}</button>
-                        </div>
-                    </ModalSurface>
-                </div>
-            )}
         </>
     )
 }

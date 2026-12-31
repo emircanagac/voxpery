@@ -84,11 +84,13 @@ test.describe('mocked channel permission regressions', () => {
       expect(state.channelsByServerId[server.id].find(channel => channel.name === name)?.channel_type).toBe(type.toLowerCase())
       await page.locator('.channel-item', { hasText: name }).click({ button: 'right' })
       await page.getByRole('menuitem', { name: 'Edit channel', exact: true }).click()
-      const rename = page.locator('.modal', { has: page.getByRole('heading', { name: 'Edit Channel', exact: true }) })
-      await rename.getByPlaceholder('new-channel-name').fill(`${name} #2`)
-      await rename.getByRole('button', { name: 'Save', exact: true }).click()
-      await expect(rename).toBeHidden()
+      const settings = page.getByRole('dialog', { name: 'Channel settings', exact: true })
+      await settings.getByLabel('Channel Name').fill(`${name} #2`)
+      await settings.getByRole('button', { name: 'Save changes', exact: true }).click()
+      await expect(page.locator('.channel-item', { hasText: `${name} #2` })).toBeVisible()
       expect(state.channelsByServerId[server.id].some(channel => channel.name === `${name} #2`)).toBe(true)
+      await page.keyboard.press('Escape')
+      await expect(settings).toBeHidden()
     }
     await page.locator('.channel-category-btn', { hasText: '#Topics' }).click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Rename category', exact: true }).click()
@@ -445,13 +447,25 @@ test.describe('mocked channel permission regressions', () => {
     await page.keyboard.press('Escape')
     await expect(category).toHaveCount(0)
 
-    // A channel manager who is not the owner keeps Rename but gets no permission overrides.
+    // A channel manager who is not the owner can edit the channel but gets no permission overrides.
     server.owner_id = 'server-owner'
     state.serverPermissionsByServerId[server.id] = PERM_VIEW_CHANNEL | PERM_MANAGE_CHANNELS
     await page.reload()
     await page.locator('.channel-item', { hasText: 'general' }).click({ button: 'right' })
-    await expect(page.getByRole('menuitem', { name: 'Edit channel', exact: true })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Permissions', exact: true })).toHaveCount(0)
+    await page.getByRole('menuitem', { name: 'Edit channel', exact: true }).click()
+    await expect(settings.getByRole('heading', { name: 'Overview', exact: true, level: 2 })).toBeVisible()
+    await expect(settings.getByRole('button', { name: 'Danger Zone', exact: true })).toBeVisible()
+    await expect(settings.getByRole('button', { name: 'Permissions', exact: true })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // A phone opens the section itself, not the list of sections.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.reload()
+    await page.getByRole('button', { name: 'Open channel list', exact: true }).click()
+    await page.locator('.channel-item', { hasText: 'general' }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Edit channel', exact: true }).click()
+    await expect(settings.getByLabel('Channel Name')).toHaveValue('general')
   })
 
   test('fits the permissions of a channel on a narrow phone in Turkish', async ({ page }) => {
