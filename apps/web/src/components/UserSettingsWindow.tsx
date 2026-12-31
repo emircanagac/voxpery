@@ -220,6 +220,7 @@ export default function UserSettingsWindow(props: UserSettingsWindowProps) {
             name={draftIsBanner ? t('Save your new banner?') : t('Save your new profile photo?')}
             aria-describedby="photo-leave-description"
             onMouseDown={(e) => e.stopPropagation()}
+            onEscape={() => setPhotoLeavePrompt(null)}
           >
             <h2>{draftIsBanner ? t('Save your new banner?') : t('Save your new profile photo?')}</h2>
             <p id="photo-leave-description">{draftIsBanner

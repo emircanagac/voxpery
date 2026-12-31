@@ -8,6 +8,7 @@ import { Send, Paperclip, X, Smile, ArrowDown, LoaderCircle } from 'lucide-react
 import { hasPendingDraftAttachments } from '../draftAttachments'
 import AutoGrowTextarea from './AutoGrowTextarea'
 import EmojiPicker from './EmojiPicker'
+import CloseOnBack from './CloseOnBack'
 import EmojiSuggestMenu from './EmojiSuggestMenu'
 import { useEmojiSuggest } from '../hooks/useEmojiSuggest'
 import DraftAttachmentCard from './DraftAttachmentCard'
@@ -305,6 +306,7 @@ export default function ChatComposer({
                       }}
                       onClick={(e) => e.stopPropagation()}
                   >
+                      <CloseOnBack onClose={() => setEmojiOpen(false)} />
                       <EmojiPicker initialMode={messagePickerMode} onSelect={insertEmoji} autoFocus onClose={() => {
                           setEmojiOpen(false)
                           emojiPickerAnchorRef.current?.focus({ preventScroll: true })

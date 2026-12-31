@@ -371,6 +371,8 @@ test.describe('mocked release and settings regressions', () => {
       await expressions.click()
       await expect(picker.getByRole('tab', { name: 'GIF', exact: true })).toHaveAttribute('aria-selected', 'true')
       await page.keyboard.press('Escape')
+      // On phones the picker had its own step for the back button; a reload in the same moment would meet its end.
+      await expect.poll(() => page.evaluate(() => !!(history.state as { voxperyOverlay?: boolean } | null)?.voxperyOverlay)).toBe(false)
       await page.reload()
       await expressions.click()
       await expect(picker.getByRole('tab', { name: 'GIF', exact: true })).toHaveAttribute('aria-selected', 'true')

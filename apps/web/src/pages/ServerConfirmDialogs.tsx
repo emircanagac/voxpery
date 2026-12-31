@@ -6,6 +6,7 @@ import CategorySettingsWindow from '../components/settings/channel/CategorySetti
 import ChannelSettingsWindow from '../components/settings/channel/ChannelSettingsWindow'
 import DeleteMessageDialog from '../components/DeleteMessageDialog'
 import ModalSurface from '../components/ModalSurface'
+import CloseOnBack from '../components/CloseOnBack'
 import { CATEGORY_NAME_MAX, type UiMessage } from './appLayoutModel'
 import { useComposerFocusAfterClose } from '../messageComposerFocus'
 
@@ -87,6 +88,7 @@ export default function ServerConfirmDialogs({
             )}
             {deleteChannelConfirm && (
                 <div className="modal-overlay" onClick={() => setDeleteChannelConfirm(null)}>
+                    <CloseOnBack onClose={() => setDeleteChannelConfirm(null)} />
                     <ModalSurface name={t('Delete channel')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
                         <h2>{t('Delete channel')}</h2>
                         <p style={{ marginBottom: 16, color: 'var(--text-secondary)' }}>
@@ -130,6 +132,7 @@ export default function ServerConfirmDialogs({
             {/* Rename Category Modal */}
             {showRenameCategory && (
                 <div className="modal-overlay" onClick={() => { setShowRenameCategory(false); setRenameCategoryError(null); setRenameCategoryFrom(null) }}>
+                    <CloseOnBack onClose={() => { setShowRenameCategory(false); setRenameCategoryError(null); setRenameCategoryFrom(null) }} />
                     <ModalSurface returnFocusRef={channelDialogReturnFocusRef} as="form" name={t('Rename Category')} className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleRenameCategory}>
                         <h2>{t('Rename Category')}</h2>
                         {renameCategoryError && (
@@ -168,6 +171,7 @@ export default function ServerConfirmDialogs({
             )}
             {deleteCategoryConfirm && activeServerId && (
                 <div className="modal-overlay" onClick={() => setDeleteCategoryConfirm(null)}>
+                    <CloseOnBack onClose={() => setDeleteCategoryConfirm(null)} />
                     <ModalSurface name={t('Delete category')} className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
                         <h2>{t('Delete category')}</h2>
                         {(() => {

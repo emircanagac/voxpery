@@ -84,12 +84,7 @@ export default function DmFriendPicker({
         className="modal dm-picker-modal"
         returnFocusRef={returnFocusRef}
         onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && !busy) {
-            event.stopPropagation()
-            onClose()
-          }
-        }}
+        onEscape={() => { if (!busy) onClose() }}
         onSubmit={handleSubmit}
       >
         <h2>{title}</h2>

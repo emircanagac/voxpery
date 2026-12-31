@@ -16,12 +16,14 @@ import MessageSearchPanel, { type MessageSearchOptions } from './MessageSearchPa
 import { NARROW_LAYOUT_MEDIA_QUERY } from '../layout'
 import { useMessageListKeys } from '../hooks/useMessageListKeys'
 import { messagePreviewText } from '../replyPreview'
+import { useCloseOnBack } from '../hooks/useCloseOnBack'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import type { DraftAttachmentItem } from '../draftAttachments'
 import { openExternalUrl } from '../openExternalUrl'
 import { ROUTES } from '../routes'
 import { parseInviteLinkCode } from '../inviteLinks'
 import EmojiPicker from './EmojiPicker'
+import CloseOnBack from './CloseOnBack'
 import InlineMediaImage from './InlineMediaImage'
 import MessageInlineActions from './MessageInlineActions'
 import { openPersonMenu, openProfile } from '../stores/people'
@@ -1773,6 +1775,8 @@ export default function ChatArea({
         onSearchChange?.('')
         setSearchOpen(false)
     }, [onSearchChange])
+    useCloseOnBack(closeSearch, isCurrentViewActive && searchOpen)
+    useCloseOnBack(() => setPinnedOpen(false), isCurrentViewActive && pinnedOpen)
 
     useLayoutEffect(() => {
         if (searchOpen || !restoreSearchFocusRef.current) return
@@ -2610,6 +2614,10 @@ export default function ChatArea({
                     }}
                     onClick={(e) => e.stopPropagation()}
                 >
+                    <CloseOnBack onClose={() => {
+                        setReactionPickerMessageId(null)
+                        reactionPickerAnchorRef.current = null
+                    }} />
                     <EmojiPicker
                         compact
                         reactionMode
@@ -2624,6 +2632,7 @@ export default function ChatArea({
             )}
             {clickedLink && createPortal(
                 <div className="modal-overlay" onClick={() => setClickedLink(null)}>
+                    <CloseOnBack onClose={() => setClickedLink(null)} />
                     <div ref={clickedLinkDialogRef} className="modal confirm-modal external-link-warning" role="dialog" aria-modal="true" aria-labelledby="external-link-warning-title" onClick={(e) => e.stopPropagation()}>
                         <h2 id="external-link-warning-title">{t('External Link Warning')}</h2>
                         <p>{t('You are about to leave Voxpery. Continue to this address?')}</p>

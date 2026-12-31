@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { goBackBy, isTravelling, onOverlayEntry, OVERLAY_KEY } from './backEntries'
+import { settleSoon } from './useCloseOnBack'
 
 const LAYER_KEY = 'voxperyLayer'
+/** A menu or dialog over the window has the top entry, which goes with it. */
+const removeLayers = (count: number) => goBackBy(count + Number(onOverlayEntry()))
 const currentLayer = () => Number((window.history.state as Record<string, unknown> | null)?.[LAYER_KEY]) || 0
 
 /**
@@ -14,6 +18,8 @@ export function useBackLayers(depth: number, onBack: () => void) {
   const back = useRef(onBack)
   const wanted = useRef(depth)
   const ignored = useRef(0)
+  /** Layers closed while the browser was on its way to another entry. */
+  const waiting = useRef(false)
   const [steps, setSteps] = useState(0)
 
   useEffect(() => {
@@ -31,6 +37,11 @@ export function useBackLayers(depth: number, onBack: () => void) {
         setSteps((count) => count + 1)
         return
       }
+      if (waiting.current) {
+        waiting.current = false
+        setSteps((count) => count + 1)
+        return
+      }
       if (currentLayer() - (base.current ?? 0) >= wanted.current) return
       back.current()
       // A window that stayed open, to ask about unsaved work, gets its entry back.
@@ -41,10 +52,13 @@ export function useBackLayers(depth: number, onBack: () => void) {
       window.removeEventListener('popstate', onPopState)
       alive.current = false
       // Later, so that a page opened by the same click is not left again.
-      setTimeout(() => {
+      const leave = () => {
         const extra = currentLayer() - (base.current ?? 0)
-        if (!alive.current && extra > 0) window.history.go(-extra)
-      })
+        if (alive.current || extra <= 0) return
+        if (isTravelling()) window.addEventListener('popstate', () => setTimeout(leave), { once: true })
+        else removeLayers(extra)
+      }
+      setTimeout(leave)
     }
   }, [])
 
@@ -53,12 +67,20 @@ export function useBackLayers(depth: number, onBack: () => void) {
     const start = (base.current ??= currentLayer())
     const layer = currentLayer() - start
     if (layer > depth) {
+      if (isTravelling()) {
+        waiting.current = true
+        return
+      }
       ignored.current += 1
-      window.history.go(depth - layer)
+      removeLayers(layer - depth)
       return
     }
     for (let next = layer + 1; next <= depth; next += 1) {
-      window.history.pushState({ ...(window.history.state as object | null), [LAYER_KEY]: start + next }, '')
+      const state = { ...(window.history.state as object | null), [OVERLAY_KEY]: undefined, [LAYER_KEY]: start + next }
+      // A window takes the entry of the menu that opened it. A dialog still open gets a new one above.
+      if (onOverlayEntry()) window.history.replaceState(state, '')
+      else window.history.pushState(state, '')
     }
+    settleSoon()
   }, [depth, steps])
 }

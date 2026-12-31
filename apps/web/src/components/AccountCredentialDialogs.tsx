@@ -1,4 +1,5 @@
 import { getLocaleTag, t } from '../i18n'
+import CloseOnBack from './CloseOnBack'
 import { hasOnlyUsernameChars, hasUsernameBoundarySeparator, hasUsernameConsecutiveSeparator, isReservedUsername, isValidUsername } from './accountValidation'
 import type { UserPublic } from '../api'
 import type { User } from '../types'
@@ -110,6 +111,7 @@ export default function AccountCredentialDialogs({
         const usernameSubmitDisabled = cannotChangeYet || usernameSaving || !isValidUsername(usernameEdit.trim()) || usernameEdit.trim() === user?.username || usernameAvailable !== true
         return (
         <div className="modal-overlay" onClick={() => closeUsernameModal()}>
+          <CloseOnBack onClose={() => closeUsernameModal()} />
           <div ref={usernameModalRef} className="modal pw-modal" role="dialog" aria-modal="true" aria-labelledby="change-username-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <form
               className="pw-modal-form"
@@ -260,6 +262,7 @@ export default function AccountCredentialDialogs({
         ); })(), document.body)}
       {showPwModal && typeof document !== 'undefined' && createPortal((
         <div className="modal-overlay" onClick={() => closePasswordModal()}>
+          <CloseOnBack onClose={() => closePasswordModal()} />
           <div ref={passwordModalRef} className="modal pw-modal" role="dialog" aria-modal="true" aria-labelledby="change-password-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <form
               className="pw-modal-form"

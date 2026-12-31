@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import CloseOnBack from './CloseOnBack'
 import { isValidEmailAddress } from './accountValidation'
 import type { User } from '../types'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
@@ -84,6 +85,7 @@ export default function AccountDataDialogs({
     <>
       {showExportModal && typeof document !== 'undefined' && createPortal((
         <div className="modal-overlay" onClick={closeExportModal}>
+          <CloseOnBack onClose={closeExportModal} />
           <div ref={exportModalRef} className="modal pw-modal data-export-modal" role="dialog" aria-modal="true" aria-labelledby="data-export-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
             <header className="pw-modal-header">
               <Download size={20} className="pw-modal-icon" />
@@ -141,6 +143,7 @@ export default function AccountDataDialogs({
       ), document.body)}
       {showDeleteModal && typeof document !== 'undefined' && createPortal((
         <div className="modal-overlay" onClick={closeDeleteModal}>
+          <CloseOnBack onClose={closeDeleteModal} />
           <div ref={deleteModalRef} className="modal pw-modal delete-account-modal" role="dialog" aria-modal="true" aria-labelledby="delete-account-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <header className="pw-modal-header">
               <Trash2 size={20} className="pw-modal-icon" />
@@ -213,6 +216,7 @@ export default function AccountDataDialogs({
       ), document.body)}
       {showEmailModal && typeof document !== 'undefined' && createPortal((
         <div className="modal-overlay" onClick={() => closeEmailModal()}>
+          <CloseOnBack onClose={() => closeEmailModal()} />
           <div ref={emailModalRef} className="modal pw-modal" role="dialog" aria-modal="true" aria-labelledby="change-email-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <header className="pw-modal-header">
               <h2 id="change-email-title">{t('Change email')}</h2>

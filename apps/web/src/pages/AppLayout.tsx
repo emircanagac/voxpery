@@ -20,6 +20,7 @@ import { useMessageSearch } from '../hooks/useMessageSearch'
 import { useHistoryWindow } from '../hooks/useHistoryWindow'
 import ChatArea from '../components/ChatArea'
 import MemberSidebar from '../components/MemberSidebar'
+import CloseOnBack from '../components/CloseOnBack'
 import VoiceChannelView from '../components/VoiceChannelView'
 import { channelLabel, openChannelChat, shownChatChannelId } from '../voiceChat'
 import ServerSettingsWindow from '../components/settings/server/ServerSettingsWindow'
@@ -2110,6 +2111,7 @@ export default function AppLayout({ skipServerSidebar = false, isViewActive, ser
                         aria-label={t('Server members')}
                         onClick={(e) => e.stopPropagation()}
                     >
+                        <CloseOnBack onClose={() => setShowMobileMemberSheet(false)} />
                         <header className="mobile-member-sheet-header">
                             <div className="mobile-member-sheet-copy">
                                 <h3>{t('Members')}</h3>
