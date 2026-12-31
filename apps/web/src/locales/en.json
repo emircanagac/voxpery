@@ -60,7 +60,7 @@
   "At most {max_files} files can be uploaded per request": "At most {max_files} files can be uploaded per request",
   "At most {MAX_MUTE_TARGETS_PER_REQUEST} servers and channels per request": "At most {MAX_MUTE_TARGETS_PER_REQUEST} servers and channels per request",
   "At most {} attachments allowed": "At most {} attachments allowed",
-  "Attachment content does not match declared type '{declared_content_type}'": "Attachment content does not match declared type '{declared_content_type}'",
+  "The content of this file does not match its name. Give it the right ending, or put it in a ZIP file and send that.": "The content of this file does not match its name. Give it the right ending, or put it in a ZIP file and send that.",
   "Attachment content rate limit exceeded. Please retry shortly.": "Attachment content rate limit exceeded. Please retry shortly.",
   "Attachment file is too large (max {} MB)": "Attachment file is too large (max {} MB)",
   "Attachment file missing: {e}": "Attachment file missing: {e}",

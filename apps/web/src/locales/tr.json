@@ -60,7 +60,7 @@
   "At most {max_files} files can be uploaded per request": "Tek seferde en fazla {max_files} dosya yüklenebilir",
   "At most {MAX_MUTE_TARGETS_PER_REQUEST} servers and channels per request": "Tek seferde en fazla {MAX_MUTE_TARGETS_PER_REQUEST} sunucu ve kanal seçilebilir",
   "At most {} attachments allowed": "En fazla {} dosya eklenebilir",
-  "Attachment content does not match declared type '{declared_content_type}'": "Dosyanın içeriği belirtilen türle ('{declared_content_type}') uyuşmuyor",
+  "The content of this file does not match its name. Give it the right ending, or put it in a ZIP file and send that.": "Bu dosyanın içeriği adıyla uyuşmuyor. Adının sonundaki uzantıyı düzelt ya da dosyayı ZIP yapıp gönder.",
   "Attachment content rate limit exceeded. Please retry shortly.": "Çok fazla dosya isteği. Lütfen kısa süre sonra yeniden dene.",
   "Attachment file is too large (max {} MB)": "Ek dosyası çok büyük (en fazla {} MB)",
   "Attachment file missing: {e}": "Dosya bulunamadı: {e}",

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `everyone`, `here`, `admin` and `system` can no longer be chosen as usernames. Accounts that already have one keep it.
 - Creating a channel with the same name at the same moment, or editing a message that is being deleted, gives a clear answer instead of an error.
 - An AutoMod filter only accepts exemptions from its own server.
+- A picture with the ending of another picture type, such as a PNG named `.jpg`, can be sent. For other files whose content does not match the name, the message says what to do.
 
 
 ## [1.3.0] - 2026-12-31

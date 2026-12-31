@@ -1271,10 +1271,14 @@ fn validate_upload_content(
         None => return Err(unidentified_content()),
     };
 
-    if !declared_mime_matches_detected(&declared, detected_mime) {
-        return Err(AppError::Validation(format!(
-            "Attachment content does not match declared type '{declared_content_type}'"
-        )));
+    // Pictures saved from the web often have the ending of another picture type, and browsers name
+    // the type after the ending. The real type is the one that is checked, stored and served.
+    let both_pictures = declared.starts_with("image/") && detected_mime.starts_with("image/");
+    if !both_pictures && !declared_mime_matches_detected(&declared, detected_mime) {
+        return Err(AppError::Validation(
+            "The content of this file does not match its name. Give it the right ending, or put it in a ZIP file and send that."
+                .into(),
+        ));
     }
 
     Ok(detected_mime)
@@ -2166,9 +2170,24 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_with_the_ending_of_another_picture_type_keeps_its_real_type() {
+        let png = b"\x89PNG\r\n\x1a\nrest";
+        for (name, declared) in [("photo.jpg", "image/jpeg"), ("photo.webp", "image/webp")] {
+            assert_eq!(
+                validate_upload_content(name, declared, png).unwrap(),
+                "image/png"
+            );
+        }
+        // SVG is a document that can run scripts, not one of these pictures.
+        assert!(validate_upload_content("photo.svg", "image/svg+xml", png).is_err());
+    }
+
+    #[test]
     fn upload_content_rejects_mime_spoofing_and_unknown_binary() {
         let png = b"\x89PNG\r\n\x1a\nrest";
-        assert!(validate_upload_content("fake.jpg", "image/jpeg", png).is_err());
+        assert!(validate_upload_content("fake.pdf", "application/pdf", png).is_err());
+        assert!(validate_upload_content("fake.mp4", "video/mp4", png).is_err());
+        assert!(validate_upload_content("fake.jpg", "image/jpeg", b"%PDF-1.7").is_err());
         assert!(
             validate_upload_content("unknown.bin", GENERIC_BINARY_MIME, &[0, 159, 146, 150])
                 .is_err()
