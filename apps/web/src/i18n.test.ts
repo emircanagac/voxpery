@@ -4,7 +4,7 @@ import en from './locales/en.json'
 import tr from './locales/tr.json'
 import { applyLanguage, getLanguage, getLocaleTag, LANGUAGE_STORAGE_KEY, preferredLanguage, t } from './i18n'
 import { tRich } from './i18nRich'
-import { extractServerMessages, extractTranslationKeys } from './i18nKeys'
+import { extractServerMessages, extractTranslationKeys, extractVoiceErrors, VOICE_ERROR_SOURCE } from './i18nKeys'
 
 const sources = import.meta.glob(['./**/*.ts', './**/*.tsx', '!./**/*.test.ts', '!./**/*.test.tsx'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
@@ -21,6 +21,9 @@ describe('translations', () => {
 
     it('has an English and a Turkish entry for every text the interface shows, and nothing more', () => {
         const used = new Set(Object.values(sources).flatMap(extractTranslationKeys))
+        const voiceErrors = Object.entries(sources).filter(([file]) => VOICE_ERROR_SOURCE.test(file)).map(([, source]) => extractVoiceErrors(source))
+        expect(voiceErrors.map((texts) => texts.length > 1)).toEqual([true, true, true, true])
+        for (const text of voiceErrors.flat()) used.add(text)
         expect(Object.keys(serverSources).length).toBeGreaterThan(10)
         for (const source of Object.values(serverSources)) {
             for (const message of extractServerMessages(source)) used.add(message)

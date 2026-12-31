@@ -11,13 +11,22 @@ const T_CALL = /(?<![\w.$])(?:t|tRich)\(\s*(['"])((?:\\.|(?!\1)[^\\\r\n])*)\1/g
  */
 const SERVER_CALL = /\b(?:AppError::(?:NotFound|Forbidden|Validation|AttachmentRefused|Conflict|TooManyRequests|FeatureDisabled|ReauthenticationRequired)|feature_disabled|(enforce_rate_limit|validate_profile_text|validate_onboarding_text|normalize_moderation_reason|validate_stored_image_url|validate_external_image_url|proxy_remote_image_with_label))\(/g
 /** The fixed `#[error("...")]` texts, errors given as plain strings, and answers that are whole sentences. */
-const SERVER_TEXTS = [/#\[error\("([^"{}]*)"\)\]/g, /-> Result<\(\), &'static str> \{[^]*?\n\}/g, /"message":\s*"([^"]*\.)"/g]
+const SERVER_TEXTS = [/#\[error\("([^"{}]*)"\)\]/g, /-> Result<\(\), &'static str> \{[^]*?\n\}/g, /"message":\s*"([^"]*\.)"/g, /\bmessage: if [^{]*\{[^}]*\} else \{[^}]*\}/g]
 const RUST_TEXT = /"((?:[^"\\]|\\[^])*)"/g
 
 const unescape = (text: string) => text.replace(/\\(['"\\])/g, '$1')
 
 export function extractTranslationKeys(source: string): string[] {
     return [...source.matchAll(T_CALL)].map((match) => unescape(match[2]))
+}
+
+/** Files whose errors `classifyVoiceError` turns into notices; the toast translates the text it is given. */
+export const VOICE_ERROR_SOURCE = /webrtc\/(?:voiceDiagnostics|useLiveKitVoice|hooks\/(?:useAudioEngine|useLocalMedia))\.ts$/
+const VOICE_ERROR = /(?:\bthrow new Error\(\s*|\b(?:title|message):\s*(?:raw \|\| )?)(['"])((?:\\.|(?!\1)[^\\\r\n])*)\1/g
+
+/** Finds the texts of voice errors, which are passed on as plain strings before anyone calls `t()`. */
+export function extractVoiceErrors(source: string): string[] {
+    return [...source.matchAll(VOICE_ERROR)].map((match) => unescape(match[2]))
 }
 
 /** The source up to the parenthesis that closes a call whose arguments start at `start`. */
