@@ -2317,6 +2317,7 @@
   "Profile of {{username}}": "{{username}} profili",
   "Remove link previews": "Bağlantı önizlemelerini kaldır",
   "Removed from voice": "Sesten çıkarıldın",
+  "You were removed from the voice channel while your connection was away.": "Bağlantın yokken ses kanalından çıkarıldın.",
   "Restart to update": "Güncellemeyi kur",
   "Restart to use Voxpery {{version}}, or it is installed when you quit.": "Voxpery {{version}} için yeniden başlat; başlatmazsan uygulamadan çıkınca kurulur.",
   "Search failed": "Arama yapılamadı",

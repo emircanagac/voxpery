@@ -691,6 +691,8 @@ export function useLiveKitVoice() {
   const moderatorRemovalRef = useRef<string | null>(null)
   /** When LiveKit or the live connection last came back after an outage (voiceDeparture.ts). */
   const outageEndedAtRef = useRef(-Infinity)
+  /** Whether this call has gone through an outage, in which the server's messages were lost. */
+  const callHadOutageRef = useRef(false)
   const returnedAtRef = useRef(-Infinity)
   /** The call the server ended during an outage and this client wants to keep. */
   const callToReturnToRef = useRef<string | null>(null)
@@ -1893,6 +1895,7 @@ export function useLiveKitVoice() {
         })
         .on(RoomEvent.SignalReconnecting, suspendParticipantCues)
         .on(RoomEvent.Reconnecting, () => {
+          if (roomRef.current === room) callHadOutageRef.current = true
           suspendParticipantCues()
           reportObservabilityEvent('livekit_reconnect_started')
           console.warn('[useLiveKitVoice] LiveKit Room reconnecting...')
@@ -2277,7 +2280,18 @@ export function useLiveKitVoice() {
       })
       if (!reconciled) return
       finalMediaDisconnectReconciledRef.current = true
-      if (!channelId || !isLostCall(reason)) return
+      if (!channelId) return
+      // Removed during the outage: LiveKit says so before the server's own notice can arrive.
+      if (reason === DisconnectReason.PARTICIPANT_REMOVED && callHadOutageRef.current) {
+        playVoiceCue('leave')
+        useToastStore.getState().pushToast({
+          level: 'info',
+          title: t('Removed from voice'),
+          message: t('You were removed from the voice channel while your connection was away.'),
+        })
+        return
+      }
+      if (!isLostCall(reason)) return
       playVoiceCue('leave')
       announceLostCall(channelId)
     }
@@ -2286,6 +2300,7 @@ export function useLiveKitVoice() {
   useEffect(() => {
     moderatorRemovalRef.current = null
     callToReturnToRef.current = null
+    callHadOutageRef.current = false
     clearTimeout(returnTimerRef.current)
     if (joinedChannelId) useToastStore.getState().dismissToast(LOST_CALL_TOAST)
   }, [joinedChannelId])

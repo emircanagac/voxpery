@@ -1973,6 +1973,33 @@ async fn failed_livekit_revocations_are_retried_until_the_participant_is_gone() 
         "a failed webhook removal must be retried"
     );
 
+    // A member a moderator removed comes back after an outage with the token of the old call.
+    voxpery_server::services::voice_revoke::hold_voice_removal(&state, member_id, voice_channel_id)
+        .await;
+    let joined = json!({
+        "event": "participant_joined",
+        "room": { "name": voice_channel_id.to_string() },
+        "participant": { "identity": member_id.to_string(), "sid": "PA_returned" },
+    })
+    .to_string();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/webrtc/livekit-webhook")
+        .header(
+            "Authorization",
+            signed_livekit_webhook(&state, joined.as_bytes()),
+        )
+        .header("content-type", "application/webhook+json")
+        .body(Body::from(joined))
+        .unwrap();
+    let (status, _) = oneshot(&mut app, request).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(
+        removed_identity(member_id).await,
+        "a removal must hold against the old token"
+    );
+    removed.lock().await.clear();
+
     // A member connected straight to LiveKit loses voice access while listing the room fails.
     room_participants.lock().await.push(member_id.to_string());
     failing_lists.store(1, Ordering::SeqCst);

@@ -1994,6 +1994,7 @@
   "Remove voice restriction for {{username}}": "Remove voice restriction for {{username}}",
   "Removed from server": "Removed from server",
   "Removed from voice": "Removed from voice",
+  "You were removed from the voice channel while your connection was away.": "You were removed from the voice channel while your connection was away.",
   "Removing…": "Removing…",
   "Rename Category": "Rename Category",
   "Rename failed": "Rename failed",

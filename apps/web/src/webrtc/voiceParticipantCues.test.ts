@@ -444,6 +444,18 @@ describe('a departure reported by the server', () => {
     expect(sent('JoinVoice')).toEqual([['JoinVoice', { channel_id: 'cue-channel', participant_sid: 'PA_new' }]])
   })
 
+  it('says so when LiveKit turns away someone who was removed during the outage', async () => {
+    const removed = () => act(async () => { room.emit(RoomEvent.Disconnected, DisconnectReason.PARTICIPANT_REMOVED) })
+    await joinCall()
+    await removed()
+    expect(titles()).toEqual([])
+
+    await joinCall()
+    await act(async () => { room.emit(RoomEvent.Reconnecting) })
+    await removed()
+    expect(titles()).toEqual(['Removed from voice'])
+  })
+
   it('stays silent in a working call and when a moderator ended it', async () => {
     await joinCall()
     room.state = ConnectionState.Connected
