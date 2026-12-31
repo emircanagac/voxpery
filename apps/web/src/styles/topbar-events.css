@@ -47,8 +47,20 @@
   background: var(--topbar-event-art) 0 0 repeat-x;
 }
 
+/* Both sides show their lights or neither does. The left side is 94px narrower than the right one:
+   it gives 180px to the logo and the version and an 18px gap, the right one keeps 104px free. */
+.shell-brand:has(+ .topbar-event--sides) {
+  min-width: 180px;
+}
+
 @container (max-width: 191px) {
-  .topbar-event--sides::before {
+  .shell-left > .topbar-event--sides::before {
+    display: none;
+  }
+}
+
+@container (max-width: 285px) {
+  .shell-topbar-right > .topbar-event--sides::before {
     display: none;
   }
 }

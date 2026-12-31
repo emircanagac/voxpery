@@ -64,6 +64,21 @@ test.describe('decorations of the top bar', () => {
     await expect(page.getByRole('switch', { name: 'Decorations' })).toHaveCount(0)
   })
 
+  test('light both sides of the search box or neither', async ({ page }) => {
+    await openAppOn(page, '2026-12-31T12:00:00')
+    await expect(drawings(page)).toHaveCount(4)
+    const lit = new Set<string>()
+    for (let width = 700; width <= 1440; width += 10) {
+      await page.setViewportSize({ width, height: 800 })
+      const sides = await page.locator('.topbar-event--sides').evaluateAll((elements) => (
+        elements.map((element) => getComputedStyle(element, '::before').display !== 'none')
+      ))
+      expect(sides[0], `at ${width}px`).toBe(sides[1])
+      lit.add(String(sides[0]))
+    }
+    expect(lit.size).toBe(2)
+  })
+
   test('leave the lights out on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await openAppOn(page, '2026-12-31T12:00:00')
