@@ -117,19 +117,13 @@ pub struct AppState {
     pub registration_mode: services::registration::RegistrationMode,
     pub attachment_service: Arc<services::attachments::AttachmentService>,
     pub release_http_client: reqwest::Client,
-    pub latest_release_cache: tokio::sync::RwLock<Option<LatestReleaseCacheEntry>>,
+    pub latest_release: routes::releases::LatestRelease,
     /// Set once the process was told to stop; see `services::shutdown`.
     pub shutdown: services::shutdown::Shutdown,
     /// VAPID identity for Web Push; `None` turns push notifications off.
     pub web_push: Option<Arc<services::web_push::WebPushConfig>>,
     /// Whether the server reads linked pages for the cards below messages.
     pub link_previews_enabled: bool,
-}
-
-#[derive(Clone, Debug)]
-pub struct LatestReleaseCacheEntry {
-    pub response: routes::releases::LatestReleaseResponse,
-    pub fetched_at: Instant,
 }
 
 impl AppState {

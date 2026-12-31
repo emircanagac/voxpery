@@ -177,7 +177,7 @@ async fn main() {
         registration_mode: config.registration_mode,
         attachment_service,
         release_http_client,
-        latest_release_cache: tokio::sync::RwLock::new(None),
+        latest_release: Default::default(),
         shutdown: Default::default(),
         web_push,
     });

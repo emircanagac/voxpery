@@ -154,6 +154,7 @@ Notes:
   - Returns an empty `204` when accepted, disabled, or unavailable so event delivery never affects product behavior.
   - Disabled by default; see [OBSERVABILITY.md](OBSERVABILITY.md) for the event list and privacy contract.
 - `GET /api/releases/latest`
+  - While GitHub cannot be reached, the last answer is returned, or `503` when there is none; it is asked again after a minute.
   - Public. The latest GitHub release with its download links, used by the landing page and by the desktop app button that browser users see above their user panel; cached on the server for 15 minutes so visitors' browsers never call GitHub.
 
 ## Server Endpoints

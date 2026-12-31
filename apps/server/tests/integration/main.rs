@@ -470,7 +470,7 @@ async fn build_test_app_with_registration_mode(
         registration_mode,
         attachment_service: Arc::new(attachment_service),
         release_http_client,
-        latest_release_cache: tokio::sync::RwLock::new(None),
+        latest_release: Default::default(),
         shutdown: Default::default(),
         web_push: WEB_PUSH_ENABLED
             .try_with(|enabled| *enabled)
