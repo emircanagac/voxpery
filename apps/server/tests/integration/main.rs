@@ -9,6 +9,7 @@ mod attachments;
 mod auth;
 mod blocks;
 mod direct_messages;
+mod input_checks;
 mod invites;
 mod messages;
 mod moderation;
