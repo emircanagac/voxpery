@@ -186,6 +186,12 @@ Uniqueness (case-insensitive):
 - `id` (the `jti` of the sign-in's token), `user_id`, `token_version`, `client`, `platform`, `created_at`, `last_used_at`, `expires_at`, `revoked_at`
 - One row per sign-in, written when a token is issued. `client` and `platform` are coarse names; no user agent or IP address is stored. A signed-out row keeps `revoked_at` until its token has expired, so the token stays refused. Expired rows, and rows of an earlier `token_version`, are deleted every 10 minutes; a password change deletes them at once. Cascades with the account. Added in migration `080`.
 
+### `user_two_step` and `user_recovery_codes`
+
+- `user_two_step`: `user_id` (primary key), `secret` (the authenticator app's key, encrypted by the application), `recovery_salt`, `last_used_step`, `enabled_at`. A row exists only while two-step sign-in is on.
+- `user_recovery_codes`: `user_id`, `code_hash`; primary key both. One row per unused code; a used one is deleted.
+- Turning it off deletes the row and its codes; both cascade with the account. Added in migration `081`.
+
 ### `push_subscriptions`
 
 - `id`, `user_id`, `endpoint` (unique, at most 2048 characters), `p256dh`, `auth`, `created_at`, `last_used_at`, `session_id` (the sign-in of the browser, migration `080`)

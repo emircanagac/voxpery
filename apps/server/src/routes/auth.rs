@@ -72,6 +72,9 @@ mod registration_pages;
 #[path = "auth_sign_in.rs"]
 mod sign_in;
 use sign_in::*;
+#[path = "auth_two_step.rs"]
+mod two_step;
+use two_step::*;
 #[path = "auth_sessions.rs"]
 mod account_sessions;
 use account_sessions::*;
@@ -410,6 +413,11 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         )
         .route("/data-export", post(export_my_data))
         .route("/account", delete(delete_my_account))
+        .route("/two-step", get(two_step_status))
+        .route("/two-step/setup", post(set_up_two_step))
+        .route("/two-step/enable", post(turn_on_two_step))
+        .route("/two-step/disable", post(turn_off_two_step))
+        .route("/two-step/recovery-codes", post(renew_recovery_codes))
         .route("/sessions", get(list_sessions).delete(end_other_sessions))
         .route("/sessions/{id}", delete(end_session))
         .route("/account/deletion-preview", get(account_deletion_preview))
@@ -425,6 +433,7 @@ pub fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
     Router::new()
         .route("/register", post(register))
         .route("/login", post(login))
+        .route("/login/two-step", post(finish_two_step_sign_in))
         .route("/logout", post(logout))
         .route("/forgot-password", post(forgot_password))
         .route("/reset-password", post(reset_password))
@@ -867,7 +876,7 @@ async fn login(
         return Err(AppError::AccountDisabled);
     }
 
-    let (token, user) = complete_sign_in(
+    let (token, user) = sign_in_or_ask_for_code(
         &state,
         &PendingSignIn::new(&user),
         Device::from_headers(&headers),

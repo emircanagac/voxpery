@@ -31,7 +31,7 @@ function activeValues(text) {
   return values
 }
 
-const SECRET_KEYS = ['POSTGRES_PASSWORD', 'POSTGRES_APP_PASSWORD', 'LIVEKIT_API_SECRET', 'JWT_SECRET', 'REDIS_PASSWORD']
+const SECRET_KEYS = ['POSTGRES_PASSWORD', 'POSTGRES_APP_PASSWORD', 'LIVEKIT_API_SECRET', 'JWT_SECRET', 'TWO_STEP_SECRET_KEY', 'REDIS_PASSWORD']
 
 test('fills every active placeholder with its own secret and keeps local defaults', () => {
   const run = runInitEnv([])

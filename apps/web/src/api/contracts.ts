@@ -105,6 +105,18 @@ export interface SignedInDevice {
     active: boolean
 }
 
+export interface TwoStepStatus {
+    enabled: boolean
+    recovery_codes_left: number
+}
+
+export interface TwoStepSetup {
+    /** For apps that cannot scan the picture. */
+    key: string
+    /** What the QR code says. */
+    uri: string
+}
+
 export interface SessionResponse {
     user: UserPublic
     /** Names this sign-in; absent on servers before 1.4.0. */

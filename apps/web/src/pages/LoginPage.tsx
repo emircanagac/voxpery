@@ -1,7 +1,8 @@
 import { t } from '../i18n'
 import { lazy, Suspense, useEffect, useState, type FormEvent, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { authApi, describeAuthError, getDesktopGoogleAuthUrl, getGoogleAuthUrl } from '../api'
+import { authApi, describeAuthError, getAuthErrorMessage, getDesktopGoogleAuthUrl, getGoogleAuthUrl, TwoStepRequiredError } from '../api'
+import type { AuthResponse } from '../api/contracts'
 import { useAuthStore } from '../stores/auth'
 import { useAppStore } from '../stores/app'
 import { useFeatureStore } from '../stores/features'
@@ -10,10 +11,11 @@ import { openExternalUrl } from '../openExternalUrl'
 import { ROUTES } from '../routes'
 import { useDocumentTitle } from './publicPageMetadata'
 import { setPersistedSocialView } from '../socialView'
-import { googleOAuthErrorMessage, resolvePostAuthRoute, safeRedirectPath, takeExpiredSession } from '../authRedirect'
+import { googleOAuthErrorMessage, resolvePostAuthRoute, safeRedirectPath, takeExpiredSession, twoStepChallenge, twoStepRoute } from '../authRedirect'
 import AuthIntegrationStatus from '../components/AuthIntegrationStatus'
 import AuthLayout from '../components/AuthLayout'
 import DesktopSignInCode from '../components/DesktopSignInCode'
+import TwoStepCodeForm from '../components/TwoStepCodeForm'
 import CustomServerPanel from '../components/CustomServerPanel'
 
 const DesktopUpdateNotice = lazy(() => import('../components/DesktopUpdateNotice'))
@@ -52,6 +54,8 @@ export default function LoginPage() {
     const [password, setPassword] = useState('')
     const [error, setError] = useState(oauthError)
     useEffect(() => { setError(oauthError) }, [oauthError, location.key])
+    /** Why the code step was left. */
+    const [expired, setExpired] = useState('')
     const [loading, setLoading] = useState(false)
     const setAuth = useAuthStore((s) => s.setAuth)
     const setActiveDmChannelId = useAppStore((s) => s.setActiveDmChannelId)
@@ -79,24 +83,57 @@ export default function LoginPage() {
         }
     }
 
+    const challenge = twoStepChallenge(location.hash)
+    const signInAgain = () => navigate({ pathname: ROUTES.login, search: location.search }, { replace: true })
+
+    const enter = async ({ token, user }: AuthResponse) => {
+        await setAuth(token, user)
+        setActiveDmChannelId(null)
+        setPersistedSocialView('friends')
+        // The page with the used challenge must not stay behind the back button.
+        navigate(resolvePostAuthRoute(redirectTo), { replace: challenge !== null })
+    }
+
+    const handleCode = async (code: string) => {
+        try {
+            await enter(await authApi.loginWithCode(challenge!, code))
+        } catch (err: unknown) {
+            const { code: reason, message } = getAuthErrorMessage(err)
+            if (reason !== 'TWO_STEP_EXPIRED') throw err
+            setPassword('')
+            setExpired(message)
+            signInAgain()
+        }
+    }
+
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault()
         setError('')
+        setExpired('')
         setLoading(true)
 
         try {
-            const res = await authApi.login(identifier, password)
-            await setAuth(res.token, res.user)
-            setActiveDmChannelId(null)
-            setPersistedSocialView('friends')
-            navigate(resolvePostAuthRoute(redirectTo))
+            await enter(await authApi.login(identifier, password))
         } catch (err: unknown) {
+            if (err instanceof TwoStepRequiredError) {
+                navigate(twoStepRoute(err.challenge, redirectTo))
+                return
+            }
             setError(describeAuthError(err, t('Login failed')))
         } finally {
             setLoading(false)
         }
     }
 
+    if (challenge) {
+        return (
+            <AuthLayout introFrom={960}>
+                <TwoStepCodeForm key={challenge} onCode={handleCode} onBack={signInAgain} />
+            </AuthLayout>
+        )
+    }
+
+    const shownError = error || expired
     return (
         <AuthLayout introFrom={960}>
             <form className="auth-card" onSubmit={handleSubmit}>
@@ -119,15 +156,15 @@ export default function LoginPage() {
                     </Suspense>
                 )}
 
-                {expiredSession && !error && (
+                {expiredSession && !shownError && (
                     <div className="auth-notice" role="status">
                         {t('Your session ended. Sign in again to continue where you left off.')}
                     </div>
                 )}
 
-                {error && (
+                {shownError && (
                     <div className="auth-error" role="alert">
-                        {error && t(error)}
+                        {t(shownError)}
                     </div>
                 )}
 

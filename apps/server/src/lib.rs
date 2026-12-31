@@ -47,6 +47,8 @@ pub struct AppState {
     pub db: sqlx::PgPool,
     pub redis: services::shared_redis::SharedRedis,
     pub jwt_secret: String,
+    /// Encrypts the stored keys of two-step sign-in: `TWO_STEP_SECRET_KEY`, or the JWT secret.
+    pub two_step_secret: String,
     pub jwt_expiration: i64,
     /// Broadcast channel for real-time events (messages, presence, etc.)
     pub tx: broadcast::Sender<ws::BroadcastEvent>,
@@ -643,6 +645,7 @@ mod tests {
             redis_url: "redis://localhost:6379".into(),
             redis_password: None,
             jwt_secret: "test-secret".into(),
+            two_step_secret_key: None,
             jwt_expiration: 3600,
             server_host: "127.0.0.1".into(),
             server_port: 3001,

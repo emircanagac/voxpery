@@ -19,7 +19,7 @@ import { useSocketStore } from './stores/socket'
 import { useFeatureStore } from './stores/features'
 import { configureObservability, reportObservabilityEvent } from './observability'
 import { THEME_CHANGED_EVENT, applyThemeForPath } from './theme'
-import { rememberExpiredSession, safeRedirectPath } from './authRedirect'
+import { rememberExpiredSession, safeRedirectPath, twoStepChallenge } from './authRedirect'
 import { setPersistedSocialView } from './socialView'
 import { AboutPage, ComparePage } from './pages/publicPageModules'
 import { lazyPage } from './staleBuild'
@@ -45,6 +45,8 @@ function RedirectAuthenticatedAuthPage() {
   const location = useLocation()
   const params = new URLSearchParams(location.search)
   const redirectTo = safeRedirectPath(params.get('redirect'))
+  // Somebody signing in again (before deleting the account, for example) still has to enter the code.
+  if (twoStepChallenge(location.hash)) return <LoginPage />
   return <Navigate to={redirectTo || ROUTES.home} replace />
 }
 

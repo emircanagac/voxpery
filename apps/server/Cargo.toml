@@ -26,6 +26,8 @@ jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 web-push-native = { version = "=0.6.0", default-features = false }
 p256 = { version = "0.14", features = ["ecdh", "getrandom", "pkcs8"] }
 argon2 = "0.6"
+# Encrypts the stored keys of two-step sign-in; the version web-push-native already uses.
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 rand = "0.10"
 
 # Utils

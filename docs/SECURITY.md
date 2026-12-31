@@ -26,6 +26,12 @@ These notes are written for users who want a short answer before reading the ful
 
 **Sign-ins list**: every sign-in has a row in `user_sessions` named by the token's `jti`, so the account can see where it is signed in and end one sign-in or all others (Settings > Security). A row holds a coarse browser and system name derived from the request (`chrome`, `windows`), when it began and when it was last used; the full user agent, IP address and location are neither stored nor shown. Every check of a token (REST, WebSocket upgrade, every 30 seconds and before each frame on an open WebSocket, image proxy grants) reads the row and refuses a revoked one; other devices close at once instead of at the next check. Tokens issued before v1.4.0 get their row on first use; "Sign out all others" also refuses those that were not used yet (`users.unlisted_sessions_ended_at`). Ending a sign-in removes the push subscription of its browser.
 
+**Two-step sign-in** (optional, since v1.4.0): an account can ask for a code from an authenticator app (TOTP, RFC 6238: SHA-1, 6 digits, 30 seconds, one step of clock difference either way) after the password or the Google sign-in. Until the code is right nothing changes: no token, no sign-in in the list, and no Google identity linked to the account. The first step returns a random challenge that lives 10 minutes in Redis and ends with the first success, five wrong codes, or a changed password; resetting the password does not skip the code.
+- *Stored data*: the app's key encrypted with AES-256-GCM (key derived from `TWO_STEP_SECRET_KEY`, bound to the account), the time step of the last used code so no code works twice, and ten single-use recovery codes as Argon2 hashes.
+- *Guessing*: 10 wrong codes per 15 minutes and 50 per day for each account, counted apart for app and recovery codes, so somebody who knows the password and guesses cannot use up the owner's recovery codes.
+- *Changes*: turning it on needs the password (or a Google sign-in from the last 10 minutes) and a code of the new key, and a verified email address where the server verifies addresses. Turning it off and getting new recovery codes need the password and a code together.
+- *Limits*: like every code that is typed, it does not protect against a fake sign-in page that passes the code on at once. Sign-ins that were open before it was turned on stay open; they can be ended in the list above.
+
 **Token storage**:
 - **Web**: httpOnly cookie (`Secure` flag in production)
 - **Desktop**: Secure keyring (OS-native credential store via Tauri)
@@ -359,7 +365,7 @@ CI validates the nginx and Tauri policy files statically. Release smoke validate
 
 - Store in `.env` file (never commit)
 - Use strong random values (`openssl rand -base64 32`)
-- Rotate regularly (JWT_SECRET, LIVEKIT_API_SECRET)
+- Rotate regularly (JWT_SECRET, LIVEKIT_API_SECRET). `TWO_STEP_SECRET_KEY` stays as it is; see [DEPLOYMENT.md](DEPLOYMENT.md) before changing `JWT_SECRET` without it
 
 ### Production
 

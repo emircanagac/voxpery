@@ -58,6 +58,7 @@ export {
     markAuthSessionChanged,
     setAuthFailureHandler,
     shouldUseTauriHttpPluginForApiBase,
+    TwoStepRequiredError,
 } from './api/client'
 export {
     authApi,

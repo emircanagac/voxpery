@@ -141,7 +141,7 @@ for the actual server-hosted script's timeout and stale-callback regressions.
 Important keys:
 
 - `DATABASE_URL`, `REDIS_URL`
-- `JWT_SECRET`, `JWT_EXPIRATION`
+- `JWT_SECRET`, `JWT_EXPIRATION`, `TWO_STEP_SECRET_KEY`
 - `CORS_ORIGINS`
 - `COOKIE_SECURE`, `AUTH_COOKIE_NAME`
 - `TRUSTED_PROXY_CIDRS` (leave empty unless requests arrive through a known proxy)

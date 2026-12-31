@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Two-step sign-in, if you want it: turn it on in Settings > Security, and signing in, with Google too, also asks for a code from an authenticator app on your phone. You get ten recovery codes in case you lose it.
 - Settings > Security shows where you are signed in: the browser or app, the system and when it was last used. You can sign out one device or all others, and they close at once. No address or location is stored. The password setting moved there from Profile.
 - From December 1 to January 15 the top bar has New Year decorations: lights, snow on the search box and a hat for the fox. "Decorations" in Settings > Appearance turns them off.
 

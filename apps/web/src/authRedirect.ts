@@ -34,6 +34,17 @@ export function safeRedirectPath(redirect: string | null | undefined): string | 
   return path
 }
 
+/** The sign-in page asking for the code of a sign-in that waits for one. */
+export function twoStepRoute(challenge: string, redirectTo?: string): string {
+  const search = redirectTo ? `?redirect=${encodeURIComponent(redirectTo)}` : ''
+  return `${ROUTES.login}${search}#two_step=${encodeURIComponent(challenge)}`
+}
+
+/** Reads the challenge back; the server's Google return writes the same address. */
+export function twoStepChallenge(hash: string): string | null {
+  return hash.match(/^#two_step=([0-9a-f]{32})$/)?.[1] ?? null
+}
+
 export function googleOAuthErrorMessage(error: string | null): string {
   switch (error) {
     case 'oauth_cancelled':

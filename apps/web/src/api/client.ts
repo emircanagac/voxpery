@@ -138,6 +138,7 @@ function shouldBroadcastAuthFailure(path: string): boolean {
         path === '/api/auth/session' ||
         path === '/api/auth/logout' ||
         path === '/api/auth/login' ||
+        path === '/api/auth/login/two-step' ||
         path === '/api/auth/register' ||
         path === '/api/auth/forgot-password' ||
         path === '/api/auth/reset-password'
@@ -168,6 +169,17 @@ export function isAuthError(err: unknown): boolean {
 function connectionError(url: string, err: unknown): ServerConnectionError {
     console.warn('[Voxpery] Could not reach the server.', url, err)
     return new ServerConnectionError(SERVER_UNREACHABLE_MESSAGE, { cause: err })
+}
+
+/** The password or the Google account was right; the sign-in goes on with a code for this challenge. */
+export class TwoStepRequiredError extends Error {
+    readonly challenge: string
+
+    constructor(message: string, challenge: string) {
+        super(message)
+        this.name = 'TwoStepRequiredError'
+        this.challenge = challenge
+    }
 }
 
 /** Parses API errors so login/register can show a user-friendly message and error code. */
@@ -245,7 +257,8 @@ async function apiFetchWithin<T>(path: string, options: FetchOptions, signal: Ab
         if (res.status === 401 && message !== WRONG_PASSWORD_BEFORE_V1 && shouldBroadcastAuthFailure(path) && sessionEpoch === authSessionEpoch) {
             authFailureHandler?.()
         }
-        throw new Error(message)
+        const challenge = res.status === 403 && twoStepChallengeFromText(text)
+        throw challenge ? new TwoStepRequiredError(message, challenge) : new Error(message)
     }
 
     // 204: done, and nothing to read.
@@ -369,6 +382,16 @@ export function apiErrorParts(error: unknown): { message: string; code?: string 
 interface ApiErrorPayload {
     error?: string
     code?: string
+    challenge?: string
+}
+
+function twoStepChallengeFromText(text: string): string | undefined {
+    try {
+        const json = JSON.parse(text) as ApiErrorPayload
+        return json.code === 'TWO_STEP_REQUIRED' ? json.challenge : undefined
+    } catch {
+        return undefined
+    }
 }
 
 function apiErrorMessageFromText(text: string, status: number): string {

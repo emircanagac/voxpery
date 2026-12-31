@@ -226,7 +226,7 @@ pub(super) async fn complete(
                 "{DESKTOP_OAUTH_ORIGIN}{}",
                 append_query_param(&pending.redirect_path, "code", &code)
             ),
-            true,
+            Handoff::SignedIn,
         )
     } else {
         let origin = normalize_oauth_origin(&state, &pending.return_origin);

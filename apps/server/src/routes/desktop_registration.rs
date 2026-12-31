@@ -459,7 +459,7 @@ pub(super) async fn complete(
         pending.return_origin,
         append_query_param(&pending.redirect_path, "code", &code)
     );
-    let mut response = desktop_oauth_handoff_response(language, &redirect, true);
+    let mut response = desktop_oauth_handoff_response(language, &redirect, Handoff::SignedIn);
     response.headers_mut().append(
         header::SET_COOKIE,
         HeaderValue::from_str(&cookie(&state, "", 0)).unwrap(),

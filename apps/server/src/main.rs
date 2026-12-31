@@ -52,6 +52,7 @@ async fn main() {
     };
     if let Err(msg) = validate_secret_config(&[
         ("JWT_SECRET", Some(config.jwt_secret.as_str())),
+        ("TWO_STEP_SECRET_KEY", config.two_step_secret_key.as_deref()),
         ("LIVEKIT_API_SECRET", config.livekit_api_secret.as_deref()),
         ("TURN_SHARED_SECRET", config.turn_shared_secret.as_deref()),
     ]) {
@@ -124,6 +125,10 @@ async fn main() {
         db,
         redis,
         jwt_secret: config.jwt_secret.clone(),
+        two_step_secret: config
+            .two_step_secret_key
+            .clone()
+            .unwrap_or_else(|| config.jwt_secret.clone()),
         jwt_expiration: config.jwt_expiration,
         tx,
         sessions: dashmap::DashMap::new(),

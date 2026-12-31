@@ -8,6 +8,7 @@ import {
   submitDesktopSignInCode,
   type DesktopOAuthDeepLinkSources,
 } from './desktopOAuth'
+import { TwoStepRequiredError } from './api'
 import { ROUTES } from './routes'
 import type { UserPublic } from './api'
 
@@ -73,6 +74,27 @@ describe('desktop OAuth deep links', () => {
       ['desktop_oauth_return_received'],
       ['desktop_oauth_return_succeeded'],
     ])
+  })
+
+  it('asks for the code of an account with two-step sign-in, and signs nobody in yet', async () => {
+    const challenge = 'a'.repeat(32)
+    const setAuth = vi.fn()
+    const navigate = vi.fn()
+    const onError = vi.fn()
+    const handler = createDesktopOAuthDeepLinkHandler({
+      getCodeVerifier: () => 'pkce-verifier',
+      clearCodeVerifier: vi.fn(),
+      exchangeCode: vi.fn().mockRejectedValue(new TwoStepRequiredError('A code is needed', challenge)),
+      setAuth,
+      navigate,
+      onError,
+    })
+
+    await handler(`voxpery://auth/social/dm?code=${code}`)
+
+    expect(navigate.mock.calls).toEqual([[`/login?redirect=%2Fsocial%2Fdm#two_step=${challenge}`]])
+    expect(setAuth).not.toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
   })
 
   it('returns to login when the callback cannot be completed', async () => {

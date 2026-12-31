@@ -344,6 +344,16 @@ docker compose logs --since 15m redis server | grep -Ei 'redis|OOM'
 3. Never run `FLUSHALL` or switch to an eviction policy to free memory: revoked tokens would become valid again until they expire.
 4. Afterwards confirm `curl -fsS http://127.0.0.1:3001/health`, sign in once, and look for the cause of the growth.
 
+Two-step sign-in, lost phone and lost recovery codes:
+
+Someone who lost both cannot sign in, and a new password does not skip the code. Turn it off for the account only after you made sure the request comes from its owner (see [DATA_SUBJECT_REQUESTS.md](DATA_SUBJECT_REQUESTS.md) for how to verify identity): this removes a protection the owner chose. Their password or Google sign-in works alone afterwards, and they can turn it on again.
+
+```bash
+docker exec voxpery-db psql -U "${POSTGRES_USER:-voxpery}" -d "${POSTGRES_DB:-voxpery}" -c "delete from user_two_step using users where users.id = user_two_step.user_id and users.username = 'the_username';"
+```
+
+`A stored two-step secret cannot be decrypted` in the logs, and "This server cannot check codes from your app right now" at sign-in, mean that `TWO_STEP_SECRET_KEY` (or `JWT_SECRET`, when the first is unset) changed: put the earlier value back in `TWO_STEP_SECRET_KEY` and restart the server.
+
 WebSocket disconnect surge:
 
 ```bash

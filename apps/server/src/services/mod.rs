@@ -41,6 +41,7 @@ pub mod sessions;
 pub mod shared_redis;
 pub mod shutdown;
 pub mod text_language;
+pub mod two_step;
 pub mod upload_spool;
 pub mod voice_join_notices;
 pub mod voice_moderation;

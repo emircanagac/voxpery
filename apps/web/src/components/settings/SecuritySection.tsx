@@ -3,6 +3,7 @@ import { t } from '../../i18n'
 import SignedInDevices from '../SignedInDevices'
 import type { UserSettingsWindowProps } from '../UserSettingsWindow'
 import { SettingsBox, SettingsButton, SettingsRow } from './SettingsParts'
+import TwoStepRows from './TwoStepRows'
 
 /** How the account signs in, and where it is signed in. */
 export default function SecuritySection({ isGoogleOnlyAccount, openPasswordModal, token }: UserSettingsWindowProps) {
@@ -19,6 +20,7 @@ export default function SecuritySection({ isGoogleOnlyAccount, openPasswordModal
           {isGoogleOnlyAccount ? t('Set password') : t('Change')}
         </SettingsButton>
       </SettingsRow>
+      <TwoStepRows needsPassword={!isGoogleOnlyAccount} token={token} />
     </SettingsBox>
     <SignedInDevices token={token} />
   </>

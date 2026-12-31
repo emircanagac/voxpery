@@ -54,6 +54,8 @@ const TURKISH: &[(&str, &str)] = &[
     // Back to the app after signing in
     ("You are signed in", "Giriş yapıldı"),
     ("Voxpery should open by itself. Keep this page open until it does.", "Voxpery kendiliğinden açılır. Açılana kadar bu sayfayı kapatma."),
+    ("One more step", "Bir adım daha"),
+    ("Voxpery should open by itself and ask for your code.", "Voxpery kendiliğinden açılır ve kodunu sorar."),
     ("Open Voxpery", "Voxpery'yi aç"),
     ("Sign-in could not be completed", "Giriş tamamlanamadı"),
     ("Return to Voxpery to see what went wrong and try again.", "Neyin ters gittiğini görmek ve yeniden denemek için Voxpery'ye dön."),

@@ -100,7 +100,7 @@
   font-size: 12px;
 }
 
-.form-dialog__field input[type='text'],
+.form-dialog__field :is(input[type='text'], input[type='password']),
 .form-dialog__field textarea {
   width: 100%;
   min-height: 42px;
@@ -113,7 +113,7 @@
   font-size: 14px;
 }
 
-.form-dialog__field input[type='text']:focus-visible,
+.form-dialog__field :is(input[type='text'], input[type='password']):focus-visible,
 .form-dialog__field textarea:focus-visible {
   border-color: var(--accent-primary);
   outline: 2px solid var(--accent-primary);
@@ -183,7 +183,7 @@
   pointer-events: none;
 }
 
-.form-dialog__icon-input input[type='text'] {
+.form-dialog__icon-input :is(input[type='text'], input[type='password']) {
   padding-left: 39px;
 }
 
@@ -508,4 +508,63 @@
   color: var(--text-danger);
   font-size: 12px;
   line-height: 17px;
+}
+
+.two-step-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.two-step-setup {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 14px;
+}
+
+.two-step-setup p {
+  margin: 6px 0 8px;
+  color: var(--text-secondary);
+}
+
+.two-step-qr {
+  flex: none;
+  width: 168px;
+  height: 168px;
+  border-radius: 10px;
+}
+
+.two-step-setup code,
+.two-step-recovery code {
+  font-family: var(--font-mono);
+  line-height: 24px;
+}
+
+.two-step-recovery {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  list-style: none;
+  user-select: text;
+}
+
+.two-step-actions {
+  display: flex;
+  gap: 10px;
+}
+
+@media (max-width: 459px) {
+  .two-step-setup {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }

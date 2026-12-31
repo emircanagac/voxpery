@@ -22,6 +22,7 @@ mod request_limits;
 mod security;
 mod servers;
 mod sessions;
+mod two_step;
 mod user_mutuals;
 mod user_notes;
 
@@ -417,6 +418,7 @@ async fn build_test_app_with_registration_mode(
         db,
         redis,
         jwt_secret: jwt_secret(),
+        two_step_secret: jwt_secret(),
         jwt_expiration: 86400,
         tx,
         sessions: DashMap::new(),

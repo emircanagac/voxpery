@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rememberExpiredSession, resolvePostAuthRoute, safeRedirectPath, takeExpiredSession } from './authRedirect'
+import { rememberExpiredSession, resolvePostAuthRoute, safeRedirectPath, takeExpiredSession, twoStepChallenge, twoStepRoute } from './authRedirect'
 import { ROUTES } from './routes'
 
 describe('auth redirect resolution', () => {
@@ -53,5 +53,15 @@ describe('auth redirect resolution', () => {
     expect(takeExpiredSession()).toEqual({})
     rememberExpiredSession('/\t/evil.example')
     expect(takeExpiredSession()).toEqual({})
+  })
+
+  it('reads back the challenge of a sign-in that waits for its code, and nothing else', () => {
+    const challenge = '0123456789abcdef0123456789abcdef'
+    const route = twoStepRoute(challenge, '/social/dm?tab=1')
+    expect(route).toBe(`/login?redirect=%2Fsocial%2Fdm%3Ftab%3D1#two_step=${challenge}`)
+    expect(twoStepChallenge(new URL(route, 'https://voxpery.com').hash)).toBe(challenge)
+    for (const hash of ['', '#', '#two_step=', '#two_step=<script>', `#two_step=${challenge}0`]) {
+      expect(twoStepChallenge(hash)).toBeNull()
+    }
   })
 })

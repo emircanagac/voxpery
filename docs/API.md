@@ -51,6 +51,10 @@ Important behavior:
   - Subject to the server's registration mode (`REGISTRATION_MODE`, reported by `GET /api/system/features`). `closed`: `403`. `invite`: the body must carry `invite_code`, the invite code of a server on this instance; a missing or unknown code (and the default community code) returns `400`, and the new account joins that server. The same rule applies to desktop registration and to a first Google sign-in, which read the invite from the `/invite/<code>` return path. Signing in to an existing account is never affected.
 - `POST /api/auth/login`
   - A disabled account (see `docs/DEPLOYMENT.md`) returns `403` with code `ACCOUNT_DISABLED`, but only after the password matched; a wrong password still returns `401`. Google sign-in for a disabled account returns to the sign-in page with `error=account_disabled`.
+  - An account with two-step sign-in on gets `403` with code `TWO_STEP_REQUIRED` and `challenge` instead of a token, after the password matched. `desktop-exchange` answers the same way, and the web Google callback returns to `/login?redirect=...#two_step=<challenge>`. Nothing changes on the account until the code is right.
+- `POST /api/auth/login/two-step`
+  - `{ "challenge", "code" }`: the second step of any sign-in; answers like `login`. `code` is the 6-digit code of the authenticator app or an unused recovery code (`xxxx-xxxx`); spaces, dashes and case do not matter. Each code works once.
+  - `403` with code `TWO_STEP_EXPIRED` means the sign-in has to start again: 10 minutes passed, five codes were wrong, the password changed, or it was already finished. Any other wrong code is a `403` without a code. After 10 wrong codes in 15 minutes or 50 in a day (app and recovery codes counted apart) the account gets `429`; requests are also limited to 60 a minute per client IP.
 - `POST /api/auth/logout`
   - Idempotent and available without authentication. A presented valid token is blacklisted in Redis until it can no longer validate (its expiry plus the validation leeway); if revocation cannot be stored the endpoint returns `503` but still clears the session cookie, so a reload cannot restore the browser session. Desktop clients complete sign-out and sign-in regardless; a token whose revocation failed is kept only in the OS keyring revocation list and retried on later starts.
 - `GET /api/auth/me`
@@ -65,6 +69,16 @@ Important behavior:
   - Signs one device out: `204`, or `404` when the account has no such open sign-in. Its token is refused from then on, its WebSocket closes at once with code `4001` and its browser's push subscription is removed.
 - `DELETE /api/auth/sessions`
   - Signs every other device out and returns `{ signed_out }`, the number of listed sign-ins ended. All three share a limit of 60 requests per 5 minutes per account.
+- `GET /api/auth/two-step`
+  - `{ enabled, recovery_codes_left }`.
+- `POST /api/auth/two-step/setup`
+  - `{ key, uri }`: a new key for an authenticator app, as text and as the `otpauth://` address for a QR code. It waits 10 minutes for `enable`; nothing changes before. `400` while the email address is not verified (on servers that verify addresses), `409` when two-step sign-in is on. An account without a password needs a Google sign-in within the last 10 minutes here and for `enable` (`REAUTH_REQUIRED` otherwise).
+- `POST /api/auth/two-step/enable`
+  - `{ "code", "password"? }`, the code made with the new key. Returns `{ recovery_codes }`: ten codes, shown only here.
+- `POST /api/auth/two-step/recovery-codes`
+  - `{ "code", "password"? }`. Returns ten new `recovery_codes`; the earlier ones stop working.
+- `POST /api/auth/two-step/disable`
+  - `{ "code", "password"? }`, `204`. This and the previous one take an app or a recovery code. The four `POST` routes share a limit of 10 requests per 15 minutes per account, and their answers are not cacheable.
 - `GET /api/auth/legal-documents`
   - Public current Terms, Privacy Notice, and KVKK version metadata; no account status or invented acceptance.
   - `operator` is `hosted` on the official service and `self_hosted` elsewhere; `terms_url`, `privacy_url` and `kvkk_url` are the documents a self-hosted operator published, or `null`. `GET /api/auth/session` and `/api/auth/legal-consent` return the same fields.

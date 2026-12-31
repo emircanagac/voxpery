@@ -639,6 +639,7 @@ pub(super) async fn export_my_data(
     .fetch_all(&state.db)
     .await?;
 
+    let two_step_sign_in = crate::services::two_step::is_on(&state.db, claims.sub).await?;
     let sign_ins = sessions::list(&state.db, &claims).await?;
 
     let payload = serde_json::json!({
@@ -670,7 +671,8 @@ pub(super) async fn export_my_data(
             "status": account.status,
             "dm_privacy": account.dm_privacy,
             "created_at": account.created_at,
-            "google_connected": account.google_connected
+            "google_connected": account.google_connected,
+            "two_step_sign_in": two_step_sign_in
         },
         "sign_ins": sign_ins.iter().map(|session| {
             serde_json::json!({

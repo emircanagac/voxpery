@@ -84,17 +84,26 @@ pub(super) fn desktop_handoff_code(redirect_url: &str) -> Option<String> {
     (code.len() == 32 && code.bytes().all(|b| b.is_ascii_hexdigit())).then_some(code)
 }
 
+/// How the browser part of a desktop sign-in ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Handoff {
+    SignedIn,
+    /// The app still asks for the code of two-step sign-in.
+    CodeNeeded,
+    Failed,
+}
+
 pub(super) fn desktop_oauth_handoff_html(
     language: TextLanguage,
     redirect_url: &str,
-    succeeded: bool,
+    outcome: Handoff,
     csp_nonce: &str,
 ) -> String {
     let t = |english| text(language, english);
     // The code only works together with the PKCE verifier held by the app that started the
     // sign-in, once, within a few minutes, so showing it for manual entry is safe.
     let manual_code = desktop_handoff_code(redirect_url)
-        .filter(|_| succeeded)
+        .filter(|_| outcome != Handoff::Failed)
         .map(|code| {
             format!(
                 r#"<details class="manual"><summary>{question}</summary><p>{explanation}</p><div class="code-row"><code id="sign-in-code">{code}</code><button type="button" id="copy-code" class="quiet">{copy}</button></div></details>"#,
@@ -104,18 +113,22 @@ pub(super) fn desktop_oauth_handoff_html(
             )
         })
         .unwrap_or_default();
-    let (title, lead, action) = if succeeded {
-        (
+    let (title, lead, action) = match outcome {
+        Handoff::SignedIn => (
             "You are signed in",
             "Voxpery should open by itself. Keep this page open until it does.",
             "Open Voxpery",
-        )
-    } else {
-        (
+        ),
+        Handoff::CodeNeeded => (
+            "One more step",
+            "Voxpery should open by itself and ask for your code.",
+            "Open Voxpery",
+        ),
+        Handoff::Failed => (
             "Sign-in could not be completed",
             "Return to Voxpery to see what went wrong and try again.",
             "Return to Voxpery",
-        )
+        ),
     };
     let content = format!(
         r#"<a id="open-voxpery" href="{href}" class="button">{action}</a>
@@ -165,7 +178,7 @@ pub(super) fn desktop_oauth_handoff_html(
 pub(super) fn desktop_oauth_handoff_response(
     language: TextLanguage,
     redirect_url: &str,
-    succeeded: bool,
+    outcome: Handoff,
 ) -> Response {
     let csp_nonce = Uuid::new_v4().as_simple().to_string();
     let csp = format!(
@@ -174,7 +187,7 @@ pub(super) fn desktop_oauth_handoff_response(
     let mut response = Html(desktop_oauth_handoff_html(
         language,
         redirect_url,
-        succeeded,
+        outcome,
         &csp_nonce,
     ))
     .into_response();
@@ -208,7 +221,12 @@ pub(super) fn oauth_callback_response(
     };
     let redirect_url = format!("{}{}", origin, path);
     if is_desktop_oauth_origin(origin) {
-        desktop_oauth_handoff_response(language, &redirect_url, error.is_none())
+        let outcome = if error.is_none() {
+            Handoff::SignedIn
+        } else {
+            Handoff::Failed
+        };
+        desktop_oauth_handoff_response(language, &redirect_url, outcome)
     } else {
         Redirect::temporary(&redirect_url).into_response()
     }
@@ -317,7 +335,7 @@ mod oauth_pkce_tests {
     use super::{
         constant_time_eq, desktop_oauth_handoff_html, is_valid_pkce_component,
         normalize_oauth_username_seed, oauth_callback_response, pkce_s256_challenge,
-        safe_oauth_redirect_path, TextLanguage,
+        safe_oauth_redirect_path, Handoff, TextLanguage,
     };
 
     #[test]
@@ -395,7 +413,7 @@ mod oauth_pkce_tests {
         let html = desktop_oauth_handoff_html(
             TextLanguage::English,
             "voxpery://auth/servers?next=\"</script><script>alert(1)</script>&code=abc",
-            true,
+            Handoff::SignedIn,
             "test-nonce",
         );
 
@@ -419,7 +437,7 @@ mod oauth_pkce_tests {
         let html = desktop_oauth_handoff_html(
             TextLanguage::English,
             &format!("voxpery://auth/servers?code={code}"),
-            true,
+            Handoff::SignedIn,
             "test-nonce",
         );
         assert!(html.contains(&format!("<code id=\"sign-in-code\">{code}</code>")));
@@ -428,7 +446,7 @@ mod oauth_pkce_tests {
         let failed = desktop_oauth_handoff_html(
             TextLanguage::English,
             &format!("voxpery://auth/servers?code={code}"),
-            false,
+            Handoff::Failed,
             "test-nonce",
         );
         assert!(!failed.contains("<code id=\"sign-in-code\">"));
@@ -439,7 +457,7 @@ mod oauth_pkce_tests {
         let html = desktop_oauth_handoff_html(
             TextLanguage::Turkish,
             "voxpery://auth/servers?code=0123456789abcdef0123456789abcdef",
-            true,
+            Handoff::SignedIn,
             "test-nonce",
         );
         assert!(html.contains("Giriş yapıldı") && html.contains("Giriş kodu kullan"));
@@ -783,7 +801,7 @@ pub(super) async fn desktop_auth_exchange(
     }
 
     let (token, user) =
-        complete_sign_in(&state, &payload.sign_in, Device::from_headers(&headers)).await?;
+        sign_in_or_ask_for_code(&state, &payload.sign_in, Device::from_headers(&headers)).await?;
     Ok(Json(AuthResponse {
         token,
         user: UserPublic::from(user),
@@ -1160,6 +1178,13 @@ pub(super) async fn google_oauth_callback(
                 return failure("oauth_failed");
             }
         };
+        let code_needed = match crate::services::two_step::is_on(&state.db, sign_in.user_id).await {
+            Ok(on) => on,
+            Err(e) => {
+                tracing::warn!("Two-step check failed: {}", e);
+                return failure("oauth_failed");
+            }
+        };
         let exchange_code = match issue_desktop_oauth_code(&state, sign_in, challenge).await {
             Ok(code) => code,
             Err(e) => {
@@ -1171,22 +1196,34 @@ pub(super) async fn google_oauth_callback(
         desktop_oauth_handoff_response(
             language,
             &format!("{DESKTOP_OAUTH_ORIGIN}{path_with_code}"),
-            true,
+            if code_needed {
+                Handoff::CodeNeeded
+            } else {
+                Handoff::SignedIn
+            },
         )
     } else {
         let device = Device::from_headers(&headers);
-        let token = match complete_sign_in(&state, &sign_in, device).await {
-            Ok((token, _)) => token,
+        match sign_in_or_ask_for_code(&state, &sign_in, device).await {
+            Ok((token, _)) => {
+                let mut response =
+                    Redirect::temporary(&format!("{origin}{redirect_path}")).into_response();
+                response
+                    .headers_mut()
+                    .extend(auth_cookie_header(&state, &token));
+                response
+            }
+            // Behind `#`, so it reaches neither server logs nor other sites.
+            Err(AppError::TwoStepRequired { challenge }) => {
+                let login = append_query_param("/login", "redirect", &redirect_path);
+                Redirect::temporary(&format!("{origin}{login}#two_step={challenge}"))
+                    .into_response()
+            }
             Err(e) => {
                 tracing::warn!("Google OAuth sign-in failed: {}", e);
                 return failure("oauth_failed");
             }
-        };
-        let mut response = Redirect::temporary(&format!("{origin}{redirect_path}")).into_response();
-        response
-            .headers_mut()
-            .extend(auth_cookie_header(&state, &token));
-        response
+        }
     };
 
     if let Ok(v) = HeaderValue::from_str(&clear_oauth_state_cookie_header(&state)) {
