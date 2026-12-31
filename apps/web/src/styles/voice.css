@@ -1440,6 +1440,9 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  /* Room for the status line in low tiles (voiceStageTileSizes). It does not depend on the status
+     itself: avatar and name stay where they are when someone mutes. */
+  padding-bottom: var(--voice-stage-status-room, 0);
   pointer-events: auto;
 }
 
@@ -1543,11 +1546,6 @@
   margin-top: -6px;
   line-height: 15px;
   transform: translateY(2px);
-}
-
-/* A few pixels up, so the status keeps clear of the edge in low tiles. */
-.screen-share-stage:not(.screen-share-stage--strip, [data-stage-status="hidden"]) .voice-stage-tile:has(> .voice-stage-status) {
-  padding-bottom: 10px;
 }
 
 .voice-stage-sub svg {

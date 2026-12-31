@@ -1766,6 +1766,7 @@ export default function ActiveCallBar({ selectedVoiceChannelId, activeChannelId,
         } as CSSProperties : stageGridStyle(stageFit, isMobileViewport)),
         '--voice-stage-avatar-size': `${stageTileSizes.avatar}px`,
         '--voice-stage-name-size': `${stageTileSizes.name}px`,
+        '--voice-stage-status-room': `${stageTileSizes.statusRoom}px`,
       } as CSSProperties
       : { gridTemplateColumns: `repeat(${stageColumns}, minmax(0, 1fr))` }
   const stageDensity = totalStageTiles > 9 ? 'dense' : totalStageTiles > 6 ? 'crowded' : 'standard'
