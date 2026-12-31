@@ -98,6 +98,7 @@ export async function createRnnoiseNode(
   let status: RnnoiseRuntimeStatus = enabled ? 'loading' : 'disabled'
   let hasReadyProcessor = false
   let fallbackAfterTimeout = false
+  let wanted = enabled
   let readyListeners: Array<(status: RnnoiseRuntimeStatus) => void> = []
 
   const setStatus = (next: RnnoiseRuntimeStatus, rnnoiseError?: string) => {
@@ -126,7 +127,9 @@ export async function createRnnoiseNode(
     const data = event.data
     if (data.type === 'ready') {
       hasReadyProcessor = true
-      if (!fallbackAfterTimeout) setStatus('ready')
+      if (fallbackAfterTimeout && wanted) send({ type: 'set-enabled', enabled: true })
+      fallbackAfterTimeout = false
+      setStatus(wanted ? 'ready' : 'disabled')
     } else if (data.type === 'load-failed' || data.type === 'process-failed') {
       if (data.type === 'load-failed') loadStarted = false // tried again when switched on again
       setStatus('failed', data.message ?? 'RNNoise processor failed')
@@ -181,9 +184,11 @@ export async function createRnnoiseNode(
     },
     setEnabled(v: boolean) {
       if (!destroyed) {
-        if (v) fallbackAfterTimeout = false
+        wanted = v
         setStatus(v ? (hasReadyProcessor ? 'ready' : 'loading') : 'disabled')
-        send({ type: 'set-enabled', enabled: v })
+        // While it loads the processor is silent. Once that took too long, the microphone stays
+        // audible without noise suppression until RNNoise is ready.
+        send({ type: 'set-enabled', enabled: v && !fallbackAfterTimeout })
         if (v && !loadStarted) {
           loadStarted = true
           void loadWasm().catch(failure).then(load)
