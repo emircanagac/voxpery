@@ -15,6 +15,7 @@ import { setPersistedSocialView } from '../socialView'
 import { resolvePostAuthRoute, safeRedirectPath } from '../authRedirect'
 import AuthIntegrationStatus from '../components/AuthIntegrationStatus'
 import AuthLayout from '../components/AuthLayout'
+import { isReservedUsername } from '../components/accountValidation'
 import { currentLegalAcceptance } from '../legal'
 import LegalAcknowledgements from '../components/LegalAcknowledgements'
 import RegistrationCaptcha from '../components/RegistrationCaptcha'
@@ -240,6 +241,9 @@ export default function RegisterPage() {
                         )}
                         {username.length >= 3 && /^[a-z0-9_.]+$/i.test(username) && (username.includes('..') || username.includes('__') || username.includes('._') || username.includes('_.')) && (
                             <div className="form-hint form-hint--error">{t('Cannot contain consecutive \'_\' or \'.\'')}</div>
+                        )}
+                        {isReservedUsername(username) && (
+                            <div className="form-hint form-hint--error">{t('This username is reserved. Choose another one.')}</div>
                         )}
                     </div>
                 </div>

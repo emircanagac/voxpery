@@ -76,6 +76,7 @@ Important behavior:
   - Usernames may contain ASCII letters in either case, digits, underscores, and periods. Display casing is preserved, while uniqueness, login, search, mentions, and friend lookup remain case-insensitive.
   - A username can be changed once every 7 days; the API is the authority for the cooldown.
 - `GET /api/auth/check-username?username=...`
+  - `everyone`, `here`, `admin` and `system` are reserved in any case: they are never available, and registration and profile updates refuse them with `400`. Accounts that already have one keep it. A Google registration whose name leads to one gets a random suffix.
 - `POST /api/auth/change-password`
 - `POST /api/auth/set-password` (auth required)
   - Lets an account that signs in only with Google add its first local password. Rate limited per account.

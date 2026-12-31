@@ -4,6 +4,7 @@ use crate::services::attachment_release::{delete_queued_files, queue_file_deleti
 use crate::services::avatar_files::{store_profile_image, StoredImage};
 use crate::services::email::{send_email, SmtpAccount};
 use crate::services::email_content::{EmailContent, EmailKind};
+use crate::services::registration::{is_reserved_username, validate_chosen_username};
 
 #[derive(Debug, serde::Deserialize)]
 pub(super) struct UpdateStatusRequest {
@@ -184,7 +185,17 @@ pub(super) async fn check_username(
     .bind(claims.sub)
     .fetch_one(&state.db)
     .await?;
-    Ok(Json(serde_json::json!({ "available": taken == 0 })))
+    // Only the account that already has a reserved name may keep it.
+    let own_name = is_reserved_username(username)
+        && sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND lower(username) = lower($2))",
+        )
+        .bind(claims.sub)
+        .bind(username)
+        .fetch_one(&state.db)
+        .await?;
+    let available = taken == 0 && (own_name || !is_reserved_username(username));
+    Ok(Json(serde_json::json!({ "available": available })))
 }
 
 const STATUS_UPDATES_PER_MINUTE: usize = 10;
@@ -329,7 +340,13 @@ pub(super) async fn update_profile(
                     ));
                 }
             }
-            validate_username(username).map_err(|message| AppError::Validation(message.into()))?;
+            // A new spelling of one's own name stays possible, also for a reserved one.
+            let validated = if username.eq_ignore_ascii_case(&user.username) {
+                validate_username(username)
+            } else {
+                validate_chosen_username(username)
+            };
+            validated.map_err(|message| AppError::Validation(message.into()))?;
             let taken = sqlx::query_scalar::<_, i64>(
                 "SELECT COUNT(*) FROM users WHERE lower(username) = lower($1) AND id <> $2",
             )

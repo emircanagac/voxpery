@@ -165,6 +165,25 @@ pub fn validate_username(username: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Names that read like the app or its operators, or that `@everyone` and `@here` already mean.
+const RESERVED_USERNAMES: [&str; 4] = ["everyone", "here", "admin", "system"];
+
+pub fn is_reserved_username(username: &str) -> bool {
+    RESERVED_USERNAMES
+        .iter()
+        .any(|reserved| reserved.eq_ignore_ascii_case(username))
+}
+
+/// [`validate_username`] for a name somebody picks for an account. Accounts that already have a
+/// reserved name keep it, and the operator may give one to the first admin (`ADMIN_USERNAME`).
+pub fn validate_chosen_username(username: &str) -> Result<(), &'static str> {
+    validate_username(username)?;
+    if is_reserved_username(username) {
+        return Err("This username is reserved. Choose another one.");
+    }
+    Ok(())
+}
+
 pub async fn validate_registration_captcha(
     state: &AppState,
     token: Option<&str>,
@@ -309,7 +328,7 @@ pub async fn prepare_password_signup(
     validate_registration_captcha(state, signup.captcha_token, signup.client_ip).await?;
 
     let username = signup.username.trim();
-    validate_username(username).map_err(|message| AppError::Validation(message.into()))?;
+    validate_chosen_username(username).map_err(|message| AppError::Validation(message.into()))?;
     if signup.password.len() < 8 {
         return Err(AppError::Validation(
             "Password must be at least 8 characters".into(),
@@ -376,7 +395,7 @@ pub async fn insert_password_account(
 
 /// Stores an account for a verified Google identity inside the caller's transaction. The
 /// username is `username_seed` (already reduced to username characters), with a random suffix
-/// when it is taken.
+/// when it is taken or reserved: nobody picks a name on this path, so there is nothing to refuse.
 pub async fn insert_google_account(
     tx: &mut Transaction<'_, Postgres>,
     google_id: &str,
@@ -391,7 +410,7 @@ pub async fn insert_google_account(
     };
     let mut created = None;
     for attempt in 0..8 {
-        let username = if attempt == 0 {
+        let username = if attempt == 0 && !is_reserved_username(&base) {
             base.clone()
         } else {
             format!("{base}{}", &Uuid::new_v4().simple().to_string()[..8])
@@ -458,6 +477,21 @@ async fn finish_new_account(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reserved_names_are_refused_in_any_case_but_similar_ones_are_not() {
+        for name in ["everyone", "Here", "ADMIN", "system"] {
+            assert!(validate_username(name).is_ok(), "{name}");
+            assert!(validate_chosen_username(name).is_err(), "{name}");
+        }
+        for name in ["admin1", "the.admin", "sys", "everyone_", "heres"] {
+            assert_eq!(
+                validate_chosen_username(name),
+                validate_username(name),
+                "{name}"
+            );
+        }
+    }
 
     #[test]
     fn parses_registration_modes_and_rejects_unknown_values() {

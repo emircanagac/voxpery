@@ -648,6 +648,7 @@
   "Username cannot start or end with an underscore or period": "Kullanıcı adı alt çizgi ya da noktayla başlayamaz ve bitemez",
   "Username may only contain letters, numbers, underscores, and periods": "Kullanıcı adında yalnız harf, rakam, alt çizgi ve nokta olabilir",
   "The text contains a character that cannot be used. Remove it and try again.": "Metinde kullanılamayan bir karakter var. Silip yeniden dene.",
+  "This username is reserved. Choose another one.": "Bu kullanıcı adı ayrılmış. Başka bir ad seç.",
   "Verify Email | Voxpery": "E-postayı doğrula | Voxpery",
   "Video": "Video",
   "View channel": "Kanalı gör",

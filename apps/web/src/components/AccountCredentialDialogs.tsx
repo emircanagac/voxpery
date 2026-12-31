@@ -1,5 +1,5 @@
 import { getLocaleTag, t } from '../i18n'
-import { hasOnlyUsernameChars, hasUsernameBoundarySeparator, hasUsernameConsecutiveSeparator, isValidUsername } from './accountValidation'
+import { hasOnlyUsernameChars, hasUsernameBoundarySeparator, hasUsernameConsecutiveSeparator, isReservedUsername, isValidUsername } from './accountValidation'
 import type { UserPublic } from '../api'
 import type { User } from '../types'
 import { useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
@@ -227,7 +227,7 @@ export default function AccountCredentialDialogs({
                     <div className="pw-hint">{t('Checking availability…')}</div>
                   )}
                   {isValidUsername(usernameEdit) && !usernameChecking && usernameAvailable === false && (
-                    <div className="pw-hint pw-hint-warn">{t('Username already taken')}</div>
+                    <div className="pw-hint pw-hint-warn">{isReservedUsername(usernameEdit) ? t('This username is reserved. Choose another one.') : t('Username already taken')}</div>
                   )}
                   {isValidUsername(usernameEdit) && !usernameChecking && usernameAvailable === true && !usernameCheckFailed && (
                     <div className="pw-hint pw-hint-ok">{t('Available')}</div>

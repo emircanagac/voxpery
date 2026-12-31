@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Message" no longer stops after five people in a minute. Only new conversations count against that limit.
 - Text with an unusable hidden character gets a clear message instead of "Internal server error".
 - Only emoji can be added as reactions. Older ones with other text can still be removed.
+- `everyone`, `here`, `admin` and `system` can no longer be chosen as usernames. Accounts that already have one keep it.
 - Creating a channel with the same name at the same moment, or editing a message that is being deleted, gives a clear answer instead of an error.
 
 

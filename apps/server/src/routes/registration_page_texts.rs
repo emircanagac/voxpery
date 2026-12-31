@@ -83,6 +83,7 @@ const TURKISH: &[(&str, &str)] = &[
     ("Username cannot start or end with an underscore or period", "Kullanıcı adı alt çizgi ya da noktayla başlayamaz ve bitemez"),
     ("Username cannot contain consecutive underscores or periods", "Kullanıcı adında art arda alt çizgi ya da nokta olamaz"),
     ("Username may only contain letters, numbers, underscores, and periods", "Kullanıcı adında yalnız harf, rakam, alt çizgi ve nokta olabilir"),
+    ("This username is reserved. Choose another one.", "Bu kullanıcı adı ayrılmış. Başka bir ad seç."),
     ("The current Terms of Service must be accepted", "Güncel Hizmet Şartları'nın kabul edilmesi gerekiyor"),
     ("The current Privacy Notice must be acknowledged", "Güncel Gizlilik Bildirimi'nin onaylanması gerekiyor"),
     ("The current KVKK Notice must be acknowledged", "Güncel KVKK Aydınlatma Metni'nin onaylanması gerekiyor"),

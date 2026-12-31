@@ -31,6 +31,11 @@ export function isValidUsername(value: string) {
   return !hasUsernameConsecutiveSeparator(value)
 }
 
+/** Names the server keeps for itself; `@everyone` and `@here` already mean something. */
+export function isReservedUsername(value: string) {
+  return ['everyone', 'here', 'admin', 'system'].includes(value.trim().toLowerCase())
+}
+
 export function isValidEmailAddress(value: string) {
   const trimmed = value.trim()
   const atIndex = trimmed.indexOf('@')
