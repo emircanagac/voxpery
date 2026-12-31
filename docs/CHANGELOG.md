@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Several people behind one address can sign in one after another: right passwords no longer use up the limit that stops password guessing.
 - "Message" no longer stops after five people in a minute. Only new conversations count against that limit.
 - Text with an unusable hidden character gets a clear message instead of "Internal server error".
+- Only emoji can be added as reactions. Older ones with other text can still be removed.
 
 
 ## [1.3.0] - 2026-12-31

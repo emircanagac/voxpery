@@ -30,6 +30,7 @@ pub mod permissions;
 pub mod privacy;
 pub mod public_fetch;
 pub mod rate_limit;
+pub mod reactions;
 pub mod redact;
 pub mod registration;
 pub mod replies;

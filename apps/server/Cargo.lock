@@ -3375,6 +3375,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unicode-normalization",
+ "unicode-properties",
  "urlencoding",
  "uuid",
  "web-push-native",

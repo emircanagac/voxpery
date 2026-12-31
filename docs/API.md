@@ -392,6 +392,7 @@ are unchanged. Category names in URL path segments must be percent-encoded
 - `POST /api/messages/item/:message_id/reactions`
 - `DELETE /api/messages/item/:message_id/reactions?emoji=...`
 - Reaction add/remove requires effective `SEND_MESSAGES`.
+- A new reaction must be exactly one emoji (flags, keycaps, skin tones and joined emoji included); other text gets `400`. Older reactions with other text can still be removed.
 - Server and direct messages accept at most 20 distinct reaction emoji. Concurrent additions are serialized against the parent message.
 - Adding and removing reactions share one budget per account across server channels and DMs: 30 changes per 10 seconds (`429`).
 

@@ -1371,6 +1371,7 @@
   "Email verification token has expired": "E-posta doğrulama belirtecinin süresi doldu",
   "Emerald": "Zümrüt",
   "Emoji cannot include spaces": "Emoji boşluk içeremez",
+  "Only an emoji can be used as a reaction": "Tepki olarak yalnız emoji kullanılabilir",
   "Emoji categories": "Emoji kategorileri",
   "Emoji is required": "Emoji gerekli",
   "Emoji is too long": "Emoji çok uzun",

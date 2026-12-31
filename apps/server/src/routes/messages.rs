@@ -30,6 +30,7 @@ use crate::{
             enforce_message_delete_rate_limit, enforce_pin_rate_limit, enforce_rate_limit,
             enforce_reaction_rate_limit,
         },
+        reactions::{reaction_to_add, reaction_to_remove},
         replies::attach_replies,
     },
     ws::WsEvent,
@@ -297,21 +298,6 @@ struct MessageReactionRow {
     count: i64,
     reacted: bool,
     usernames: Vec<String>,
-}
-
-fn normalize_reaction_emoji(raw: &str) -> Result<String, AppError> {
-    let emoji = raw.trim();
-    if emoji.is_empty() {
-        return Err(AppError::Validation("Emoji is required".into()));
-    }
-    let char_count = emoji.chars().count();
-    if char_count > 16 {
-        return Err(AppError::Validation("Emoji is too long".into()));
-    }
-    if emoji.chars().any(char::is_whitespace) {
-        return Err(AppError::Validation("Emoji cannot include spaces".into()));
-    }
-    Ok(emoji.to_string())
 }
 
 /// Fills in what is stored beside the messages: their reactions, the messages they answer and the
@@ -1485,7 +1471,7 @@ async fn add_message_reaction(
     Path(message_id): Path<Uuid>,
     Json(body): Json<AddReactionRequest>,
 ) -> Result<Json<MessageWithAuthor>, AppError> {
-    let emoji = normalize_reaction_emoji(&body.emoji)?;
+    let emoji = reaction_to_add(&body.emoji)?;
     enforce_reaction_rate_limit(&state.redis, claims.sub).await?;
     let channel_id: Uuid = sqlx::query_scalar("SELECT channel_id FROM messages WHERE id = $1")
         .bind(message_id)
@@ -1589,7 +1575,7 @@ async fn remove_message_reaction(
     Path(message_id): Path<Uuid>,
     Query(query): Query<RemoveReactionQuery>,
 ) -> Result<Json<MessageWithAuthor>, AppError> {
-    let emoji = normalize_reaction_emoji(&query.emoji)?;
+    let emoji = reaction_to_remove(&query.emoji)?;
     enforce_reaction_rate_limit(&state.redis, claims.sub).await?;
     let channel_id: Uuid = sqlx::query_scalar("SELECT channel_id FROM messages WHERE id = $1")
         .bind(message_id)
