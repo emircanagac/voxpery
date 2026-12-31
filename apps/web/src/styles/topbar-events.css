@@ -1,0 +1,80 @@
+/* Decorations of the top bar (topbarEvents.ts). They take no clicks and change no size. */
+.topbar-event {
+  pointer-events: none;
+}
+
+/* Gives white snow and fur an edge on a light bar; on a dark one it does not show. */
+.topbar-event--search,
+.topbar-event--logo {
+  filter: drop-shadow(0 0.5px 1px rgba(45, 65, 90, 0.6));
+}
+
+.shell-brand,
+.shell-topbar-center {
+  position: relative;
+}
+
+.topbar-event--sides {
+  flex: 1 1 0;
+  align-self: stretch;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.shell-left:has(> .topbar-event--sides) {
+  align-self: stretch;
+}
+
+.shell-left > .topbar-event--sides {
+  margin-right: 12px;
+}
+
+.shell-topbar-right > .topbar-event--sides {
+  margin-left: 12px;
+}
+
+/* In a browser the lights end where they end beside the window buttons of the desktop app. */
+.shell-topbar:not(.shell-topbar--desktop) .shell-topbar-right > .topbar-event--sides {
+  margin-right: 104px;
+}
+
+.topbar-event--sides::before {
+  content: '';
+  display: block;
+  width: 100%;
+  width: round(down, 100%, 96px);
+  height: 26px;
+  background: var(--topbar-event-art) 0 0 repeat-x;
+}
+
+@container (max-width: 191px) {
+  .topbar-event--sides::before {
+    display: none;
+  }
+}
+
+.topbar-event--search {
+  position: absolute;
+  top: -3px;
+  left: -1px;
+  right: -1px;
+  height: 16px;
+  border-radius: 8px 8px 0 0;
+  background: var(--topbar-event-art) 0 0 repeat-x;
+}
+
+.topbar-event--logo {
+  position: absolute;
+  top: calc(50% - 26px);
+  left: var(--topbar-event-logo-left, -4px);
+  width: 52px;
+  height: 52px;
+  background: var(--topbar-event-art) center / contain no-repeat;
+}
+
+/* Phones and windows as narrow as one have no room beside the logo and the search button. */
+@media (max-width: 619px), (max-width: 959px) and (max-height: 499px) {
+  .shell-topbar .topbar-event--sides {
+    display: none;
+  }
+}

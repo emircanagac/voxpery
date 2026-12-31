@@ -18,6 +18,8 @@ import QuickSwitcher, { type QuickSwitcherItem } from '../components/QuickSwitch
 import { channelSwitcherItem, peopleSwitcherItems, serverSwitcherItem } from '../components/quickSwitcherItems'
 import KeyboardShortcutsDialog from '../components/KeyboardShortcutsDialog'
 import UserBar from '../components/UserBar'
+import TopbarEventArt from '../components/TopbarEventArt'
+import { useTopbarEventDates } from '../topbarEvents'
 import SupportDock from '../components/SupportDock'
 import WindowControls from '../components/WindowControls'
 import { useToastStore } from '../stores/toast'
@@ -612,6 +614,7 @@ export default function AppShell() {
   const listOpen = useAppStore((s) => s.mobileSidebarPanel !== 'none')
   const conversationOpen = isServerView ? !!activeChannel : location.pathname === ROUTES.dm && !!activeDm
   const voiceChatOpen = isServerView && activeChannel?.channel_type === 'voice' && voiceChatCoversStage
+  useTopbarEventDates()
   usePhoneConversation(!isCompactLayout || listOpen || !conversationOpen ? 0 : voiceChatOpen ? 2 : 1, () => {
     const store = useAppStore.getState()
     if (voiceChatOpen) store.setOpenVoiceChat(null)
@@ -705,6 +708,7 @@ export default function AppShell() {
         <div className="shell-left">
           <button type="button" className="shell-brand" onClick={() => navigate(ROUTES.home)}>
             <img src="/voxpery-logo.svg" alt="" className="shell-brand-logo" width={32} height={32} />
+            <TopbarEventArt place="logo" />
             <span>{t('Voxpery')}</span>
             {appVersionBadge && (
               <span className="shell-brand-release" title={t('Running build {{appVersionBadge}}', { appVersionBadge })}>
@@ -712,6 +716,7 @@ export default function AppShell() {
               </span>
             )}
           </button>
+          <TopbarEventArt place="sides" />
         </div>
         <div className="shell-topbar-center">
           <button
@@ -725,8 +730,10 @@ export default function AppShell() {
             <span className="shell-quick-switch-mobile-label">{t('Search')}</span>
             <span className="shell-quick-switch-shortcut">{QUICK_SEARCH_SHORTCUT}</span>
           </button>
+          <TopbarEventArt place="search" />
         </div>
         <div className="shell-topbar-right">
+          <TopbarEventArt place="sides" />
           <div className="shell-mobile-settings" ref={setCompactSettingsTarget} />
           {IS_DESKTOP_WINDOW && <WindowControls />}
         </div>

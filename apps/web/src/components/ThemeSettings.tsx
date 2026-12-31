@@ -3,6 +3,7 @@ import { Check, Pipette, RotateCcw } from 'lucide-react'
 import MessageTextSizeSetting from './MessageTextSizeSetting'
 import LinkPreviewSetting from './LinkPreviewSetting'
 import LanguageSetting from './LanguageSetting'
+import TopbarEventSetting from './TopbarEventSetting'
 import { SettingsBox, SettingsButton, SettingsRow, SettingsSegmented } from './settings/SettingsParts'
 import { useState, type CSSProperties } from 'react'
 import {
@@ -351,6 +352,7 @@ export default function ThemeSettings() {
         </div>
       </SettingsRow>
     </SettingsBox>
+    <TopbarEventSetting />
     <SettingsBox title={t('Messages')}>
       <MessageTextSizeSetting />
       <LinkPreviewSetting />
