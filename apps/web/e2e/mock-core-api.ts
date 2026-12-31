@@ -572,6 +572,9 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
       user: state.user,
       legal_consent: {
         required: state.legalConsentRequired,
+        terms_required: false,
+        privacy_notice_required: state.legalConsentRequired,
+        kvkk_notice_required: state.legalConsentRequired,
         current_terms_version: '2026-10-23',
         current_privacy_notice_version: '2026-10-23',
         current_kvkk_notice_version: '2026-10-23',
@@ -583,6 +586,9 @@ async function handleMockApiRoute(route: Route, state: MockCoreState) {
   if ((pathname === '/api/auth/legal-consent' || pathname === '/api/auth/legal-documents') && method === 'GET') {
     await json(route, {
       required: state.legalConsentRequired,
+      terms_required: false,
+      privacy_notice_required: state.legalConsentRequired,
+      kvkk_notice_required: state.legalConsentRequired,
       current_terms_version: '2026-10-23',
       current_privacy_notice_version: '2026-10-23',
       current_kvkk_notice_version: '2026-10-23',

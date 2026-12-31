@@ -82,6 +82,10 @@ export interface DataExportPayload {
 
 export interface LegalConsentStatus {
     required: boolean
+    /** Which documents changed since; servers before v1.4.0 do not say. */
+    terms_required?: boolean
+    privacy_notice_required?: boolean
+    kvkk_notice_required?: boolean
     current_terms_version: string
     current_privacy_notice_version: string
     current_kvkk_notice_version: string

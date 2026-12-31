@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings > Security shows where you are signed in: the browser or app, the system and when it was last used. You can sign out one device or all others, and they close at once. No address or location is stored. The password setting moved there from Profile.
 - From December 1 to January 15 the top bar has New Year decorations: lights, snow on the search box and a hat for the fox. "Decorations" in Settings > Appearance turns them off.
 
+### Changed
+- When the Terms, the Privacy Notice or the KVKK notice change, one button is enough instead of three boxes, and only the ones that changed are named. This time those are the Privacy Notice and the KVKK notice.
+
 ### Fixed
 - Several people behind one address can sign in one after another: right passwords no longer use up the limit that stops password guessing.
 - "Message" no longer stops after five people in a minute. Only new conversations count against that limit.
