@@ -1011,6 +1011,7 @@
   "Auto": "Auto",
   "AutoMod": "AutoMod",
   "AutoMod rule exemptions cannot include more than 100 roles or channels": "AutoMod rule exemptions cannot include more than 100 roles or channels",
+  "AutoMod rule exemptions must be roles and channels of this server": "AutoMod rule exemptions must be roles and channels of this server",
   "AutoMod rule name must be 1-80 characters": "AutoMod rule name must be 1-80 characters",
   "AutoMod rule not found": "AutoMod rule not found",
   "AutoMod: blocked message": "AutoMod: blocked message",

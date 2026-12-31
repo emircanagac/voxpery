@@ -261,6 +261,7 @@ Notes:
   - Permission and structure changes are recorded in the same transaction as the change, so a change whose entry cannot be written is rolled back: `role_create`, `role_update` (old and new name and color, permission flags `added`/`removed`), `role_reorder`, `role_delete`, `member_role_change`, `channel_override_update`/`channel_override_delete` and `category_override_update`/`category_override_delete` (role, old and new `allow`/`deny` flag names), `category_create`, `category_delete`, `channel_reorder` (moved channels with old and new positions), `category_reorder` and `server_rule_update` (new position and whether the text changed). Unchanged saves and reorders write no entry.
 - `GET /api/servers/:server_id/automod-rules` (requires `MANAGE_MESSAGES`)
 - `POST /api/servers/:server_id/automod-rules` (requires `MANAGE_MESSAGES`; at most 100 filters per server)
+  - `exempt_role_ids` and `exempt_channel_ids` must belong to the server (`400` otherwise). When a filter is edited, exemptions whose role or channel was deleted since are dropped.
 - `PATCH /api/servers/:server_id/automod-rules/:rule_id` (requires `MANAGE_MESSAGES`)
 - `DELETE /api/servers/:server_id/automod-rules/:rule_id` (requires `MANAGE_MESSAGES`)
   - `trigger_type` values: `blocked_keyword`, `invite_filter`, `link_filter`, `mention_spam`.

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Only emoji can be added as reactions. Older ones with other text can still be removed.
 - `everyone`, `here`, `admin` and `system` can no longer be chosen as usernames. Accounts that already have one keep it.
 - Creating a channel with the same name at the same moment, or editing a message that is being deleted, gives a clear answer instead of an error.
+- An AutoMod filter only accepts exemptions from its own server.
 
 
 ## [1.3.0] - 2026-12-31

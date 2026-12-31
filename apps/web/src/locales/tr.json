@@ -1012,6 +1012,7 @@
   "Auto": "Otomatik",
   "AutoMod": "AutoMod",
   "AutoMod rule exemptions cannot include more than 100 roles or channels": "AutoMod kuralı muafiyetleri 100'den fazla rol ya da kanal içeremez",
+  "AutoMod rule exemptions must be roles and channels of this server": "AutoMod kuralının muafiyetleri bu sunucunun rolleri ve kanalları olmalı",
   "AutoMod rule name must be 1-80 characters": "AutoMod kural adı 1-80 karakter olmalı",
   "AutoMod rule not found": "AutoMod kuralı bulunamadı",
   "AutoMod: blocked message": "AutoMod: engellenen mesaj",

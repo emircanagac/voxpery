@@ -80,16 +80,59 @@ pub(super) fn normalize_automod_rule_values(
     }
 }
 
-pub(super) fn validate_automod_exemptions(
-    role_ids: &[Uuid],
-    channel_ids: &[Uuid],
-) -> Result<(), AppError> {
-    if role_ids.len() > 100 || channel_ids.len() > 100 {
+/// The roles and channels a filter does not apply to.
+#[derive(Default)]
+struct AutoModExemptions {
+    role_ids: Vec<Uuid>,
+    channel_ids: Vec<Uuid>,
+}
+
+/// Keeps the exemptions that belong to this server. Those the rule already had may have been
+/// deleted since: they are dropped, so the rule can still be edited. Any other id is refused.
+async fn validate_automod_exemptions(
+    db: &sqlx::PgPool,
+    server_id: Uuid,
+    requested: AutoModExemptions,
+    current: &AutoModExemptions,
+) -> Result<AutoModExemptions, AppError> {
+    if requested.role_ids.len() > 100 || requested.channel_ids.len() > 100 {
         return Err(AppError::Validation(
             "AutoMod rule exemptions cannot include more than 100 roles or channels".into(),
         ));
     }
-    Ok(())
+    let server_roles = sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM server_roles WHERE server_id = $1 AND id = ANY($2)",
+    )
+    .bind(server_id)
+    .bind(&requested.role_ids)
+    .fetch_all(db)
+    .await?;
+    let server_channels = sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM channels WHERE server_id = $1 AND id = ANY($2)",
+    )
+    .bind(server_id)
+    .bind(&requested.channel_ids)
+    .fetch_all(db)
+    .await?;
+    let keep = |ids: Vec<Uuid>, existing: Vec<Uuid>, before: &[Uuid]| {
+        let mut kept = Vec::with_capacity(ids.len());
+        for id in ids {
+            if existing.contains(&id) {
+                if !kept.contains(&id) {
+                    kept.push(id);
+                }
+            } else if !before.contains(&id) {
+                return Err(AppError::Validation(
+                    "AutoMod rule exemptions must be roles and channels of this server".into(),
+                ));
+            }
+        }
+        Ok(kept)
+    };
+    Ok(AutoModExemptions {
+        role_ids: keep(requested.role_ids, server_roles, &current.role_ids)?,
+        channel_ids: keep(requested.channel_ids, server_channels, &current.channel_ids)?,
+    })
 }
 
 pub(super) async fn ensure_automod_manage_permission(
@@ -141,9 +184,16 @@ pub(super) async fn create_automod_rule(
     let trigger_type = normalize_automod_trigger(&body.trigger_type)?;
     let (pattern, mention_limit) =
         normalize_automod_rule_values(&trigger_type, body.pattern, body.mention_limit)?;
-    let exempt_role_ids = body.exempt_role_ids.unwrap_or_default();
-    let exempt_channel_ids = body.exempt_channel_ids.unwrap_or_default();
-    validate_automod_exemptions(&exempt_role_ids, &exempt_channel_ids)?;
+    let exemptions = validate_automod_exemptions(
+        &state.db,
+        server_id,
+        AutoModExemptions {
+            role_ids: body.exempt_role_ids.unwrap_or_default(),
+            channel_ids: body.exempt_channel_ids.unwrap_or_default(),
+        },
+        &AutoModExemptions::default(),
+    )
+    .await?;
 
     let mut tx = state.db.begin().await?;
     lock_server_for_new_item(&mut tx, server_id).await?;
@@ -174,8 +224,8 @@ pub(super) async fn create_automod_rule(
     .bind(pattern)
     .bind(mention_limit)
     .bind(body.enabled.unwrap_or(true))
-    .bind(exempt_role_ids)
-    .bind(exempt_channel_ids)
+    .bind(exemptions.role_ids)
+    .bind(exemptions.channel_ids)
     .bind(claims.sub)
     .fetch_one(&mut *tx)
     .await?;
@@ -232,11 +282,24 @@ pub(super) async fn update_automod_rule(
         body.pattern.or(current.pattern),
         body.mention_limit.or(current.mention_limit),
     )?;
-    let exempt_role_ids = body.exempt_role_ids.unwrap_or(current.exempt_role_ids);
-    let exempt_channel_ids = body
-        .exempt_channel_ids
-        .unwrap_or(current.exempt_channel_ids);
-    validate_automod_exemptions(&exempt_role_ids, &exempt_channel_ids)?;
+    let current_exemptions = AutoModExemptions {
+        role_ids: current.exempt_role_ids,
+        channel_ids: current.exempt_channel_ids,
+    };
+    let exemptions = validate_automod_exemptions(
+        &state.db,
+        server_id,
+        AutoModExemptions {
+            role_ids: body
+                .exempt_role_ids
+                .unwrap_or_else(|| current_exemptions.role_ids.clone()),
+            channel_ids: body
+                .exempt_channel_ids
+                .unwrap_or_else(|| current_exemptions.channel_ids.clone()),
+        },
+        &current_exemptions,
+    )
+    .await?;
 
     let rule = sqlx::query_as::<_, AutoModRule>(
         r#"UPDATE server_automod_rules
@@ -260,8 +323,8 @@ pub(super) async fn update_automod_rule(
     .bind(pattern)
     .bind(mention_limit)
     .bind(body.enabled.unwrap_or(current.enabled))
-    .bind(exempt_role_ids)
-    .bind(exempt_channel_ids)
+    .bind(exemptions.role_ids)
+    .bind(exemptions.channel_ids)
     .bind(claims.sub)
     .fetch_one(&state.db)
     .await?;
