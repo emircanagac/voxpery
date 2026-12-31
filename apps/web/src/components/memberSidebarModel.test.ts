@@ -10,7 +10,7 @@ describe('without a realtime connection', () => {
     it('shows the viewer with their own status and calls nobody offline', () => {
         const rows = withOwnStatus([member({ user_id: 'me', status: 'offline' }), member({ user_id: 'u2', username: 'luna', status: 'offline' })], { id: 'me', status: 'dnd' })
         expect(groupMembersForSidebar(rows, null, true).map((group) => [group.label, group.members.map((entry) => entry.user_id)]))
-            .toEqual([['ONLINE', ['me']], ['STATUS UNKNOWN', ['u2']]])
+            .toEqual([['Online', ['me']], ['Status unknown', ['u2']]])
     })
 
     it('shows an invisible viewer as others see them', () => {
@@ -57,24 +57,24 @@ describe('groupMembersForSidebar', () => {
     it('orders owner, roles by rank, members without a role, then everyone offline', () => {
         const groups = groupMembersForSidebar(people, 'owner')
         expect(groups.map((group) => [group.label, group.members.map((entry) => entry.username)])).toEqual([
-            ['OWNER', ['zed']],
-            ['MODERATOR', ['ali', 'mia']],
-            ['GAMER', ['gus']],
-            ['ONLINE', ['pia']],
-            ['OFFLINE', ['bea', 'oli']],
+            ['Owner', ['zed']],
+            ['Moderator', ['ali', 'mia']],
+            ['Gamer', ['gus']],
+            ['Online', ['pia']],
+            ['Offline', ['bea', 'oli']],
         ])
     })
 
     it('keeps offline members in one section whatever their role, the owner first', () => {
         const offlineOwner = people.map((entry) => entry.user_id === 'owner' ? { ...entry, status: 'offline' } : entry)
         const groups = groupMembersForSidebar(offlineOwner, 'owner')
-        expect(groups[0].label).toBe('MODERATOR')
-        expect(groups.at(-1)).toMatchObject({ label: 'OFFLINE' })
+        expect(groups[0].label).toBe('Moderator')
+        expect(groups.at(-1)).toMatchObject({ label: 'Offline' })
         expect(groups.at(-1)!.members.map((entry) => entry.username)).toEqual(['zed', 'bea', 'oli'])
-        expect(groups.filter((group) => group.label === 'OFFLINE')).toHaveLength(1)
+        expect(groups.filter((group) => group.label === 'Offline')).toHaveLength(1)
     })
 
     it('leaves out empty sections', () => {
-        expect(groupMembersForSidebar([member({ user_id: 'x', status: 'offline' })], 'owner').map((group) => group.label)).toEqual(['OFFLINE'])
+        expect(groupMembersForSidebar([member({ user_id: 'x', status: 'offline' })], 'owner').map((group) => group.label)).toEqual(['Offline'])
     })
 })

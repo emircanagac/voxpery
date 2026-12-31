@@ -26,7 +26,6 @@
 }
 .friends-tabs button:hover { color: var(--text-primary); }
 .friends-tabs button[aria-pressed='true'] { background: var(--accent-soft-hover); color: var(--text-primary); font-weight: 600; }
-.friends-count { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: rgba(var(--ui-contrast-rgb), 0.1); color: var(--text-secondary); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .friends-tabs .has-new .friends-count { background: var(--btn-danger-bg); color: var(--btn-danger-text); }
 
 .friends-search {

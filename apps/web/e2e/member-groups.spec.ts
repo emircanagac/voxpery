@@ -31,7 +31,7 @@ test('groups online members by role and follows role and status changes live', {
 
   const sidebar = page.locator('.member-sidebar:not(.member-sidebar--sheet)')
   await expect(sidebar.getByText('Mira')).toBeVisible()
-  await expect.poll(() => headings(page)).toEqual(['OWNER — 1', 'MODERATOR — 1', 'ONLINE — 1', 'OFFLINE — 1'])
+  await expect.poll(() => headings(page)).toEqual(['Owner 1', 'Moderator 1', 'Online 1', 'Offline 1'])
   // Names take the color of their role.
   await expect(sidebar.locator('.member-name', { hasText: 'Mira' })).toHaveCSS('color', 'rgb(34, 197, 94)')
 
@@ -40,9 +40,9 @@ test('groups online members by role and follows role and status changes live', {
     ? { ...entry, roles: ['Moderator'], highest_role_position: 1, role_color: '#22c55e' }
     : entry)
   await deliver(page, { type: 'MemberRoleUpdated', data: { server_id: server.id, user_id: 'friend-01' } })
-  await expect.poll(() => headings(page)).toEqual(['OWNER — 1', 'MODERATOR — 2', 'OFFLINE — 1'])
+  await expect.poll(() => headings(page)).toEqual(['Owner 1', 'Moderator 2', 'Offline 1'])
 
   // Going offline moves them into the one offline section, whatever their role.
   await deliver(page, { type: 'PresenceUpdate', data: { user_id: 'mod-1', status: 'offline' } })
-  await expect.poll(() => headings(page)).toEqual(['OWNER — 1', 'MODERATOR — 1', 'OFFLINE — 2'])
+  await expect.poll(() => headings(page)).toEqual(['Owner 1', 'Moderator 1', 'Offline 2'])
 })
