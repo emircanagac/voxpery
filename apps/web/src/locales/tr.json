@@ -587,6 +587,7 @@
   "Too many connection attempts. Please slow down.": "Çok fazla bağlantı denemesi. Lütfen biraz yavaşla.",
   "Too many data export requests. Please wait and try again.": "Çok fazla veri dışa aktarma isteği. Lütfen bekleyip yeniden dene.",
   "Too many DM channels created recently. Please slow down.": "Kısa sürede çok fazla özel mesaj açtın. Lütfen biraz yavaşla.",
+  "Too many conversations opened recently. Please slow down.": "Kısa sürede çok fazla konuşma açtın. Lütfen biraz yavaşla.",
   "Too many email verification requests. Please try again later.": "Çok fazla e-posta doğrulama isteği. Lütfen daha sonra yeniden dene.",
   "Too many friend requests sent recently. Please slow down.": "Kısa sürede çok fazla arkadaşlık isteği gönderdin. Lütfen biraz yavaşla.",
   "Too many image proxy requests. Please wait and try again.": "Çok fazla görsel isteği. Lütfen bekleyip yeniden dene.",

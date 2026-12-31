@@ -586,6 +586,7 @@
   "Too many connection attempts. Please slow down.": "Too many connection attempts. Please slow down.",
   "Too many data export requests. Please wait and try again.": "Too many data export requests. Please wait and try again.",
   "Too many DM channels created recently. Please slow down.": "Too many DM channels created recently. Please slow down.",
+  "Too many conversations opened recently. Please slow down.": "Too many conversations opened recently. Please slow down.",
   "Too many email verification requests. Please try again later.": "Too many email verification requests. Please try again later.",
   "Too many friend requests sent recently. Please slow down.": "Too many friend requests sent recently. Please slow down.",
   "Too many image proxy requests. Please wait and try again.": "Too many image proxy requests. Please wait and try again.",

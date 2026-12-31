@@ -35,6 +35,11 @@ use crate::{
 /// Members of a group DM, the creator included.
 pub const MAX_GROUP_DM_MEMBERS: usize = 8;
 const MAX_GROUP_DM_NAME_CHARS: usize = 64;
+/// New one-to-one conversations per user.
+const DM_CREATES_PER_MINUTE: usize = 5;
+/// One-to-one conversations opened per user, new or not. Going through friends with "Message" is
+/// normal use, so this only stops floods.
+const DM_OPENS_PER_MINUTE: usize = 60;
 
 #[derive(Debug, serde::Serialize, sqlx::FromRow)]
 pub struct DmChannelInfo {
@@ -753,6 +758,26 @@ pub(crate) async fn ensure_can_reach_dm_peer(
     check_can_dm_peer(state, user_id, peer_id).await
 }
 
+/// The one-to-one conversation of two people, if they have one.
+async fn find_direct_channel(
+    db: impl sqlx::PgExecutor<'_>,
+    user_id: Uuid,
+    peer_id: Uuid,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar::<_, Uuid>(
+        r#"SELECT c.id
+           FROM dm_channels c
+           INNER JOIN dm_channel_members m1 ON m1.channel_id = c.id AND m1.user_id = $1
+           INNER JOIN dm_channel_members m2 ON m2.channel_id = c.id AND m2.user_id = $2
+           WHERE NOT c.is_group
+           LIMIT 1"#,
+    )
+    .bind(user_id)
+    .bind(peer_id)
+    .fetch_optional(db)
+    .await
+}
+
 async fn get_or_create_dm_channel(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
@@ -766,15 +791,31 @@ async fn get_or_create_dm_channel(
 
     enforce_rate_limit(
         &state.redis,
-        format!("dm_create:{}", claims.sub),
-        5,
+        format!("dm_open:{}", claims.sub),
+        DM_OPENS_PER_MINUTE,
         Duration::from_secs(60),
-        "Too many DM channels created recently. Please slow down.",
+        "Too many conversations opened recently. Please slow down.",
     )
     .await?;
 
     // Always enforce peer's DM privacy (open and create). So if they unfriend you, you can't open the channel either.
     check_can_dm_peer(&state, claims.sub, peer_id).await?;
+
+    // Only a new conversation counts against the low limit. Asked before the transaction, so it
+    // holds no lock while it waits for Redis; two requests at once may both count, which is fine.
+    if find_direct_channel(&state.db, claims.sub, peer_id)
+        .await?
+        .is_none()
+    {
+        enforce_rate_limit(
+            &state.redis,
+            format!("dm_create:{}", claims.sub),
+            DM_CREATES_PER_MINUTE,
+            Duration::from_secs(60),
+            "Too many DM channels created recently. Please slow down.",
+        )
+        .await?;
+    }
 
     let (pair_low, pair_high) = if claims.sub < peer_id {
         (claims.sub, peer_id)
@@ -791,18 +832,7 @@ async fn get_or_create_dm_channel(
         .execute(&mut *tx)
         .await?;
 
-    let existing = sqlx::query_scalar::<_, Uuid>(
-        r#"SELECT c.id
-           FROM dm_channels c
-           INNER JOIN dm_channel_members m1 ON m1.channel_id = c.id AND m1.user_id = $1
-           INNER JOIN dm_channel_members m2 ON m2.channel_id = c.id AND m2.user_id = $2
-           WHERE NOT c.is_group
-           LIMIT 1"#,
-    )
-    .bind(claims.sub)
-    .bind(peer_id)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let existing = find_direct_channel(&mut *tx, claims.sub, peer_id).await?;
 
     let channel_id = if let Some(id) = existing {
         id
