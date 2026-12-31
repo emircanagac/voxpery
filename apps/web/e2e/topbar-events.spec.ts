@@ -67,16 +67,24 @@ test.describe('decorations of the top bar', () => {
   test('light both sides of the search box or neither', async ({ page }) => {
     await openAppOn(page, '2026-12-31T12:00:00')
     await expect(drawings(page)).toHaveCount(4)
-    const lit = new Set<string>()
-    for (let width = 700; width <= 1440; width += 10) {
-      await page.setViewportSize({ width, height: 800 })
-      const sides = await page.locator('.topbar-event--sides').evaluateAll((elements) => (
-        elements.map((element) => getComputedStyle(element, '::before').display !== 'none')
-      ))
-      expect(sides[0], `at ${width}px`).toBe(sides[1])
-      lit.add(String(sides[0]))
+    for (const app of ['browser', 'desktop']) {
+      // The header of the desktop app, with its three window buttons.
+      if (app === 'desktop') await page.locator('.shell-topbar').evaluate((topbar) => {
+        topbar.classList.add('shell-topbar--desktop')
+        const controls = '<div class="window-controls">' + '<button class="window-control"></button>'.repeat(3) + '</div>'
+        topbar.querySelector('.shell-topbar-right')!.insertAdjacentHTML('beforeend', controls)
+      })
+      const lit = new Set<boolean>()
+      for (let width = 700; width <= 1440; width += 10) {
+        await page.setViewportSize({ width, height: 800 })
+        const [left, right] = await page.locator('.topbar-event--sides').evaluateAll((elements) => (
+          elements.map((element) => getComputedStyle(element, '::before').display !== 'none')
+        ))
+        expect(left, `${app} at ${width}px`).toBe(right)
+        lit.add(left)
+      }
+      expect(lit.size).toBe(2)
     }
-    expect(lit.size).toBe(2)
   })
 
   test('leave the lights out on a phone', async ({ page }) => {
