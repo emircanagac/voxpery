@@ -11,6 +11,7 @@ pub mod client_ip;
 pub mod email;
 pub mod email_content;
 pub mod file_metadata;
+pub mod file_names;
 pub mod gif_images;
 pub mod html_head;
 pub mod html_text;

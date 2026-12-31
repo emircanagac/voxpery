@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An AutoMod filter only accepts exemptions from its own server.
 - A picture with the ending of another picture type, such as a PNG named `.jpg`, can be sent. For other files whose content does not match the name, the message says what to do.
 
+### Security
+- Security updates.
 
 ## [1.3.0] - 2026-12-31
 

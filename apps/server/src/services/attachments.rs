@@ -30,6 +30,7 @@ use crate::{
         avatar_images::strip_webp_metadata,
         byte_range::ByteRange,
         file_metadata::{overwrite_metadata, MetadataCleanup},
+        file_names::readable_file_name,
         object_storage::{ObjectStore, ObjectStoreConfig},
     },
 };
@@ -587,7 +588,7 @@ impl AttachmentService {
 
             normalized.push(serde_json::json!({
                 "id": record.id,
-                "name": record.original_name,
+                "name": readable_file_name(&record.original_name),
                 "type": record.content_type,
                 "size": record.size_bytes,
                 "sha256": record.sha256,
@@ -670,7 +671,7 @@ impl AttachmentService {
                     "id": record.id,
                     "url": self.signed_content_url(record.id, signing_secret),
                     "type": record.content_type,
-                    "name": record.original_name,
+                    "name": readable_file_name(&record.original_name),
                     "size": record.size_bytes,
                     "sha256": record.sha256,
                 }),
@@ -956,6 +957,9 @@ impl AttachmentService {
         bytes: impl Into<Bytes>,
     ) -> Result<PreparedAttachment, AppError> {
         let bytes = bytes.into();
+        // Before the checks below, which also read the ending of the name.
+        let original_name = readable_file_name(original_name);
+        let original_name = original_name.as_ref();
         let content_type = known_declared_type(content_type);
         let content_type = content_type.as_str();
         let mut timings = UploadTimings::default();
