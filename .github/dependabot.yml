@@ -1,59 +1,83 @@
 version: 2
+
+# Every version update of the week comes in one pull request. Major versions, and the Tauri
+# packages with the CEF version they need, are raised by hand. GitHub does not put security
+# updates in the shared pull request: those come at once, one for each ecosystem.
+multi-ecosystem-groups:
+  weekly-updates:
+    schedule:
+      interval: "weekly"
+      day: "friday"
+      time: "04:00"
+      timezone: "UTC"
+
 updates:
   - package-ecosystem: "github-actions"
     directories:
       - "/"
       - "/.github/actions/*"
-    schedule:
-      interval: "monthly"
-      day: "friday"
-      time: "04:00"
-      timezone: "UTC"
-    open-pull-requests-limit: 2
+    patterns: ["*"]
+    multi-ecosystem-group: "weekly-updates"
     groups:
-      github-actions-nonbreaking:
-        update-types:
-          - "minor"
-          - "patch"
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
     ignore:
       - dependency-name: "*"
-        update-types:
-          - "version-update:semver-major"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "cargo"
-    directory: "/apps/server"
-    schedule:
-      interval: "weekly"
-      day: "friday"
-      time: "04:15"
-      timezone: "UTC"
-    open-pull-requests-limit: 2
+    directories:
+      - "/apps/server"
+      - "/apps/desktop/src-tauri"
+    patterns: ["*"]
+    multi-ecosystem-group: "weekly-updates"
     groups:
-      rust-nonbreaking:
-        update-types:
-          - "minor"
-          - "patch"
+      rust-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    # With `update-types` a rule holds back version updates only, never a security update.
     ignore:
       - dependency-name: "*"
-        update-types:
-          - "version-update:semver-major"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "tauri*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "cef"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
 
   - package-ecosystem: "npm"
     directory: "/apps/web"
     # Dependencies are pinned to exact versions; keep updates exact as well.
     versioning-strategy: increase
-    schedule:
-      interval: "weekly"
-      day: "friday"
-      time: "04:30"
-      timezone: "UTC"
-    open-pull-requests-limit: 2
+    patterns: ["*"]
+    multi-ecosystem-group: "weekly-updates"
     groups:
-      web-nonbreaking:
-        update-types:
-          - "minor"
-          - "patch"
+      web-security:
+        applies-to: security-updates
+        patterns: ["*"]
     ignore:
       - dependency-name: "*"
-        update-types:
-          - "version-update:semver-major"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@tauri-apps/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+
+  - package-ecosystem: "docker"
+    directories:
+      - "/apps/server"
+      - "/apps/web"
+    patterns: ["*"]
+    multi-ecosystem-group: "weekly-updates"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # The web image stays on nginx's stable branch (even minor numbers).
+      - dependency-name: "nginxinc/nginx-unprivileged"
+        update-types: ["version-update:semver-minor"]
+
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    patterns: ["*"]
+    multi-ecosystem-group: "weekly-updates"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
